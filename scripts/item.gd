@@ -28,6 +28,7 @@ var bites := 1
 var stowed := false:
 	set(value):
 		stowed = value
+		visible = true
 		_visual.scale = Vector3.ONE * (0.55 if value else 1.0)
 var _visual: MeshInstance3D
 

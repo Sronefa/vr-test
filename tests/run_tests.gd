@@ -1134,7 +1134,13 @@ func _gear() -> void:
 	await _hold(pl, 1, pl.carry.slots[Carry.BELT + 1].global_position, 0.1)
 	pl.hands[1].forced_grip = false
 	await wait(0.2)
-	check(stick.stowed, "a match fits in the bag over your shoulder")
+	check(stick.stowed and stick.visible, "a match fits in the bag over your shoulder and sticks out")
+	var crumb: Item = game._add_item("crumb", pl.head())
+	pl.carry.put(crumb, pl.carry.slots[Carry.BELT])
+	check(not crumb.visible, "smaller things disappear in the bag")
+	crumb.release(Vector3.ZERO)
+	check(crumb.visible, "and show again once they are out")
+	crumb.queue_free()
 
 	# Saved with the run.
 	game._save_run()
