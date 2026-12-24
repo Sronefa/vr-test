@@ -37,7 +37,8 @@ func _ready() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
 		xr.session_begun.connect(_match_refresh_rate.bind(xr))
-		xr.session_focussed.connect(func() -> void: get_tree().paused = false)
+		xr.session_focussed.connect(_on_headset_ready)
+		xr.pose_recentered.connect(_face_menu)
 		xr.session_visible.connect(func() -> void: get_tree().paused = true)
 	_build_light()
 	add_child(sfx)
@@ -61,6 +62,18 @@ func _match_refresh_rate(xr: XRInterface) -> void:
 	var rate: float = xr.get_display_refresh_rate()
 	if rate > 0.0:
 		Engine.physics_ticks_per_second = roundi(rate)
+
+
+func _on_headset_ready() -> void:
+	get_tree().paused = false
+	# The headset only reports where you are looking once it is being worn.
+	await get_tree().create_timer(0.3).timeout
+	_face_menu()
+
+
+func _face_menu() -> void:
+	if phase == Phase.MENU:
+		player.reset(Kitchen.HOME, START_YAW)
 
 
 func to_menu() -> void:

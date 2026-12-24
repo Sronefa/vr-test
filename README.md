@@ -7,8 +7,9 @@ Made with Godot 4.8. It runs on the headset alone.
 ## Get it on the headset
 
 1. Open the latest green run under **Actions** and download `shrunk-pico4`. Unzip it to get `shrunk.apk`.
-2. Connect the Pico 4 by USB with developer mode and USB debugging on, then run `adb install -r shrunk.apk`.
-3. Start **Shrunk** from the headset's app library.
+2. Connect the Pico 4 to the computer by USB and copy `shrunk.apk` into its internal storage.
+3. In the headset, open **File Manager**, then **APKs**, and choose it to install. ([Steps with pictures](https://support.virtualwareco.com/help/en-us/71/227-headsets-como-instalar-apk))
+4. Start **Shrunk** from the headset's **Library**.
 
 Every build is signed with the same throwaway debug key (`tools/debug.keystore`), so a new version installs over the old one.
 

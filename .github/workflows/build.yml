@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -62,6 +62,9 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/tools/debug.keystore
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          # Godot 4.8 aborts on exit the first time it registers this plugin,
+          # after the import itself is done. The second run has to succeed.
+          godot --headless --import || true
           godot --headless --import
           godot --headless --install-android-build-template --export-debug "Pico 4" build/shrunk.apk
           test -s build/shrunk.apk
@@ -74,7 +77,7 @@ jobs:
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml build/shrunk.apk | grep -iE 'pico|pvr|openxr|vr' || true
           unzip -l build/shrunk.apk | grep -E '\.so$'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: shrunk-pico4
           path: build/shrunk.apk
