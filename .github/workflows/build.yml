@@ -92,5 +92,4 @@ jobs:
         with:
           name: shrunk-pico4
           path: build/shrunk.apk
-          retention-days: 5  # storage is limited too
-          compression-level: 0  # an app is already packed
+          retention-days: 3  # storage is limited too
