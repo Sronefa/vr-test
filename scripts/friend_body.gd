@@ -19,7 +19,6 @@ const DIRT := Color("5a4338")
 const SWEATER := Color("ff8fab")
 const JEANS := Color("4a5a94")
 const HAIR := Color("6b3fa0")
-const SLIPPER := Color("fff1a8")
 
 var ground := Vector3.ZERO
 var yaw := 0.0
@@ -41,8 +40,6 @@ var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
 var rig: Rig
 var model_error := ""
-var _worn := "slipper"
-var _dirt := 0.0
 var _g := Vector3.ZERO
 var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _look := Vector3.ZERO
@@ -51,7 +48,7 @@ var _shins: Array[MeshInstance3D] = []
 var _uppers: Array[MeshInstance3D] = []
 var _lowers: Array[MeshInstance3D] = []
 var _hands: Array[MeshInstance3D] = []
-var _slippers: Array[Node3D] = []
+var _feet: Array[Node3D] = []
 var _soles: Array[MeshInstance3D] = []
 var _toes: Array[MeshInstance3D] = []
 var _heels: Array[MeshInstance3D] = []
@@ -76,22 +73,22 @@ func _ready() -> void:
 		var hand := Toon.ball(1.05, Toon.mat(SKIN, 0.1))
 		add_child(hand)
 		_hands.append(hand)
-		var slipper := Node3D.new()
-		var sole := Toon.box(Vector3(2.0, 0.5, 5.0), Toon.mat(Color("d98c5f"), 0.06))
+		var foot := Node3D.new()
+		var sole := Toon.box(Vector3(2.0, 0.5, 5.0), Toon.mat(SKIN, 0.06))
 		sole.position.y = 0.25
-		slipper.add_child(sole)
-		var upper := Toon.ball(1.0, Toon.mat(SLIPPER, 0.06))
+		foot.add_child(sole)
+		var upper := Toon.ball(1.0, Toon.mat(SKIN, 0.06))
 		upper.scale = Vector3(1.0, 1.0, 1.55)
 		upper.position = Vector3(0, 0.6, -0.95)
-		slipper.add_child(upper)
+		foot.add_child(upper)
 		var heel := Toon.ball(0.95, Toon.mat(SKIN, 0.06))
 		heel.position = Vector3(0, 0.95, 1.1)
-		slipper.add_child(heel)
+		foot.add_child(heel)
 		_soles.append(sole)
 		_toes.append(upper)
 		_heels.append(heel)
-		add_child(slipper)
-		_slippers.append(slipper)
+		add_child(foot)
+		_feet.append(foot)
 	_torso = _limb(2.5, TORSO, SWEATER)
 	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
 	add_child(_hips)
@@ -103,6 +100,7 @@ func _ready() -> void:
 			(part as Node3D).visible = false
 		add_child(rig)
 		rig.fit(HIP)
+		rig.barefoot(true)  # she leaves her boots at the front door
 
 
 func arm_length() -> float:
@@ -111,28 +109,10 @@ func arm_length() -> float:
 
 ## Dirt on her bare soles, from 0 to 1.
 func soil(amount: float) -> void:
-	_dirt = amount
 	if rig != null:
 		rig.soil(amount)
-	elif _worn == "bare":
-		wear("bare")
-
-
-## "slipper", "sock" or "bare". Only slippers can be heard from afar.
-func wear(kind: String) -> void:
-	_worn = kind
-	if rig != null:
-		rig.barefoot(kind != "slipper")
-		settle.call_deferred()
-	var colors: Array = {
-		"slipper": [Color("d98c5f"), SLIPPER, SKIN],
-		"sock": [Color("f4f4fb"), Color("f4f4fb"), Color("ff9eb5")],
-		"bare": [SKIN.lerp(DIRT, _dirt * 0.6), SKIN, SKIN],
-	}[kind]
-	for i in 2:
-		_soles[i].material_override = Toon.mat(colors[0], 0.06)
-		_toes[i].material_override = Toon.mat(colors[1], 0.06)
-		_heels[i].material_override = Toon.mat(colors[2], 0.06)
+	for sole in _soles:
+		sole.material_override = Toon.mat(SKIN.lerp(DIRT, amount * 0.6), 0.06)
 
 
 func eye() -> Vector3:
@@ -167,7 +147,7 @@ func pose(dt: float, moving: bool) -> void:
 	for i in 2:
 		var side := _side() * (1.7 if i == 1 else -1.7)
 		var toe := Basis(Vector3.UP, foot_yaw[i])
-		_slippers[i].transform = Transform3D(toe, _f[i])
+		_feet[i].transform = Transform3D(toe, _f[i])
 		var ankle := _f[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
 		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, fwd)
 		_place(_thighs[i], hip + side, knee, THIGH)

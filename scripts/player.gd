@@ -30,6 +30,8 @@ var rig: Rig  # your own character model, if there is a file for it
 var model_error := ""
 var dread := 0.0  # set by the game from what she is doing
 var needs := Needs.new()
+var mind := Mind.new()
+var smell_from := Vector3.INF  # what a broken mind can't walk away from
 var still_time := 0.0  # how long the player has been lying still
 var limp := false  # dying: no control, but you can still look around
 
@@ -101,6 +103,8 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
 	needs = Needs.new()
+	mind = Mind.new()
+	smell_from = Vector3.INF
 	still_time = 0.0
 	air = AIR
 	_gasping = false
@@ -337,6 +341,11 @@ func _walk(dt: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
 		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)
+	if mind.broken and mind.smell > Mind.SAFE and smell_from != Vector3.INF:
+		var away := (global_position - smell_from) * Vector3(1, 0, 1)
+		if away.length() > 0.5:
+			away = away.normalized()
+			velocity -= away * maxf(0.0, velocity.dot(away))
 	velocity.y -= GRAVITY * dt
 	_fall_speed = -velocity.y
 	move_and_slide()
@@ -632,6 +641,8 @@ func _update_effects(dt: float) -> void:
 	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
+	fx.set_layer("smell", mind.smell * 0.5, Color(0.36, 0.38, 0.08))
+	fx.set_layer("mind", clampf(1.0 - mind.level / 50.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
 	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
@@ -738,14 +749,14 @@ func _build_wrist() -> void:
 		m.position = Vector3(spots[i].x, spots[i].y, 0) * 0.01
 		board.add_child(m)
 		_wrist.append(m)
-	# Under it: food, water and sleep.
-	for i in 3:
+	# Under it: food, water, sleep and mind.
+	for i in 4:
 		var q := QuadMesh.new()
 		q.size = Vector2(0.055, 0.007)
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = [Color("ffb347"), Color("5cc8ff"), Color("b59cff")][i]
+		mat.albedo_color = [Color("ffb347"), Color("5cc8ff"), Color("b59cff"), Color("ff7ad1")][i]
 		var m := Toon.mesh(q, mat)
 		m.position = Vector3(0, -0.042 - 0.011 * i, 0)
 		board.add_child(m)
@@ -755,6 +766,7 @@ func _build_wrist() -> void:
 func update_wrist() -> void:
 	for i in 3:
 		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
+	_bars[3].scale.x = maxf(0.02, mind.level / 100.0)
 	for i in _wrist.size():
 		var share: float = health.hp[i] / BodyHealth.MAX_HP[i]
 		var c := Color("d02040").lerp(Color("55e08a"), share) if share > 0.0 else Color("241018")
