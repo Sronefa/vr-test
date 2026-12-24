@@ -1,6 +1,6 @@
 # Shrunk
 
-A personal VR survival game for the Pico 4. You are 3 cm tall in your friend's kitchen. Survive as many days as you can: find food and water, sleep in the mouse hole, and don't let her see you. If she does, run for a gap.
+A personal VR survival game for the Pico 4. You are 3 cm tall (or another size you pick) in your friend's kitchen. Survive as many days as you can: find food and water, sleep in the mouse hole, and don't let her see you. If she does, run for a gap.
 
 Food is scarce. Old crumbs on the floor can make you sick; the good ones fall next to her feet when she sits down to eat, twice a day. Leave too many and she cleans. Until she gets a close look, she thinks you are an insect.
 
@@ -14,6 +14,22 @@ Made with Godot 4.8. It runs on the headset alone.
 4. Start **Shrunk** from the headset's **Library**.
 
 Every build is signed with the same throwaway debug key (`tools/debug.keystore`), so a new version installs over the old one.
+
+## Your own character models
+
+The game uses any rigged humanoid in `.vrm` or `.glb` format. Without files, it falls back to simple shapes.
+
+1. Name the files `friend.vrm` or `friend.glb` for her, and `player.vrm` or `player.glb` for your own body.
+2. Start the game once, so that its folder exists, then close it.
+3. Copy the files to `Android/data/com.sronefa.shrunk/files/models` in the headset's internal storage and start the game again. On a PC, use a `models` folder next to `project.godot`.
+
+If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset. Hair and clothes that swing are not simulated yet, and she always wears the shoes her model comes with.
+
+Git ignores the `models` folder. Keep downloaded models out of this repository, because most licences don't allow sharing them again.
+
+## Player size
+
+Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and 8.5 cm. Each size has its own record. The size is one number, `Kitchen.size_cm`, and the room, her body, distances and sounds all follow from it. Add more to `SIZES` in `scripts/game.gd`.
 
 ## Controls
 
@@ -42,7 +58,8 @@ Every build is signed with the same throwaway debug key (`tools/debug.keystore`)
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |
 | `scripts/friend.gd`, `suspicion.gd` | Her behaviour and senses |
-| `scripts/friend_body.gd` | Her placeholder model |
+| `scripts/friend_body.gd` | Her poses and her placeholder shapes |
+| `scripts/rig.gd` | Loads and moves your character models |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |
 
@@ -54,6 +71,8 @@ The kitchen and the friend are built by code, so the editor's 3D view is empty u
 godot --headless --import
 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 ```
+
+Add `-- a`, `-- b` or `-- c` to run one part. The parts can run at the same time.
 
 ## Pico notes
 

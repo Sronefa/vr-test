@@ -3,6 +3,8 @@ extends Node3D
 
 enum Phase { MENU, PLAYING, ENDING, CARD }
 
+const SETTINGS := "user://settings.cfg"
+const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
 const RECORD := "user://record.cfg"
 const SAVE := "user://run.cfg"
 # Her day, as shares of it.
@@ -27,7 +29,11 @@ var day := 1
 var clock := 0.0  # seconds since waking up
 var best := 0
 
+static var _resuming := false  # the world is being rebuilt to continue a run
+
 var _items: Array[Item] = []
+var _size_button: Node3D
+var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
 var _card := Label3D.new()
@@ -40,6 +46,9 @@ var _env := Environment.new()
 
 
 func _ready() -> void:
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS) == OK:
+		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
 	if in_headset:
@@ -66,10 +75,15 @@ func _ready() -> void:
 	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("crumb", pos)))
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
-		best = record.get_value("best", "days", 0)
+		best = record.get_value("best", _record_key(), 0)
 	_build_menu()
 	_build_labels()
 	to_menu()
+	if _resuming:
+		_resuming = false
+		resume()
+	elif player.model_error != "" or friend.body.model_error != "":
+		hint((friend.body.model_error + "\n" + player.model_error).strip_edges(), 12.0)
 
 
 func _match_refresh_rate(xr: XRInterface) -> void:
@@ -88,6 +102,16 @@ func _on_headset_ready() -> void:
 func _face_menu() -> void:
 	if phase == Phase.MENU:
 		player.reset(Kitchen.HOME, START_YAW)
+
+
+## The whole world depends on the size, so it is built again.
+func set_size(cm: float) -> void:
+	Kitchen.size_cm = cm
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	settings.set_value("player", "size_cm", cm)
+	settings.save(SETTINGS)
+	get_tree().reload_current_scene()
 
 
 func to_menu() -> void:
@@ -282,6 +306,7 @@ func _save_run() -> void:
 	var f := ConfigFile.new()
 	f.set_value("run", "day", day)
 	f.set_value("run", "mode", friend.mode)
+	f.set_value("run", "size_cm", Kitchen.size_cm)
 	f.set_value("run", "knows", friend.knows)
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "health", player.health.to_dict())
@@ -297,6 +322,11 @@ func _erase_run() -> void:
 func resume() -> void:
 	var f := ConfigFile.new()
 	if f.load(SAVE) != OK:
+		return
+	var size: float = f.get_value("run", "size_cm", 3.0)
+	if size != Kitchen.size_cm:
+		_resuming = true
+		set_size(size)
 		return
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
 	day = f.get_value("run", "day", 1)
@@ -317,13 +347,13 @@ func _set_daylight() -> void:
 
 func _on_step(pos: Vector3, weight: float) -> void:
 	var d := pos.distance_to(player.global_position)
-	var shake := weight * clampf(1.0 - d / 125.0, 0.0, 1.0)
+	var shake := weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0)
 	for h in player.hands:
 		h.buzz(shake * shake, 0.12)
 	# Loose things hop when she walks past.
 	for i in _items:
 		if is_instance_valid(i) and i.holder == null and i.global_position.y < 2.0:
-			var near := clampf(1.0 - pos.distance_to(i.global_position) / 35.0, 0.0, 1.0)
+			var near := clampf(1.0 - pos.distance_to(i.global_position) / (12.0 * Kitchen.K), 0.0, 1.0)
 			if near > 0.0 and not kitchen.is_covered(i.global_position):
 				i.apply_central_impulse(Vector3(0, 2.4 * near * weight * i.mass, 0))
 
@@ -430,8 +460,10 @@ func _run_capture(before: float) -> void:
 		player.health = hurt
 		kitchen.dollhouse.visible = true
 		# One eye is as big as the window.
-		friend.stage(Vector3(Kitchen.DOLLHOUSE.x + 3.2, 0, Kitchen.DOLLHOUSE.z + 27.3),
-			Kitchen.DOLLHOUSE + Vector3(3.2, 1.6, 0), 0.55)
+		var aside := 1.12 * Kitchen.K  # half the distance between her eyes
+		var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
+		friend.stage(Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K),
+			Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0), crouch)
 		friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
 		sfx.play("thud", player.head(), 0.0, 1.6)
 	sfx.muffle(0.5)
@@ -448,13 +480,19 @@ func _run_capture(before: float) -> void:
 		_show_card("KEPT\n\nNobody is looking for you.\n\n%s" % _score())
 
 
+## Each size has its own record.
+func _record_key() -> String:
+	return "days_%s" % str(Kitchen.size_cm).replace(".", "_")
+
+
 ## Days survived, and the record.
 func _score() -> String:
 	var days := "You made it to day %d" % day
 	if day > best:
 		best = day
 		var record := ConfigFile.new()
-		record.set_value("best", "days", best)
+		record.load(RECORD)
+		record.set_value("best", _record_key(), best)
 		record.save(RECORD)
 		return days + "\nYour best so far"
 	return days + "\nBest: day %d" % best
@@ -503,6 +541,13 @@ func _build_menu() -> void:
 		b.add_child(_label(MODES[i].note, 0.0007, Vector3(0, -0.04, 0.02)))
 		_menu.add_child(b)
 		_buttons.append(b)
+	_size_button = Node3D.new()
+	_size_button.position = Kitchen.HOME + Vector3(0.62, 1.2, -0.84)
+	_size_button.rotation.y = START_YAW
+	_size_button.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(Color("6fa8ff"), 0.008)))
+	_size_button.add_child(_label("%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"), 0.001, Vector3(0, 0.06, 0.02)))
+	_size_button.add_child(_label("Touch to change\nyour size" if not player.flat else "Press 5 to change\nyour size", 0.0007, Vector3(0, -0.04, 0.02)))
+	_menu.add_child(_size_button)
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
 		help = "Press 1, 2 or 3 to choose how she behaves"
@@ -545,17 +590,28 @@ func _build_labels() -> void:
 
 
 func _check_menu() -> void:
-	for i in _buttons.size():
-		if not _buttons[i].visible:
+	var touched := -1
+	var cards: Array[Node3D] = _buttons.duplicate()
+	cards.append(_size_button)
+	for i in cards.size():
+		if not cards[i].visible:
 			continue
 		var chosen := Input.is_key_pressed(KEY_1 + i)
 		if not player.flat:
 			for h in player.hands:
-				chosen = chosen or h.global_position.distance_to(_buttons[i].global_position) < 0.13
+				chosen = chosen or h.global_position.distance_to(cards[i].global_position) < 0.13
 		if chosen:
-			sfx.play("pop", _buttons[i].global_position)
-			if MODES[i].mode < 0:
-				resume()
-			else:
-				start(MODES[i].mode)
-			return
+			touched = i
+	if touched < 0:
+		_hands_clear = true
+		return
+	if not _hands_clear:
+		return
+	_hands_clear = false
+	sfx.play("pop", cards[touched].global_position)
+	if touched == _buttons.size():
+		set_size(SIZES[(SIZES.find(Kitchen.size_cm) + 1) % SIZES.size()])
+	elif MODES[touched].mode < 0:
+		resume()
+	else:
+		start(MODES[touched].mode)

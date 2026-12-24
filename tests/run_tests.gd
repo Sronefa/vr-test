@@ -3,6 +3,7 @@ extends SceneTree
 ## Pure rules first, then the real game scene driven by simulated play.
 
 const P := BodyHealth.Part
+const HALF_IN := 38.0  # layout units, just inside the wall
 
 var _failed := 0
 var _count := 0
@@ -63,6 +64,11 @@ func _rules() -> void:
 	check(_pin(true, rng, 0.4, 0.0) == PinState.Outcome.KILLED, "hostile and undecided: killed")
 	check(_pin(false, rng, 0.4, 0.7) == PinState.Outcome.RELEASED, "clueless: she walks on")
 
+	for pair: Array in [["mixamorig_LeftUpLeg", "leftUpperLeg"], ["mixamorig:RightForeArm", "rightLowerArm"], ["J_Bip_C_Head", "head"],
+			["J_Bip_L_LowerLeg", "leftLowerLeg"], ["thigh.L", "leftUpperLeg"], ["shin.R", "rightLowerLeg"],
+			["Hips", "hips"], ["Left arm", "leftUpperArm"], ["Right knee", "rightLowerLeg"], ["LeftHandThumb1", ""]]:
+		check(Rig.guess(pair[0]) == pair[1], "bone %s is '%s'" % [pair[0], Rig.guess(pair[0])])
+
 	var s := Suspicion.new()
 	for i in 20:
 		s.hear(0.5, Vector3.ZERO)
@@ -104,12 +110,14 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give "a" or "b" after -- to run one half, so both can run side by side.
+	# Give "a", "b" or "c" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
-	if part != "b":
+	if part in ["", "a"]:
 		await _harm()
-	if part != "a":
+	if part in ["", "b"]:
 		await _life()
+	if part in ["", "c"]:
+		await _sizes()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -407,6 +415,70 @@ func _life() -> void:
 			stuck += 1
 	check(stuck == 0, "she can walk to any open spot")
 	pl.flat = true
+
+
+## The same kitchen for players of other sizes.
+func _sizes() -> void:
+	for cm: float in [1.5, 6.0, 8.5]:
+		game.queue_free()
+		await process_frame
+		Kitchen.size_cm = cm
+		game = load("res://scenes/main.tscn").instantiate()
+		root.add_child(game)
+		Kitchen.size_cm = cm  # whatever the settings file says
+		await wait(0.3)
+		var pl: Player = game.player
+		var fr: Friend = game.friend
+		var k: Kitchen = game.kitchen
+		var big := Kitchen.K
+		var open := Vector3(-10 * big, 0.05, 0)
+		await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+		check(pl.is_on_floor() and k.is_covered(pl.head()), "%.1f cm: home is a safe floor" % cm)
+		var ahead := Kitchen.HOME
+		var low := minf(1.0, Kitchen.GAP * 0.8)  # the tallest players have to crawl
+		var params := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * low, Vector3(-HALF_IN * big, low, ahead.z), Layers.WORLD)
+		check(game.get_world_3d().direct_space_state.intersect_ray(params).is_empty(), "%.1f cm: the way out of home is open" % cm)
+		await fresh(Friend.Mode.HUNTER, open)
+		check(pl.is_on_floor() and not k.is_covered(pl.head()), "%.1f cm: stands in the open" % cm)
+		fr.reset(Friend.Mode.HUNTER)
+		fr.pretend_chance = 0.0
+		fr.suspicion.hear(1.0, open)
+		var t := 0.0
+		while t < 60.0 and not pl.is_pinned and not pl.health.dead:
+			await physics_frame
+			t += 1.0 / 72
+		check(t < 60.0, "%.1f cm: she finds and stomps a player in the open (%.1f s)" % [cm, t])
+		await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+		fr.reset(Friend.Mode.HUNTER)
+		fr.hungry = true
+		t = 0.0
+		while t < 40.0 and not (fr.state == Friend.State.MEAL and fr._meal > 2.1):
+			await physics_frame
+			t += 1.0 / 72
+		check(fr.body.sit == 1.0 and fr.body.ground.distance_to(Friend.SEAT) < big, "%.1f cm: she sits at the table" % cm)
+		await fresh(Friend.Mode.HUNTER, open)
+		game._on_captured()
+		await wait(6.0)
+		check(pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5, "%.1f cm: capture leads to the dollhouse" % cm)
+		var face := fr.body.eye() - pl.head()
+		check(absf(rad_to_deg(atan2(face.y, Vector2(face.x, face.z).length()))) < 25.0,
+			"%.1f cm: her eye is level with the dollhouse window (%s)" % [cm, face])
+
+	# Changing the size rebuilds the world and is remembered.
+	var had := FileAccess.get_file_as_bytes(game.SETTINGS)
+	current_scene = game
+	game.set_size(4.5)
+	await wait(0.5)
+	game = current_scene
+	check(Kitchen.size_cm == 4.5 and is_equal_approx(Kitchen.K, 1.9) and game.phase == game.Phase.MENU,
+		"choosing a size rebuilds the kitchen for it")
+	var kept := ConfigFile.new()
+	kept.load(game.SETTINGS)
+	check(kept.get_value("player", "size_cm") == 4.5, "the chosen size is remembered")
+	if had.is_empty():
+		DirAccess.remove_absolute(game.SETTINGS)
+	else:
+		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
 
 
 ## One reach and pull with one hand, moving it the way a controller would.

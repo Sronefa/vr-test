@@ -26,6 +26,8 @@ var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var sfx: Sfx
+var rig: Rig  # your own character model, if there is a file for it
+var model_error := ""
 var dread := 0.0  # set by the game from what she is doing
 var needs := Needs.new()
 var still_time := 0.0  # how long the player has been lying still
@@ -68,7 +70,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	origin.add_child(camera)
 	origin.current = true
 	camera.near = 0.04
-	camera.far = 420.0
+	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
 	if flat:
@@ -84,6 +86,14 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 		else:
 			h.button_pressed.connect(_on_button.bind(i))
 	_build_body()
+	rig = Rig.find("player")
+	model_error = Rig.last_error
+	if rig != null:
+		rig.top_level = true
+		add_child(rig)
+		rig.fit(0.86)
+		for h in hands:
+			h.show_glove(false)
 	_build_wrist()
 	_apply_shape()
 
@@ -651,6 +661,8 @@ func _build_body() -> void:
 ## What you see when you look down at yourself.
 func _update_body() -> void:
 	var points := body_points()
+	if rig != null:
+		_pose_rig(points)
 	for i in 4:
 		var part: int = [1, 2, 5, 6][i]
 		var p: PackedVector3Array = points[part]
@@ -675,12 +687,36 @@ func _update_body() -> void:
 			centre.y = global_position.y + 0.05
 		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
 		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
-		m.visible = not (i < 2 and prone)
+		m.visible = rig == null and not (i < 2 and prone)
 	for i in 2:
 		var part := BodyHealth.Part.L_LEG + i
 		var leg: PackedVector3Array = points[part]
 		_blood[i].visible = health.is_crushed(part) and is_on_floor()
 		_blood[i].global_position = Vector3(leg[2].x, global_position.y + 0.015, leg[2].z)
+
+
+## The same body points move your character model.
+func _pose_rig(points: Array) -> void:
+	var hip: Vector3 = (points[BodyHealth.Part.L_LEG][0] + points[BodyHealth.Part.R_LEG][0]) / 2.0
+	var up: Vector3 = (points[BodyHealth.Part.THORAX][0] - points[BodyHealth.Part.STOMACH][2]).normalized()
+	var forward := Vector3.DOWN if prone else facing()
+	var ankles := []
+	var toes := []
+	for i in 2:
+		var leg: PackedVector3Array = points[BodyHealth.Part.L_LEG + i]
+		if prone:
+			ankles.append(leg[3])
+			toes.append(Rig._frame(up, Vector3.DOWN) * Rig._frame(Vector3.UP, Vector3.FORWARD).inverse())
+		else:
+			hip.y = global_position.y + minf(0.86, (head().y - global_position.y) * 0.52)
+			ankles.append(Vector3(leg[3].x, global_position.y + rig.ankle_height, leg[3].z) - facing() * 0.1)
+			toes.append(Basis.looking_at(facing()))
+	if not prone:
+		hip -= facing() * 0.12
+	var elbows := Vector3.DOWN - forward * 0.4
+	rig.pose(hip, up, forward, Basis.IDENTITY, [hands[0].global_position, hands[1].global_position], ankles, toes,
+		forward, elbows)
+	rig.hide_head()
 
 
 func _build_wrist() -> void:

@@ -12,6 +12,7 @@ var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothi
 var _last := Vector3.ZERO
 var _glove: MeshInstance3D
 var _thumb: MeshInstance3D
+var _sleeve: MeshInstance3D
 
 
 func setup(i: int, flat: bool) -> void:
@@ -26,10 +27,16 @@ func setup(i: int, flat: bool) -> void:
 	_thumb = Toon.box(Vector3(0.025, 0.025, 0.06), skin)
 	_thumb.position = Vector3(0.045 if i == 0 else -0.045, 0.01, -0.01)
 	add_child(_thumb)
-	var sleeve := Toon.cylinder(0.04, 0.14, Toon.mat(Color("4d7cff"), 0.006), 0.045)
-	sleeve.rotation.x = PI / 2.0
-	sleeve.position.z = 0.12
-	add_child(sleeve)
+	_sleeve = Toon.cylinder(0.04, 0.14, Toon.mat(Color("4d7cff"), 0.006), 0.045)
+	_sleeve.rotation.x = PI / 2.0
+	_sleeve.position.z = 0.12
+	add_child(_sleeve)
+
+
+## Hidden when a character model brings its own hands.
+func show_glove(on: bool) -> void:
+	for part in [_glove, _thumb, _sleeve]:
+		part.visible = on
 
 
 func track(dt: float) -> void:

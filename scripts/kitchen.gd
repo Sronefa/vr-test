@@ -1,18 +1,30 @@
 class_name Kitchen
 extends Node3D
-## The kitchen at 57 times life size, which makes the player 3 cm tall.
+## The kitchen, built around a player who is 3 cm tall unless the size changes.
 ## North is -Z. Furniture is laid out in units of 5 cm of real kitchen, and K
 ## turns those into player metres. Things sized for the player use metres.
 
-const K := 2.85
-const HALF_X := 40.0 * K
-const HALF_Z := 30.0 * K
-const COUNTER_TOP := 18.0 * K
+## The one number behind every size in the game: how tall the player is, in cm.
+## The player's body, reach and speed stay human, and the world grows around them.
+static var size_cm := 3.0
+static var K: float:
+	get: return 8.55 / size_cm
+static var HALF_X: float:
+	get: return 40.0 * K
+static var HALF_Z: float:
+	get: return 30.0 * K
+static var COUNTER_TOP: float:
+	get: return 18.0 * K
 const COUNTER_FRONT := -18.0  # layout units
-const CELL := 2.0 * K
-const HOME := Vector3(-HALF_X - 4.5, 0.0, 15.0 * K)
-const DOLLHOUSE := Vector3(-30.0 * K, COUNTER_TOP, -23.0 * K)
-const GAP := 2.3  # clearance under skirting boards and litter, in metres
+static var CELL: float:
+	get: return 2.0 * K
+static var HOME: Vector3:
+	get: return Vector3(-HALF_X - 4.5, 0.0, 15.0 * K)
+static var DOLLHOUSE: Vector3:
+	get: return Vector3(-30.0 * K, COUNTER_TOP, -23.0 * K)
+## Clearance under skirting boards and litter: 4 cm in the real kitchen.
+static var GAP: float:
+	get: return 0.807 * K
 
 const WOOD := Color("d9a066")
 const CREAM := Color("fff3dc")
@@ -238,15 +250,15 @@ func _build_room() -> void:
 ## Loose skirting boards leave a gap along the walls: feet can't follow you in,
 ## but her fingers can.
 func _build_skirting() -> void:
-	const DEPTH := 4.0
-	const TALL := 13.0
+	var depth := 1.4 * K
+	var tall := 4.6 * K
 	var board := Toon.mat(Color("fff8ee"))
-	block(Vector3(-HALF_X + DEPTH / 2.0, GAP, 6.0 * K), Vector3(DEPTH, TALL, 48.0 * K), board)
-	_cover(Rect2(-HALF_X, -18.0 * K, DEPTH, 48.0 * K), GAP, Vector3(1, 0, 0))
-	block(Vector3(-10.0 * K, GAP, HALF_Z - DEPTH / 2.0), Vector3(48.0 * K, TALL, DEPTH), board)
-	_cover(Rect2(-34.0 * K, HALF_Z - DEPTH, 48.0 * K, DEPTH), GAP, Vector3(0, 0, -1))
-	block(Vector3(HALF_X - DEPTH / 2.0, GAP, 6.0 * K), Vector3(DEPTH, TALL, 46.0 * K), board)
-	_cover(Rect2(HALF_X - DEPTH, -17.0 * K, DEPTH, 46.0 * K), GAP, Vector3(-1, 0, 0))
+	block(Vector3(-HALF_X + depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 48.0 * K), board)
+	_cover(Rect2(-HALF_X, -18.0 * K, depth, 48.0 * K), GAP, Vector3(1, 0, 0))
+	block(Vector3(-10.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(48.0 * K, tall, depth), board)
+	_cover(Rect2(-34.0 * K, HALF_Z - depth, 48.0 * K, depth), GAP, Vector3(0, 0, -1))
+	block(Vector3(HALF_X - depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 46.0 * K), board)
+	_cover(Rect2(HALF_X - depth, -17.0 * K, depth, 46.0 * K), GAP, Vector3(-1, 0, 0))
 
 
 func _build_counter() -> void:
@@ -334,9 +346,10 @@ func _build_clutter() -> void:
 	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false)     # bottle label
 
 
-## An open-ended box. `at` is in layout units, `size` in metres.
+## An open-ended box. `at` is in layout units, `size` in metres for a 3 cm player.
 func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
 	var c := at * K
+	size *= K / 2.85
 	var mat := Toon.mat(color, 0.03)
 	block(c + Vector3(0, GAP, 0), Vector3(size.x, 0.2, size.y), mat)
 	for s: float in [-1.0, 1.0]:

@@ -1,10 +1,12 @@
 class_name FriendBody
 extends Node3D
-## Placeholder look for the friend, posed by code. A real anime model can
-## replace this file: Friend only sets the pose variables below, in metres.
+## The friend's body, posed by code. With a model file (see Rig) she uses that;
+## without one she is built from simple shapes. Friend only sets the pose
+## variables below, in metres.
 ## The model itself is laid out at 20 times life size and scaled up by K.
 
-const K := Kitchen.K
+static var K: float:
+	get: return Kitchen.K
 const HIP := 16.6
 const TORSO := 8.6
 const THIGH := 8.4
@@ -30,6 +32,8 @@ var angry := 0.0
 var stare := 0.0  # pinprick pupils on a blank face
 var neck_speed := 5.0
 
+var rig: Rig
+var model_error := ""
 var _g := Vector3.ZERO
 var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _look := Vector3.ZERO
@@ -80,6 +84,17 @@ func _ready() -> void:
 	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
 	add_child(_hips)
 	_build_head()
+	rig = Rig.find("friend")
+	model_error = Rig.last_error
+	if rig != null:
+		for part in get_children():
+			(part as Node3D).visible = false
+		add_child(rig)
+		rig.fit(HIP)
+
+
+func arm_length() -> float:
+	return (rig.arm_length() if rig != null else ARM * 2.0) * K
 
 
 ## "slipper", "sock" or "bare". Only slippers can be heard from afar.
@@ -120,6 +135,8 @@ func pose(dt: float, moving: bool) -> void:
 	var hip := _hip()
 	var neck := _neck()
 	_hips.position = hip
+	var hands := []
+	var ankles := []
 	_place(_torso, hip + (neck - hip) * 0.08, neck, TORSO)
 	var fwd := _forward()
 	for i in 2:
@@ -127,7 +144,7 @@ func pose(dt: float, moving: bool) -> void:
 		var toe := Basis(Vector3.UP, foot_yaw[i])
 		_slippers[i].transform = Transform3D(toe, _f[i])
 		var ankle := _f[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
-		var knee := _bend(hip + side, ankle, THIGH, SHIN, fwd)
+		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, fwd)
 		_place(_thighs[i], hip + side, knee, THIGH)
 		_place(_shins[i], knee, ankle, SHIN)
 		var shoulder := _shoulder(i)
@@ -139,11 +156,35 @@ func pose(dt: float, moving: bool) -> void:
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1 and reach_point != null:
 			target = reach_point / K
-		var elbow := _bend(shoulder, target, ARM, ARM, -fwd)
+		var elbow := Rig.bend(shoulder, target, ARM, ARM, -fwd)
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
 		_hands[i].position = target
+		hands.append(target)
+		ankles.append(ankle)
 	_pose_head(dt, neck, fwd)
+	if rig != null:
+		_pose_rig(hip, neck, fwd, hands, ankles)
+		# Her eyes are where the model has them.
+		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
+
+
+## A model kneels properly: knees under her hips, shins flat, face near the floor.
+func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: Array) -> void:
+	var kneel := smoothstep(0.55, 1.0, crouch)
+	var toes := []
+	hip = hip.lerp(_g - fwd * 3.5 + Vector3(0, rig.leg[0] + 0.6, 0), kneel)
+	for i in 2:
+		var side := _side() * (1.7 if i == 1 else -1.7)
+		var foot := Quaternion(Vector3.UP, foot_yaw[i])
+		toes.append(Basis(foot.slerp(Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -2.6), kneel)))
+		ankles[i].y = _f[i].y + rig.ankle_height
+		ankles[i] = ankles[i].lerp(Vector3(hip.x, 1.0, hip.z) + side - fwd * rig.leg[1], kneel)
+	var up := (neck - hip).normalized()
+	var drop := clampf((2.0 - hip.y) / rig.torso, -0.9, 0.9)
+	up = up.slerp(fwd * sqrt(1.0 - drop * drop) + Vector3.UP * drop, kneel)
+	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes,
+		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), -fwd)
 
 
 func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
@@ -171,6 +212,11 @@ func _forward() -> Vector3:
 	return Vector3.FORWARD.rotated(Vector3.UP, yaw)
 
 
+## Forward for a torso that leans along `up`.
+func _flat_forward(up: Vector3) -> Vector3:
+	return _side().cross(-up).normalized()
+
+
 func _side() -> Vector3:
 	return Vector3.RIGHT.rotated(Vector3.UP, yaw)
 
@@ -185,6 +231,8 @@ func _neck() -> Vector3:
 
 
 func _shoulder(i: int) -> Vector3:
+	if rig != null:
+		return rig.joint("rightUpperArm" if i == 1 else "leftUpperArm")
 	return _neck() + (_hip() - _neck()).normalized() * 1.2 + _side() * (3.0 if i == 1 else -3.0)
 
 
@@ -205,17 +253,6 @@ func _place(m: MeshInstance3D, a: Vector3, b: Vector3, length: float) -> void:
 	var ref := _forward() if absf(up.dot(_forward())) < 0.95 else Vector3.UP
 	var x := up.cross(ref).normalized()
 	m.transform = Transform3D(Basis(x, up * (d.length() / length), x.cross(up)), (a + b) / 2.0)
-
-
-func _bend(a: Vector3, b: Vector3, la: float, lb: float, hint: Vector3) -> Vector3:
-	var d := b - a
-	var dist := clampf(d.length(), 0.1, (la + lb) * 0.999)
-	var dir := d.normalized()
-	var along := (la * la - lb * lb + dist * dist) / (2.0 * dist)
-	var out := sqrt(maxf(0.0, la * la - along * along))
-	var side := (hint - dir * hint.dot(dir))
-	side = side.normalized() if side.length() > 0.01 else Vector3.UP
-	return a + dir * along + side * out
 
 
 func _build_head() -> void:

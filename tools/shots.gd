@@ -15,7 +15,7 @@ func shot(file: String, from := Vector3.INF, at := Vector3.ZERO) -> void:
 	if from != Vector3.INF:
 		game.add_child(cam)
 		cam.look_at_from_position(from, at)
-		cam.far = 450.0
+		cam.far = 160.0 * Kitchen.K
 		cam.fov = 70.0
 		cam.current = true
 		game.player.fx.visible = false
@@ -45,14 +45,14 @@ func _run() -> void:
 	var pl: Player = game.player
 	var fr: Friend = game.friend
 	await wait(1.0)
-	const K := Kitchen.K
+	var k := Kitchen.K
 	await shot("1_menu")
-	await shot("2_kitchen", Vector3(37, 40, 28) * K, Vector3(-6, 6, -8) * K)
+	await shot("2_kitchen", Vector3(37, 40, 28) * k, Vector3(-6, 6, -8) * k)
 	game.start(Friend.Mode.HUNTER)
 	fr.enabled = false
 	var spot := Vector3(-30, 0.05, 14)
 	pl.global_position = spot
-	fr.stage(Vector3(-8, 0, -8) * K, spot, 0.0)
+	fr.stage(Vector3(-8, 0, -8) * k, spot, 0.0)
 	fr.body.stare = 1.0
 	await wait(1.5)
 	look(Vector3(-23, 48, -18))
@@ -94,18 +94,18 @@ func _run() -> void:
 	await shot("7_peek")
 	pl.global_position = Kitchen.HOME + Vector3(2.6, 0, 0)
 	look(Vector3(-20, 8, 20))
-	fr.stage(Vector3(-22, 0, 8) * K, Vector3(-40, 0, 15) * K, 0.0)
+	fr.stage(Vector3(-22, 0, 8) * k, Vector3(-40, 0, 15) * k, 0.0)
 	await wait(0.5)
 	await shot("8_from_home")
 	game.to_menu()
 	game.start(Friend.Mode.HUNTER)
-	fr._place_at(Vector3(30, 0, 22) * K, 0.0)
+	fr._place_at(Vector3(30, 0, 22) * k, 0.0)
 	fr.hungry = true
 	pl.global_position = Friend.UNDER_TABLE + Vector3(-26, 0.05, -14)
 	await wait(22.0)
 	look(Friend.UNDER_TABLE + Vector3(0, 7, 0))
 	await shot("a_meal")
-	await shot("b_meal_side", Vector3(-6, 24, 34) * K, Vector3(16, 12, 14) * K)
+	await shot("b_meal_side", Vector3(-6, 24, 34) * k, Vector3(16, 12, 14) * k)
 	fr.enabled = false
 	fr.body.sit = 0.0
 	game.clock = 890.0

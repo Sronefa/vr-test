@@ -1,0 +1,333 @@
+class_name Rig
+extends Node3D
+## Moves any rigged humanoid (.vrm or .glb) the way the game's code poses its
+## placeholder. Bones are found through the VRM humanoid table when the file has
+## one, otherwise by their usual names (Mixamo, VRoid, Blender and similar).
+
+const REQUIRED := ["hips", "head", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg",
+	"rightFoot", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand"]
+## Endings left after removing the side, digits and punctuation from a bone name.
+const NAMES := {
+	"hips": ["hips", "hip", "pelvis"],
+	"neck": ["neck"],
+	"head": ["head"],
+	"UpperLeg": ["upperleg", "upleg", "thigh"],
+	"LowerLeg": ["lowerleg", "leg", "shin", "calf", "knee"],
+	"Foot": ["foot", "ankle"],
+	"UpperArm": ["upperarm", "uparm", "arm"],
+	"LowerArm": ["lowerarm", "forearm", "elbow"],
+	"Hand": ["hand", "wrist"],
+}
+const MAX_TEXTURE := 1024
+
+static var last_error := ""
+
+var skeleton: Skeleton3D
+var bones := {}
+var leg := [0.0, 0.0]  # thigh and shin length
+var arm := [0.0, 0.0]
+var torso := 0.0  # hip joints to head joint
+var ankle_height := 0.0
+var _model: Node3D
+var _to_rig := Transform3D.IDENTITY  # from skeleton space to this node
+var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such as sleeves
+var _rest := {}  # rest transform of each mapped bone, in this node's space
+
+
+## Where model files are looked for. On the headset it is a folder you can reach over USB.
+static func folders() -> PackedStringArray:
+	var out := PackedStringArray(["user://models", "res://models"])
+	if OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
+		var context = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+		var dir = context.getExternalFilesDir("models")
+		if dir != null:
+			out.insert(0, dir.getAbsolutePath())
+	return out
+
+
+## Loads friend.vrm, friend.glb, player.vrm or player.glb. Null if there is none.
+static func find(who: String) -> Rig:
+	last_error = ""
+	for folder in folders():
+		for ending: String in ["vrm", "glb"]:
+			var path: String = folder.path_join("%s.%s" % [who, ending])
+			if FileAccess.file_exists(path):
+				return open(path)
+	return null
+
+
+static func open(path: String) -> Rig:
+	var file := path.get_file()
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state) != OK:
+		last_error = "%s could not be read. Use a .vrm or .glb file." % file
+		return null
+	var scene := doc.generate_scene(state)
+	if scene == null:
+		last_error = "%s has nothing to show in it." % file
+		return null
+	var found := scene.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		last_error = "%s has no skeleton. It needs to be rigged." % file
+		scene.free()
+		return null
+	var rig := Rig.new()
+	rig._model = scene
+	rig.skeleton = found[0]
+	rig._map_bones(state)
+	var missing := REQUIRED.filter(func(b: String) -> bool: return not rig.bones.has(b))
+	if not missing.is_empty():
+		last_error = "%s: could not find these bones: %s" % [file, ", ".join(missing)]
+		rig._model = null
+		rig.free()
+		scene.free()
+		return null
+	for p in scene.find_children("*", "AnimationPlayer", true, false):
+		p.free()
+	rig.add_child(scene)
+	rig._stand_straight()
+	rig._simplify_materials()
+	return rig
+
+
+## Resizes the model so that its hip joints are `height` above its soles.
+func fit(height: float) -> void:
+	_model.transform = Transform3D(Basis.from_scale(Vector3.ONE * height / _hip_height())) * _model.transform
+	_measure()
+
+
+func _hip_height() -> float:
+	return (_rest.leftUpperLeg.origin.y + _rest.rightUpperLeg.origin.y) / 2.0
+
+
+func arm_length() -> float:
+	return arm[0] + arm[1]
+
+
+## All in this node's space. `up` runs from the hips to the neck. Arrays are left, right.
+func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Array, ankles: Array, toes: Array,
+		knees: Vector3, elbows: Vector3) -> void:
+	var torso := _frame(up, forward) * _frame(Vector3.UP, Vector3.FORWARD).inverse()
+	var mid: Vector3 = (_rest.leftUpperLeg.origin + _rest.rightUpperLeg.origin) / 2.0
+	_turn("hips", torso)
+	var origin: Vector3 = hips + torso * (_rest.hips.origin - mid)
+	var parent := skeleton.get_bone_parent(bones.hips)
+	var at := _to_rig.affine_inverse() * origin
+	if parent >= 0:
+		at = skeleton.get_bone_global_pose(parent).affine_inverse() * at
+	skeleton.set_bone_pose_position(bones.hips, at)
+	for i in 2:
+		var side: String = ["left", "right"][i]
+		_reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankles[i], leg, knees, Vector3.FORWARD)
+		_turn(side + "Foot", toes[i])
+		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hands[i], arm, elbows, Vector3.BACK)
+	_turn("head", head)
+	_follow()
+
+
+func joint(bone: String) -> Vector3:
+	return _to_rig * skeleton.get_bone_global_pose(bones[bone]).origin
+
+
+## For your own body: your eyes are inside the head, so it is folded away.
+func hide_head() -> void:
+	skeleton.set_bone_pose_scale(bones.head, Vector3.ONE * 0.001)
+
+
+## Two-bone reach. `rest_pole` is where the joint points in the rest pose.
+func _reach(upper: String, lower: String, end: String, target: Vector3, length: Array, pole: Vector3,
+		rest_pole: Vector3) -> void:
+	var a := joint(upper)
+	var middle := bend(a, target, length[0], length[1], pole)
+	var reached := a + (target - a).limit_length((length[0] + length[1]) * 0.999)
+	_aim(upper, lower, middle - a, pole, rest_pole)
+	_aim(lower, end, reached - middle, pole, rest_pole)
+
+
+static func bend(a: Vector3, b: Vector3, la: float, lb: float, hint: Vector3) -> Vector3:
+	var d := b - a
+	var dist := clampf(d.length(), absf(la - lb) + 0.001, (la + lb) * 0.999)
+	var dir := d.normalized() if d.length() > 0.0001 else Vector3.DOWN
+	var along := (la * la - lb * lb + dist * dist) / (2.0 * dist)
+	var out := sqrt(maxf(0.0, la * la - along * along))
+	var side := hint - dir * hint.dot(dir)
+	side = side.normalized() if side.length() > 0.01 else dir.cross(Vector3.RIGHT).normalized()
+	return a + dir * along + side * out
+
+
+func _aim(bone: String, child: String, dir: Vector3, pole: Vector3, rest_pole: Vector3) -> void:
+	var rest_dir: Vector3 = _rest[child].origin - _rest[bone].origin
+	_turn(bone, _frame(dir, pole) * _frame(rest_dir, rest_pole).inverse())
+
+
+## Rotates a bone away from its rest pose by `turn`, given in this node's space.
+func _turn(bone: String, turn: Basis) -> void:
+	var b: int = bones[bone]
+	var into := _to_rig.basis.orthonormalized().inverse()
+	var want: Basis = into * turn * (_rest[bone].basis as Basis).orthonormalized()
+	var parent := skeleton.get_bone_parent(b)
+	if parent >= 0:
+		want = skeleton.get_bone_global_pose(parent).basis.orthonormalized().inverse() * want
+	skeleton.set_bone_pose_rotation(b, want.orthonormalized().get_rotation_quaternion())
+
+
+static func _frame(dir: Vector3, pole: Vector3) -> Basis:
+	var y := dir.normalized()
+	var x := pole.cross(y)
+	if x.length() < 0.01:
+		x = Vector3.RIGHT.cross(y) if absf(y.x) < 0.9 else Vector3.UP.cross(y)
+	x = x.normalized()
+	return Basis(x, y, x.cross(y))
+
+
+func _map_bones(state: GLTFState) -> void:
+	var extensions: Dictionary = state.json.get("extensions", {})
+	var table := {}
+	if extensions.has("VRMC_vrm"):
+		var human: Dictionary = extensions.VRMC_vrm.humanoid.humanBones
+		for b: String in human:
+			table[b] = human[b].node
+	elif extensions.has("VRM"):
+		for b: Dictionary in extensions.VRM.humanoid.humanBones:
+			table[b.bone] = b.node
+	var nodes := state.get_nodes()
+	for b: String in table:
+		var i := skeleton.find_bone(nodes[int(table[b])].resource_name)
+		if i >= 0:
+			bones[b] = i
+	_find_helpers(state.json.get("nodes", []), nodes)
+	for i in skeleton.get_bone_count():
+		var role := guess(skeleton.get_bone_name(i))
+		if role != "" and not bones.has(role):
+			bones[role] = i
+
+
+## VRM 1.0 files can have bones that copy or aim at another bone.
+func _find_helpers(json_nodes: Array, nodes: Array[GLTFNode]) -> void:
+	for n in json_nodes.size():
+		var constraint: Dictionary = json_nodes[n].get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint", {})
+		for kind: String in constraint:
+			if kind not in ["roll", "aim", "rotation"]:
+				continue
+			var rule: Dictionary = constraint[kind]
+			var bone := skeleton.find_bone(nodes[n].resource_name)
+			var source := skeleton.find_bone(nodes[int(rule.source)].resource_name)
+			if bone < 0 or source < 0:
+				continue
+			var axis: String = rule.get("rollAxis", rule.get("aimAxis", "PositiveX"))
+			_helpers.append({
+				"kind": kind, "bone": bone, "source": source, "weight": rule.get("weight", 1.0),
+				"axis": Vector3("X" in axis, "Y" in axis, "Z" in axis) * (-1.0 if axis.begins_with("Negative") else 1.0),
+			})
+	_helpers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bone < b.bone)
+
+
+## The formulas are the ones in the VRMC_node_constraint specification.
+func _follow() -> void:
+	for h in _helpers:
+		var rest := skeleton.get_bone_rest(h.bone).basis.get_rotation_quaternion()
+		var want := rest
+		if h.kind == "aim":
+			var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(h.bone))
+			var around := parent.basis.get_rotation_quaternion()
+			var here := parent * skeleton.get_bone_pose_position(h.bone)
+			var to := here.direction_to(skeleton.get_bone_global_pose(h.source).origin)
+			want = around.inverse() * Quaternion(around * rest * (h.axis as Vector3), to) * around * rest
+		else:
+			var source_rest := skeleton.get_bone_rest(h.source).basis.get_rotation_quaternion()
+			var turned := source_rest.inverse() * skeleton.get_bone_pose_rotation(h.source)
+			if h.kind == "roll":
+				turned = rest.inverse() * source_rest * turned * source_rest.inverse() * rest
+				turned = Quaternion(h.axis, turned * (h.axis as Vector3)).inverse() * turned
+			want = rest * turned
+		skeleton.set_bone_pose_rotation(h.bone, rest.slerp(want.normalized(), h.weight))
+
+
+## The humanoid role behind a bone name such as "mixamorig_LeftUpLeg" or "thigh.L".
+static func guess(bone_name: String) -> String:
+	var cleaner := RegEx.create_from_string("[^a-z]+")
+	var words := cleaner.sub(bone_name.to_snake_case().to_lower(), " ", true).strip_edges().split(" ", false)
+	var side := ""
+	var core := ""
+	for w in words:
+		if w in ["left", "l"]:
+			side = "left"
+		elif w in ["right", "r"]:
+			side = "right"
+		elif w not in ["mixamorig", "j", "bip", "c", "def", "bone", "character", "armature"]:
+			core += w
+	for role: String in NAMES:
+		if core in NAMES[role]:
+			var middle := role == role.to_lower()
+			if middle and side == "":
+				return role
+			if not middle and side != "":
+				return side + role
+	return ""
+
+
+## Turns the model to face -Z with its soles at zero, whatever way it was made.
+func _stand_straight() -> void:
+	_measure()
+	var right: Vector3 = _rest.rightUpperLeg.origin - _rest.leftUpperLeg.origin
+	right.y = 0.0
+	var spin := Basis(Vector3.UP, right.signed_angle_to(Vector3.RIGHT, Vector3.UP))
+	_model.transform = Transform3D(spin) * _model.transform
+	_measure()
+	var middle: Vector3 = _rest.hips.origin
+	_model.position -= Vector3(middle.x, 0, middle.z)
+	_measure()
+
+
+func _measure() -> void:
+	_to_rig = Transform3D.IDENTITY
+	var node: Node = skeleton
+	while node != self and node is Node3D:
+		_to_rig = (node as Node3D).transform * _to_rig
+		node = node.get_parent()
+	for b: String in bones:
+		_rest[b] = _to_rig * skeleton.get_bone_global_rest(bones[b])
+	leg = [_apart("leftUpperLeg", "leftLowerLeg"), _apart("leftLowerLeg", "leftFoot")]
+	arm = [_apart("leftUpperArm", "leftLowerArm"), _apart("leftLowerArm", "leftHand")]
+	torso = _rest.head.origin.y - _hip_height()
+	ankle_height = _rest.leftFoot.origin.y
+
+
+func _apart(a: String, b: String) -> float:
+	return (_rest[a].origin as Vector3).distance_to(_rest[b].origin)
+
+
+## Flat cel-shaded materials and smaller textures, to suit a standalone headset.
+func _simplify_materials() -> void:
+	var done := {}
+	for node: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.extra_cull_margin = 4.0
+		for i in node.mesh.get_surface_count():
+			var mat := node.get_active_material(i) as BaseMaterial3D
+			if mat == null or done.has(mat):
+				continue
+			done[mat] = true
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			mat.metallic = 0.0
+			mat.roughness = 1.0
+			mat.normal_enabled = false
+			mat.ao_enabled = false
+			mat.metallic_texture = null
+			mat.roughness_texture = null
+			mat.albedo_texture = _shrink(mat.albedo_texture)
+			mat.emission_texture = _shrink(mat.emission_texture)
+
+
+static func _shrink(texture: Texture2D) -> Texture2D:
+	if texture == null or maxi(texture.get_width(), texture.get_height()) <= MAX_TEXTURE:
+		return texture
+	var image := texture.get_image()
+	if image.is_compressed() and image.decompress() != OK:
+		return texture
+	var by := float(MAX_TEXTURE) / maxi(image.get_width(), image.get_height())
+	image.resize(maxi(1, int(image.get_width() * by)), maxi(1, int(image.get_height() * by)), Image.INTERPOLATE_LANCZOS)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)

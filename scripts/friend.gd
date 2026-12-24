@@ -11,18 +11,30 @@ signal dropped_crumb(pos: Vector3)
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
 enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK }
 
-const K := Kitchen.K
+static var K: float:
+	get: return Kitchen.K
 const VIEW_ANGLE := 0.82  # radians either side of where she looks
-const VIEW_RANGE := 80.0 * K
-const STOMP_RANGE := 8.0 * K
+static var VIEW_RANGE: float:
+	get: return 80.0 * K
+static var STOMP_RANGE: float:
+	get: return 8.0 * K
 const WALK_FORCE := 220.0
 const STOMP_FORCE := 300.0
-const SEAT := Vector3(18, 0, 20) * K
-const UNDER_TABLE := Vector3(18, 0, 11.5) * K  # where her feet rest when she sits
-const STAND := Vector3(30, 0, 22) * K  # beside the chair
-const KNEEL := Vector3(30, 0, 12) * K  # beside the table
-const DOOR := Vector3(30, 0, 26) * K
-const FRIDGE := Vector3(28, 0, -9) * K
+static var SEAT: Vector3:
+	get: return Vector3(18, 0, 20) * K
+## Where her feet rest when she sits.
+static var UNDER_TABLE: Vector3:
+	get: return Vector3(18, 0, 11.5) * K
+## Beside the chair.
+static var STAND: Vector3:
+	get: return Vector3(30, 0, 22) * K
+## Beside the table.
+static var KNEEL: Vector3:
+	get: return Vector3(30, 0, 12) * K
+static var DOOR: Vector3:
+	get: return Vector3(30, 0, 26) * K
+static var FRIDGE: Vector3:
+	get: return Vector3(28, 0, -9) * K
 const SNACK_TIME := 45.0
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
@@ -459,7 +471,7 @@ func _search_on() -> void:
 		var r: Rect2 = c.rect
 		var g := Vector2(body.ground.x, body.ground.z).clamp(r.position, r.end)
 		var p := Vector3(g.x, 0.5, g.y)
-		if _flat(p).length() < 70.0 and p.distance_to(suspicion.last_known) > 8.0:
+		if _flat(p).length() < 25.0 * K and p.distance_to(suspicion.last_known) > 3.0 * K:
 			near.append(p)
 	if sees_player > 0.0:
 		say("I can wait~")
@@ -615,7 +627,7 @@ func _reach(dt: float) -> void:
 	# Fast from above, slower and more careful near the floor.
 	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6))
 	var shoulder := body.right_shoulder()
-	_hand = shoulder + (_hand - shoulder).limit_length(FriendBody.ARM * 2.0 * K)
+	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length())
 	_hand.y = maxf(_hand.y, 0.9 * K)
 	body.reach_point = _hand
 	if _hand.distance_to(player.global_position + Vector3(0, 0.6, 0)) < 1.4 * K and player.active:
@@ -920,9 +932,9 @@ func _clean(dt: float) -> void:
 	if not left.is_empty():
 		goal = left[0].global_position
 	goal.y = 0.9 * K
-	_hand = _hand.move_toward(goal, dt * 13.0)
+	_hand = _hand.move_toward(goal, dt * 4.5 * K)
 	var shoulder := body.right_shoulder()
-	var stretched := shoulder + (_hand - shoulder).limit_length(FriendBody.ARM * 2.0 * K)
+	var stretched := shoulder + (_hand - shoulder).limit_length(body.arm_length())
 	stretched.y = maxf(stretched.y, 0.9 * K)
 	body.reach_point = stretched
 	body.look_at_point = stretched
