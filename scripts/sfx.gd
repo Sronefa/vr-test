@@ -27,6 +27,11 @@ func _ready() -> void:
 			return rng.randf_range(-1.0, 1.0) * snap + sin(TAU * 90.0 * t) * exp(-12.0 * t) * 0.5),
 		"slap": _synth(0.25, func(t: float) -> float: return rng.randf_range(-1.0, 1.0) * exp(-22.0 * t)),
 		"pop": _synth(0.15, func(t: float) -> float: return sin(TAU * (500.0 + 1500.0 * t) * t) * exp(-20.0 * t) * 0.6),
+		"sneeze": _synth(0.9, func(t: float) -> float:
+			return rng.randf_range(-1.0, 1.0) * exp(-5.0 * t) + sin(TAU * (320.0 - 180.0 * t) * t) * exp(-9.0 * t) * 0.6),
+		"burp": _synth(1.1, func(t: float) -> float:
+			return sin(TAU * 70.0 * t) * signf(sin(TAU * 31.0 * t)) * sin(PI * t / 1.1) * 0.7 + rng.randf_range(-0.12, 0.12)),
+		"buzz": _synth(1.2, func(t: float) -> float: return signf(sin(TAU * 150.0 * t)) * 0.4 * float(fmod(t, 0.4) < 0.28)),
 		"heart": _synth(0.9, func(t: float) -> float:
 			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
 		"breath": _synth(2.4, func(t: float) -> float:

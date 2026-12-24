@@ -37,6 +37,9 @@ var still_time := 0.0  # how long the player has been lying still
 var carry := Carry.new()
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
+var riding := false  # holding on to her clothes
+var glued := false  # under her sole
+var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
 var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
@@ -128,6 +131,9 @@ func put(pos: Vector3, yaw: float) -> void:
 	slick = 0.0
 	stuck = 0.0
 	sticky = 0.0
+	riding = false
+	glued = false
+	in_gum = false
 	push = Vector3.ZERO
 	global_position = pos
 	velocity = Vector3.ZERO
@@ -265,14 +271,15 @@ func _physics_process(dt: float) -> void:
 	_eat(dt)
 	_breathe(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
-	if is_pinned:
+	if is_pinned or glued:
 		return
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
 	if prone:
 		prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
 			if prone_dir.dot(facing()) > -0.95 else facing()
-	_recentre()
+	if not riding:
+		_recentre()
 	_turn()
 	if _climb(dt):
 		return
@@ -817,6 +824,7 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("smell", mind.smell * 0.5, Color(0.36, 0.38, 0.08))
 	fx.set_layer("mind", clampf(1.0 - mind.level / 50.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
+	fx.set_layer("ride", 0.45 if riding else 0.0)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
 	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
 		dread * 5.0, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))

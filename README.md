@@ -84,6 +84,9 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 - The hob and the oven door are hot around meals, and the towel hangs over the oven.
 - The bathroom door opens for her and falls shut behind her. Crawl under it, and never stand in its way.
 - Gum on the floor holds your foot until you yank yourself loose, which she can hear. A nail clipping cuts it quickly. Clippings also cut bare feet.
+- A gummy or sweaty foot can take you along, glued to her sole. Every step hurts. Yank your arms to tear loose before she looks.
+- "Ah... ah..." means a sneeze is coming. Get under something, or lie down.
+- Every third day is laundry day. The basket in the bathroom is a fine hiding place until then.
 - Her patience, hearing, sight and favourite trick are rolled for every run (`Friend.roll_traits()`).
 
 ## Controls
@@ -104,6 +107,8 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | Carry a grape or biscuit | Grip it with both hands | Both mouse buttons |
 | Hang up a hair to climb | Throw it at one of the brass pins on the furniture | Same |
 | Climb any wall for 45 seconds | Press a piece of gum between your hands | Hold E |
+| Ride along with her | Grip the loose threads that hang from her trousers behind the heel. It costs strength each step, and she may feel you | Same |
+| Use her phone | Touch the keys with your hand. Scraps of paper around the house show the code. It tells her plans for the day and orders snacks | Look at a key and click |
 | Pull free when pinned | Yank your hands | Shake the mouse |
 | Restart after an ending | A | R |
 
@@ -128,6 +133,8 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/rig.gd` | Loads and moves your character models |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/bathroom.gd`, `swing_door.gd` | The bathroom and its door |
+| `scripts/accidents.gd` | Riding her, sticking to her sole, sneezes and burps |
+| `scripts/phone.gd` | Her phone and its code |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |
 
 The surfaces of the house use `shaders/room.gdshader` (paint, wood, tiles, metal, cloth, paper), made with `Toon.room()`. There are no real-time shadows: `Kitchen._paint_floor()` draws them, and the sunlight, into one small texture when the room is built. Still objects are merged into one mesh per material.
@@ -141,7 +148,7 @@ godot --headless --import
 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 ```
 
-Add `-- a`, `-- b`, `-- c` or `-- d` to run one part. The parts can run at the same time.
+Add `-- a`, `-- b`, `-- c`, `-- d` or `-- f` to run one part. The parts can run at the same time.
 
 ## Pico notes
 

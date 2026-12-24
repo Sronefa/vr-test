@@ -12,7 +12,10 @@ const MEALS := [0.04, 0.3, 0.6]
 const BEDTIME := 0.8
 const SNACK := 0.9
 var _cut_wait := 0.0
-var _in_gum := false
+const LAUNDRY := 0.2  # every third day
+const LAUNDRY_DAYS := 3
+var accidents := Accidents.new()
+var _groceries := false
 const VACUUM := 0.45  # every other day
 const SPILL := 0.36
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
@@ -83,6 +86,10 @@ func _ready() -> void:
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
 	player.consumed.connect(_on_consumed)
 	player.hinted.connect(hint)
+	add_child(accidents)
+	accidents.setup(friend, player, kitchen, sfx)
+	friend.took_laundry.connect(_on_laundry)
+	kitchen.phone.ordered.connect(func() -> void: _groceries = true)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
 	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("biscuit" if randf() < 0.1 else "crumb", pos)))
@@ -167,7 +174,10 @@ func start(mode: Friend.Mode) -> void:
 	player.active = true
 	player.health.died.connect(_on_died)
 	kitchen.settle()
-	_in_gum = false
+	accidents.reset()
+	_groceries = false
+	kitchen.laundry.visible = true
+	kitchen.phone.reset("%04d" % (randi() % 10000))
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -203,6 +213,10 @@ func _physics_process(dt: float) -> void:
 				friend.peckish = true
 			if day % 2 == 0 and _reaches(VACUUM, dt):
 				friend.dusty = true
+			if day % LAUNDRY_DAYS == 0 and _reaches(LAUNDRY, dt):
+				friend.washing = true
+			if day % LAUNDRY_DAYS == LAUNDRY_DAYS - 1 and _reaches(0.7, dt):
+				friend.say("Laundry day tomorrow. Yay.", 5.0)
 			if _reaches(SPILL, dt):
 				kitchen.spill(Vector3(randf_range(-28.0, -12.0), 0, randf_range(-14.0, -9.0)) * Kitchen.K, 3.0 * Kitchen.K, 0.85, 260.0, Color("bfe9ff"))
 			clock += dt
@@ -280,6 +294,12 @@ func _lay_out_food() -> void:
 		_add_item("water", p)
 	for p: Vector3 in kitchen.smells.sweat_spots():
 		_add_item("sweat", p)
+	kitchen.laundry.visible = true
+	if _groceries:
+		# A torn bag by the front door. She doesn't remember ordering it.
+		_groceries = false
+		for i in 4:
+			_add_item(["cheese", "biscuit", "sugar", "cheese"][i], Vector3(27.0 + 1.6 * i, 0, 24.0 - i % 2) * Kitchen.K + Vector3(0, 0.5, 0))
 
 
 func _on_consumed(kind: String) -> void:
@@ -314,6 +334,8 @@ func _smell(dt: float) -> void:
 	player.smell_from = friend.nearest_foot(player.head())
 	if captivity != null:
 		strongest = 0.0
+	else:
+		strongest = maxf(strongest, accidents.smell(player.head()))
 	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smells.at(player.head())
 	if things.strength > strongest:
 		strongest = things.strength
@@ -335,8 +357,15 @@ func _smell(dt: float) -> void:
 func _hazards(dt: float) -> void:
 	kitchen.dry(dt)
 	player.slick = kitchen.slick_at(player.global_position)
-	player.push = friend.suction(player.global_position)
-	if player.push != Vector3.ZERO:
+	accidents.tick(dt)
+	kitchen.phone.tick(dt, player, friend, _plans)
+	var wind := accidents.wind(player.global_position)
+	if wind != Vector3.ZERO:
+		for i in _items:
+			if is_instance_valid(i) and i.holder == null:
+				i.apply_central_force(accidents.wind(i.global_position) * i.mass * 2.0)
+	player.push = friend.suction(player.global_position) + wind
+	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:
 		var gap := (friend.nozzle_mouth() - player.global_position) * Vector3(1, 0, 1)
 		if gap.length() < 1.3 * Kitchen.K and not kitchen.is_covered(player.global_position):
 			player.health.damage(BodyHealth.Part.THORAX, 999.0, "the vacuum cleaner")
@@ -356,18 +385,50 @@ func _hazards(dt: float) -> void:
 			_burn(leg, kitchen.heat_at(player.global_position), dt)
 
 
+## The clothes go into the washing machine, with everything between them.
+func _on_laundry() -> void:
+	kitchen.laundry.visible = false
+	for i in _items:
+		if is_instance_valid(i) and i.holder == null and Bathroom.in_basket(i.global_position):
+			i.queue_free()
+	if Bathroom.in_basket(player.global_position):
+		player.health.die_of("the washing machine")
+
+
+## What her phone says about the rest of the day.
+func _plans() -> String:
+	var out := []
+	for meal: float in MEALS:
+		out.append([meal, "eat"])
+	out.append([BEDTIME, "bed"])
+	if day % 2 == 0:
+		out.append([VACUUM, "vacuum"])
+	if day % LAUNDRY_DAYS == 0:
+		out.append([LAUNDRY, "laundry"])
+	out.sort()
+	var lines := ["TODAY"]
+	for plan: Array in out:
+		var minutes := ceili((plan[0] * Needs.DAY - clock) / 60.0)
+		if minutes > 0:
+			lines.append("%s in %d min" % [plan[1], minutes])
+	return "\n".join(lines)
+
+
 ## Gum, nail clippings, and hairs that catch on a pin.
 func _sticky_and_sharp(dt: float) -> void:
 	_cut_wait -= dt
 	if player.is_on_floor():
 		var gum := kitchen.gum_at(player.global_position)
-		if not gum.is_empty():
-			if player.stuck <= 0.0 and not _in_gum:
-				_in_gum = true
+		if gum.is_empty() and not player.glued:
+			player.in_gum = false
+			player.stuck = 0.0
+		elif not gum.is_empty():
+			if player.stuck <= 0.0 and not player.in_gum:
+				player.in_gum = true
 				player.stuck = 1.0
 				hint("Stuck in gum! Yank your arms to tear loose.", 4.0)
 			elif player.stuck <= 0.0:
-				_in_gum = false
+				player.in_gum = false
 				kitchen.take_gum(gum)
 				_add_item("gum", player.global_position + player.facing() * 0.6 + Vector3(0, 0.3, 0))
 	for i in _items:
@@ -483,6 +544,7 @@ func _save_run() -> void:
 	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "traits", friend.traits)
 	f.set_value("run", "hairs", kitchen.hung())
+	f.set_value("run", "code", kitchen.phone.code)
 	f.set_value("run", "carry", player.carry.to_dict())
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
@@ -514,6 +576,7 @@ func resume() -> void:
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	friend.traits = f.get_value("run", "traits", friend.traits)
+	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
 		kitchen.hang_hair(i)
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})

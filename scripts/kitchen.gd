@@ -48,6 +48,8 @@ const SPOTS := [
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
 var door: SwingDoor
+var phone: Phone
+var laundry := Node3D.new()  # what lies in the basket
 ## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
 var hooks: Array[Dictionary] = []
 var gums: Array[Dictionary] = []
@@ -81,6 +83,11 @@ func _ready() -> void:
 	_merge_meshes()
 	door = SwingDoor.new()
 	add_child(door)
+	Bathroom.fill_basket(laundry)
+	add_child(laundry)
+	phone = Phone.new()
+	add_child(phone)
+	phone.lay_scraps(self)
 	# Under the sink it is always wet, and there is a smear of oil beside the hob.
 	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
 	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))

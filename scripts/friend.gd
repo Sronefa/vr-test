@@ -9,7 +9,7 @@ signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY }
 
 static var K: float:
 	get: return Kitchen.K
@@ -97,6 +97,9 @@ var knows := false
 var _just_recognised := false
 var hungry := false
 var sleepy := false  # bedtime: she leaves the kitchen
+signal took_laundry
+var accidents: Accidents
+var washing := false  # laundry day: she is about to fetch the basket
 var dusty := false  # time to vacuum
 var _lane := 0
 var _nozzle: Node3D
@@ -184,6 +187,7 @@ func reset(new_mode: Mode) -> void:
 	sleepy = false
 	peckish = false
 	dusty = false
+	washing = false
 	_sneak_in = -1.0
 	_appear(FRIDGE)
 	crumbs.clear()
@@ -366,6 +370,7 @@ func _think(dt: float) -> void:
 		State.AWAY: _stay_away(dt)
 		State.SNACK: _snack(dt)
 		State.VACUUM: _vacuum(dt)
+		State.LAUNDRY: _laundry(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -399,7 +404,7 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		_set_state(State.INVESTIGATE)
-	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM]:
+	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY]:
 		_set_state(State.INVESTIGATE)
 
 
@@ -412,7 +417,7 @@ func _set_state(s: State) -> void:
 	if s != State.VACUUM and _nozzle != null:
 		_nozzle.visible = false
 		sfx.set_loop(sfx.motor, false)
-	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM]:
+	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY]:
 		body.reach_point = null
 	if s == State.ROUTINE:
 		_path.clear()
@@ -443,6 +448,12 @@ func _routine(dt: float) -> void:
 		_path.clear()
 		say("Ugh, dust everywhere. Vacuum time~")
 		_set_state(State.VACUUM)
+		return
+	if washing and _swing_foot < 0:
+		washing = false
+		say("Right. Laundry.")
+		_set_state(State.LAUNDRY)
+		_path = kitchen.path(body.ground, Bathroom.AT_BASKET * K)
 		return
 	var spot: Dictionary = Kitchen.SPOTS[_spot]
 	if _spot == 1 and _path.is_empty():
@@ -829,6 +840,31 @@ func _snack(dt: float) -> void:
 		_go_away()
 
 
+# --- Laundry --------------------------------------------------------------
+
+## She walks to the basket and rummages for a moment before she takes everything.
+func _laundry(dt: float) -> void:
+	if not _path.is_empty():
+		_time = 0.0
+		body.look_at_point = body.ground + (_forward() * 30.0 + Vector3(0, 12, 0)) * K
+	_walk(dt, 8.0 * K)
+	if not _path.is_empty():
+		return
+	_face(Bathroom.BASKET * K, dt)
+	body.look_at_point = (Bathroom.BASKET + Vector3(0, 8, 0)) * K
+	if _time > 1.5:
+		body.reach_point = (Bathroom.BASKET + Vector3(-1.5, 13.0 + 2.0 * sin(_time * 3.0), 0)) * K
+	if _time > 7.0:
+		say("Everything in. Sixty degrees~")
+		took_laundry.emit()
+		_set_state(State.ROUTINE)
+
+
+## A moment in which her feet do no harm.
+func forgive(seconds: float) -> void:
+	_grace = maxf(_grace, seconds)
+
+
 # --- Vacuuming ------------------------------------------------------------
 
 ## Up and down the open floor. The motor drowns out every other sound, yours too.
@@ -1182,9 +1218,11 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	if not hush:
 		sfx.play("slap", pos, -2.0 if heavy else -11.0, rng.randf_range(0.5, 0.6))  # skin on tiles
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
-	if _grace > 0.0:
+	if _grace > 0.0 or (accidents != null and accidents.foot_down(i)):
 		return
 	if not player.take_foot(pos, body.foot_yaw[i], force, "her bare foot" if heavy else "stepped on"):
+		return
+	if accidents != null and accidents.sticks(i, heavy):
 		return
 	_stomp_foot = i
 	_path.clear()

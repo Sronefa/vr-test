@@ -9,7 +9,8 @@ const TOP := -14.0
 const BOTTOM := 30.0
 const DRAIN := Vector3(76, 0.36, -4)
 const SHELF := 9.4  # where the ointment stands
-const CREAM := Color("eef6f4")
+const BASKET := Vector3(78, 0, 23)
+const AT_BASKET := Vector3(68, 0, 15.5)
 
 
 static func build(k: Kitchen) -> ShaderMaterial:
@@ -113,7 +114,13 @@ static func _shower(k: Kitchen) -> void:
 static func _rest(k: Kitchen) -> void:
 	var s := Kitchen.K
 	var cane := Toon.room(Toon.Kind.CLOTH, Color("d9a066"), Color("b97a45"), 0.7)
-	k.big(Vector3(78, 0, 23), Vector3(10, 13, 10), cane)
+	# Hollow, with a broken spot in the front that you can crawl through.
+	for z: float in [-4.75, 4.75]:
+		k.big(BASKET + Vector3(0, 0, z), Vector3(10, 13, 0.5), cane)
+		k.big(BASKET + Vector3(-4.75, 0, z / 2.0 + signf(z) * 0.12), Vector3(0.5, 13, 4.5), cane)
+	k.big(BASKET + Vector3(4.75, 0, 0), Vector3(0.5, 13, 9), cane)
+	k.big(BASKET + Vector3(-4.75, 0.35, 0), Vector3(0.5, 12.65, 0.5), cane)
+	k._cover(Rect2(73.0 * s, 18.0 * s, 10.0 * s, 10.0 * s), 13.0 * s, Vector3(-1, 0, 0))
 	k.deco(Toon.bevel(Vector3(10.8, 1, 10.8), Toon.room(Toon.Kind.WOOD, Kitchen.WOOD, Color("a9683a"))), Vector3(78, 13.4, 23))
 	k._keep_off(73, 18, 10, 10)
 	var plate := Toon.room(Toon.Kind.PAINT, Color("b9c7f0"))
@@ -152,3 +159,21 @@ static func supplies() -> Array:
 		["nail", Vector3(62, 0, 19) * s + up],
 		["nail", Vector3(70, 0, 16) * s + up],
 	]
+
+
+## Soft heaps of clothes. Hiding between them is warm, dark and a bad idea on laundry day.
+static func fill_basket(pile: Node3D) -> void:
+	var k := Kitchen.K
+	pile.position = BASKET * k
+	var colors := [Color("ff9eb5"), Color("7cc6b8"), Color("8fb7ff"), Color("ffd36a"), Color("f4f6ff"), Color("b59cff")]
+	for i in 9:
+		var a := i * 2.4
+		var heap := Toon.ball(1.0, Toon.room(Toon.Kind.CLOTH, colors[i % 6], Color.WHITE, 0.6 if i % 3 == 0 else 0.0))
+		heap.scale = Vector3(1.9, 0.9 + 0.3 * (i % 3), 1.7) * k
+		heap.position = Vector3(1.6 + 1.3 * cos(a), 0.4 + 0.28 * i, 2.4 * sin(a)) * k
+		pile.add_child(heap)
+
+
+static func in_basket(p: Vector3) -> bool:
+	var d := (p / Kitchen.K - BASKET).abs()
+	return d.x < 4.9 and d.z < 4.9 and p.y < 13.0 * Kitchen.K

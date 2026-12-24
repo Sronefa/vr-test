@@ -178,7 +178,7 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give a letter from "a" to "f" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "g" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
@@ -193,6 +193,8 @@ func _run_scene() -> void:
 		await _sizes()
 	if part in ["", "d"]:
 		await _gear()
+	if part in ["", "f"]:
+		await _mishaps()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -587,6 +589,14 @@ func _sizes() -> void:
 	kept.load(game.SETTINGS)
 	check(kept.get_value("player", "size_cm") == 4.5, "the chosen size is remembered")
 	await _swap_looks()
+	if had.is_empty():
+		DirAccess.remove_absolute(game.SETTINGS)
+	else:
+		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
+	# Back to the main size for whatever runs next.
+	game.set_size(3.0)
+	await wait(0.5)
+	game = current_scene
 	if had.is_empty():
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
@@ -1254,3 +1264,142 @@ func _bathroom() -> void:
 	pl.velocity = Vector3(2, 0, 0)
 	await wait(0.1)
 	check(pl.health.bleed[P.L_LEG] + pl.health.bleed[P.R_LEG] > 0, "stepping on a nail clipping cuts")
+
+
+func _food_count() -> int:
+	return game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and not i.is_queued_for_deletion() and i.is_food()).size()
+
+
+## Holding on to her, sticking to her, her sneezes, laundry day and her phone.
+func _mishaps() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var ac: Accidents = game.accidents
+	var s := Kitchen.K
+	var open := Vector3(-28, 0.05, 0)
+
+	# A ride to the bathroom.
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	pl.flat = false
+	fr.reset(Friend.Mode.HUNTER)
+	fr.rng.seed = 5
+	ac.rng.seed = 5
+	fr._place_at(Vector3(28, 0, 21) * s, 0.0)
+	await wait(0.1)
+	pl.global_position = fr.body.feet[0] + Vector3(0, 0.05, 2.7 * s)
+	await wait(0.05)
+	for h in pl.hands:
+		h.global_position = Vector3(pl.global_position.x - 0.15 + 0.3 * h.index, 1.6, fr.body.feet[0].z + 2.2 * s)
+	await physics_frame
+	for h in pl.hands:
+		h.forced_grip = true
+	await wait(0.05)
+	check(ac.riding == 0 and pl.riding, "you can hold on to the loose threads of her trousers")
+	pl.health.stamina_modifiers["test"] = 1.0
+	fr._spot = 6
+	fr._path = k.path(fr.body.ground, Kitchen.SPOTS[6].pos * s)
+	fr._wait = 30.0
+	var t := 0.0
+	while t < 20.0 and ac.riding >= 0 and not fr._path.is_empty():
+		await physics_frame
+		fr.suspicion.calm()
+		t += 1.0 / 72
+	check(pl.global_position.x > 42.0 * s and not pl.health.dead, "and ride along into the bathroom (%.0f s, stamina %.0f)" % [t, pl.health.stamina])
+	for h in pl.hands:
+		h.forced_grip = false
+	await wait(0.2)
+	check(ac.riding < 0 and not pl.riding and pl.collision_mask & Layers.FOOT != 0, "letting go ends the ride")
+
+	# Glued to her sole.
+	await fresh(Friend.Mode.HUNTER, open)
+	fr.reset(Friend.Mode.CLUELESS)
+	fr._place_at(open + Vector3(3, 0, 5), 0.0)
+	pl._set_prone(true, Vector3.FORWARD)
+	ac.glue(0)
+	ac._limit = 100
+	pl.health.hp.fill(400.0)
+	fr._path = k.path(fr.body.ground, Vector3(-8, 0, 10) * s)
+	fr._spot = 3
+	await wait(3.0)
+	check(pl.glued and ac._steps > 0 and pl.global_position.distance_to(fr.body.feet[0]) < 6.5, "stuck to her sole you go where she goes (%d steps)" % ac._steps)
+	check(pl.health.hp.min() < 400.0, "and every step hurts")
+	t = 0.0
+	while pl.glued and t < 15.0:
+		pl.hands[0].position.y += 0.05 * sin(t * 12.0)
+		await physics_frame
+		t += 1.0 / 72
+	check(not pl.glued and t > 2.0, "you can tear yourself off (%.1f s)" % t)
+	await wait(0.1)
+	check(pl.global_position.y < 6.0 and not pl.is_pinned, "and drop to the floor")
+
+	# Sneeze and burp.
+	await fresh(Friend.Mode.HUNTER, open)
+	fr._place_at(open + Vector3(0, 0, 40), 0.0)
+	await wait(0.2)
+	ac.sneeze()
+	await wait(0.1)
+	check(pl.prone and pl.push.length() > 5.0, "her sneeze blows you over (%.0f m/s)" % pl.push.length())
+	check(ac.wind(Kitchen.HOME) == Vector3.ZERO and ac.wind(fr.body.ground + Vector3(0, 0, 20)) == Vector3.ZERO, "but not behind a wall or behind her")
+	await wait(1.0)
+	check(pl.push == Vector3.ZERO, "and is over in a second")
+	ac.burp()
+	check(ac.smell(open) > 0.3 and ac.smell(Kitchen.HOME + Vector3(-300, 0, 0)) == 0.0, "a burp stinks")
+
+	# Laundry day.
+	for hiding: bool in [true, false]:
+		await fresh(Friend.Mode.HUNTER, Vector3(71, 0, 23) * s)
+		pl.flat = true
+		if hiding:
+			pl._set_prone(true, Vector3.RIGHT)
+			await wait(0.1)
+			check(not pl.test_move(pl.global_transform, Vector3(4.0 * s, 0, 0)), "a hole in the basket lets you crawl in")
+			pl.global_position.x = 75.0 * s
+			check(k.is_covered(pl.global_position), "it is a place to hide")
+		else:
+			pl.global_position = Kitchen.HOME
+		fr.reset(Friend.Mode.HUNTER)
+		fr._place_at(Vector3(63, 0, 15) * s, 0.0)
+		fr.washing = true
+		t = 0.0
+		while t < 25.0 and k.laundry.visible:
+			await physics_frame
+			t += 1.0 / 72
+		check(not k.laundry.visible and pl.health.dead == hiding, "on laundry day you go into the machine" if hiding else "and nothing happens to you elsewhere")
+
+	# Her phone.
+	await fresh(Friend.Mode.HUNTER, Phone.PLACE * s + Vector3(0, 1.0, 5))
+	pl.flat = false
+	var ph := k.phone
+	ph.reset("4071")
+	check("4 _ _ _" in ph._notes[0].text and "_ _ _ 1" in ph._notes[3].text, "scraps of paper hold the code")
+	await wait(0.3)
+	check(pl.global_position.y > 15.0 * s, "you can stand on it")
+	for key: String in ["1", "1", "1", "1", "OK"]:
+		await _tap(pl, ph, key)
+	check(not ph.open, "a wrong code does nothing")
+	for key: String in ["4", "0", "7", "1", "OK"]:
+		await _tap(pl, ph, key)
+	check(ph.open, "the right one opens it")
+	await _tap(pl, ph, "1")
+	check("eat in" in ph._screen.text and "bed in" in ph._screen.text, "it knows her plans")
+	await _tap(pl, ph, "2")
+	await _tap(pl, ph, "OK")
+	game._lay_out_food()
+	var with := _food_count()
+	await wait(0.1)
+	game._lay_out_food()
+	check(with == _food_count() + 4, "ordered snacks come the next morning, once")
+	ph.reset("4071")
+	for n in 3:
+		await _tap(pl, ph, "OK")
+	check(ph._locked > 0.0, "three wrong tries lock it, loudly")
+	pl.flat = true
+
+
+func _tap(pl: Player, ph: Phone, key: String) -> void:
+	for k: Dictionary in ph._keys:
+		if k.key == key:
+			for up: float in [0.5, 0.05, 0.05, 0.5]:
+				pl.hands[1].global_position = ph.to_global(k.pos + Vector3(0, up, 0))
+				await physics_frame
