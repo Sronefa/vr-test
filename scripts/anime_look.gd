@@ -5,6 +5,8 @@ extends RefCounted
 
 const SHADER := preload("res://shaders/anime.gdshader")
 const OUTLINE := preload("res://shaders/anime_outline.gdshader")
+## Skin ridges across the second UV map: one every 0.5 mm on a map 55 cm wide.
+const FOOT_RIDGES := 1103.0
 enum Kind { CLOTH, SKIN, FACE, HAIR, METAL, EYES }
 const WORDS := {
 	Kind.EYES: ["iris", "eye", "teeth", "tongue", "mouth"],
@@ -48,6 +50,7 @@ func convert(from: BaseMaterial3D) -> Material:
 			if from.normal_texture != null:
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
+				m.set_shader_parameter("ridge_count", FOOT_RIDGES)
 		Kind.HAIR:
 			m.set_shader_parameter("half_shadow", Color("dcc3bd"))
 			m.set_shader_parameter("deep_shadow", Color("b596a6"))
