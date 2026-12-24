@@ -176,10 +176,10 @@ func _harm() -> void:
 	for mode: int in [Friend.Mode.CLUELESS]:
 		await fresh(mode, Kitchen.HOME)
 		fr.reset(mode)
+		game.clock = 0.65 * Needs.DAY  # between meals and bedtime
 		var visited := {}
 		var stretch := 0.0
 		for i in 72 * 150:
-			fr.hungry = false  # meals are tested on their own
 			await physics_frame
 			if fr._path.is_empty():
 				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos * Kitchen.K)
