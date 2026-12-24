@@ -315,11 +315,15 @@ func _lay_out_food() -> void:
 
 func _on_consumed(kind: String) -> void:
 	player.needs.consume(kind)
+	if captivity != null:
+		captivity.owning.swallowed(kind)
+	var sick := player.needs.risk(kind, randf())
 	if Mind.VILE.has(kind):
 		player.mind.hurt(Mind.VILE[kind])
-		hint({"sweat": "Salt. Her salt. You drink it anyway.", "grime": "You try not to think about where she walked."}[kind], 4.0)
+		hint("Grit and sweat. Your stomach turns." if sick else {"leftover": "Soft. Warm. Already chewed.", "solecrumb": "It tastes of her foot.",
+			"saliva": "Thick and warm. It goes down slowly.", "sweat": "Salt. Her salt. You drink it anyway.", "grime": "You try not to think about where she walked."}[kind], 4.0)
 		return
-	if player.needs.risk(kind, randf()):
+	if sick:
 		hint("That was rotten. Your stomach turns.", 4.0)
 		return
 	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet."}.get(kind, "Crunchy."), 2.0)

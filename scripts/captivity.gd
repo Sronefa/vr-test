@@ -7,10 +7,12 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists"],
-	Mood.BORED: ["squeeze", "taste", "tease", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists"],
-	Mood.ANGRY: ["crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease"],
+	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists"],
+	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper"],
 }
+const TEASE_EVERY := 4  # visits at most between two times she shows you her feet
+const FEED_EVERY := 3  # visits at most without food, once you need it
 const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
 const WARNING := {
@@ -63,6 +65,8 @@ var _marks: Array[Node3D] = []
 var _coming := false  # her steps are coming back
 var _gone := false
 var _stepped := 0.0  # how far she has backed away from the counter with you
+var _stare := 0.0  # how long her feet have held your eyes
+var _since := {tease = 2, food = 0}  # visits since the last one
 var _reek := 0.6  # how bad it is in there this time
 
 
@@ -91,6 +95,7 @@ func _part(what: String) -> Owning:
 
 
 func _exit_tree() -> void:
+	_p.fx.set_layer("tease", 0.0)
 	for p: Owning in [owning, games, punishments]:
 		p.clear()
 	_f.body.foot_lay[1] = null
@@ -197,6 +202,9 @@ func _build_jar() -> void:
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
 func smell(pos: Vector3) -> Dictionary:
+	if act == "tease" and not _p.mind.broken:
+		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
+		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
 	if act in ["scrub", "lick", "tease", "wipe"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
@@ -279,6 +287,11 @@ func choose() -> String:
 		return due
 	if games.insists():
 		return Games.GAMES[randi() % Games.GAMES.size()]
+	if _since.tease >= TEASE_EVERY:
+		return "tease"
+	var level: Dictionary = _p.needs.level
+	if _since.food >= FEED_EVERY and minf(level.food, level.water) < 35.0:
+		return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
 	var mood := Mood.FINE
 	if anger > 0.55:
 		mood = Mood.ANGRY
@@ -291,7 +304,6 @@ func choose() -> String:
 func _possible(what: String) -> bool:
 	match what:
 		"scrub", "lick": return _f.dirt > 0.15
-		"tease": return learned
 		"jar", "shoe": return place != ("jar" if what == "jar" else "boot")
 	var part := _part(what)
 	return part == null or part.possible(what)
@@ -300,6 +312,9 @@ func _possible(what: String) -> bool:
 func start(what: String) -> void:
 	act = what
 	last_act = what
+	_since.tease = 0 if what == "tease" else _since.tease + 1
+	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
+	_stare = 0.0
 	time = 0.0
 	_done = 0.0
 	_struggle = 0.0
@@ -336,6 +351,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		_f.say("Oh? Your eyes went all funny. Is it the smell?", 5.0)
 	if _part(was) != null:
 		_part(was).clear()
+	_p.fx.set_layer("tease", 0.0)
 	_f.body.foot_lay[1] = null
 	_f.body.reach_point = null
 	if _f.body.rig != null:
@@ -537,10 +553,9 @@ func _run_tease(dt: float) -> void:
 	if time < 3.0:
 		return
 	_f.body.toe_grip[1] = 0.5 + 0.5 * sin(time * 2.0)
-	var toward := (_sole_centre() - _p.head()).normalized()
-	var looking := -_p.camera.global_basis.z.dot(toward) > 0.6 and not eyes_covered()
-	if looking:
-		_p.mind.hurt(6.0 * dt)
+	if time - dt < 3.0 and _order != "walk":
+		_game.hint("Her feet pull at your eyes.\nLook away, or cover your eyes.", 5.0)
+	_be_drawn_in(dt)
 	if _p.mind.broken:
 		# You walk, whether you want to or not. Slowly, and only forward.
 		if _order != "walk":
@@ -557,6 +572,36 @@ func _run_tease(dt: float) -> void:
 	elif time > 15.0:
 		_f.say("Hmph. Stubborn." if _p.mind.level > 30.0 else "You looked. I saw you looking.", 3.0)
 		_finish(-0.1 if _p.mind.level > 30.0 else -0.4, 0.1)
+
+
+## Every moment you look costs you more of your mind. It stops when you look away.
+func _be_drawn_in(dt: float) -> void:
+	var before := _stare
+	if looking_at_sole():
+		_stare += dt
+		_p.mind.hurt(lerpf(5.0, 12.0, minf(1.0, _stare / 4.0)) * dt)
+		if int(_stare / 0.6) != int(before / 0.6):
+			_game.sfx.play("heart", _p.head(), -2.0, 1.0 + 0.1 * minf(_stare, 4.0))
+			for h in _p.hands:
+				h.buzz(0.5, 0.1)
+		if before < 1.5 and _stare >= 1.5 and not _p.mind.broken:
+			_f.say("Caught you looking.", 2.5)
+	else:
+		_stare = maxf(0.0, _stare - dt * 4.0)
+	_p.fx.set_layer("tease", 0.8 * minf(1.0, _stare / 4.0), Color(0.3, 0.06, 0.28))
+
+
+## Where your head points: at the sole in front of you, or past it.
+func looking_at_sole() -> bool:
+	if eyes_covered():
+		return false
+	var from := _p.head()
+	var way := -_p.camera.global_basis.z
+	var centre := _sole_centre()
+	if way.x > -0.05:
+		return false
+	var at := from + way * maxf(0.0, (centre.x - from.x) / way.x) - centre
+	return absf(at.y) < 1.1 * Kitchen.K and absf(at.z) < 2.6 * Kitchen.K
 
 
 ## A spot in front of her face, in layout units from her eyes.

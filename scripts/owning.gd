@@ -2,9 +2,9 @@ class_name Owning
 extends RefCounted
 ## The part of being kept where she marks you as hers: she soils you, ties a bell or a
 ## collar on you, dresses you up over your clothes, takes you for a walk on a thread,
-## or plays nurse. The visits themselves are run by Captivity.
+## plays nurse, or feeds you what she wouldn't eat herself. The visits themselves are run by Captivity.
 
-const ACTS := ["smear", "snot", "wipe", "bell", "collar", "dress", "leash", "nurse"]
+const ACTS := ["smear", "snot", "wipe", "bell", "collar", "dress", "leash", "nurse", "slop"]
 const WARNING := {
 	"smear": ["Hold still. You have something on you. Me, in a second.", "You look dry. I can fix that."],
 	"snot": ["Ah... my nose. And no tissue. Oh, wait.", "You look soft. Like a tissue."],
@@ -14,7 +14,14 @@ const WARNING := {
 	"dress": ["I found your new dress. Arms up!", "Dolls wear frills. You're a doll."],
 	"leash": ["Walkies~", "Time for your walk. Keep up, or don't."],
 	"nurse": ["You're broken. Let me play nurse.", "Hold still. I've seen this done. Once."],
+	"slop": ["Feeding time. You won't like it.", "Hungry? I saved you something special."],
 }
+## In a bad mood she feeds you what was stuck to her.
+const SLOP := {
+	"leftover": "It was stuck between my teeth since lunch. Enjoy.",
+	"solecrumb": "I stepped on this one. It stuck for hours. Eat.",
+}
+const PATIENCE := 22.0  # seconds you get to eat and drink it
 ## What she laughs about, by what is on you.
 const MOCKERY := {
 	"saliva": ["You're so slimy. You were bite-sized before, now you're chewed.", "Aww, dripping. Can't even dry yourself?"],
@@ -38,6 +45,8 @@ var _rope: MeshInstance3D
 var _tool: Node3D
 var _bruising := 0.0
 var _step := 0
+var _meal := ""
+var _swallowed: Array[String] = []
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -69,6 +78,8 @@ func possible(what: String) -> bool:
 
 func start(what: String) -> void:
 	_step = 0
+	_meal = SLOP.keys()[randi() % SLOP.size()]
+	_swallowed.clear()
 	_wait = 5.0
 	dragged = 0.0
 	_bruising = 0.0
@@ -83,6 +94,7 @@ func run(what: String, dt: float) -> void:
 		"wipe": _run_wipe(dt)
 		"leash": _run_leash(dt)
 		"nurse": _run_nurse(dt)
+		"slop": _run_slop(dt)
 		_: _run_gift(what, dt)
 
 
@@ -93,6 +105,8 @@ func clear() -> void:
 			n.queue_free()
 	_rope = null
 	_tool = null
+	for foot in _f._foot_bodies:
+		_p.remove_collision_exception_with(foot)
 	_game.sfx.set_loop(_game.sfx.hum, false)
 	_p.fx.set_layer("goo", 0.0)
 
@@ -212,6 +226,76 @@ func _run_gift(what: String, dt: float) -> void:
 		_c._finish(0.0, -0.15)
 
 
+## Something from between her teeth or from under her foot, and a drop of her spit to
+## wash it down. The food you can refuse. The drink you can't.
+func _run_slop(dt: float) -> void:
+	var t := _c.time
+	if t < 3.5:
+		if _meal == "leftover" and t > 1.0:
+			_f.body.reach_point = _c._before_her(1.0, -1.4)  # she picks her teeth
+		return
+	if _at(3.5, dt):
+		_f.body.reach_point = null
+		_serve(_meal, -0.4)
+		_f.say(SLOP[_meal], 4.0)
+	if _at(7.5, dt):
+		_serve("saliva", 0.4)
+		_game.sfx.play("slap", Kitchen.DOLLHOUSE + Vector3(0.4, 0.8, 1.2), -6.0, 0.5)
+		_f.say("And something to drink. Ptoo. All of it.", 4.0)
+		_game.hint("Eat and drink, or make her angry.", 5.0)
+	var ate := _meal in _swallowed
+	var drank := "saliva" in _swallowed
+	if _step == 0 and t > 8.0 and ate and drank:
+		_f.body.smug = 1.0
+		_f.say("You actually swallowed that! Ew. I'd rather starve.", 4.0)
+		_p.mind.hurt(Marks.MOCKERY)
+		_c._finish(-0.3, -0.3)
+		return
+	if _step == 0 and t > 7.5 + PATIENCE:
+		if drank:
+			_refused()
+			return
+		_step = 1
+		_f.say("Not thirsty? I didn't ask.", 3.0)
+	if _step == 1:
+		var since := t - 7.5 - PATIENCE
+		_p.fx.set_layer("goo", 0.65 * clampf((since - 2.0) * 4.0, 0.0, 1.0) * clampf(5.0 - since, 0.0, 1.0), Color(0.55, 0.62, 0.66))
+		if since >= 2.0 and since - dt < 2.0:
+			_pour()
+		if since > 5.0:
+			_refused()
+
+
+func _serve(kind: String, aside: float) -> void:
+	_game._add_item(kind, Kitchen.DOLLHOUSE + Vector3(aside, 0.8, 1.2))
+
+
+## The drop you left goes over your face, and down.
+func _pour() -> void:
+	for h in _p.hands:
+		if h.item != null and h.item.kind == "saliva":
+			h.drop(Vector3.ZERO).queue_free()
+		h.buzz(0.8, 0.5)
+	for i in _game._items:
+		if is_instance_valid(i) and i.kind == "saliva" and i.holder == null:
+			i.queue_free()
+	_game.sfx.play("slap", _p.head(), -2.0, 0.4)
+	_game._on_consumed("saliva")
+
+
+func _refused() -> void:
+	if _meal in _swallowed:
+		_f.say("See? You finish your plate in the end.", 4.0)
+		_c._finish(-0.2, 0.0)
+	else:
+		_f.say("Leave it, then. It's all you get.", 4.0)
+		_c._finish(-0.1, 0.25)
+
+
+func swallowed(kind: String) -> void:
+	_swallowed.append(kind)
+
+
 # --- On the floor ---------------------------------------------------------
 
 ## You are the doormat.
@@ -250,6 +334,9 @@ func _begin_walk() -> void:
 	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
 	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
 	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
+	for foot in _f._foot_bodies:
+		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
+		_p.add_collision_exception_with(foot)
 	_rope = Toon.mesh(null, Toon.mat(Color("e0405a"), 0.002))
 	_c.add_child(_rope)
 	_game.hint("Tied to her %s. Run along, or be dragged." % tied_to, 5.0)

@@ -16,6 +16,9 @@ const KINDS := {
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
 	"sweat": {food = true, label = "bead of sweat"},
 	"grime": {food = true, label = "scrap from under her foot"},
+	"leftover": {food = true, label = "bit of food from between her teeth"},
+	"solecrumb": {food = true, label = "crumb that stuck under her foot"},
+	"saliva": {food = true, label = "drop of her saliva"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
@@ -88,6 +91,29 @@ static func create(item_kind: String) -> Item:
 		"grime":
 			visual = Toon.cylinder(0.24, 0.12, Toon.mat(Color("5a4338"), 0.015))
 			size = Vector3(0.45, 0.14, 0.45)
+		"leftover":
+			visual = Toon.ball(0.15, Toon.mat(Color("c9b27a"), 0.01))
+			visual.scale = Vector3(1.4, 0.7, 1.0)
+			for p: Vector3 in [Vector3(0.1, 0.05, 0.05), Vector3(-0.1, 0.03, -0.06), Vector3(0.0, 0.08, 0.08)]:
+				var bit := Toon.ball(0.08, Toon.mat(Color("7f9a4a") if p.x < 0.0 else Color("b5794a")))
+				bit.position = p
+				visual.add_child(bit)
+			size = Vector3(0.42, 0.22, 0.3)
+		"solecrumb":
+			visual = Toon.cylinder(0.25, 0.09, Toon.mat(Color("a87c4c"), 0.015))
+			for i in 7:
+				var speck := Toon.ball(0.045, Toon.mat(FriendBody.DIRT.darkened(0.1 * (i % 3))))
+				speck.position = Vector3(0.17, 0.045, 0).rotated(Vector3.UP, i * 2.4) * (1.0 if i % 2 == 0 else 0.6)
+				speck.scale.y = 0.5
+				visual.add_child(speck)
+			size = Vector3(0.45, 0.12, 0.45)
+		"saliva":
+			visual = Toon.ball(0.2, Toon.mat(Color("dfe8e6"), 0.01))
+			visual.scale = Vector3(1.1, 0.85, 1.0)
+			for p: Vector3 in [Vector3(0.09, 0.15, 0.06), Vector3(-0.07, 0.16, 0.08), Vector3(0.0, 0.17, -0.08)]:
+				var bubble := Toon.ball(0.04, Toon.mat(Color("ffffff")))
+				bubble.position = p
+				visual.add_child(bubble)
 		"tissue":
 			visual = Toon.box(Vector3(0.45, 0.06, 0.35), Toon.mat(Color("f4f6ff"), 0.012))
 			size = Vector3(0.45, 0.1, 0.35)

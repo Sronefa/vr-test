@@ -132,7 +132,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/mind.gd` | The mind bar, blackouts and their scars |
 | `scripts/smells.gd` | Her boots and sock by the door |
 | `scripts/captivity.gd` | Being kept: her moods, what she does, and the ways out |
-| `scripts/owning.gd` | How she marks a captive: filth, bell, collar, costume, walks, the bad nurse, mockery |
+| `scripts/owning.gd` | How she marks a captive: filth, bell, collar, costume, walks, the bad nurse, disgusting food, mockery |
 | `scripts/marks.gd` | What is on you, what it does to you and how it comes off |
 | `scripts/games.gd` | The games she makes you play: musical feet, red light green light, Simon says, staring |
 | `scripts/punishments.gd` | The freezer, the shaker, the flypaper and the two fists |
