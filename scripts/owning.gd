@@ -1,0 +1,374 @@
+class_name Owning
+extends RefCounted
+## The part of being kept where she marks you as hers: she soils you, ties a bell or a
+## collar on you, dresses you up over your clothes, takes you for a walk on a thread,
+## or plays nurse. The visits themselves are run by Captivity.
+
+const ACTS := ["smear", "snot", "wipe", "bell", "collar", "dress", "leash", "nurse"]
+const WARNING := {
+	"smear": ["Hold still. You have something on you. Me, in a second.", "You look dry. I can fix that."],
+	"snot": ["Ah... my nose. And no tissue. Oh, wait.", "You look soft. Like a tissue."],
+	"wipe": ["My feet are filthy. And you're about the size of a doormat.", "I need somewhere to wipe these."],
+	"bell": ["I keep losing you. That ends now.", "I made you something. It jingles~"],
+	"collar": ["Things that belong to me get a collar.", "Chin up. This one is for good."],
+	"dress": ["I found your new dress. Arms up!", "Dolls wear frills. You're a doll."],
+	"leash": ["Walkies~", "Time for your walk. Keep up, or don't."],
+	"nurse": ["You're broken. Let me play nurse.", "Hold still. I've seen this done. Once."],
+}
+## What she laughs about, by what is on you.
+const MOCKERY := {
+	"saliva": ["You're so slimy. You were bite-sized before, now you're chewed.", "Aww, dripping. Can't even dry yourself?"],
+	"snot": ["Look at you. A used tissue with legs.", "Eww, don't touch me. You're disgusting now."],
+	"dirt": ["You smell like the bottom of my foot.", "My doormat can talk! No? Good doormat."],
+	"costume": ["So frilly! Nobody will ever take you seriously again.", "Spin for me, dolly."],
+	"collar": ["Such a tiny neck. One finger, and...", "Whose are you? Read your collar."],
+	"": ["So tiny. So helpless. So mine.", "Try running. I like it when you try."],
+}
+const AGAIN := 7.0  # seconds between jokes
+const ROPE := {"ankle": 3.2, "toe": 1.9}
+
+var tied_to := "ankle"
+var dragged := 0.0
+var _c: Captivity
+var _p: Player
+var _f: Friend
+var _game: Node3D
+var _wait := 5.0
+var _rope: MeshInstance3D
+var _tool: Node3D
+var _bruising := 0.0
+var _step := 0
+
+
+func _init(c: Captivity, game: Node3D) -> void:
+	_c = c
+	_game = game
+	_p = game.player
+	_f = game.friend
+
+
+func acts() -> Array:
+	return ACTS
+
+
+func lines(what: String) -> Array:
+	return WARNING[what]
+
+
+func possible(what: String) -> bool:
+	var m := _p.marks
+	match what:
+		"wipe": return _f.dirt > 0.15
+		"bell": return not m.bell
+		"collar": return not m.collar
+		"dress": return not m.costume
+		"leash": return m.collar
+		"nurse": return randf() < 0.35 and _worst() >= 0  # she rarely bothers
+	return true
+
+
+func start(what: String) -> void:
+	_step = 0
+	_wait = 5.0
+	dragged = 0.0
+	_bruising = 0.0
+	if what == "leash":
+		_begin_walk()
+
+
+func run(what: String, dt: float) -> void:
+	match what:
+		"smear": _run_smear(dt)
+		"snot": _run_snot(dt)
+		"wipe": _run_wipe(dt)
+		"leash": _run_leash(dt)
+		"nurse": _run_nurse(dt)
+		_: _run_gift(what, dt)
+
+
+## The visit is over, or cut short.
+func clear() -> void:
+	for n: Node3D in [_rope, _tool]:
+		if n != null:
+			n.queue_free()
+	_rope = null
+	_tool = null
+	_game.sfx.set_loop(_game.sfx.hum, false)
+	_p.fx.set_layer("goo", 0.0)
+
+
+## Laughing at you is worse than the mess itself.
+func mock(dt: float) -> void:
+	_wait -= dt
+	if _wait > 0.0 or _f.talking():
+		return
+	_wait = AGAIN * randf_range(0.8, 1.4)
+	var about := [""]
+	for what: String in ["saliva", "snot", "dirt"]:
+		if _p.marks.get(what) > 0.05:
+			about.append(what)
+	for what: String in ["costume", "collar"]:
+		if _p.marks.get(what):
+			about.append(what)
+	if about.size() == 1:
+		return  # she needs something to laugh about
+	about.pop_front()
+	var what: String = about[randi() % about.size()]
+	var jokes: Array = MOCKERY[what] + (MOCKERY[""] if randf() < 0.3 else [])
+	_f.say(jokes[randi() % jokes.size()], 3.5)
+	_f.body.smug = 1.0
+	_p.mind.hurt(Marks.MOCKERY)
+
+
+# --- In her hand ----------------------------------------------------------
+
+## Out of the window and up to her, `ahead` layout units from her eyes.
+func _held(dt: float, ahead: float, up: float, from := 2.5) -> bool:
+	if _c.time < from:
+		return false
+	if _c.time - dt < from:
+		_c._hold()
+		_game.kitchen.dollhouse.visible = false
+		if _c._weak != null:
+			_c._weak.visible = false
+	_c._stand_up_with_you(dt)
+	_p.global_position = _p.global_position.lerp(_c._before_her(ahead, up), minf(1.0, dt * 2.5))
+	_f.body.look_at_point = _p.head()
+	return true
+
+
+func _in_her_palm() -> void:
+	_f.body.reach_point = _p.global_position + _c._before_her(-1.5, -0.35) - _f.body.eye() \
+		- _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
+
+
+func _at(t: float, dt: float) -> bool:
+	return _c.time >= t and _c.time - dt < t
+
+
+## One long wet drag over all of you.
+func _run_smear(dt: float) -> void:
+	if not _held(dt, lerpf(3.4, 1.1, smoothstep(4.0, 6.0, _c.time)), -0.7):
+		return
+	_f.body.talk = 0.4
+	for t: float in [6.2, 7.6, 9.0]:
+		if _at(t, dt):
+			_game.sfx.play("slap", _p.head(), -4.0, 0.4)
+			_p.marks.smear("saliva", _p.marks.saliva + 0.4)
+			for h in _p.hands:
+				h.buzz(0.8, 0.5)
+	var wet := clampf(_c.time - 6.0, 0.0, 1.0) * clampf(10.5 - _c.time, 0.0, 1.0)
+	_p.fx.set_layer("goo", 0.55 * wet, Color(0.55, 0.62, 0.66))
+	if _c.time > 11.0:
+		_f.say("There. Now everyone can see whose you are.", 3.5)
+		_game.hint("Slimy. It dries in half a day.\nWater is faster.", 5.0)
+		_c._finish(-0.35, -0.1)
+
+
+## Ah... ah...
+func _run_snot(dt: float) -> void:
+	if not _held(dt, 2.2, -0.5):
+		return
+	_in_her_palm()
+	if _at(4.5, dt):
+		_f.say("Ah...", 1.2)
+	if _at(6.2, dt):
+		_f.say("Aah... aaah...", 1.4)
+	if _at(8.0, dt):
+		_game.sfx.play("sneeze", _p.head(), 6.0, 0.8)
+		_p.marks.smear("snot")
+		_f.say("CHOO!", 1.5)
+		for h in _p.hands:
+			h.buzz(1.0, 0.6)
+	_p.fx.set_layer("goo", 0.7 * clampf((_c.time - 8.0) * 8.0, 0.0, 1.0) * clampf(11.0 - _c.time, 0.0, 1.0), Color(0.6, 0.66, 0.4))
+	if _c.time > 11.5:
+		_f.say("Bless me. Thanks for catching that~", 3.5)
+		_game.hint("Snot. Only water takes it off.", 5.0)
+		_c._finish(-0.35, -0.1)
+
+
+## Things she puts on you: a bell, a collar, a dress.
+func _run_gift(what: String, dt: float) -> void:
+	if not _held(dt, 3.4, 0.4):
+		return
+	_in_her_palm()
+	if _at(5.0, dt) or _at(6.5, dt):
+		_p.health.damage(BodyHealth.Part.R_LEG if what == "bell" else BodyHealth.Part.THORAX, 1.5, "her fingers")
+		for h in _p.hands:
+			h.buzz(0.6, 0.4)
+	if _at(8.0, dt):
+		_p.marks.set("costume" if what == "dress" else what, true)
+		_p.marks.undone = 0.0
+		_p.marks.bell_cut = 0.0
+		_p.marks.collar_cut = 0.0
+		_game.sfx.play("bell" if what == "bell" else "pop", _p.head(), 0.0, 1.0 if what == "bell" else 0.6)
+		_f.body.smug = 1.0
+		_f.say({"bell": "Run, and I'll hear you. Everywhere.", "collar": "There. Mine. It's official.",
+			"dress": "Look at the frills! You'll never hide in that."}[what], 4.0)
+	if _c.time > 11.5:
+		_game.hint({"bell": "A bell on your ankle. It rings when you run.\nSaw the thread through with something sharp.",
+			"collar": "A collar. Saw it off with something sharp, slowly.",
+			"dress": "She can see you from anywhere in this.\nGrab it with both hands and pull until it comes off."}[what], 7.0)
+		_c._finish(0.0, -0.15)
+
+
+# --- On the floor ---------------------------------------------------------
+
+## You are the doormat.
+func _run_wipe(dt: float) -> void:
+	if _c.time < 3.0:
+		return
+	if _c.time - dt < 3.0:
+		_c._hold()
+		_c._stand_over()
+	var down := smoothstep(4.0, 6.0, _c.time)
+	var stroke := (_c.time - 6.0) * 2.4
+	_c._foot_down(lerpf(6.0, 0.5, down))
+	if _c.time > 6.0:
+		_f.body.feet[1] += Vector3(sin(stroke) * 0.9 * Kitchen.K, 0.08 * (1.0 + cos(stroke * 2.0)), 0)
+	_p.fx.set_layer("goo", 0.5 * down * (0.7 + 0.3 * sin(stroke)), Color(0.12, 0.09, 0.07))
+	if _c.time > 6.0 and int(stroke / PI) != _step:
+		_step = int(stroke / PI)
+		_game.sfx.play("slap", _p.head(), -6.0, 0.5)
+		_p.marks.smear("dirt", minf(0.35 + 0.65 * _f.dirt, 0.15 * _step))
+		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.0, "her feet, wiped on you")
+		for h in _p.hands:
+			h.buzz(0.7, 0.3)
+	if _c.time > 15.0:
+		_f.dirt *= 0.75
+		_f.say("Much cleaner. Me, I mean.", 3.5)
+		_game.hint("The dirt of her feet is all over you.\nIt smells worse every hour. Only water helps.", 6.0)
+		_c._finish(-0.2, -0.4)
+
+
+func _begin_walk() -> void:
+	_c._clear_walls()
+	_game.kitchen.dollhouse.visible = false
+	tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
+	var k := Kitchen.K
+	var from := Vector3(-25, 0, Captivity.LAY.z) * k
+	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
+	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
+	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
+	_rope = Toon.mesh(null, Toon.mat(Color("e0405a"), 0.002))
+	_c.add_child(_rope)
+	_game.hint("Tied to her %s. Run along, or be dragged." % tied_to, 5.0)
+
+
+## Where the thread is tied to her right foot.
+func anchor() -> Vector3:
+	var foot := _f.body.feet[1]
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, _f.body.foot_yaw[1])
+	return foot + (ahead * 2.0 + Vector3(0, 0.35, 0) if tied_to == "toe" else -ahead * 1.3 + Vector3(0, 1.3, 0)) * Kitchen.K
+
+
+## She strolls, stops, and strolls on. Your legs are very short.
+func _run_leash(dt: float) -> void:
+	_f._grace = 1.0  # she watches where she steps, this once
+	var going := _c.time > 4.0 and fmod(_c.time - 4.0, 7.0) < 4.5 and _c.time < 27.0
+	_f._walk(dt, 0.8 * Kitchen.K if going else 0.0)
+	_f.body.look_at_point = _p.head()
+	var to := (anchor() - _p.global_position) * Vector3(1, 0, 1)
+	var over := to.length() - float(ROPE[tied_to])
+	if over > 0.0:
+		var before := _p.global_position
+		var hit := _p.move_and_collide(to.normalized() * minf(over, 7.0 * dt))
+		if hit != null:
+			_p.move_and_collide(hit.get_remainder().slide(hit.get_normal()))
+			if over > 4.0:
+				# Caught on something: the thread yanks you past it.
+				_p.global_position += to.normalized() * 12.0 * dt
+		var moved := (_p.global_position - before).length()
+		dragged += moved
+		_bruising += moved
+		if over > 0.5 and not _p.prone:
+			_p.knock_down()
+			_game.sfx.play("slap", _p.global_position, -4.0, 0.9)
+		if _bruising > 1.5:
+			_bruising = 0.0
+			_p.health.damage(BodyHealth.Part.THORAX + randi() % 6, 2.5, "dragged along on her thread")
+			for h in _p.hands:
+				h.buzz(0.8, 0.2)
+	_draw_rope(maxf(0.0, -over))
+	if _c.time > 29.0:
+		_f._path.clear()
+		_f.say("Good pet. You heel nicely." if dragged < 4.0 else "You make a good mop.", 4.0)
+		_c._finish(0.05 if dragged < 4.0 else -0.35, -0.2)
+
+
+func _draw_rope(slack: float) -> void:
+	var a := _p.head() - Vector3(0, 0.3, 0) + _p.front() * 0.08
+	var b := anchor()
+	var line := PackedVector3Array()
+	for i in 13:
+		var t := i / 12.0
+		var at := a.lerp(b, t)
+		at.y = maxf(0.02, at.y - sin(t * PI) * minf(slack, 1.4) * 0.8)
+		line.append(at)
+	_rope.mesh = Carry.tube(line, 0.007)
+
+
+# --- The bad nurse --------------------------------------------------------
+
+## The part that needs help most, or -1.
+func _worst() -> int:
+	var h := _p.health
+	var out := -1
+	var need := 0.0
+	for i in h.hp.size():
+		var bad := float(h.fractured[i]) * 2.0 + float(h.wounded[i] and not h.covered[i]) + h.bleed[i] + h.infection[i] * 2.0
+		if bad > need:
+			need = bad
+			out = i
+	return out
+
+
+## Tweezers as long as you are. She hums. It helps, and it is worse than the wound.
+func _run_nurse(dt: float) -> void:
+	if not _held(dt, 3.2, 0.3):
+		return
+	_in_her_palm()
+	_game.sfx.set_loop(_game.sfx.hum, true, -4.0, 0.9)
+	var part := _worst()
+	if _tool == null:
+		_tool = Node3D.new()
+		var steel := Toon.room(Toon.Kind.METAL, Color("d5dceb"))
+		for side: float in [-1.0, 1.0]:
+			var arm := Toon.cylinder(0.03, 5.0, steel, 0.12)
+			arm.position = Vector3(side * 0.22, 2.5, 0)
+			arm.rotation.z = -side * 0.07
+			_tool.add_child(arm)
+		_c.add_child(_tool)
+	var spots: Array = _p.body_points()
+	var spot: Vector3 = spots[maxi(part, BodyHealth.Part.THORAX)][1]
+	var poke := absf(sin(_c.time * 1.3))
+	_tool.global_transform = Transform3D(Basis(Vector3.BACK.rotated(Vector3.UP, _f.body.yaw), 0.5), spot + Vector3(0, 0.05 + 0.35 * poke, 0))
+	for i in 4:
+		if not _at(4.5 + 2.0 * i, dt):
+			continue
+		if part < 0:
+			break
+		_p.health.damage(part, 3.0, "her idea of first aid")
+		_game.sfx.play("crack" if _p.health.fractured[part] else "slap", _p.head(), -4.0, 1.1)
+		for h in _p.hands:
+			h.buzz(1.0, 0.5)
+		_f.say(["Does this hurt? It looks like it hurts.", "Oops. Was that supposed to come off?", "Stop squirming, or I'll start over.",
+			"I'm so good at this."][i], 1.8)
+		mend(part, randf() < 0.3 + 0.4 * _c.anger)
+	if _c.time > 13.0:
+		_f.say("All better! You're welcome.", 4.0)
+		_c._finish(-0.1, -0.15)
+
+
+## She does set bones. Not always the way they were.
+func mend(part: int, wrong: bool) -> void:
+	var h := _p.health
+	if h.fractured[part]:
+		h.fractured[part] = false
+		h.splinted[part] = true
+		if wrong and part in [BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
+			h.crooked[part] = true
+			_game.hint("That is not how it was before.\nYou will limp for good.", 6.0)
+	h.bandage(part)
+	h.infection[part] = maxf(0.0, h.infection[part] - 0.5)
+	h.hp[part] = minf(BodyHealth.MAX_HP[part], h.hp[part] + BodyHealth.MAX_HP[part] * 0.3)

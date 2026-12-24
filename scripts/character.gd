@@ -11,6 +11,8 @@ const SHAPES := "shapes"  # the simple body built in code, always there
 
 ## Folder name of the one to use. Empty means the first one found.
 static var chosen := ""
+## File name of your own outfit, without its ending. Empty means the first one.
+static var outfit := ""
 
 var id := ""
 var title := ""
@@ -58,6 +60,45 @@ static func current() -> Character:
 		if c.id == chosen:
 			return c
 	return list[0]
+
+
+## Your own outfits: one file each in models/player, or a single player.glb.
+static func outfits() -> Array[Character]:
+	var out: Array[Character] = []
+	var seen := {}
+	for folder in Rig.folders():
+		var mine: String = folder.path_join("player")
+		if DirAccess.dir_exists_absolute(mine):
+			var names := DirAccess.get_files_at(mine)
+			names.sort()
+			for n in names:
+				var id_ := n.get_basename()
+				if n.get_extension().to_lower() in ENDINGS and not seen.has(id_):
+					var c := Character.new()
+					c.id = id_
+					c.title = id_.capitalize()
+					c.model = mine.path_join(n)
+					seen[id_] = true
+					out.append(c)
+		var plain := _single(folder, "player")
+		if plain != null and not seen.has(plain.id):
+			seen[plain.id] = true
+			out.append(plain)
+	return out
+
+
+## What you wear. Null if there is no model for you.
+static func wearing() -> Character:
+	var list := outfits()
+	for c in list:
+		if c.id == outfit:
+			return c
+	return null if list.is_empty() else list[0]
+
+
+static func outfit_after(id_now: String) -> String:
+	var ids := outfits().map(func(c: Character) -> String: return c.id)
+	return "" if ids.is_empty() else ids[(ids.find(id_now) + 1) % ids.size()]
 
 
 static func after(id_now: String) -> Character:

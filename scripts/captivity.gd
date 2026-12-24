@@ -7,10 +7,11 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order"],
-	Mood.BORED: ["squeeze", "taste", "tease"],
-	Mood.ANGRY: ["crush", "jar", "lick", "shoe"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists"],
+	Mood.BORED: ["squeeze", "taste", "tease", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists"],
+	Mood.ANGRY: ["crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper"],
 }
+const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
 const WARNING := {
 	"order": ["Let's see what you've learned.", "Show me a trick~"],
@@ -30,6 +31,10 @@ const PRY := 14.0  # metres of pulling to break the loose spot
 const SPOTS := 8  # patches of dirt within reach on her sole
 const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear floor along the counter
 
+var owning: Owning
+var games: Games
+var punishments: Punishments
+var next := ""  # what a lost game has earned you
 var boredom := 0.2
 var anger := 0.0
 var learned := false  # she has seen what the smell does to you
@@ -57,6 +62,7 @@ var _fate := ""
 var _marks: Array[Node3D] = []
 var _coming := false  # her steps are coming back
 var _gone := false
+var _stepped := 0.0  # how far she has backed away from the counter with you
 var _reek := 0.6  # how bad it is in there this time
 
 
@@ -64,6 +70,9 @@ func _init(game: Node3D) -> void:
 	_game = game
 	_p = game.player
 	_f = game.friend
+	owning = Owning.new(self, game)
+	games = Games.new(self, game)
+	punishments = Punishments.new(self, game)
 
 
 func begin() -> void:
@@ -73,7 +82,17 @@ func begin() -> void:
 	_leave()
 
 
+## Which of the three runs this act, or null if it is one of the old ones.
+func _part(what: String) -> Owning:
+	for p: Owning in [owning, games, punishments]:
+		if what in p.acts():
+			return p
+	return null
+
+
 func _exit_tree() -> void:
+	for p: Owning in [owning, games, punishments]:
+		p.clear()
 	_f.body.foot_lay[1] = null
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -178,7 +197,7 @@ func _build_jar() -> void:
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
 func smell(pos: Vector3) -> Dictionary:
-	if act in ["scrub", "lick", "tease"]:
+	if act in ["scrub", "lick", "tease", "wipe"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -198,6 +217,7 @@ func tick(dt: float) -> void:
 		return
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
+	(_part(act) if _part(act) != null else owning).mock(dt)
 	match act:
 		"order": _run_order(dt)
 		"gift": _run_gift()
@@ -207,6 +227,7 @@ func tick(dt: float) -> void:
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
+		_: _part(act).run(act, dt)
 
 
 ## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
@@ -252,6 +273,12 @@ func _break_out() -> void:
 
 
 func choose() -> String:
+	if next != "":
+		var due := next
+		next = ""
+		return due
+	if games.insists():
+		return Games.GAMES[randi() % Games.GAMES.size()]
 	var mood := Mood.FINE
 	if anger > 0.55:
 		mood = Mood.ANGRY
@@ -266,7 +293,8 @@ func _possible(what: String) -> bool:
 		"scrub", "lick": return _f.dirt > 0.15
 		"tease": return learned
 		"jar", "shoe": return place != ("jar" if what == "jar" else "boot")
-	return true
+	var part := _part(what)
+	return part == null or part.possible(what)
 
 
 func start(what: String) -> void:
@@ -275,16 +303,21 @@ func start(what: String) -> void:
 	time = 0.0
 	_done = 0.0
 	_struggle = 0.0
+	_stepped = 0.0
 	_coming = false
 	_fate = ""
-	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste"]:
+	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste", "smear", "snot"]:
 		# She shakes you out first.
 		go_to("dollhouse")
-	if what in ["scrub", "lick", "tease", "crush"]:
+	if what in ["scrub", "lick", "tease", "crush", "wipe"]:
 		_to_the_floor()
 	else:
 		_at_the_window()
-	_f.say(WARNING[what][randi() % WARNING[what].size()], 4.0)
+	var part := _part(what)
+	var lines: Array = WARNING[what] if part == null else part.lines(what)
+	_f.say(lines[randi() % lines.size()], 4.0)
+	if part != null:
+		part.start(what)
 	match what:
 		"order":
 			_order = ["come", "down", "still", "dance"][randi() % 4]
@@ -301,6 +334,8 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	if not learned and _p.mind.level < 60.0:
 		learned = true
 		_f.say("Oh? Your eyes went all funny. Is it the smell?", 5.0)
+	if _part(was) != null:
+		_part(was).clear()
 	_f.body.foot_lay[1] = null
 	_f.body.reach_point = null
 	if _f.body.rig != null:
@@ -315,7 +350,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		go_to("boot")
 	elif _game.clock > EVENING * Needs.DAY:
 		go_to("sock")  # you sleep where she wants you to
-	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or place != "dollhouse":
+	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or _part(was) != null or place != "dollhouse":
 		go_to("dollhouse")
 	_let_go()
 	if place in ["dollhouse", "jar"]:
@@ -356,6 +391,18 @@ func _hold() -> void:
 	_p.active = false
 	_p.collapse()
 	_p.is_pinned = true
+
+
+## Her face is level with the dollhouse, down behind the edge of the counter. She
+## stands up and backs away with you, or the counter would be in between.
+func _stand_up_with_you(dt: float) -> void:
+	_f.rise()
+	var step := minf(dt * 7.0, STEP_BACK - _stepped)
+	_stepped += step
+	var back := Vector3.BACK.rotated(Vector3.UP, _f.body.yaw) * step * Kitchen.K
+	_f.body.ground += back
+	for i in 2:
+		_f.body.feet[i] += back
 
 
 func _let_go() -> void:
@@ -409,6 +456,7 @@ func _run_squeeze(dt: float) -> void:
 		_hold()
 		_game.kitchen.dollhouse.visible = false
 		_weak.visible = false
+	_stand_up_with_you(dt)
 	# Out through the window, up to her face.
 	var held := _before_her(3.6, 0.7)
 	_p.global_position = _p.global_position.lerp(held, minf(1.0, dt * 3.0))
@@ -442,6 +490,8 @@ func _run_taste(dt: float) -> void:
 		var luck := randf()
 		var deadly := 0.12 + 0.3 * anger
 		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly else "spat")
+	if _fate != "finished" or time < 12.0:
+		_stand_up_with_you(dt)
 	var fx := _p.fx
 	var face := _before_her(1.0, -0.8)
 	_f.body.talk = 0.5
@@ -478,6 +528,7 @@ func _run_taste(dt: float) -> void:
 			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")
 		return
 	_f.say("Pfeh! Salty.", 3.0)
+	_p.marks.smear("saliva")
 	_finish(-0.5, 0.0)
 
 
@@ -672,4 +723,4 @@ func _stand_over() -> void:
 
 
 func _foot_down(height: float) -> void:
-	_f.body.feet[1] = _p.global_position * Vector3(1, 0, 1) + Vector3(0, height, 0)
+	_f.body.feet[1] = Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, height, 0)

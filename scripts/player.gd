@@ -27,7 +27,7 @@ var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var sfx: Sfx
-var rig: Rig  # your own character model, if there is a file for it
+var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
 var dread := 0.0  # set by the game from what she is doing
 var needs := Needs.new()
@@ -44,6 +44,13 @@ var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
 var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
+var tremor := 0.0  # how much your hands shake
+const WARMS_UP := 60.0  # seconds
+var cold := 0.0  # 1 when you are freezing to death
+var weak := 0.0  # 1 just before you pass out
+var marks := Marks.new()  # what she has put on you
+var in_water := false  # set by the game
+var _rinsed: Array[float] = [0.0, 0.0]
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -60,6 +67,7 @@ var air := AIR
 var mouth_covered := false
 var _gasping := false
 var _body_parts: Array[MeshInstance3D] = []
+var _board := Node3D.new()  # the little body on your left wrist
 var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
 var _blood: Array[MeshInstance3D] = []
@@ -100,12 +108,10 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 			h.button_pressed.connect(_on_button.bind(i))
 	add_child(carry)
 	_build_body()
-	rig = Rig.find("player")
+	own = OwnBody.create()
 	model_error = Rig.last_error
-	if rig != null:
-		rig.top_level = true
-		add_child(rig)
-		rig.fit(0.86)
+	if own != null:
+		add_child(own)
 		for h in hands:
 			h.show_glove(false)
 	_build_wrist()
@@ -116,6 +122,8 @@ func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
 	needs = Needs.new()
 	mind = Mind.new()
+	marks = Marks.new()
+	cold = 0.0
 	carry.clear()
 	put(pos, yaw)
 
@@ -153,6 +161,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	origin.position = Vector3.ZERO
 	_recentre()
 	fx.clear()
+	if own != null:
+		own.settle(facing())
 
 
 func head() -> Vector3:
@@ -167,6 +177,11 @@ func facing() -> Vector3:
 	return Vector3(f.x, 0, f.z).normalized()
 
 
+## Where your chest points. It can lag behind the way you look.
+func front() -> Vector3:
+	return own.heading if own != null else facing()
+
+
 ## 0 when frozen, about 1 when running or waving about.
 func motion() -> float:
 	var hand_speed := maxf(hands[0].velocity.length(), hands[1].velocity.length())
@@ -177,8 +192,38 @@ func hand_speed() -> float:
 	return maxf(maxf(hands[0].velocity.length(), hands[1].velocity.length()), _head_speed)
 
 
-## Sample points for each body part, in BodyHealth.Part order.
+## How hard you fight a foot that holds you down: flailing helps a little, shoving at
+## her toes with your hands, back past your own hips, helps twice as much.
+func struggle_speed() -> float:
+	var best := hand_speed()
+	var away := -prone_dir
+	for h in hands:
+		var back := away.dot(h.global_position - head())
+		var shove := h.velocity.dot(away) + maxf(0.0, h.velocity.y) * 0.5
+		if is_pinned and back > 0.15 and shove > 0.5 and health.can_grip(h.index):
+			best = maxf(best, shove * 2.0)
+			h.buzz(0.5, 0.05)
+	return best
+
+
+## Points along each body part, in BodyHealth.Part order: on the model you wear, or a guess without one.
 func body_points() -> Array:
+	return own.parts() if own != null and own.fresh(self) else _guess_points()
+
+
+## Nearest gap between your body and any of `points`, which lie on something's skin.
+func gap_to(points: PackedVector3Array) -> float:
+	var best := INF
+	var parts := body_points()
+	for part in parts.size():
+		var line: PackedVector3Array = parts[part]
+		for i in line.size() - 1:
+			for p in points:
+				best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, line[i], line[i + 1])) - Footprint.THICK[part])
+	return best
+
+
+func _guess_points() -> Array:
 	var up := Vector3.UP
 	var h := head()
 	var down := -up
@@ -203,12 +248,12 @@ func body_points() -> Array:
 
 
 ## Her foot landed. Returns true if it touched the player.
-func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> bool:
+func take_foot(centre: Vector3, yaw: float, force: float, source: String, side := 1) -> bool:
 	if not active or health.dead or is_pinned:
 		return false
 	if absf(global_position.y - centre.y) > 1.5:
 		return false
-	var cover := Footprint.coverage(body_points(), centre, yaw)
+	var cover := Footprint.coverage(body_points(), centre, yaw, side)
 	var touched: float = cover.max()
 	if not prone:
 		# An outstretched hand is brushed aside, not trapped.
@@ -219,12 +264,13 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> boo
 		h.let_go()
 	if not prone:
 		# Thrown clear as it lands: near the edge only the legs are caught.
-		var out := Footprint.way_out(global_position, centre, yaw)
+		var out := Footprint.way_out(global_position, centre, yaw, side)
 		_blink = 1.0
-		_set_prone(true, out)
+		_set_prone(true, out.normalized())
 		collision_mask = Layers.WORLD
-		move_and_collide(out * Footprint.DIVE)
-		cover = Footprint.coverage(body_points(), centre, yaw)
+		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
+		# The body you see only gets there on the next frame.
+		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
 	sfx.play("crack", head(), 4.0)
 	for h in hands:
 		h.buzz(1.0, 0.5)
@@ -260,7 +306,8 @@ func _physics_process(dt: float) -> void:
 	if limp and not is_pinned:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
-	carry.follow(head(), prone_dir if prone else facing(), global_position.y, prone)
+	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
+		own.waist() if own != null else Transform3D.IDENTITY)
 	if not active:
 		return
 	health.on_the_floor = prone
@@ -268,6 +315,7 @@ func _physics_process(dt: float) -> void:
 	_craft(dt)
 	_gum(dt)
 	_first_aid(dt)
+	_clean_up(dt)
 	_eat(dt)
 	_breathe(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
@@ -276,8 +324,10 @@ func _physics_process(dt: float) -> void:
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
 	if prone:
-		prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
-			if prone_dir.dot(facing()) > -0.95 else facing()
+		# Lying still, you can look back at your own legs without rolling over.
+		if prone_dir.dot(facing()) > 0.2 or Vector2(velocity.x, velocity.z).length() > 0.1:
+			prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
+				if prone_dir.dot(facing()) > -0.95 else facing()
 	if not riding:
 		_recentre()
 	_turn()
@@ -289,7 +339,12 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	_blink = maxf(0.0, _blink - dt * 4.0)
 	_update_height(dt)
-	_update_body()
+	var fear := clampf((dread - 0.35) * 1.4, 0.0, 1.0)
+	cold = maxf(0.0, cold - dt / WARMS_UP)
+	tremor = move_toward(tremor, maxf(maxf(fear, cold), 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
+	weak = move_toward(weak, maxf(clampf(mind.broken_for / Mind.BLACKOUT * 4.0 - 3.0, 0.0, 1.0),
+		clampf(1.0 - needs.level.energy / 6.0, 0.0, 1.0)), dt * 0.5)
+	_update_body(dt)
 	_update_effects(dt)
 	for h in hands:
 		h.show_state(health.can_grip(h.index))
@@ -391,7 +446,10 @@ func _walk(dt: float) -> void:
 		_step_distance += Vector2(velocity.x, velocity.z).length() * dt
 		if _step_distance > 0.8:
 			_step_distance = 0.0
+			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
 			noise.emit(global_position, step_noise)
+			if marks.bell:
+				sfx.play("bell", global_position, -6.0 if speed >= SPRINT else -20.0, randf_range(0.95, 1.05))
 
 
 ## No grip underfoot: you keep going the way you were, and running ends on your back.
@@ -653,6 +711,69 @@ func _first_aid(dt: float) -> void:
 			treated.emit(kind, part)
 
 
+## Washing, sawing through her threads, and getting out of the costume.
+func _clean_up(dt: float) -> void:
+	var busy := Input.is_key_pressed(KEY_E) if flat else true
+	var spots := body_points()
+	for h in hands:
+		var work := 2.0 * dt if flat else h.velocity.length() * dt
+		if not busy or work < 0.2 * dt or _aid[h.index] > 0.0:
+			continue
+		var kind := h.item.kind if h.item != null else ""
+		var at := h.global_position
+		if marks.messy() and (kind == "water" and h.item.lifted() or kind == "" and in_water):
+			var near := flat or at.distance_to(head()) > 0.28 and spots.any(func(points: PackedVector3Array) -> bool:
+				return points[1].distance_to(at) < 0.38)
+			if near:
+				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
+				_rinsed[h.index] += work
+				h.buzz(0.15, 0.03)
+				if kind == "water" and _rinsed[h.index] > 1.8:
+					_rinsed[h.index] = 0.0
+					h.drop(Vector3.ZERO).queue_free()
+					sfx.play("pop", at, -8.0, 0.8)
+		elif kind == "nail" and (marks.bell or marks.collar):
+			_saw(h, work, spots)
+	if marks.costume and hands.all(func(h: Hand) -> bool: return h.item == null and h.climbing == null and (flat or h.gripping)):
+		var chest: Vector3 = spots[BodyHealth.Part.THORAX][1]
+		var pull := 2.0 if flat and busy else 0.0
+		if not flat and hands.all(func(h: Hand) -> bool: return h.global_position.distance_to(chest) < 0.75):
+			pull = minf(hands[0].velocity.length(), hands[1].velocity.length())
+		if pull > 0.3:
+			marks.undone += pull * dt
+			for h in hands:
+				h.buzz(0.3, 0.03)
+			if marks.undone >= Marks.PULL:
+				marks.costume = false
+				noise.emit(global_position, 0.3)
+				sfx.play("slap", chest, -8.0, 0.7)
+				hinted.emit("The costume is off. Your own clothes are still there.")
+
+
+## The thread is tight against your skin, so hurrying costs blood.
+func _saw(h: Hand, work: float, spots: Array) -> void:
+	var foot: Vector3 = own.rig.joint("rightFoot") if own != null else spots[BodyHealth.Part.R_LEG][-1]
+	var at_bell := h.global_position.distance_to(foot) < 0.4 or flat
+	var at_neck := h.global_position.distance_to(head() - Vector3(0, 0.2, 0)) < 0.25 or flat
+	if not (marks.bell and at_bell or marks.collar and at_neck):
+		return
+	h.buzz(0.3, 0.03)
+	if h.velocity.length() > 1.8 and randf() < 0.02:
+		health.damage(BodyHealth.Part.R_LEG if at_bell else BodyHealth.Part.THORAX, 4.0, "a slip of the blade")
+	if marks.bell and at_bell:
+		marks.bell_cut += work
+		if marks.bell_cut >= Marks.CUT:
+			marks.bell = false
+			sfx.play("bell", foot, -10.0, 0.8)
+			hinted.emit("The bell is off.")
+	else:
+		marks.collar_cut += work
+		if marks.collar_cut >= Marks.CUT:
+			marks.collar = false
+			sfx.play("pop", head(), -8.0, 0.6)
+			hinted.emit("The collar is off.")
+
+
 ## The body part next to this hand that its item can help, or -1.
 func _wound_at(h: Hand) -> int:
 	var best := -1
@@ -851,10 +972,11 @@ func _build_body() -> void:
 
 
 ## What you see when you look down at yourself.
-func _update_body() -> void:
+func _update_body(dt: float) -> void:
 	var points := body_points()
-	if rig != null:
-		_pose_rig(points)
+	if own != null:
+		own.follow(self, dt)
+		_board.global_transform = own.forearm(0)
 	for i in 4:
 		var part: int = [1, 2, 5, 6][i]
 		var p: PackedVector3Array = points[part]
@@ -879,7 +1001,7 @@ func _update_body() -> void:
 			centre.y = global_position.y + 0.05
 		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
 		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
-		m.visible = rig == null and not (i < 2 and prone)
+		m.visible = own == null and not (i < 2 and prone)
 	for i in 2:
 		var part := BodyHealth.Part.L_LEG + i
 		var leg: PackedVector3Array = points[part]
@@ -887,32 +1009,8 @@ func _update_body() -> void:
 		_blood[i].global_position = Vector3(leg[2].x, global_position.y + 0.015, leg[2].z)
 
 
-## The same body points move your character model.
-func _pose_rig(points: Array) -> void:
-	var hip: Vector3 = (points[BodyHealth.Part.L_LEG][0] + points[BodyHealth.Part.R_LEG][0]) / 2.0
-	var up: Vector3 = (points[BodyHealth.Part.THORAX][0] - points[BodyHealth.Part.STOMACH][2]).normalized()
-	var forward := Vector3.DOWN if prone else facing()
-	var ankles := []
-	var toes := []
-	for i in 2:
-		var leg: PackedVector3Array = points[BodyHealth.Part.L_LEG + i]
-		if prone:
-			ankles.append(leg[3])
-			toes.append(Rig._frame(up, Vector3.DOWN) * Rig._frame(Vector3.UP, Vector3.FORWARD).inverse())
-		else:
-			hip.y = global_position.y + minf(0.86, (head().y - global_position.y) * 0.52)
-			ankles.append(Vector3(leg[3].x, global_position.y + rig.ankle_height, leg[3].z) - facing() * 0.1)
-			toes.append(Basis.looking_at(facing()))
-	if not prone:
-		hip -= facing() * 0.12
-	var elbows := Vector3.DOWN - forward * 0.4
-	rig.pose(hip, up, forward, Basis.IDENTITY, [hands[0].global_position, hands[1].global_position], ankles, toes,
-		forward, elbows)
-	rig.hide_head()
-
-
 func _build_wrist() -> void:
-	var board := Node3D.new()
+	var board := _board
 	board.position = Vector3(0, 0.05, 0.12)
 	board.rotation_degrees.x = -90
 	hands[0].add_child(board)
@@ -945,6 +1043,9 @@ func _build_wrist() -> void:
 
 
 func update_wrist() -> void:
+	# Your body tells you how it is. Only the needs are left on your wrist.
+	for m in _wrist:
+		m.visible = own == null or not own.shows_wounds()
 	for i in 3:
 		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
 	_bars[3].scale.x = maxf(0.02, mind.level / 100.0)

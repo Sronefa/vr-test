@@ -39,6 +39,7 @@ const SNACK_TIME := 45.0
 const DIRT_PER_STEP := 0.000065  # about 1500 steps a day
 const DIRT_PER_NIGHT := 0.05
 const WASH_CHANCE := 0.35
+const TOUCH := 0.2  # her hand counts as touching you from here, a third of a centimetre
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
@@ -155,10 +156,19 @@ func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 		foot.collision_layer = Layers.FOOT
 		foot.collision_mask = 0
 		var shape := CollisionShape3D.new()
-		var b := BoxShape3D.new()
-		b.size = Vector3(Footprint.HALF.x * 2.0, 2.0, Footprint.HALF.y * 2.0)
-		shape.shape = b
-		shape.position.y = 1.0
+		if body.foot_skin[i].is_empty():
+			var b := BoxShape3D.new()
+			b.size = Vector3(Footprint.HALF.x * 2.0, 2.0, Footprint.HALF.y * 2.0)
+			shape.shape = b
+			shape.position.y = 1.0
+		else:
+			var skin := body.foot_skin[i].duplicate()
+			for n in skin.size():
+				skin[n] *= K
+			var solid := ConcavePolygonShape3D.new()
+			solid.backface_collision = true
+			solid.set_faces(skin)
+			shape.shape = solid
 		foot.add_child(shape)
 		add_child(foot)
 		_foot_bodies.append(foot)
@@ -233,11 +243,20 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	_set_state(State.IDLE)
 
 
+## Up from a crouch, at her own pace.
+func rise() -> void:
+	_crouch_goal = 0.0
+
+
 func say(text: String, time := 3.0) -> void:
 	_bubble.text = text
 	_bubble_time = time
 	if text.lstrip(".") != "":
 		body.talk = minf(time, 0.4 + text.length() * 0.06)
+
+
+func talking() -> bool:
+	return _bubble_time > 0.0
 
 
 func hear(pos: Vector3, loudness: float) -> void:
@@ -270,7 +289,7 @@ func visibility() -> float:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
 	var stance := 0.5 if player.prone else 1.0
-	return seen * near * stance * lerpf(0.4, 1.0, player.motion())
+	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright())
 
 
 ## How much the player should fear her right now, 0 to 1.
@@ -632,7 +651,7 @@ func _start_stomp() -> void:
 	# Use the foot on the player's side.
 	_stomp_foot = 1 if _flat(player.global_position).dot(_forward().cross(Vector3.UP)) > 0.0 else 0
 	_stomp_from = body.feet[_stomp_foot]
-	_stomp_target = player.global_position
+	_stomp_target = Footprint.landing(player.global_position, body.yaw, _stomp_foot)
 	_path.clear()
 	say((["Squish~!", "Hold still!", "Got you!"] if knows else ["Gross, gross, gross!", "Die, bug!", "Hold STILL!"])[rng.randi() % 3], 1.5)
 
@@ -649,7 +668,7 @@ func _stomp(dt: float) -> void:
 		var want := player.global_position
 		var off := _flat(want)
 		if off.length() < STOMP_RANGE + 1.5 * K and not kitchen.is_covered(want):
-			_stomp_target = Vector3(want.x, 0, want.z)
+			_stomp_target = Footprint.landing(Vector3(want.x, 0, want.z), body.yaw, _stomp_foot)
 	var foot := body.feet[_stomp_foot]
 	if _time < RAISE:
 		var t := smoothstep(0.0, 1.0, _time / RAISE)
@@ -686,14 +705,14 @@ func _start_reach() -> void:
 
 func _reach(dt: float) -> void:
 	body.look_at_point = player.head()
-	var target := player.global_position + Vector3(0, 0.6, 0)
+	var target := player.global_position + Vector3(0, 0.6, 0) - body.palm()
 	# Fast from above, slower and more careful near the floor.
 	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6))
 	var shoulder := body.right_shoulder()
 	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length())
 	_hand.y = maxf(_hand.y, 0.9 * K)
 	body.reach_point = _hand
-	if _hand.distance_to(player.global_position + Vector3(0, 0.6, 0)) < 1.4 * K and player.active:
+	if player.active and _hand.distance_to(target) < 3.0 * K and player.gap_to(body.hand_skin()) < TOUCH:
 		player.active = false
 		_set_state(State.GRAB)
 	elif _time > 7.0:
@@ -707,7 +726,7 @@ func _pinning(dt: float) -> void:
 	if hostile and not knows and pin.elapsed > 2.5:
 		knows = true
 		say("...that's not a bug. That's YOU?!", 4.0)
-	var out := pin.tick(dt, player.hand_speed())
+	var out := pin.tick(dt, player.struggle_speed())
 	if player.health.dead:
 		return
 	match out:
@@ -1056,7 +1075,7 @@ func _seat_offset(p: Vector3) -> Vector3:
 
 
 func _seat_reach(p: Vector3) -> Vector3:
-	return UNDER_TABLE + _seat_offset(p).limit_length(9.0 * K)
+	return Footprint.landing(UNDER_TABLE + _seat_offset(p).limit_length(9.0 * K), body.foot_yaw[_stomp_foot], _stomp_foot)
 
 
 ## She bends to look under the table, so her eyes are at its edge.
@@ -1109,8 +1128,7 @@ func _clean(dt: float) -> void:
 		left[0].queue_free()
 		crumbs.erase(left[0])
 		sfx.play("slap", stretched, -4.0, 0.7)
-	var palm := Vector3(stretched.x, player.global_position.y, stretched.z)
-	if player.active and player.global_position.y < 1.5 and palm.distance_to(player.global_position) < 1.0 * K:
+	if player.active and stretched.distance_to(player.global_position) < 6.0 * K and player.gap_to(body.hand_skin()) < TOUCH:
 		player.health.damage(BodyHealth.Part.THORAX, 999.0, "wiped up with the crumbs")
 	if left.is_empty() or _time > 30.0:
 		say("There. Spotless.")
@@ -1220,7 +1238,7 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0 or (accidents != null and accidents.foot_down(i)):
 		return
-	if not player.take_foot(pos, body.foot_yaw[i], force, "her bare foot" if heavy else "stepped on"):
+	if not player.take_foot(pos, body.foot_yaw[i], force, "her bare foot" if heavy else "stepped on", i):
 		return
 	if accidents != null and accidents.sticks(i, heavy):
 		return

@@ -39,6 +39,24 @@ func show_glove(on: bool) -> void:
 		part.visible = on
 
 
+## How the hand is held, in the world: x along the fingers, y to the thumb and z their
+## cross product. A controller's grip has the thumb at -Z and the knuckles at -Y.
+func fingers() -> Basis:
+	var b := global_basis.orthonormalized()
+	if tracker == "":
+		# Without a headset: palms down, fingers forward.
+		var inward := b.x * (1.0 if index == 0 else -1.0)
+		return Basis(-b.z, inward, -b.z.cross(inward))
+	return Basis(-b.y, -b.z, b.y.cross(b.z))
+
+
+## How far the fingers are bent, from 0 to 1.
+func closed() -> float:
+	if gripping or item != null:
+		return 0.75 if item != null else 1.0
+	return get_float("grip") * 0.9 if tracker != "" else 0.0
+
+
 func track(dt: float) -> void:
 	velocity = (position - _last) / dt
 	_last = position

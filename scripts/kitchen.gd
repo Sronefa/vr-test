@@ -132,6 +132,11 @@ func water_spots() -> Array:
 	return out
 
 
+## Standing in the puddle under the sink.
+func in_water(p: Vector3) -> bool:
+	return absf(p.y) < 0.6 and Vector2(p.x + 24.2 * K, p.z + 20.4 * K).length() < 8.8
+
+
 ## 0 dry, 1 like ice, at a spot on the floor or on the worktop.
 func slick_at(p: Vector3) -> float:
 	for s: Dictionary in _slicks:

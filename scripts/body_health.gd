@@ -37,6 +37,14 @@ var wounded: Array[bool] = []
 var covered: Array[bool] = []
 var dirt: Array[float] = []
 var infection: Array[float] = []
+## What only shows. Bruises fade over the days; scars and stains stay for the whole run.
+var bruised: Array[float] = []
+var scarred: Array[float] = []
+var stained: Array[float] = []
+var splinted: Array[bool] = []
+var tied: Array[bool] = []
+## A bone that was set wrong never carries you properly again.
+var crooked: Array[bool] = []
 var on_the_floor := false  # crawling drags wounds through the dust
 var blood := BLOOD_MAX
 var stamina := 100.0
@@ -60,6 +68,12 @@ func _init() -> void:
 		covered.append(false)
 		dirt.append(0.0)
 		infection.append(0.0)
+		bruised.append(0.0)
+		scarred.append(0.0)
+		stained.append(0.0)
+		splinted.append(false)
+		tied.append(false)
+		crooked.append(false)
 
 
 func is_crushed(part: int) -> bool:
@@ -73,6 +87,10 @@ func damage(part: int, amount: float, source: String, full_speed := false) -> vo
 	adrenaline = ADRENALINE_TIME
 	var was_alive := hp[part] > 0.0
 	hp[part] = maxf(0.0, hp[part] - amount)
+	var share := amount / float(MAX_HP[part])
+	bruised[part] = minf(1.0, bruised[part] + share * 1.4)
+	if share > 0.3:
+		scarred[part] = minf(1.0, scarred[part] + share * 0.6)
 	if hp[part] <= 0.0:
 		if part == Part.HEAD or part == Part.THORAX:
 			instant = full_speed or part == Part.HEAD
@@ -85,6 +103,7 @@ func damage(part: int, amount: float, source: String, full_speed := false) -> vo
 		_set_bleed(part, Bleed.LIGHT)
 	if part >= Part.L_ARM and not fractured[part] and amount > MAX_HP[part] * 0.4:
 		fractured[part] = true
+		splinted[part] = false
 		part_fractured.emit(part)
 
 
@@ -115,6 +134,7 @@ func tick(dt: float) -> void:
 			continue
 		bleeding = true
 		blood -= BLEED_RATE[bleed[i]] * dt
+		stained[i] = minf(1.0, stained[i] + BLEED_RATE[bleed[i]] * 1.5 * dt)
 		clot[i] -= dt
 		if clot[i] <= 0.0:
 			_set_bleed(i, bleed[i] - 1, true)
@@ -137,7 +157,7 @@ func locomotion() -> Move:
 	var r := is_crushed(Part.R_LEG)
 	if l and r:
 		return Move.CRAWL
-	if l or r:
+	if l or r or crooked[Part.L_LEG] or crooked[Part.R_LEG]:
 		return Move.LIMP
 	if (fractured[Part.L_LEG] or fractured[Part.R_LEG]) and adrenaline <= 0.0:
 		return Move.LIMP
@@ -222,8 +242,10 @@ func treat(kind: String, part := -1) -> int:
 			covered[best] = true
 		"thread":
 			_set_bleed(best, Bleed.NONE, true)
+			tied[best] = true
 		"match":
 			fractured[best] = false
+			splinted[best] = true
 			hp[best] = maxf(hp[best], 15.0)
 		"water":
 			dirt[best] = 0.0
@@ -231,6 +253,20 @@ func treat(kind: String, part := -1) -> int:
 			infection[best] = 0.0
 			dirt[best] = 0.0
 	return best
+
+
+## Bent until it gives.
+func break_bone(part: int) -> void:
+	fractured[part] = true
+	splinted[part] = false
+	bruised[part] = 1.0
+
+
+## Someone else dressed the wound.
+func bandage(part: int) -> void:
+	_set_bleed(part, Bleed.NONE, true)
+	covered[part] = wounded[part]
+	dirt[part] = 0.0
 
 
 ## A night's sleep: wounds close, but crushed limbs stay crushed.
@@ -243,15 +279,20 @@ func sleep() -> void:
 			wounded[i] = false
 			covered[i] = false
 			infection[i] = 0.0
+			tied[i] = false
+		bruised[i] *= 0.65
 		if hp[i] > 0.0:
 			hp[i] = minf(MAX_HP[i], hp[i] + MAX_HP[i] * 0.35)
+			if hp[i] >= MAX_HP[i]:
+				splinted[i] = false
 	blood = minf(BLOOD_MAX, blood + 1.0)
 	stamina = max_stamina()
 
 
 func to_dict() -> Dictionary:
 	return {"hp": hp, "fractured": fractured, "blood": blood, "wounded": wounded, "covered": covered,
-		"dirt": dirt, "infection": infection}
+		"dirt": dirt, "infection": infection, "bruised": bruised, "scarred": scarred, "stained": stained,
+		"splinted": splinted, "tied": tied, "crooked": crooked}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -262,6 +303,12 @@ func from_dict(d: Dictionary) -> void:
 	covered.assign(d.get("covered", covered))
 	dirt.assign(d.get("dirt", dirt))
 	infection.assign(d.get("infection", infection))
+	bruised.assign(d.get("bruised", bruised))
+	scarred.assign(d.get("scarred", scarred))
+	stained.assign(d.get("stained", stained))
+	splinted.assign(d.get("splinted", splinted))
+	tied.assign(d.get("tied", tied))
+	crooked.assign(d.get("crooked", crooked))
 
 
 func die_of(reason: String) -> void:

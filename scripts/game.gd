@@ -41,6 +41,7 @@ static var _resuming := false  # the world is being rebuilt to continue a run
 var _items: Array[Item] = []
 var _size_button: Node3D
 var _friend_button: Node3D
+var _outfit_button: Node3D
 var _enthralled: Enthralled
 var captivity: Captivity  # while she keeps you
 var _lost_in := ""  # which of her things you blacked out in
@@ -64,6 +65,7 @@ func _ready() -> void:
 	if settings.load(SETTINGS) == OK:
 		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
 		Character.chosen = settings.get_value("friend", "character", "")
+		Character.outfit = settings.get_value("player", "outfit", "")
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
 	if in_headset:
@@ -135,6 +137,13 @@ func set_size(cm: float) -> void:
 func set_character(id: String) -> void:
 	Character.chosen = id
 	_remember("friend", "character", id)
+	get_tree().reload_current_scene()
+
+
+## What you wear. `id` is the name of a file in models/player.
+func set_outfit(id: String) -> void:
+	Character.outfit = id
+	_remember("player", "outfit", id)
 	get_tree().reload_current_scene()
 
 
@@ -233,6 +242,8 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	player.update_wrist()
+	if player.own != null:
+		player.own.wear = clampf((day - 1) / 14.0, 0.0, 1.0)
 	_hint_time -= dt
 	_hint.visible = _hint_time > 0.0
 	if _hint.visible:
@@ -340,7 +351,11 @@ func _smell(dt: float) -> void:
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
-	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0))
+	player.marks.tick(dt)
+	if player.marks.reek() > strongest:
+		strongest = player.marks.reek()
+		player.smell_from = Vector3.INF  # it comes along
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief())
 	var health := 0.0
 	for hp in player.health.hp:
 		health += hp
@@ -357,6 +372,7 @@ func _smell(dt: float) -> void:
 func _hazards(dt: float) -> void:
 	kitchen.dry(dt)
 	player.slick = kitchen.slick_at(player.global_position)
+	player.in_water = kitchen.in_water(player.global_position)
 	accidents.tick(dt)
 	kitchen.phone.tick(dt, player, friend, _plans)
 	var wind := accidents.wind(player.global_position)
@@ -512,6 +528,7 @@ func _wake_up() -> void:
 	player.needs.sleep()
 	player.mind.sleep()
 	player.health.sleep()
+	player.marks.sleep()
 	player.still_time = 0.0
 	player.limp = false
 	player.fx.blackout = 0.0
@@ -549,6 +566,7 @@ func _save_run() -> void:
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
+	f.set_value("run", "marks", player.marks.to_dict())
 	f.save(SAVE)
 
 
@@ -575,6 +593,7 @@ func resume() -> void:
 	player.mind.from_dict(f.get_value("run", "mind", {}))
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
+	player.marks.from_dict(f.get_value("run", "marks", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
@@ -615,7 +634,7 @@ func _on_step(pos: Vector3, weight: float) -> void:
 
 
 func _on_pinned() -> void:
-	var tip := "PINNED! Yank your hands to pull free"
+	var tip := "PINNED! Push her toes away with your hands"
 	if friend.hostile:
 		tip += "\nor lie completely still"
 	hint(tip, 5.0)
@@ -810,8 +829,18 @@ func stage_at_window() -> void:
 	# One eye is as big as the window.
 	var aside := 1.12 * Kitchen.K  # half the distance between her eyes
 	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
-	friend.stage(Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K),
-		Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0), crouch)
+	var at := Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K)
+	var look := Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0)
+	friend.stage(at, look, crouch)
+	if friend.body.rig != null:
+		# A model has its eyes elsewhere: bend her until they are level with the window.
+		var eye := Kitchen.DOLLHOUSE + Vector3(aside, 1.95, 12.3)
+		for i in 5:
+			friend.body.settle()
+			var off := eye - friend.body.eye()
+			crouch = clampf(crouch - off.y / (30.0 * Kitchen.K), 0.3, 0.9)
+			at.z += off.z
+			friend.stage(at, look, crouch)
 	friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
 
 
@@ -884,6 +913,9 @@ func _build_menu() -> void:
 	_size_button = _setting_card(1.2, Color("6fa8ff"), "%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"),
 		"change\nyour size", 5)
 	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
+	var worn := Character.wearing()
+	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
+	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
 		help = "Press 1, 2 or 3 to choose how she behaves"
@@ -939,7 +971,7 @@ func _build_labels() -> void:
 func _check_menu() -> void:
 	var touched := -1
 	var cards: Array[Node3D] = _buttons.duplicate()
-	cards.append_array([_size_button, _friend_button])
+	cards.append_array([_size_button, _friend_button, _outfit_button])
 	for i in cards.size():
 		if not cards[i].visible:
 			continue
@@ -960,6 +992,8 @@ func _check_menu() -> void:
 		set_size(SIZES[(SIZES.find(Kitchen.size_cm) + 1) % SIZES.size()])
 	elif touched == _buttons.size() + 1:
 		set_character(Character.after(friend.body.who.id).id)
+	elif touched == _buttons.size() + 2:
+		set_outfit(Character.outfit_after(Character.wearing().id))
 	elif MODES[touched].mode < 0:
 		resume()
 	else:

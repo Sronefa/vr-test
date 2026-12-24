@@ -1,11 +1,86 @@
 class_name Footprint
 extends RefCounted
-## Geometry of a giant sole against a tiny body, on the floor plane.
+## Geometry of a giant sole against a tiny body, on the floor plane. The outline and
+## the arch are measured from the model she uses, so only what visibly comes down on
+## you counts.
 
-## Half width and half length, in metres.
+const DIVE := 1.6  # how far a standing player gets thrown by the foot
+const CLEAR := 0.85  # but no further than this past its edge, which leaves the legs under it
+const GAP := 0.12  # between sample points along a limb
+## Half the thickness of each body part, in BodyHealth.Part order.
+const THICK := [0.1, 0.12, 0.12, 0.05, 0.05, 0.07, 0.07]
+
+## Rough half width and half length in metres, for planning where to put a foot.
 static var HALF: Vector2:
 	get: return Vector2(1.0, 2.5) * Kitchen.K
-const DIVE := 1.6  # how far a standing player gets thrown clear of the foot
+## Left and right. Null for the simple body, whose soles are plain boxes.
+static var soles: Array[Sole] = [null, null]
+
+
+## The underside of one foot as a grid of heights, in the friend's own units.
+class Sole:
+	const CELL := 0.08
+
+	var origin := Vector2.ZERO
+	var width := 0
+	var length := 0
+	var low := PackedFloat32Array()
+	var heart := Vector2.ZERO  # where most skin meets the floor: the ball of the foot, or the heel
+
+	## `corners` holds three points for every triangle of the foot, seen from its middle on the floor.
+	static func from(corners: PackedVector3Array) -> Sole:
+		var out := Sole.new()
+		if corners.is_empty():
+			return null
+		var box := AABB(corners[0], Vector3.ZERO)
+		for p in corners:
+			box = box.expand(p)
+		out.origin = Vector2(box.position.x, box.position.z)
+		out.width = int(box.size.x / CELL) + 1
+		out.length = int(box.size.z / CELL) + 1
+		out.low.resize(out.width * out.length)
+		out.low.fill(INF)
+		for t in range(0, corners.size(), 3):
+			var a := corners[t]
+			var u := corners[t + 1] - a
+			var v := corners[t + 2] - a
+			var steps := maxi(1, ceili(maxf(maxf(u.length(), v.length()), (u - v).length()) / (CELL * 0.8)))
+			for i in steps + 1:
+				for j in steps + 1 - i:
+					var p := a + u * (float(i) / steps) + v * (float(j) / steps)
+					var cell := int((p.x - out.origin.x) / CELL) + int((p.z - out.origin.y) / CELL) * out.width
+					out.low[cell] = minf(out.low[cell], p.y)
+		out._find_heart()
+		return out
+
+	func _find_heart() -> void:
+		const REACH := 5  # cells
+		var most := 0
+		var sum := Vector2.ZERO
+		var ties := 0
+		var first := Vector2.ZERO
+		for j in length:
+			for i in width:
+				var near := 0
+				for y in range(maxi(0, j - REACH), mini(length, j + REACH + 1)):
+					for x in range(maxi(0, i - REACH), mini(width, i + REACH + 1)):
+						near += int(low[x + y * width] < 0.06)
+				if near > most:
+					most = near
+					first = Vector2(i, j)
+					sum = Vector2.ZERO
+					ties = 0
+				# A heel that is just as solid would pull the middle into the arch.
+				if near == most and first.distance_to(Vector2(i, j)) <= REACH * 2:
+					sum += Vector2(i + 0.5, j + 0.5)
+					ties += 1
+		heart = origin + sum / maxi(1, ties) * CELL
+
+	## Height of the underside there, or INF beside the foot.
+	func under(x: float, z: float) -> float:
+		var i := floori((x - origin.x) / CELL)
+		var j := floori((z - origin.y) / CELL)
+		return low[i + j * width] if i >= 0 and j >= 0 and i < width and j < length else INF
 
 
 ## Position relative to a foot at `centre` facing `yaw`. x is across, y is along.
@@ -14,29 +89,67 @@ static func to_local(p: Vector3, centre: Vector3, yaw: float) -> Vector2:
 	return Vector2(d.x, d.z)
 
 
-static func contains(p: Vector3, centre: Vector3, yaw: float) -> bool:
+## How high the skin above `p` is once the foot stands flat, or INF beside the foot.
+static func under(p: Vector3, centre: Vector3, yaw: float, side := 1) -> float:
 	var l := to_local(p, centre, yaw)
-	return absf(l.x) <= HALF.x and absf(l.y) <= HALF.y
+	if soles[side] != null:
+		return soles[side].under(l.x / Kitchen.K, l.y / Kitchen.K) * Kitchen.K
+	return 0.0 if absf(l.x) <= HALF.x and absf(l.y) <= HALF.y else INF
 
 
-## Share of each body part that is under the sole. `parts` holds sample points.
-static func coverage(parts: Array, centre: Vector3, yaw: float) -> Array[float]:
+## Where the foot has to come down for the ball of it to land on `p`.
+static func landing(p: Vector3, yaw: float, side := 1) -> Vector3:
+	if soles[side] == null:
+		return p
+	var to: Vector2 = soles[side].heart * Kitchen.K
+	return p - Vector3(to.x, 0, to.y).rotated(Vector3.UP, yaw)
+
+
+static func contains(p: Vector3, centre: Vector3, yaw: float, side := 1) -> bool:
+	return under(p, centre, yaw, side) != INF
+
+
+## Share of each body part that the sole presses on. `parts` holds points along each
+## part. Whatever fits under the arch or between the toes stays free.
+static func coverage(parts: Array, centre: Vector3, yaw: float, side := 1) -> Array[float]:
 	var out: Array[float] = []
-	for points: PackedVector3Array in parts:
-		var hit := 0
-		for p in points:
-			if contains(p, centre, yaw) and absf(p.y - centre.y) < 3.0:
-				hit += 1
-		out.append(float(hit) / points.size())
+	for part in parts.size():
+		var points: PackedVector3Array = parts[part]
+		var hit := 0.0
+		var all := 0.0
+		for i in maxi(1, points.size() - 1):
+			var a := points[i]
+			var b := points[mini(i + 1, points.size() - 1)]
+			var steps := maxi(1, ceili(a.distance_to(b) / GAP))
+			for n in steps + 1:
+				var p := a.lerp(b, float(n) / steps)
+				var top: float = p.y - centre.y + THICK[part]
+				all += 1.0
+				if absf(p.y - centre.y) < 3.0 and under(p, centre, yaw, side) < top:
+					hit += 1.0
+		out.append(hit / all)
 	return out
 
 
-## Shortest way out from under the foot, as a flat unit vector.
-static func way_out(p: Vector3, centre: Vector3, yaw: float) -> Vector3:
+## Shortest way out from under the foot: flat, and as long as it is far.
+static func way_out(p: Vector3, centre: Vector3, yaw: float, side := 1) -> Vector3:
 	var l := to_local(p, centre, yaw)
-	var dx := HALF.x - absf(l.x)
-	var dz := HALF.y - absf(l.y)
-	var dir := Vector3(signf(l.x) if l.x != 0.0 else 1.0, 0, 0)
-	if dz < dx:
-		dir = Vector3(0, 0, signf(l.y) if l.y != 0.0 else 1.0)
-	return dir.rotated(Vector3.UP, yaw)
+	if soles[side] == null:
+		var dx := HALF.x - absf(l.x)
+		var dz := HALF.y - absf(l.y)
+		var dir := Vector3(signf(l.x) if l.x != 0.0 else 1.0, 0, 0) * dx
+		if dz < dx:
+			dir = Vector3(0, 0, signf(l.y) if l.y != 0.0 else 1.0) * dz
+		return dir.rotated(Vector3.UP, yaw)
+	var best := Vector3.RIGHT
+	var nearest := INF
+	for i in 24:
+		var dir := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 24.0)
+		# From far away inwards, or a gap between two toes would pass for the edge.
+		var far := HALF.y * 2.5
+		while far > 0.0 and not contains(p + dir * far, centre, yaw, side):
+			far -= 0.2
+		if far < nearest:
+			nearest = far
+			best = dir
+	return best * maxf(nearest, 0.01)

@@ -42,6 +42,8 @@ var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
 var who: Character
 var rig: Rig
+var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
+var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
 var model_error := ""
 var _g := Vector3.ZERO
 var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -105,10 +107,61 @@ func _ready() -> void:
 		add_child(rig)
 		rig.fit(HIP)
 		rig.barefoot(true)  # she leaves her boots at the front door
+	_measure_skin()
 
 
 func arm_length() -> float:
 	return (rig.arm_length() if rig != null else ARM * 2.0) * K
+
+
+## Where her skin really is, so that only what touches you hurts you.
+func _measure_skin() -> void:
+	Footprint.soles.fill(null)
+	foot_skin = [PackedVector3Array(), PackedVector3Array()]
+	_hand_skin.clear()
+	if rig == null:
+		return
+	for i in 2:
+		var bone: String = ["leftFoot", "rightFoot"][i]
+		var to := Vector3(0, rig.ankle_height, 1.1) - (rig._rest[bone].origin as Vector3)
+		var skin := rig.skin_of(bone)
+		for n in skin.size():
+			skin[n] += to
+		foot_skin[i] = skin
+		Footprint.soles[i] = Footprint.Sole.from(skin)
+	# Her right hand does the grabbing. One point for every bit of skin is enough.
+	var taken := {}
+	var owners := PackedInt32Array()
+	var hand := rig.skin_of("rightHand", owners)
+	for n in hand.size():
+		taken[Vector3i((hand[n] / 0.12).floor())] = n
+	for n: int in taken.values():
+		_hand_skin.append([owners[n], (rig._to_rig * rig.skeleton.get_bone_global_rest(owners[n])).affine_inverse() * hand[n]])
+
+
+## Points on the skin of her right hand, in the world.
+func hand_skin() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if rig == null:
+		for i in 60:
+			var y := 1.0 - 2.0 * (i + 0.5) / 60.0
+			var a := i * 2.4
+			out.append(_hands[1].global_position + Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)) * 1.05 * K)
+		return out
+	var into := global_transform * rig.transform * rig._to_rig
+	for h: Array in _hand_skin:
+		out.append(into * rig.skeleton.get_bone_global_pose(h[0]) * (h[1] as Vector3))
+	return out
+
+
+## From her wrist to the hollow of her fingers, in the world.
+func palm() -> Vector3:
+	if rig == null or not rig._curls.has("rightHand"):
+		return Vector3.ZERO
+	var sum := Vector3.ZERO
+	for c: Array in rig._curls.rightHand:
+		sum += rig._to_rig * rig.skeleton.get_bone_global_pose(c[0]).origin
+	return (sum / rig._curls.rightHand.size() - rig.joint("rightHand")) * K
 
 
 ## Dirt on her bare soles, from 0 to 1.

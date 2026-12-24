@@ -32,6 +32,8 @@ func _ready() -> void:
 		"burp": _synth(1.1, func(t: float) -> float:
 			return sin(TAU * 70.0 * t) * signf(sin(TAU * 31.0 * t)) * sin(PI * t / 1.1) * 0.7 + rng.randf_range(-0.12, 0.12)),
 		"buzz": _synth(1.2, func(t: float) -> float: return signf(sin(TAU * 150.0 * t)) * 0.4 * float(fmod(t, 0.4) < 0.28)),
+		"bell": _synth(0.9, func(t: float) -> float:
+			return (sin(TAU * 2350.0 * t) + 0.6 * sin(TAU * 3710.0 * t) + 0.3 * sin(TAU * 5200.0 * t)) * exp(-7.0 * t) * 0.35),
 		"heart": _synth(0.9, func(t: float) -> float:
 			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
 		"breath": _synth(2.4, func(t: float) -> float:

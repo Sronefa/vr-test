@@ -1,0 +1,839 @@
+class_name OwnBody
+extends Node3D
+## Your own body, seen from inside: a character model that follows your head and
+## hands. The headset only knows where those three are, so the rest is worked out:
+## the spine bends under the head, arms reach for the controllers, and the feet
+## stay planted on the floor until you have moved far enough to take a step.
+## What can be hit follows the same joints: see parts().
+
+const SET_BACK := 0.1  # the body sits a little behind your eyes, as part of the torso's length
+const LEAN_BACK := 0.26  # and further back when you look down, or your chest would hide your legs
+const STRETCH := 1.04
+const SLACK := 0.985  # legs of someone standing at ease
+const STEP_AT := 0.16  # how far a foot may trail before it steps
+const TURN_AT := 0.6  # radians the head turns before the body follows
+const STEP_TIME := 0.26
+const LIMBS := [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]
+const SIDES := ["left", "right"]
+const HEAD_PARTS := ["head", "face", "eyes", "hair", "collar"]
+const MESS := preload("res://shaders/mess.gdshader")
+
+var rig: Rig
+var heading := Vector3.FORWARD  # where the chest faces; it lags behind the head
+var tall := 1.45  # your own eye height, learned while you stand
+var _eye := Vector3.ZERO  # from the head joint to between the eyes, at rest
+var _spine: Array[String] = []  # roles from the lowest back bone up to the neck
+var _wrists: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  # hand frames at rest
+var _palm: Array[float] = [0.09, 0.09]  # from wrist to the middle of the palm
+var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+var _leaning := Vector3.ZERO  # how far looking down pushes the trunk back
+var _crawl := 0.0
+var _low_time := 0.0
+var _crushed: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _shapes := {}  # limb index: [[mesh, shape index]]
+var wear := 0.0  # 0 to 1, how many days the clothes have been through
+var pale := 0.0
+var _coats: Array[ShaderMaterial] = []  # the second coat of paint: for clothes and for skin
+var _dressed := {}  # mesh: its coat
+var _painted := {}  # what was last sent to the shader
+var _splints: Array[Node3D] = []
+var _bell: Node3D
+var _collar: Node3D
+var _frills: Node3D
+var _started := false
+var _was_prone := false
+var _was_at := Vector3.ZERO
+
+
+class Foot:
+	var at := Vector3.ZERO  # ankle
+	var from := Vector3.ZERO
+	var to := Vector3.ZERO
+	var yaw := 0.0
+	var yaw_from := 0.0
+	var yaw_to := 0.0
+	var time := 1.0  # 0 to 1 through a step
+	var drag := false
+
+
+## Null if there is no model for the player.
+static func create() -> OwnBody:
+	Rig.last_error = ""
+	var who := Character.wearing()
+	var found := Rig.load_character(who) if who != null else null
+	if found == null:
+		return null
+	var body := OwnBody.new()
+	body.top_level = true
+	body.rig = found
+	body.add_child(found)
+	body._learn()
+	return body
+
+
+func _learn() -> void:
+	var sk := rig.skeleton
+	var chain: Array[int] = []
+	var b := sk.get_bone_parent(rig.bones.head)
+	while b >= 0 and b != rig.bones.hips:
+		chain.push_front(b)
+		b = sk.get_bone_parent(b)
+	for i in chain.size():
+		var role := "spine%d" % i
+		rig.bones[role] = chain[i]
+		_spine.append(role)
+	for side: String in SIDES:
+		var shoulder := sk.get_bone_parent(rig.bones[side + "UpperArm"])
+		if shoulder >= 0 and shoulder not in chain and shoulder != rig.bones.hips:
+			rig.bones[side + "Shoulder"] = shoulder
+	var eyes := Vector3.ZERO
+	var count := 0
+	for i in sk.get_bone_count():
+		var low := sk.get_bone_name(i).to_lower()
+		var up := sk.get_bone_parent(i)
+		if up == rig.bones.head and "eye" in low and "brow" not in low and "lid" not in low:
+			rig.bones["eye%d" % count] = i
+			count += 1
+		for k in 2:
+			if up == rig.bones[SIDES[k] + "LowerArm"] and ("roll" in low or "twist" in low):
+				rig.bones[SIDES[k] + "Roll"] = i
+	rig._measure()
+	for i in count:
+		eyes += rig._rest["eye%d" % i].origin / count
+	_eye = eyes - rig._rest.head.origin if count > 0 else Vector3(0, 0.17, -0.17) * rig.torso
+	_eye.x = 0.0
+	_eye.z -= SET_BACK * rig.torso
+	for k in 2:
+		_learn_hand(k)
+	_fold_head()
+	_find_shapes()
+	_find_clothes()
+	_fit()
+
+
+## Which way the fingers, the thumb and the palm point at rest.
+func _learn_hand(k: int) -> void:
+	var sk := rig.skeleton
+	var hand: Vector3 = rig._rest[SIDES[k] + "Hand"].origin
+	var tips := {}
+	for i in sk.get_bone_count():
+		if not rig._is_under(i, rig.bones[SIDES[k] + "Hand"]) or i == rig.bones[SIDES[k] + "Hand"]:
+			continue
+		var low := sk.get_bone_name(i).to_lower()
+		for f: String in ["index", "middle", "pinky", "little", "thumb"]:
+			# The first joint found is the knuckle, because parents come first.
+			if f in low and "palm" not in low and not tips.has(f):
+				tips[f] = (rig._to_rig * sk.get_bone_global_rest(i)).origin
+	var fingers: Vector3 = hand - rig._rest[SIDES[k] + "LowerArm"].origin
+	if tips.has("middle"):
+		fingers = tips.middle - hand
+		_palm[k] = fingers.length() * 0.85
+	var thumb := Vector3.FORWARD
+	var little: Vector3 = tips.get("pinky", tips.get("little", Vector3.INF))
+	if tips.has("index") and little != Vector3.INF:
+		thumb = tips.index - little
+	elif tips.has("thumb"):
+		thumb = tips.thumb - hand
+	_wrists[k] = Transform3D(_hand_frame(fingers, thumb), Vector3.ZERO)
+
+
+static func _hand_frame(fingers: Vector3, thumb: Vector3) -> Basis:
+	var f := fingers.normalized()
+	var t := (thumb - f * thumb.dot(f)).normalized()
+	return Basis(f, t, f.cross(t))
+
+
+## You look out of the head, so nothing that hangs on it is drawn, nor a collar
+## that would sit right under your eyes.
+func _fold_head() -> void:
+	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		if m.skin == null:
+			continue
+		if String(m.name).to_lower() in HEAD_PARTS:
+			m.visible = false
+			continue
+		var on_head := {}
+		for i in m.skin.get_bind_count():
+			var bone := m.skin.get_bind_bone(i)
+			if bone < 0:
+				bone = rig.skeleton.find_bone(m.skin.get_bind_name(i))
+			on_head[i] = rig._is_under(bone, rig.bones.head)
+		var other := 0.0
+		var all := 0.0
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			if a[Mesh.ARRAY_BONES] == null:
+				continue
+			var bones_: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			for i in range(0, bones_.size(), 7):
+				all += weights[i]
+				if not on_head.get(bones_[i], false):
+					other += weights[i]
+		if all > 0.0 and other / all < 0.02:
+			m.visible = false
+
+
+## Models made for this game carry a flattened shape for every limb.
+func _find_shapes() -> void:
+	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_blend_shape_count():
+			var shape := String((m.mesh as ArrayMesh).get_blend_shape_name(i)).to_lower()
+			for k in 4:
+				if shape == ["crushed_l_arm", "crushed_r_arm", "crushed_l_leg", "crushed_r_leg"][k]:
+					if not _shapes.has(k):
+						_shapes[k] = []
+					_shapes[k].append([m, i])
+
+
+## Blood and other filth is painted over skin and clothes, but only on models that
+## say where each point sits on the body (a second and third UV map).
+func _find_clothes() -> void:
+	for on_skin: float in [0.0, 1.0]:
+		var coat := ShaderMaterial.new()
+		coat.shader = MESS
+		coat.set_shader_parameter("on_skin", on_skin)
+		_coats.append(coat)
+	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		if m.visible and m.mesh.get_surface_count() > 0:
+			var a := m.mesh.surface_get_arrays(0)
+			if a[Mesh.ARRAY_TEX_UV2] != null and a[Mesh.ARRAY_CUSTOM0] != null:
+				var kind := AnimeLook.kind_of(m.mesh.surface_get_material(0).resource_name)
+				_dressed[m] = _coats[1 if kind == AnimeLook.Kind.SKIN else 0]
+	for k in 4:
+		var splint := Node3D.new()
+		var wide := 0.047 if k < 2 else 0.058
+		for x: float in [-1.0, 1.0]:
+			var stick := Toon.box(Vector3(0.012, 0.21, 0.018), Toon.mat(Color("d9b27c"), 0.002))
+			stick.position.x = x * wide
+			splint.add_child(stick)
+		for y: float in [-0.085, -0.073, 0.0, 0.012, 0.073, 0.085]:
+			var ring := PackedVector3Array()
+			for n in 21:
+				var a := TAU * n / 20.0
+				ring.append(Vector3(cos(a) * (wide + 0.009), y + 0.004 * sin(a), sin(a) * (wide + 0.002)))
+			splint.add_child(Toon.mesh(Carry.tube(ring, 0.0045), Toon.mat(Color("e0405a"), 0.0015)))
+		splint.visible = false
+		add_child(splint)
+		_splints.append(splint)
+
+
+func _fit() -> void:
+	# Eye height of the model as it stands now, against yours.
+	var now: float = rig._rest.head.origin.y + _eye.y
+	var by := tall * SLACK / now
+	if absf(by - 1.0) < 0.004:
+		return
+	rig.fit(rig._hip_height() * by)
+	_eye *= by
+	for k in 2:
+		_palm[k] *= by
+
+
+## Learns how tall you stand, so that the legs are neither bent nor too short.
+func _measure(eye_height: float, dt: float) -> void:
+	if eye_height > tall:
+		tall = minf(tall + dt * 0.25, minf(eye_height, 2.1))
+		_low_time = 0.0
+	elif eye_height < tall - 0.12 and eye_height > 1.0:
+		# Someone who plays sitting down stays low for good.
+		_low_time += dt
+		if _low_time > 45.0:
+			tall = eye_height
+			_low_time = 0.0
+	else:
+		_low_time = 0.0
+	_fit()
+
+
+## At once, with no steps: after being put somewhere else.
+func settle(facing: Vector3) -> void:
+	heading = facing
+	_started = false
+
+
+func follow(player: Player, dt: float) -> void:
+	var eye := player.camera.global_transform
+	var head_turn := eye.basis.orthonormalized()
+	var head := eye.origin - head_turn * _eye
+	var down := 0.0 if player.prone else smoothstep(0.4, 0.95, head_turn.z.y)
+	_leaning = -heading * down * LEAN_BACK * rig.torso
+	head += _leaning
+	if player.prone:
+		# Looking back over a shoulder, it gets out of the way.
+		var look := player.facing()
+		var back := smoothstep(0.1, -0.7, look.dot(heading))
+		var side := heading.cross(Vector3.UP)
+		head += (Vector3.DOWN * 0.1 - side * signf(look.dot(side)) * 0.16) * back
+	var under := _floor_under(player.global_position, 0.3)
+	var floor_y := under if under != INF else player.global_position.y
+	_turn_body(player, dt)
+	var grounded := player.is_on_floor() or under != INF
+	if grounded and not player.prone and not player.is_pinned:
+		_measure(eye.origin.y - floor_y, dt)
+	if player.prone:
+		_lie(player, head, head_turn, floor_y)
+	else:
+		_stand(player, head, head_turn, floor_y, grounded)
+	for k in 2:
+		_arm(player, k, dt)
+	if player.prone:
+		_trail_legs(player, floor_y, dt)
+	elif grounded:
+		_walk_legs(player, floor_y, dt)
+	else:
+		_dangle_legs(player, dt)
+	rig.hide_head()
+	rig._follow()
+	rig._center.position = rig.joint("hips")
+	rig._center.rotation.y = lerp_angle(rig._center.rotation.y, atan2(-heading.x, -heading.z), minf(1.0, dt * 12.0))
+	if not _started:
+		rig.settle(atan2(-heading.x, -heading.z))
+	_started = true
+	_was_prone = player.prone
+	_was_at = player.global_position
+	_show_wounds(player.health, dt, player.cold)
+	_show_marks(player.marks)
+
+
+# --- Trunk ----------------------------------------------------------------
+
+func _turn_body(player: Player, dt: float) -> void:
+	if player.prone:
+		heading = player.prone_dir
+		return
+	var want := player.facing()
+	var off := heading.signed_angle_to(want, Vector3.UP)
+	var going := Vector2(player.velocity.x, player.velocity.z).length()
+	if not _started:
+		heading = want
+	elif absf(off) > TURN_AT or going > 0.4:
+		# Walking lines the body up; standing, it only follows far enough to be comfortable.
+		var goal := off if going > 0.4 else off - signf(off) * TURN_AT * 0.6
+		heading = heading.rotated(Vector3.UP, goal * minf(1.0, dt * 7.0)).normalized()
+
+
+func _stand(player: Player, head: Vector3, head_turn: Basis, floor_y: float, grounded: bool) -> void:
+	var rest_head: float = rig._rest.head.origin.y
+	var rest_hip := rig._hip_height()
+	var y := head.y - floor_y
+	var drop := maxf(0.0, rest_head - y)
+	# Going down, the knees do most of the work and the back leans the rest.
+	var hip_y := rest_hip - drop * 0.78 if grounded else y - rig.torso
+	hip_y = maxf(hip_y, rest_hip * 0.2)
+	var lean := acos(clampf((y - hip_y) / rig.torso, 0.2, 1.0))
+	if not grounded:
+		lean = 0.12
+	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
+	_bend_back(head, head_turn, lean, twist)
+
+
+## Leans the trunk forward, rounded like a real back, and hangs it under the head.
+func _bend_back(head: Vector3, head_turn: Basis, lean: float, twist: float) -> void:
+	var side := heading.cross(Vector3.UP).normalized()
+	rig._turn("hips", _trunk(side, lean * 0.7, 0.0))
+	var n := _spine.size()
+	for i in n:
+		var share := float(i + 1) / n
+		rig._turn(_spine[i], _trunk(side, lean * lerpf(0.75, 1.3, share), twist * share))
+	if n > 1:
+		# The neck bridges chest and head.
+		var chest := _trunk(side, lean * 1.2, twist)
+		rig._turn(_spine[n - 1], chest.slerp(head_turn, 0.4))
+	rig._turn("head", head_turn)
+	_hang(head)
+
+
+func _trunk(side: Vector3, lean: float, twist: float) -> Basis:
+	return Basis(side, -lean) * Basis(Vector3.UP, twist) * Basis.looking_at(heading)
+
+
+## Moves the hips so that the head joint ends up exactly at `head`.
+func _hang(head: Vector3) -> void:
+	var sk := rig.skeleton
+	var by := rig._to_rig.basis.inverse() * (head - rig.joint("head"))
+	var at := sk.get_bone_global_pose(rig.bones.hips).origin + by
+	var parent := sk.get_bone_parent(rig.bones.hips)
+	if parent >= 0:
+		at = sk.get_bone_global_pose(parent).affine_inverse() * at
+	sk.set_bone_pose_position(rig.bones.hips, at)
+
+
+func _lie(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> void:
+	# Belly down, hips on the floor, chest a little raised to look ahead.
+	var hip_y := floor_y + rig.torso * 0.24
+	var rise := asin(clampf((head.y - hip_y) / rig.torso, -0.2, 0.7))
+	var side := heading.cross(Vector3.UP).normalized()
+	rig._turn("hips", _trunk(side, PI / 2.0 - rise * 0.2, 0.0))
+	var n := _spine.size()
+	for i in n:
+		rig._turn(_spine[i], _trunk(side, PI / 2.0 - rise * lerpf(0.5, 1.7, float(i + 1) / n), 0.0))
+	if n > 1:
+		rig._turn(_spine[n - 1], _trunk(side, PI / 2.0 - rise * 1.6, 0.0).slerp(head_turn, 0.4))
+	rig._turn("head", head_turn)
+	_hang(head)
+
+
+# --- Arms -----------------------------------------------------------------
+
+func _arm(player: Player, k: int, dt: float) -> void:
+	var side: String = SIDES[k]
+	var hand := player.hands[k]
+	var usable := player.health.can_grip(k)
+	var broken := player.health.fractured[BodyHealth.Part.L_ARM + k]
+	var grip := hand.fingers()  # columns: along the fingers, to the thumb, their cross product
+	var palm := grip.z * (1.0 if k == 0 else -1.0)
+	var wrist := hand.global_position - grip.x * _palm[k] - palm * _palm[k] * 0.22
+	if player.tremor > 0.0:
+		var t := Time.get_ticks_msec() * 0.001 + k * 7.0
+		wrist += Vector3(sin(t * 61.0), sin(t * 53.0 + 1.0), sin(t * 47.0 + 2.0)) * 0.006 * player.tremor
+	if player.weak > 0.0 or not usable:
+		# No strength left to hold the hand up: it hangs toward the palm.
+		grip = Basis(grip.y, 0.9 * (player.weak if usable else 1.0) * (-1.0 if k == 0 else 1.0)) * grip
+	var sk := rig.skeleton
+	var reach: float = rig.arm[0] + rig.arm[1]
+	var outward := heading.cross(Vector3.UP) * (1.0 if k == 1 else -1.0)
+	if rig.bones.has(side + "Shoulder"):
+		# The shoulder goes along when the arm is stretched out or up.
+		var chest := sk.get_bone_parent(rig.bones[side + "Shoulder"])
+		sk.set_bone_pose_rotation(rig.bones[side + "Shoulder"], sk.get_bone_rest(rig.bones[side + "Shoulder"]).basis.get_rotation_quaternion())
+		var root := rig.joint(side + "Shoulder")
+		var from := rig.joint(side + "UpperArm")
+		var need := clampf((from.distance_to(wrist) / reach - 0.75) * 1.6, 0.0, 0.45)
+		if need > 0.0 and chest >= 0:
+			var swing := Quaternion((from - root).normalized(), (wrist - root).normalized())
+			var part := Basis(Quaternion.IDENTITY.slerp(swing, need))
+			var turned := part * (rig._to_rig.basis.orthonormalized() * sk.get_bone_global_pose(rig.bones[side + "Shoulder"]).basis.orthonormalized())
+			var rest_turn: Basis = (rig._rest[side + "Shoulder"].basis as Basis).orthonormalized()
+			rig._turn(side + "Shoulder", turned * rest_turn.inverse())
+	var start := rig.joint(side + "UpperArm")
+	# Your real arms may be longer than the model's.
+	var stretch := clampf(start.distance_to(wrist) / (reach * 0.985), 1.0, 1.3)
+	for bone: String in [side + "LowerArm", side + "Hand"]:
+		sk.set_bone_pose_position(rig.bones[bone], sk.get_bone_rest(rig.bones[bone]).origin * stretch)
+	var lengths := [rig.arm[0] * stretch, rig.arm[1] * stretch]
+	# The elbow hangs down and out, and swings with the way the hand is held.
+	var elbow: Vector3 = wrist - grip.x * lengths[1]
+	var pole := Vector3.DOWN + outward * 0.45 - heading * 0.35 + (elbow - (start + wrist) / 2.0) / reach * 1.6
+	if player.prone:
+		pole = outward - heading * 0.3 + Vector3.UP * 0.1
+	rig._reach(side + "UpperArm", side + "LowerArm", side + "Hand", wrist, lengths, pole, Vector3.BACK)
+	var turn := grip * _wrists[k].basis.inverse()
+	rig._turn(side + "Hand", turn)
+	if rig.bones.has(side + "Roll"):
+		_roll_forearm(side, turn)
+		if broken:
+			# Between elbow and wrist, where nothing should bend.
+			rig.skeleton.set_bone_pose_rotation(rig.bones[side + "Roll"], rig.skeleton.get_bone_pose_rotation(rig.bones[side + "Roll"]) * Quaternion(Vector3.RIGHT, 0.5))
+	var closed := hand.closed()
+	if not usable:
+		closed = 0.12
+	closed *= 1.0 - 0.8 * player.weak
+	closed = lerpf(closed, 0.45, player.cold * 0.8)  # stiff
+	rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), lerpf(0.18, 1.15, closed), minf(1.0, dt * 18.0)))
+
+
+## Spreads the twist of the wrist along the forearm, as the two bones in it do.
+func _roll_forearm(side: String, hand_turn: Basis) -> void:
+	var rest_axis: Vector3 = (rig._rest[side + "Hand"].origin - rig._rest[side + "LowerArm"].origin).normalized()
+	var arm: Basis = (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones[side + "LowerArm"]).basis).orthonormalized() \
+		* (rig._rest[side + "LowerArm"].basis as Basis).orthonormalized().inverse()
+	var q := (arm.inverse() * hand_turn).orthonormalized().get_rotation_quaternion()
+	var angle := 2.0 * atan2(Vector3(q.x, q.y, q.z).dot(rest_axis), q.w)
+	rig._turn(side + "Roll", arm * Basis(rest_axis, wrapf(angle, -PI, PI) * 0.6))
+
+
+## Where to hang things on the forearm: on its back, just above the wrist.
+func forearm(k: int) -> Transform3D:
+	var wrist := rig.joint(SIDES[k] + "Hand")
+	var along := (wrist - rig.joint(SIDES[k] + "LowerArm")).normalized()
+	var turned: Basis = (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones[SIDES[k] + "Hand"]).basis).orthonormalized() \
+		* (rig._rest[SIDES[k] + "Hand"].basis as Basis).orthonormalized().inverse() * _wrists[k].basis
+	var back := turned.z * (-1.0 if k == 0 else 1.0)
+	back = (back - along * back.dot(along)).normalized()
+	return Transform3D(Basis(back.cross(-along), back, -along), wrist - along * 0.09 * tall / 1.6 + back * 0.055 * tall / 1.6)
+
+
+## The waist, scaled so that the game's belt fits around it.
+func waist() -> Transform3D:
+	var turn: Basis = (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones.hips).basis).orthonormalized() \
+		* (rig._rest.hips.basis as Basis).orthonormalized().inverse()
+	var by := tall / 1.6
+	return Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012)
+
+
+## False until the model has caught up with a jump or with lying down.
+func fresh(player: Player) -> bool:
+	return _started and _was_prone == player.prone and _was_at.distance_to(player.global_position) < 0.5
+
+
+## Points along each body part, in BodyHealth.Part order, on the joints of the model.
+func parts() -> Array:
+	var chest := rig.joint("neck") if rig.bones.has("neck") else rig.joint("head") - (rig.joint("head") - rig.joint("hips")).normalized() * 0.1
+	var hips := (_hip(0) + _hip(1)) / 2.0
+	var head := rig.joint("head")
+	var crown := head + (head - chest).normalized() * 0.2 * tall / 1.45
+	var out := [PackedVector3Array([head.lerp(crown, 0.5), crown, head]),
+		PackedVector3Array([chest, chest.lerp(hips, 0.25), chest.lerp(hips, 0.5)]),
+		PackedVector3Array([chest.lerp(hips, 0.6), chest.lerp(hips, 0.8), hips])]
+	for side: String in SIDES:
+		var wrist := rig.joint(side + "Hand")
+		var elbow := rig.joint(side + "LowerArm")
+		out.append(PackedVector3Array([rig.joint(side + "UpperArm"), elbow, wrist, wrist + (wrist - elbow).normalized() * 0.11 * tall / 1.45]))
+	for k in 2:
+		var ankle := rig.joint(SIDES[k] + "Foot")
+		var toe: Vector3 = (_global_turn(SIDES[k] + "Foot") * Vector3.FORWARD) * 0.13 + Vector3(0, -0.02, 0)
+		out.append(PackedVector3Array([_hip(k), rig.joint(SIDES[k] + "LowerLeg"), ankle, ankle + toe * tall / 1.45]))
+	return out
+
+
+## How far a bone has turned from its rest pose.
+func _global_turn(bone: String) -> Basis:
+	return (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones[bone]).basis).orthonormalized() \
+		* (rig._rest[bone].basis as Basis).orthonormalized().inverse()
+
+
+# --- Legs -----------------------------------------------------------------
+
+## Height of the floor under a point, or INF if it is further down than `reach`.
+func _floor_under(at: Vector3, reach: float) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.35, 0), at - Vector3(0, reach, 0), Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.position.y if not hit.is_empty() else INF
+
+
+func _hip(k: int) -> Vector3:
+	return rig.joint(SIDES[k] + "UpperLeg")
+
+
+func _walk_legs(player: Player, floor_y: float, dt: float) -> void:
+	var yaw := atan2(-heading.x, -heading.z)
+	var side := heading.cross(Vector3.UP)
+	var going := Vector3(player.velocity.x, 0, player.velocity.z)
+	var speed := going.length()
+	var middle := (_hip(0) + _hip(1)) / 2.0
+	# Leaning forward puts the hips behind the feet, not the feet under the hips.
+	middle += -_leaning + heading * clampf((rig._hip_height() - (middle.y - floor_y)) * 0.35, 0.0, 0.3)
+	var length: float = rig.leg[0] + rig.leg[1]
+	var time := STEP_TIME / clampf(speed / 1.6, 1.0, 2.2)
+	var width: float = absf(rig._rest.rightUpperLeg.origin.x - rig._rest.leftUpperLeg.origin.x) * 0.55 + 0.02
+	for k in 2:
+		var foot := _feet[k]
+		var other := _feet[1 - k]
+		var hurt := player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.is_crushed(BodyHealth.Part.L_LEG + k)
+		var home := middle + side * width * (1.0 if k == 1 else -1.0)
+		home.y = floor_y
+		if not _started or foot.drag or foot.at.distance_to(home) > length:
+			foot.at = home
+			foot.yaw = yaw
+			foot.time = 1.0
+			foot.drag = false
+		if foot.time >= 1.0:
+			var gap := Vector2(foot.at.x - home.x, foot.at.z - home.z).length()
+			var turned := absf(angle_difference(foot.yaw, yaw))
+			var late := gap > length * 0.55
+			if (gap > maxf(STEP_AT * 0.6, speed * time * 0.3) or turned > 0.7 or speed < 0.05 and gap > STEP_AT * 0.5) and (other.time >= 0.75 or late):
+				foot.from = foot.at
+				foot.yaw_from = foot.yaw
+				foot.time = 0.0
+		if foot.time < 1.0:
+			foot.time = minf(1.0, foot.time + dt / time)
+			foot.yaw_to = yaw + (0.12 if k == 0 else -0.12)
+			# Land ahead of the hips, by about as much as the body moves until the next step.
+			foot.to = home + going.limit_length(3.2) * time * 0.5
+			var ground := _floor_under(foot.to, 0.3)
+			foot.to.y = ground if ground != INF else floor_y
+			var t := smoothstep(0.0, 1.0, foot.time)
+			foot.at = foot.from.lerp(foot.to, t)
+			foot.at.y += sin(foot.time * PI) * (0.03 if hurt else 0.07 + 0.03 * minf(speed, 5.0) / 2.0)
+			foot.yaw = lerp_angle(foot.yaw_from, foot.yaw_to, t)
+		var pitch := 0.0
+		if foot.time < 1.0 and not hurt:
+			# Heel up behind, toes up in front.
+			pitch = sin(foot.time * TAU) * -0.5 * minf(1.0, 0.3 + speed / 3.0)
+		var turn := Basis(Vector3.UP, foot.yaw) * Basis(Vector3.RIGHT, pitch)
+		# When the leg can't reach, the heel comes off the floor.
+		var ankle := foot.at + Vector3(0, rig.ankle_height + absf(minf(pitch, 0.0)) * 0.12, 0)
+		var hip := _hip(k)
+		var far := hip.distance_to(ankle) - length * STRETCH * 0.998
+		if far > 0.0:
+			ankle = ankle.move_toward(hip, far)
+			turn = turn * Basis(Vector3.RIGHT, -minf(far * 4.0, 0.7))
+		var knees := Vector3.FORWARD.rotated(Vector3.UP, foot.yaw) + side * (0.15 if k == 1 else -0.15) * (1.0 + 2.0 * clampf(1.0 - hip.distance_to(ankle) / length, 0.0, 1.0))
+		if player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.crooked[BodyHealth.Part.L_LEG + k]:
+			# The shin gave way: the knee falls in and the foot points out.
+			knees -= side * (0.7 if k == 1 else -0.7)
+			turn = Basis(Vector3.UP, -0.4 if k == 1 else 0.4) * turn
+		_leg(k, ankle, turn, knees)
+
+
+func _dangle_legs(player: Player, dt: float) -> void:
+	var length: float = rig.leg[0] + rig.leg[1]
+	var side := heading.cross(Vector3.UP)
+	var yaw := Basis.looking_at(heading)
+	for k in 2:
+		var foot := _feet[k]
+		var limp := player.health.is_crushed(BodyHealth.Part.L_LEG + k)
+		var hip := _hip(k)
+		var bent := 0.99 if limp else (0.93 if k == 0 else 0.86)
+		var want := hip + Vector3.DOWN * length * bent + side * (0.02 if k == 1 else -0.02) + heading * (0.0 if limp else 0.05)
+		# They swing after the body a little.
+		foot.at = foot.at.lerp(want, minf(1.0, dt * 9.0)) if _started and foot.at.distance_to(want) < length else want
+		foot.yaw = yaw.get_euler().y
+		foot.time = 1.0
+		foot.drag = true
+		_leg(k, foot.at, yaw * Basis(Vector3.RIGHT, -0.75), heading + side * (0.1 if k == 1 else -0.1))
+
+
+func _trail_legs(player: Player, floor_y: float, dt: float) -> void:
+	var length: float = rig.leg[0] + rig.leg[1]
+	var side := heading.cross(Vector3.UP)
+	var speed := Vector2(player.velocity.x, player.velocity.z).length()
+	_crawl = fmod(_crawl + speed * dt * 5.5, TAU)
+	for k in 2:
+		var foot := _feet[k]
+		var out := side * (1.0 if k == 1 else -1.0)
+		var limp := player.limp or player.health.is_crushed(BodyHealth.Part.L_LEG + k)
+		var hip := _hip(k)
+		var straight := hip - heading * length * 0.985 + out * 0.05
+		straight.y = floor_y + 0.07
+		var pole := Vector3.DOWN + out * 0.4
+		if limp:
+			# Dead weight: it stays where it is until the hip pulls it along.
+			if not _started or not foot.drag or foot.at.distance_to(hip) > length * 1.6:
+				foot.at = straight
+			var to := foot.at - hip
+			to.y = 0.0
+			var reach := sqrt(maxf(0.01, pow(length * 0.985, 2.0) - pow(hip.y - floor_y - 0.07, 2.0)))
+			if to.length() > reach:
+				to = to.normalized() * reach
+			# A leg doesn't fold up past the body.
+			if to.dot(heading) > -length * 0.6:
+				to = to.lerp(straight - hip, minf(1.0, dt * 4.0))
+			foot.at = Vector3(hip.x + to.x, floor_y + 0.07, hip.z + to.z)
+			foot.drag = true
+		else:
+			var pull := maxf(0.0, sin(_crawl + PI * k)) if speed > 0.05 else 0.0
+			var want := straight + heading * length * 0.42 * pull + out * 0.16 * pull
+			foot.at = foot.at.lerp(want, minf(1.0, dt * 10.0)) if _started and foot.at.distance_to(want) < length else want
+			pole = Vector3.DOWN + out * (0.4 + 3.0 * pull)
+			foot.drag = true
+		foot.time = 1.0
+		foot.yaw = atan2(-heading.x, -heading.z)
+		# Soles up, toes stretched back.
+		_leg(k, foot.at, Basis.looking_at(heading) * Basis(Vector3.RIGHT, -PI / 2.0 - 1.0), pole)
+
+
+func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
+	var side: String = SIDES[k]
+	# Standing on tiptoe or a little taller than learned: stretch before the heel lifts.
+	var length: float = rig.leg[0] + rig.leg[1]
+	var stretch := clampf(_hip(k).distance_to(ankle) / (length * 0.998), 1.0, STRETCH)
+	for bone: String in [side + "LowerLeg", side + "Foot"]:
+		rig.skeleton.set_bone_pose_position(rig.bones[bone], rig.skeleton.get_bone_rest(rig.bones[bone]).origin * stretch)
+	rig._reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankle, [rig.leg[0] * stretch, rig.leg[1] * stretch],
+		knees, Vector3.FORWARD)
+	rig._turn(side + "Foot", toes)
+
+
+# --- Wounds and filth -----------------------------------------------------
+
+func _show_wounds(health: BodyHealth, dt: float, cold := 0.0) -> void:
+	for k in 4:
+		var part: int = LIMBS[k]
+		var want := 1.0 if health.is_crushed(part) else 0.0
+		if _crushed[k] != want:
+			_crushed[k] = move_toward(_crushed[k], want, dt * 6.0)
+			for shape: Array in _shapes.get(k, []):
+				shape[0].set_blend_shape_value(shape[1], _crushed[k])
+		_show_splint(k, health.splinted[part] and _crushed[k] < 0.5)
+	# In the order of BodyHealth.Part.
+	var blood := PackedFloat32Array()
+	var sick := PackedFloat32Array()
+	var cloth := PackedFloat32Array()
+	for part in BodyHealth.Part.size():
+		blood.append(_bloodied(health, part))
+		sick.append(clampf(health.infection[part] * 2.0, 0.0, 1.0) if health.infection[part] > 0.05 else 0.0)
+		cloth.append((1.0 if health.covered[part] else 0.0) + (2.0 if health.tied[part] else 0.0))
+	stain("blood", blood)
+	stain("sick", sick)
+	stain("wrapped", cloth)
+	stain("bruise", PackedFloat32Array(health.bruised))
+	stain("scars", PackedFloat32Array(health.scarred))
+	stain("old_blood", PackedFloat32Array(health.stained))
+	stain("wear", wear)
+	pale = move_toward(pale, maxf(clampf((4.2 - health.blood) / 1.6, 0.0, 1.0), cold), dt * 0.3)
+	stain("pale", pale)
+
+
+## What she put on you.
+func _show_marks(marks: Marks) -> void:
+	for what: String in ["saliva", "snot", "dirt"]:
+		stain(what, marks.get(what))
+	if marks.bell and _bell == null:
+		_bell = _make_bell()
+	if marks.collar and _collar == null:
+		_collar = _make_collar()
+	if marks.costume and _frills == null:
+		_frills = _make_frills()
+	var size := tall / 1.6
+	if _bell != null:
+		_bell.visible = marks.bell
+		var ankle := rig.joint("rightFoot")
+		_bell.transform = Transform3D(Rig._frame(rig.joint("rightLowerLeg") - ankle, heading).scaled(Vector3.ONE * size), ankle.lerp(rig.joint("rightLowerLeg"), 0.3))
+	if _collar != null:
+		_collar.visible = marks.collar
+		var neck := rig.joint("head") - Vector3(0, 0.1, 0) if _spine.is_empty() else rig.joint(_spine.back())
+		_collar.transform = Transform3D(Rig._frame(rig.joint("head") - neck, heading).scaled(Vector3.ONE * size), neck.lerp(rig.joint("head"), 0.45))
+	if _frills != null:
+		_frills.visible = marks.costume
+		var hips := rig.joint("hips")
+		var belly := hips.lerp(rig.joint("head"), 0.3) if _spine.size() < 2 else rig.joint(_spine[1])
+		# The skirt hangs down unless you lie on it.
+		var up := (belly - hips).normalized()
+		_frills.transform = Transform3D(Rig._frame(up, heading).scaled(Vector3.ONE * size), belly)
+		for k in 2:
+			var cuff := _frills.get_child(k) as Node3D
+			var wrist := rig.joint(SIDES[k] + "Hand")
+			var elbow := rig.joint(SIDES[k] + "LowerArm")
+			cuff.global_transform = Transform3D(Rig._frame(elbow - wrist, heading).scaled(Vector3.ONE * size), wrist.lerp(elbow, 0.12))
+
+
+## Sewing thread twice around the ankle, and a bell as big as your fist.
+func _make_bell() -> Node3D:
+	var out := Node3D.new()
+	var red := Toon.mat(Color("e0405a"), 0.0015)
+	for y: float in [-0.006, 0.006]:
+		out.add_child(Toon.mesh(Carry.tube(_ring(0.072, y), 0.007), red))
+	var gold := Toon.mat(Color("f2c14e"), 0.003)
+	var ball := Toon.ball(0.036, gold)
+	ball.position = Vector3(0.02, -0.03, -0.108)
+	out.add_child(ball)
+	var slit := Toon.box(Vector3(0.008, 0.03, 0.05), Toon.mat(Color("3a2b12")))
+	slit.position = ball.position + Vector3(0, -0.02, -0.014)
+	out.add_child(slit)
+	add_child(out)
+	return out
+
+
+## The band itself is out of sight under your chin; what you see is the tag that hangs from it.
+func _make_collar() -> Node3D:
+	var out := Node3D.new()
+	var red := Toon.mat(Color("b3203c"), 0.002)
+	var cord := PackedVector3Array([Vector3(0, -0.02, -0.07), Vector3(0, -0.07, -0.105), Vector3(0, -0.125, -0.125)])
+	out.add_child(Toon.mesh(Carry.tube(cord, 0.005), red))
+	var tag := Toon.cylinder(0.024, 0.008, Toon.mat(Color("f2c14e"), 0.002))
+	tag.rotation.x = PI / 2.0
+	tag.position = Vector3(0, -0.148, -0.13)
+	out.add_child(tag)
+	add_child(out)
+	return out
+
+
+## Worn over everything else: two tiers of skirt, an apron bow and frilled cuffs.
+func _make_frills() -> Node3D:
+	var out := Node3D.new()
+	var pink := _cloth(Color("ff7fb2"))
+	var white := _cloth(Color("fff4f8"))
+	for k in 2:
+		var cuff := Node3D.new()
+		cuff.add_child(Toon.mesh(_ruffle(0.055, 0.095, 0.05, 11, 0.012), white))
+		cuff.add_child(Toon.mesh(Carry.tube(_ring(0.056, 0.0), 0.008), pink))
+		out.add_child(cuff)
+	for tier: Array in [[0.14, 0.33, 0.37, 0.0, white, 17], [0.165, 0.4, 0.29, 0.0, pink, 14], [0.185, 0.36, 0.11, 0.02, white, 12]]:
+		var skirt := Toon.mesh(_ruffle(tier[0], tier[1], tier[2], tier[5], 0.028), tier[4])
+		skirt.position.y = tier[3]
+		out.add_child(skirt)
+	out.add_child(Toon.mesh(Carry.tube(_ring(0.165, 0.01), 0.02), pink))
+	for side: float in [-1.0, 1.0]:
+		var loop := Toon.ball(0.055, pink)
+		loop.scale = Vector3(1.3, 0.8, 0.5)
+		loop.rotation.z = side * 0.35
+		loop.position = Vector3(side * 0.07, 0.02, -0.175)
+		out.add_child(loop)
+	var knot := Toon.ball(0.026, white)
+	knot.position = Vector3(0, 0.01, -0.2)
+	out.add_child(knot)
+	add_child(out)
+	return out
+
+
+static func _cloth(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = color
+	return m
+
+
+static func _ring(radius: float, y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for n in 25:
+		out.append(Vector3(cos(TAU * n / 24.0) * radius, y, sin(TAU * n / 24.0) * radius))
+	return out
+
+
+## A band of cloth that starts smooth and gets wavier toward its hem.
+static func _ruffle(top: float, hem: float, length: float, waves: int, deep: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	const DOWN := 5
+	var around := waves * 6
+	var spot := func(i: int, n: int) -> Vector3:
+		var t := float(i) / DOWN
+		var a := TAU * (n % around) / around
+		var wide := lerpf(top, hem, sqrt(t)) + deep * t * sin(a * waves)
+		return Vector3(cos(a) * wide, -length * t + 0.3 * deep * t * cos(a * waves), sin(a) * wide)
+	for i in DOWN:
+		for n in around:
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				st.add_vertex(spot.call(i + c.x, n + c.y))
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+
+## Can this model show how you are? Then nothing else needs to.
+func shows_wounds() -> bool:
+	return not _dressed.is_empty()
+
+
+func _show_splint(k: int, on: bool) -> void:
+	_splints[k].visible = on
+	if not on:
+		return
+	var bones := ["LowerArm", "Hand"] if k < 2 else ["LowerLeg", "Foot"]
+	var from := rig.joint(SIDES[k % 2] + bones[0])
+	var to := rig.joint(SIDES[k % 2] + bones[1])
+	var by := tall / 1.6 * (1.0 if k < 2 else 1.2)
+	_splints[k].transform = Transform3D(Rig._frame(to - from, heading).scaled(Vector3.ONE * by), from.lerp(to, 0.45))
+
+
+func _bloodied(health: BodyHealth, part: int) -> float:
+	if health.is_crushed(part):
+		return 1.0
+	var out: float = [0.0, 0.4, 0.75][health.bleed[part]]
+	if out == 0.0 and health.wounded[part]:
+		out = 0.12 if health.covered[part] else 0.25
+	return out
+
+
+## One of the uniforms of shaders/mess.gdshader, or a list with a value per body part. The coat is only worn when there is
+## something on it.
+func stain(what: String, amount: Variant) -> void:
+	if _painted.get(what) == amount:
+		return
+	_painted[what] = amount
+	for coat in _coats:
+		var here: Variant = amount
+		if amount is PackedFloat32Array:
+			# The shader's lists leave the head out, because you never see your own.
+			here = (amount as PackedFloat32Array).slice(1)
+		coat.set_shader_parameter(what, here)
+	var any := false
+	for a in _painted.values():
+		any = any or (a > 0.01 if a is float else Array(a).max() > 0.01)
+	for m: MeshInstance3D in _dressed:
+		m.material_overlay = _dressed[m] if any else null

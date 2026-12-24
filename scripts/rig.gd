@@ -79,16 +79,6 @@ static func folders() -> PackedStringArray:
 	return out
 
 
-## Your own body: player.vrm or player.glb. Null if there is none.
-static func find(who: String) -> Rig:
-	last_error = ""
-	for folder in folders():
-		var c := Character._single(folder, who)
-		if c != null:
-			return load_character(c)
-	return null
-
-
 static func load_character(c: Character) -> Rig:
 	last_error = ""
 	if c.model == "":
@@ -212,6 +202,74 @@ func barefoot(on: bool) -> void:
 	_model.position.y += (-_bare_drop if on else _bare_drop) * _model.transform.basis.get_scale().y
 	_measure()
 	fit(_height)
+
+
+## The visible skin that hangs on a bone or on any bone below it, three points for every
+## triangle, as the model stands at rest, in this node's space.
+## `owners` is filled with the bone that each point follows most.
+func skin_of(bone: String, owners := PackedInt32Array()) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var under := {}
+	for i in skeleton.get_bone_count():
+		under[i] = _is_under(i, bones[bone])
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if not m.visible or m.skin == null:
+			continue
+		var mine := {}
+		var turn: Array[Transform3D] = []
+		var names := PackedInt32Array()
+		for i in m.skin.get_bind_count():
+			var b := m.skin.get_bind_bone(i)
+			if b < 0:
+				b = skeleton.find_bone(m.skin.get_bind_name(i))
+			names.append(b)
+			if under.get(b, false):
+				mine[i] = true
+			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+		if mine.is_empty():
+			continue
+		for s in m.mesh.get_surface_count():
+			_skin_of_surface(m.mesh.surface_get_arrays(s), mine, turn, names, out, owners)
+	return out
+
+
+static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D],
+		names: PackedInt32Array, out: PackedVector3Array, owners: PackedInt32Array) -> void:
+	if a[Mesh.ARRAY_BONES] == null or a[Mesh.ARRAY_INDEX] == null:
+		return
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var order: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var each := on.size() / points.size()
+	var held := PackedByteArray()  # points that follow this bone more than any other
+	held.resize(points.size())
+	var most := PackedInt32Array()
+	most.resize(points.size())
+	var placed := PackedVector3Array()
+	placed.resize(points.size())
+	for i in points.size():
+		var share := 0.0
+		var top := 0.0
+		for n in range(i * each, (i + 1) * each):
+			if weights[n] > 0.0 and mine.has(on[n]):
+				share += weights[n]
+				if weights[n] > top:
+					top = weights[n]
+					most[i] = names[on[n]]
+		if share < 0.5:
+			continue
+		held[i] = 1
+		var p := Vector3.ZERO
+		for n in range(i * each, (i + 1) * each):
+			if weights[n] > 0.0:
+				p += turn[on[n]] * points[i] * weights[n]
+		placed[i] = p
+	for t in range(0, order.size(), 3):
+		if held[order[t]] and held[order[t + 1]] and held[order[t + 2]]:
+			for n in 3:
+				out.append(placed[order[t + n]])
+				owners.append(most[order[t + n]])
 
 
 ## Resizes the model so that its hip joints are `height` above its soles.
