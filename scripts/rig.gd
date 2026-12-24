@@ -172,6 +172,11 @@ static func _same_shape(a: Mesh, b: Mesh) -> bool:
 	return true
 
 
+## Dirt on her soles, from 0 to 1.
+func soil(amount: float) -> void:
+	_look.soil(amount)
+
+
 func barefoot(on: bool) -> void:
 	if not has_bare or on == _bare:
 		return

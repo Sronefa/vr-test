@@ -36,6 +36,9 @@ static var DOOR: Vector3:
 static var FRIDGE: Vector3:
 	get: return Vector3(28, 0, -9) * K
 const SNACK_TIME := 45.0
+const DIRT_PER_STEP := 0.000065  # about 1500 steps a day
+const DIRT_PER_NIGHT := 0.05
+const WASH_CHANCE := 0.35
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
@@ -89,8 +92,8 @@ var hungry := false
 var sleepy := false  # bedtime: she leaves the kitchen
 var peckish := false  # she comes down for a midnight snack
 var away := false
-var sneak_chance := 0.4  # to fake giving up, then come back in socks
-var quiet_feet := false
+var sneak_chance := 0.4  # to fake giving up, then come back on tiptoe
+var quiet_feet := false  # half asleep or on tiptoe
 var _sneak_in := -1.0  # seconds until she creeps back, or -1
 var _lost_at := Vector3.ZERO
 var crumbs: Array = []
@@ -104,6 +107,10 @@ var _foot_hard := false
 var _seat_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _sweep := 0
 var _shadows: Array[MeshInstance3D] = []
+var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
+	set(value):
+		dirt = clampf(value, 0.0, 1.0)
+		body.soil(dirt)
 var _foot_bodies: Array[StaticBody3D] = []
 var _bubble := Label3D.new()
 var _bubble_time := 0.0
@@ -167,7 +174,7 @@ func reset(new_mode: Mode) -> void:
 	sleepy = false
 	peckish = false
 	_sneak_in = -1.0
-	_appear(FRIDGE, "slipper")
+	_appear(FRIDGE)
 	crumbs.clear()
 	body.sit = 0.0
 	body.reach_point = null
@@ -195,7 +202,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.reach_point = null
 	body.angry = 0.0
 	body.sit = 0.0
-	_appear(pos, "slipper")
+	_appear(pos)
 	_set_state(State.IDLE)
 
 
@@ -675,7 +682,7 @@ func _pinning(dt: float) -> void:
 			_set_state(State.GRAB)
 		PinState.Outcome.KILLED:
 			say("Bye-bye, little bug.")
-			player.health.damage(BodyHealth.Part.THORAX, 999.0, "slipper, slowly")
+			player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot, slowly")
 
 
 func _grab(dt: float) -> void:
@@ -718,7 +725,7 @@ func _stay_away(dt: float) -> void:
 		_sneak_in -= dt
 		if _sneak_in < 0.0:
 			# Back without a word or a footstep, straight to where she lost you.
-			_appear(DOOR, "sock")
+			_appear(DOOR, true)
 			suspicion.last_known = _lost_at
 			suspicion.persistent = true
 			suspicion.value = Suspicion.SEARCH_AT + 15.0
@@ -728,23 +735,39 @@ func _stay_away(dt: float) -> void:
 	elif peckish:
 		peckish = false
 		sleepy = false
-		_appear(DOOR, "bare")
+		_appear(DOOR, true)
 		_bite = 6.0
 		_meal = 0.0
 		_set_state(State.SNACK)
 		_path = kitchen.path(body.ground, FRIDGE)
 
 
-func _appear(pos: Vector3, footwear: String) -> void:
+## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.
+func foot_smell(pos: Vector3) -> float:
+	if away:
+		return 0.0
+	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
+	return Mind.fade(lerpf(0.3, 1.0, dirt), gap, lerpf(4.0, 14.0, dirt) * K)
+
+
+func nearest_foot(pos: Vector3) -> Vector3:
+	return body.feet[0] if pos.distance_to(body.feet[0]) < pos.distance_to(body.feet[1]) else body.feet[1]
+
+
+## The rest of the house, where you don't see her. The dirtier she is, the likelier she washes.
+func pass_night() -> void:
+	dirt = 0.0 if rng.randf() < dirt * WASH_CHANCE else dirt + DIRT_PER_NIGHT
+
+
+func _appear(pos: Vector3, quiet := false) -> void:
 	if away:
 		_place_at(pos, 0.0)
 	away = false
 	visible = true
-	quiet_feet = footwear != "slipper"
-	body.wear(footwear)
+	quiet_feet = quiet
 
 
-## Half asleep and barefoot in the dark, dropping half of what she takes.
+## Half asleep in the dark, dropping half of what she takes.
 func _snack(dt: float) -> void:
 	if _meal <= 0.0:
 		body.look_at_point = FRIDGE + Vector3(0, 6.0 * K, -8.0 * K)
@@ -1054,11 +1077,14 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	body.feet[i] = pos
 	var heavy := kind == "stomp"
 	var hush := quiet_feet and not heavy
+	dirt += DIRT_PER_STEP
 	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
+	if not hush:
+		sfx.play("slap", pos, -2.0 if heavy else -11.0, rng.randf_range(0.5, 0.6))  # skin on tiles
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0:
 		return
-	if not player.take_foot(pos, body.foot_yaw[i], force, "slipper" if heavy else "stepped on"):
+	if not player.take_foot(pos, body.foot_yaw[i], force, "her bare foot" if heavy else "stepped on"):
 		return
 	_stomp_foot = i
 	_path.clear()
@@ -1067,7 +1093,7 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 		_set_state(State.PINNING)
 		say(("Mine now. Wriggle for me~" if knows else "Got it! Ew, ew, ew.") if hostile else "Huh? What did I step in?", 4.0)
 	else:
-		say(("Aww. I wasn't finished with you." if knows else "Ew. Bug guts on my slipper.") if hostile else "Huh? Something crunched.", 4.0)
+		say(("Aww. I wasn't finished with you." if knows else "Ew. Bug guts between my toes.") if hostile else "Huh? Something crunched.", 4.0)
 
 
 func _update_feet_nodes() -> void:

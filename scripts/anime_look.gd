@@ -7,6 +7,8 @@ const SHADER := preload("res://shaders/anime.gdshader")
 const OUTLINE := preload("res://shaders/anime_outline.gdshader")
 ## Skin ridges across the second UV map: one every 0.5 mm on a map 55 cm wide.
 const FOOT_RIDGES := 1103.0
+## The part of that map covered by the dirt map, which a model carries as its occlusion texture.
+const DIRT_AREA := Vector4(0.47, 0.64, 0.36, 0.36)
 enum Kind { CLOTH, SKIN, FACE, HAIR, METAL, EYES }
 const WORDS := {
 	Kind.EYES: ["iris", "eye", "teeth", "tongue", "mouth"],
@@ -18,6 +20,7 @@ const WORDS := {
 
 var _head_materials: Array[ShaderMaterial] = []
 var _outlines: Array[ShaderMaterial] = []
+var _sole_materials: Array[ShaderMaterial] = []
 var _size := 0.0
 
 
@@ -51,6 +54,10 @@ func convert(from: BaseMaterial3D) -> Material:
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
 				m.set_shader_parameter("ridge_count", FOOT_RIDGES)
+				if from.ao_texture != null:
+					m.set_shader_parameter("dirt", from.ao_texture)
+					m.set_shader_parameter("dirt_area", DIRT_AREA)
+					_sole_materials.append(m)
 		Kind.HAIR:
 			m.set_shader_parameter("half_shadow", Color("dcc3bd"))
 			m.set_shader_parameter("deep_shadow", Color("b596a6"))
@@ -73,7 +80,15 @@ func convert(from: BaseMaterial3D) -> Material:
 func absorb(other: AnimeLook) -> void:
 	_head_materials.append_array(other._head_materials)
 	_outlines.append_array(other._outlines)
+	_sole_materials.append_array(other._sole_materials)
 	_size = 0.0
+
+
+## From 0, just washed, to 1, filthy.
+func soil(amount: float) -> void:
+	for m in _sole_materials:
+		m.set_shader_parameter("dust", amount)
+		m.set_shader_parameter("detail_strength", 1.0 + 0.6 * amount)
 
 
 ## Keeps the face shadow and the hair highlight fixed to the head.

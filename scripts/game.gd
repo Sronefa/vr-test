@@ -158,6 +158,7 @@ func _physics_process(dt: float) -> void:
 			player.health.tick(dt)
 			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
 			player.health.stamina_modifiers["needs"] = player.needs.strength()
+			_smell(dt)
 			if player.needs.dying():
 				player.health.die_of(player.needs.failing_from)
 				return
@@ -259,7 +260,24 @@ func _reaches(share: float, dt: float) -> bool:
 	return clock < share * Needs.DAY and clock + dt >= share * Needs.DAY
 
 
+## Her feet are the only smell so far. A hand over the mouth and nose halves it.
+func _smell(dt: float) -> void:
+	var mind := player.mind
+	var was_broken := mind.broken
+	player.smell_from = friend.nearest_foot(player.head())
+	mind.tick(dt, friend.foot_smell(player.head()) * (0.5 if player.mouth_covered else 1.0))
+	player.health.stamina_modifiers["smell"] = mind.strength()
+	player.health.stamina = minf(player.health.stamina, player.health.max_stamina())
+	if mind.broken and not was_broken:
+		hint("You can't make yourself leave the smell.", 5.0)
+
+
 func _check_sleep() -> void:
+	if player.mind.passing_out() and not player.is_pinned:
+		player.active = false
+		player.collapse()
+		_begin_ending("mind gave out")
+		return
 	if player.needs.level.energy <= 0.0 and not player.is_pinned:
 		# Too tired to go on: asleep on the spot.
 		player.active = false
@@ -285,6 +303,7 @@ func _wake_up() -> void:
 	day += 1
 	clock = 0.0
 	player.needs.sleep()
+	player.mind.sleep()
 	player.health.sleep()
 	player.still_time = 0.0
 	player.limp = false
@@ -294,6 +313,7 @@ func _wake_up() -> void:
 	_set_daylight()
 	var knows := friend.knows
 	friend.reset(friend.mode)
+	friend.pass_night()
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	phase = Phase.PLAYING
@@ -308,7 +328,9 @@ func _save_run() -> void:
 	f.set_value("run", "mode", friend.mode)
 	f.set_value("run", "size_cm", Kitchen.size_cm)
 	f.set_value("run", "knows", friend.knows)
+	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "needs", player.needs.level)
+	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
 	f.save(SAVE)
 
@@ -331,7 +353,9 @@ func resume() -> void:
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
 	day = f.get_value("run", "day", 1)
 	friend.knows = f.get_value("run", "knows", false)
+	friend.dirt = f.get_value("run", "dirt", 0.0)
 	friend.alertness = 1.0 + 0.12 * (day - 1)
+	player.mind.from_dict(f.get_value("run", "mind", {}))
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	hint("DAY %d" % day, 4.0)
@@ -418,6 +442,17 @@ func _run_ending(dt: float) -> void:
 					_begin_ending("captured")
 				else:
 					_wake_up()
+		"mind gave out":
+			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9, Color(0.36, 0.38, 0.08))
+			fx.blackout = clampf((_ending - 2.0) / 1.5, 0.0, 1.0)
+			if _ending > 5.0:
+				fx.set_layer("smell", 0.0)
+				# After the last blackout you only wake because she has you.
+				if player.mind.black_out() or _found_asleep():
+					_begin_ending("captured")
+				else:
+					_wake_up()
+					hint("Something in your head stays broken.", 6.0)
 
 
 ## A full stomp: the light goes out before you know it.

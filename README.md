@@ -25,7 +25,7 @@ The game uses any rigged humanoid in `.vrm` or `.glb` format. Without files, it 
 
 If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset.
 
-She can take her shoes off if you add the same model without them as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ.
+She leaves her boots at the front door, so she is barefoot all day. For that, add the same model without shoes as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ. Without it she keeps her shoes on. Her soles get dirtier every day until she washes them.
 
 These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.
 
@@ -47,7 +47,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | Lie down or stand up | B | C |
 | Climb, grab, throw | Grips | Left and right mouse button, Space to pull up |
 | Eat and drink | Hold it to your mouth | Hold E |
-| Keep quiet when out of breath | Empty hand over your mouth | Q |
+| Keep quiet when out of breath, or halve a smell | Empty hand over your mouth | Q |
 | Sleep (this saves) | Lie still in the mouse hole when tired or in the evening | Same |
 | Use first aid | Hold it to your chest and let go | Hold E while letting go |
 | Pull free when pinned | Yank your hands | Shake the mouse |
@@ -60,6 +60,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/game.gd` | Rounds, menu, endings |
 | `scripts/body_health.gd` | Health per body part, bleeding, splints |
 | `scripts/needs.gd` | Hunger, thirst, sleep and the length of a day |
+| `scripts/mind.gd` | Smell, the broken mind and blackouts |
 | `scripts/footprint.gd` | Which body parts are under her foot |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |

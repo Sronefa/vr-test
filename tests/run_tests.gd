@@ -44,8 +44,8 @@ func _rules() -> void:
 	check(not h.can_grip(0) and h.can_grip(1), "a crushed arm cannot grip")
 	check(h.treat("thread") == P.L_ARM and h.bleed[P.L_ARM] == 0, "a tourniquet stops the bleeding")
 	h = BodyHealth.new()
-	h.crush(cover({P.HEAD: 1.0}), 300.0, "slipper")
-	check(h.dead and h.cause == "slipper", "a crushed head kills")
+	h.crush(cover({P.HEAD: 1.0}), 300.0, "her bare foot")
+	check(h.dead and h.cause == "her bare foot", "a crushed head kills")
 	h = BodyHealth.new()
 	h.damage(P.THORAX, 60.0, "stomp")
 	check(not h.dead and h.wheeze() > 0.3 and h.max_stamina() < 60.0, "a hurt chest wheezes and saps stamina")
@@ -69,6 +69,23 @@ func _rules() -> void:
 			["Hips", "hips"], ["Left arm", "leftUpperArm"], ["Right knee", "rightLowerLeg"], ["LeftHandThumb1", ""]]:
 		check(Rig.guess(pair[0]) == pair[1], "bone %s is '%s'" % [pair[0], Rig.guess(pair[0])])
 
+	var clean := _breathe_in(0.3)
+	var filthy := _breathe_in(1.0)
+	check(filthy.level < clean.level and filthy.strength() < clean.strength(), "a stronger smell wears the mind down faster and saps more strength")
+	for i in 72 * 90:
+		filthy.tick(1.0 / 72, 1.0)
+	check(filthy.broken and filthy.passing_out(), "staying in it breaks the mind, then you pass out")
+	check(not filthy.black_out() and filthy.most == 75.0 and not filthy.broken, "a blackout takes some of the mind for good")
+	for i in 72 * 600:
+		filthy.tick(1.0 / 72, 0.0)
+	check(is_equal_approx(filthy.level, 75.0), "clean air heals the rest, but never past the scar")
+	filthy.level = 1.0
+	filthy.broken = true
+	filthy.tick(1.0 / 72, 0.0)
+	check(filthy.broken and filthy.strength() == 0.0, "a broken mind in clean air has no strength")
+	filthy.black_out()
+	check(filthy.black_out(), "the third blackout is the last")
+
 	var s := Suspicion.new()
 	for i in 20:
 		s.hear(0.5, Vector3.ZERO)
@@ -88,6 +105,32 @@ func _pin(hostile: bool, rng: RandomNumberGenerator, speed: float, keep: float) 
 		if o != PinState.Outcome.NONE:
 			return o
 	return -1
+
+
+## How far the player gets by walking away from the smell for a moment.
+func _step_away(pl: Player) -> float:
+	var before := pl.global_position.distance_to(pl.smell_from)
+	var away := pl.global_position - pl.smell_from
+	pl.origin.global_rotation.y = atan2(-away.x, -away.z)
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.pressed = true
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+	await wait(1.0)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+	await wait(0.1)
+	return pl.global_position.distance_to(pl.smell_from) - before
+
+
+func _breathe_in(strength: float) -> Mind:
+	var m := Mind.new()
+	for i in 72 * 20:
+		m.tick(1.0 / 72, strength)
+	return m
 
 
 func wait(seconds: float) -> void:
@@ -131,7 +174,7 @@ func _harm() -> void:
 	# Her foot against a standing player.
 	await fresh(Friend.Mode.HUNTER, open)
 	check(pl.is_on_floor(), "player stands on the floor")
-	pl.take_foot(Vector3(open.x - Footprint.HALF.x + 0.35, 0, open.z), 0.0, Friend.STOMP_FORCE, "slipper")
+	pl.take_foot(Vector3(open.x - Footprint.HALF.x + 0.35, 0, open.z), 0.0, Friend.STOMP_FORCE, "her bare foot")
 	check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL and pl.is_pinned,
 		"caught by the edge of the foot: legs gone, alive, pinned")
 	pl.free_from_pin()
@@ -139,14 +182,14 @@ func _harm() -> void:
 	pl.toggle_prone()
 	check(pl.prone, "crushed legs cannot stand up again")
 	await fresh(Friend.Mode.HUNTER, open)
-	pl.take_foot(open, 0.0, Friend.STOMP_FORCE, "slipper")
+	pl.take_foot(open, 0.0, Friend.STOMP_FORCE, "her bare foot")
 	check(pl.health.dead and pl.health.instant, "caught under the middle of a stomp: dead at once")
 	await wait(0.1)
 	check(pl.fx.blackout == 1.0, "a full stomp goes dark straight away")
 	await wait(4.0)
-	check(game.phase == game.Phase.CARD and "Slipper" in game._card.text, "death ends on the cause of death card")
+	check(game.phase == game.Phase.CARD and "Her Bare Foot" in game._card.text, "death ends on the cause of death card")
 	await fresh(Friend.Mode.HUNTER, open)
-	check(not pl.take_foot(open + Vector3(Footprint.HALF.x + 0.7, 0, 0), 0.0, Friend.STOMP_FORCE, "slipper"), "a near miss does nothing")
+	check(not pl.take_foot(open + Vector3(Footprint.HALF.x + 0.7, 0, 0), 0.0, Friend.STOMP_FORCE, "her bare foot"), "a near miss does nothing")
 
 	# Any other death leaves a few aware seconds.
 	await fresh(Friend.Mode.HUNTER, open)
@@ -336,16 +379,50 @@ func _life() -> void:
 	check(pl.health.is_crushed(P.L_LEG) and pl.health.bleed[P.L_LEG] == 0, "sleep closes wounds but does not mend a crushed leg")
 	check(game._items.any(func(i: Item) -> bool: return i.kind == "water"), "a new day brings water")
 	check(FileAccess.file_exists(game.SAVE), "sleeping saves the run")
+	fr = game.friend
+	check(fr.dirt > 0.0, "her soles get dirtier overnight")
+	var grime: float = fr.dirt
 	game.to_menu()
 	check(game._buttons[3].visible, "and the menu offers to continue")
 	game.resume()
 	check(game.day == 2 and pl.health.is_crushed(P.L_LEG), "with the same day and the same wounds")
+	fr = game.friend
+	check(is_equal_approx(fr.dirt, grime), "and the same dirt on her soles")
+	fr.dirt = 1.0
+	for i in 100:
+		fr.pass_night()
+		if fr.dirt == 0.0:
+			break
+	check(fr.dirt == 0.0, "until she washes them")
 	pl.needs.level.water = 0.0
 	pl.needs.failing = Needs.DESPERATE - 0.5
 	await wait(10.0)
 	check(game.phase == game.Phase.CARD and "Thirst" in game._card.text and "day 2" in game._card.text, "thirst kills, and the card counts the days")
 
 	check(not FileAccess.file_exists(game.SAVE), "death erases the save")
+
+	# Smell.
+	await fresh(Friend.Mode.CLUELESS, open)
+	fr = game.friend
+	fr.stage(open + Vector3(14, 0, 0), open + Vector3(14, 0, -60), 0.0)
+	var foot: Vector3 = fr.nearest_foot(open)
+	var beside := foot + Vector3(-Footprint.HALF.x - 1.5, 1.5, 0)
+	fr.dirt = 0.0
+	var fresh_smell: float = fr.foot_smell(beside)
+	fr.dirt = 1.0
+	check(fr.foot_smell(beside) > fresh_smell * 2.0 and fr.foot_smell(foot + Vector3(-100, 0, 0)) == 0.0,
+		"dirty feet smell much stronger (%.2f, clean %.2f), and not from afar" % [fr.foot_smell(beside), fresh_smell])
+	pl.global_position = beside * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
+	await wait(3.0)
+	check(pl.mind.smell > 0.4 and pl.mind.level < 100.0 and pl.health.max_stamina() < 90.0, "next to them your mind and strength drain")
+	var sane := await _step_away(pl)
+	pl.mind.level = 0.0
+	await wait(0.2)
+	var stuck_at := await _step_away(pl)
+	check(sane > 1.0 and pl.mind.broken and stuck_at < 0.3, "a broken mind can't walk out of it (%.2f, sane %.2f)" % [stuck_at, sane])
+	pl.mind.broken_for = Mind.BLACKOUT
+	await wait(0.3)
+	check(pl.limp and game._ending_kind == "mind gave out", "too long, and you pass out")
 
 	# Exhaustion.
 	await fresh(Friend.Mode.CLUELESS, open)
@@ -385,16 +462,18 @@ func _life() -> void:
 		await physics_frame
 		gone += 1.0 / 72
 	check(fr.away and not fr.visible, "she goes to bed")
+	fr.dirt = 0.0
 	fr.peckish = true
 	await wait(30.0)
-	check(fr.state == Friend.State.SNACK and fr.quiet_feet and fr._crumbs_left().size() > 2, "and comes down barefoot, dropping food (%d)" % fr._crumbs_left().size())
+	check(fr.state == Friend.State.SNACK and fr.quiet_feet and fr._crumbs_left().size() > 2, "and comes down quietly, dropping food (%d)" % fr._crumbs_left().size())
+	check(fr.dirt > 0.0 and fr.dirt < 0.5, "picking up dirt as she walks (%.2f)" % fr.dirt)
 	fr._sneak_in = 0.5
 	fr._lost_at = Vector3(-57, 0, -60)
 	fr.knows = true
 	fr.away = true
 	fr._set_state(Friend.State.AWAY)
 	await wait(2.0)
-	check(fr.visible and fr.quiet_feet and fr.state == Friend.State.INVESTIGATE, "or creeps back in socks to where she lost you")
+	check(fr.visible and fr.quiet_feet and fr.state == Friend.State.INVESTIGATE, "or creeps back on tiptoe to where she lost you")
 
 	# There is always somewhere to run.
 	var worst := 0.0
