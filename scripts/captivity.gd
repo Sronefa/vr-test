@@ -315,7 +315,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		go_to("boot")
 	elif _game.clock > EVENING * Needs.DAY:
 		go_to("sock")  # you sleep where she wants you to
-	elif was in ["scrub", "lick", "tease", "crush"] or place != "dollhouse":
+	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or place != "dollhouse":
 		go_to("dollhouse")
 	_let_go()
 	if place in ["dollhouse", "jar"]:
@@ -354,12 +354,8 @@ func wake() -> void:
 
 func _hold() -> void:
 	_p.active = false
+	_p.collapse()
 	_p.is_pinned = true
-	_p.limp = true
-	_p.velocity = Vector3.ZERO
-	for h in _p.hands:
-		h.let_go()
-		h.drop(Vector3.ZERO)
 
 
 func _let_go() -> void:
@@ -411,8 +407,14 @@ func _run_squeeze(dt: float) -> void:
 		return
 	if time - dt < 2.5:
 		_hold()
-		_hand = _f.body.hand_rest()
-	_hand = _hand.move_toward(_p.head() + Vector3(0, 0.3, 1.5 * Kitchen.K), dt * 12.0 * Kitchen.K)
+		_game.kitchen.dollhouse.visible = false
+		_weak.visible = false
+	# Out through the window, up to her face.
+	var held := _before_her(3.6, 0.7)
+	_p.global_position = _p.global_position.lerp(held, minf(1.0, dt * 3.0))
+	_f.body.look_at_point = _p.head()
+	# Her wrist, so that you lie against her palm with her fingers around you.
+	_hand = _p.global_position + _before_her(-1.5, -0.35) - _f.body.eye() - _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
 	_f.body.reach_point = _hand
 	if time < 4.5:
 		return
@@ -441,8 +443,7 @@ func _run_taste(dt: float) -> void:
 		var deadly := 0.12 + 0.3 * anger
 		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly else "spat")
 	var fx := _p.fx
-	var ahead := (_f.body.gaze() * Vector3(1, 0, 1)).normalized()
-	var face := _f.body.eye() + (ahead * 1.4 + Vector3(0, -1.3, 0)) * Kitchen.K
+	var face := _before_her(1.0, -0.8)
 	_f.body.talk = 0.5
 	if time < 6.0:
 		_p.global_position = _p.global_position.lerp(face, minf(1.0, dt * 1.2))
@@ -507,6 +508,11 @@ func _run_tease(dt: float) -> void:
 		_finish(-0.1 if _p.mind.level > 30.0 else -0.4, 0.1)
 
 
+## A spot in front of her face, in layout units from her eyes.
+func _before_her(ahead: float, up: float) -> Vector3:
+	return _f.body.eye() + ((_f.body.gaze() * Vector3(1, 0, 1)).normalized() * ahead + Vector3(0, up, 0)) * Kitchen.K
+
+
 func eyes_covered() -> bool:
 	if _p.flat:
 		return Input.is_key_pressed(KEY_Q)
@@ -519,7 +525,6 @@ func _run_crush(dt: float) -> void:
 	if time < 2.5:
 		return
 	if time - dt < 2.5:
-		_p.collapse()
 		_hold()
 		_stand_over()
 	var press := smoothstep(4.5, 9.0, time)
@@ -581,7 +586,7 @@ func _dirty_spots() -> void:
 	spots.clear()
 	for i in SPOTS:
 		# Heel, ball and toes. The arch hardly touches the floor, and may be covered.
-		var along: float = [-1.9, -1.5, -1.1, 0.5, 0.85, 1.2, 1.55, 1.85][i]
+		var along: float = [-1.55, -1.3, -1.05, 0.5, 0.85, 1.2, 1.55, 1.85][i]
 		var high := randf_range(1.45, 1.85) if along < 0.0 else randf_range(0.8, 1.7)
 		var pos := _sole_centre() * Vector3(1, 0, 1) + _toes_way() * along * Kitchen.K + Vector3(0.02, high, 0)
 		spots.append({pos = pos, left = 1.0, toes = i >= SPOTS - 2})

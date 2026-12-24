@@ -6,11 +6,13 @@ enum Phase { MENU, PLAYING, KEPT, ENDING, CARD }
 const SETTINGS := "user://settings.cfg"
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
 const RECORD := "user://record.cfg"
-const SAVE := "user://run.cfg"
+static var SAVE := "user://run.cfg"  # tests that run side by side each use their own
 # Her day, as shares of it.
 const MEALS := [0.04, 0.3, 0.6]
 const BEDTIME := 0.8
 const SNACK := 0.9
+var _cut_wait := 0.0
+var _in_gum := false
 const VACUUM := 0.45  # every other day
 const SPILL := 0.36
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
@@ -165,6 +167,7 @@ func start(mode: Friend.Mode) -> void:
 	player.active = true
 	player.health.died.connect(_on_died)
 	kitchen.settle()
+	_in_gum = false
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -341,12 +344,49 @@ func _hazards(dt: float) -> void:
 		for i in _items:
 			if is_instance_valid(i) and i.holder == null:
 				i.apply_central_force(friend.suction(i.global_position) * i.mass * 4.0)
+	if friend.enabled:
+		kitchen.door.watch(friend)
+	kitchen.door.swing(dt, player, sfx)
+	_sticky_and_sharp(dt)
 	for h in player.hands:
 		if h.climbing != null:
 			_burn(BodyHealth.Part.L_ARM + h.index, kitchen.heat_at(h.global_position), dt)
 	if player.is_on_floor():
 		for leg: int in BodyHealth.LEGS:
 			_burn(leg, kitchen.heat_at(player.global_position), dt)
+
+
+## Gum, nail clippings, and hairs that catch on a pin.
+func _sticky_and_sharp(dt: float) -> void:
+	_cut_wait -= dt
+	if player.is_on_floor():
+		var gum := kitchen.gum_at(player.global_position)
+		if not gum.is_empty():
+			if player.stuck <= 0.0 and not _in_gum:
+				_in_gum = true
+				player.stuck = 1.0
+				hint("Stuck in gum! Yank your arms to tear loose.", 4.0)
+			elif player.stuck <= 0.0:
+				_in_gum = false
+				kitchen.take_gum(gum)
+				_add_item("gum", player.global_position + player.facing() * 0.6 + Vector3(0, 0.3, 0))
+	for i in _items:
+		if not is_instance_valid(i) or i.is_queued_for_deletion() or i.holder != null:
+			continue
+		if i.kind == "hair":
+			var hook := kitchen.hook_at(i.global_position)
+			if hook >= 0:
+				kitchen.hang_hair(hook)
+				i.queue_free()
+				sfx.play("pop", i.global_position, -4.0, 0.8)
+				hint("The hair caught. Climb!")
+		elif i.kind == "nail" and _cut_wait <= 0.0 and player.velocity.length() > 0.5 \
+				and i.global_position.distance_to(player.global_position) < 0.45:
+			_cut_wait = 3.0
+			var leg: int = BodyHealth.LEGS[randi() % 2]
+			player.health.damage(leg, 8.0, "a toenail")
+			player.health._set_bleed(leg, maxi(player.health.bleed[leg], BodyHealth.Bleed.LIGHT), false)
+			hint("Ow! A nail clipping cut your foot.")
 
 
 func _burn(part: int, heat: float, dt: float) -> void:
@@ -442,6 +482,7 @@ func _save_run() -> void:
 	f.set_value("run", "knows", friend.knows)
 	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "traits", friend.traits)
+	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "carry", player.carry.to_dict())
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
@@ -473,6 +514,8 @@ func resume() -> void:
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	friend.traits = f.get_value("run", "traits", friend.traits)
+	for i: int in f.get_value("run", "hairs", []):
+		kitchen.hang_hair(i)
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()

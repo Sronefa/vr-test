@@ -91,6 +91,7 @@ static func bevel(size: Vector3, material: Material, cut := 0.12) -> MeshInstanc
 					p[a] = h[a]
 					tip.append(p * Vector3(x, y, z))
 				_facet(st, tip, 1.0)
+	st.index()  # merged with other shapes, triangles without an index would get lost
 	return mesh(st.commit(), material)
 
 

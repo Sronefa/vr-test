@@ -10,6 +10,9 @@ const KINDS := {
 	"water": {food = true, label = "bead of water"},
 	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
 	"biscuit": {food = true, label = "piece of biscuit, needs both arms", bites = 3, heavy = true},
+	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
+	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
 	"sweat": {food = true, label = "bead of sweat"},
 	"grime": {food = true, label = "scrap from under her foot"},
@@ -65,6 +68,16 @@ static func create(item_kind: String) -> Item:
 				chip.position = Vector3(p.x, 0.08, p.y)
 				visual.add_child(chip)
 			size = Vector3(0.9, 0.16, 0.9)
+		"hair":
+			visual = Toon.mesh(_ring(0.24, 0.05), Toon.mat(Color("d8b86a"), 0.01))
+			size = Vector3(0.5, 0.12, 0.5)
+		"nail":
+			visual = Toon.mesh(_crescent(), Toon.mat(Color("f7ead2"), 0.008))
+			size = Vector3(0.6, 0.06, 0.3)
+		"gum":
+			visual = Toon.ball(0.13, Toon.mat(Color("ff8fc0"), 0.01))
+			visual.scale = Vector3(1.2, 0.8, 1.0)
+			size = Vector3(0.28, 0.2, 0.26)
 		"ointment":
 			visual = Toon.ball(0.17, Toon.mat(Color("7fe0c0"), 0.012))
 			visual.scale = Vector3(1.0, 0.6, 1.0)
@@ -104,6 +117,37 @@ func is_food() -> bool:
 
 func label() -> String:
 	return KINDS[kind].label
+
+
+static func _ring(radius: float, thick: float) -> Mesh:
+	var ring := TorusMesh.new()
+	ring.inner_radius = radius - thick
+	ring.outer_radius = radius + thick
+	ring.rings = 16
+	ring.ring_segments = 6
+	return ring
+
+
+## A curved clipping, thin and pointed at both ends.
+static func _crescent() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	const N := 10
+	for i in N:
+		var ring := []
+		for j in 2:
+			var a := lerpf(0.35, PI - 0.35, float(i + j) / N)
+			var wide := 0.09 * sin(PI * float(i + j) / N) + 0.004
+			var out := Vector3(cos(a) * 0.34, 0, 0.14 - sin(a) * 0.34)
+			var dir := Vector3(cos(a), 0, -sin(a))
+			ring.append([out + dir * wide, out - dir * wide * 0.6 + Vector3(0, 0.02, 0), out - dir * wide * 0.6 - Vector3(0, 0.02, 0)])
+		for side in 3:
+			var n := (side + 1) % 3
+			for v: Vector3 in [ring[0][side], ring[1][n], ring[1][side], ring[0][side], ring[0][n], ring[1][n]]:
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 func is_heavy() -> bool:

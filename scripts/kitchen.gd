@@ -40,11 +40,17 @@ const SPOTS := [
 	{pos = Vector3(-8, 0, 10), look = Vector3(12, 0, 10), text = "Where did I leave my phone?"},
 	{pos = Vector3(-26, 0, 4), look = Vector3(-40, 0, 10), text = "Did something just move?"},
 	{pos = Vector3(32, 0, 22), look = Vector3(0, 0, 10), text = "La la la~"},
+	{pos = Vector3(51, 0, 2), look = Vector3(51, 0, -14), text = "Do I look tired?"},
+	{pos = Vector3(63, 0, 15), look = Vector3(76, 0, -4), text = "That drain is full of hair again. Gross."},
 ]
 
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
+var door: SwingDoor
+## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
+var hooks: Array[Dictionary] = []
+var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
@@ -69,12 +75,17 @@ func _ready() -> void:
 	smells.build(self)
 	_build_home()
 	_build_details()
+	var tiles := Bathroom.build(self)
+	_build_hooks()
 	_scatter_specks()
 	_merge_meshes()
+	door = SwingDoor.new()
+	add_child(door)
 	# Under the sink it is always wet, and there is a smear of oil beside the hob.
 	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
 	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))
-	_paint_floor()
+	_paint_floor(_floor, Rect2(-40, -30, 80, 60), true)
+	_paint_floor(tiles, Rect2(41, -14, 43, 44), false)
 	_build_dollhouse()
 	_build_grid()
 
@@ -88,9 +99,9 @@ func supply_spawns() -> Array:
 		["match", Vector3(-12, 0, -20) * K + Vector3(0, 0.4, 0)],
 		["match", Vector3(-39.5, 0, 24) * K + Vector3(0, 0.4, 0)],
 		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
-		["ointment", Vector3(-36, 18, -21) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
-	]
+		["hair", Vector3(-6, 0, -19) * K + Vector3(0, 0.4, 0)],
+	] + Bathroom.supplies()
 
 
 ## Places where old crumbs turn up. The last two are fresh food, high up.
@@ -109,7 +120,7 @@ func food_spots() -> Array:
 func water_spots() -> Array:
 	var out := []
 	for p: Vector3 in [Vector3(-24, 0, -20), Vector3(-25, 0, -20.5), Vector3(-23.4, 0, -21), Vector3(27, 0, -19),
-			Vector3(-39.4, 0, -4)]:
+			Vector3(-39.4, 0, -4), Vector3(49, 0, -10)]:
 		out.append(p * K + Vector3(0, 0.4, 0))
 	return out
 
@@ -152,6 +163,12 @@ func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Colo
 ## Cold hob and dry floor, for a new run.
 func settle() -> void:
 	hot = 0.0
+	door.goal = 0.0
+	for h: Dictionary in hooks:
+		if h.rope != null:
+			h.rope.queue_free()
+			h.rope = null
+	_lay_gum()
 	for s: Dictionary in _slicks:
 		s.left = minf(s.left, 0.0) if s.left != INF else INF
 	dry(0.0)
@@ -255,11 +272,15 @@ func _nearest_free(p: Vector3) -> Vector2i:
 
 
 func _build_grid() -> void:
-	_grid.region = Rect2i(-18, -13, 37, 27)
+	_grid.region = Rect2i(-18, -13, 60, 27)
 	_grid.cell_size = Vector2(CELL, CELL)
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
-	for x in range(-18, 19):
+	# The wall around the bathroom door, and what lies outside the house.
+	_keep_off(39.5, -30, 3, 45)
+	_keep_off(39.5, 28, 3, 2)
+	_keep_off(39.5, -30, 45, 15)
+	for x in range(-18, 42):
 		for y in range(-13, 14):
 			var p := Vector2(x, y) * CELL
 			for r in _blocked:
@@ -321,7 +342,10 @@ func _build_room() -> void:
 	var wall := Toon.room(Toon.Kind.PAINT, Color("f3d9bd"))
 	big(Vector3(0, 0, -31), Vector3(82, WALL, 2), wall)
 	big(Vector3(0, 0, 31), Vector3(82, WALL, 2), wall)
-	big(Vector3(41, 0, 0), Vector3(2, WALL, 60), wall)
+	# The doorway to the bathroom.
+	big(Vector3(41, 0, -7.5), Vector3(2, WALL, 45), wall)
+	big(Vector3(41, 0, 29), Vector3(2, WALL, 2), wall)
+	big(Vector3(41, 40, 21.5), Vector3(2, WALL - 40.0, 13), wall)
 	# The west wall is thin, with the mouse hole in it.
 	var x := -HALF_X - 0.5
 	var north := HOME.z - 1.3 + HALF_Z
@@ -347,8 +371,8 @@ func _build_skirting() -> void:
 	_cover(Rect2(-HALF_X, -18.0 * K, depth, 48.0 * K), GAP, Vector3(1, 0, 0))
 	block(Vector3(-10.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(48.0 * K, tall, depth), board)
 	_cover(Rect2(-34.0 * K, HALF_Z - depth, 48.0 * K, depth), GAP, Vector3(0, 0, -1))
-	block(Vector3(HALF_X - depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 46.0 * K), board)
-	_cover(Rect2(HALF_X - depth, -17.0 * K, depth, 46.0 * K), GAP, Vector3(-1, 0, 0))
+	block(Vector3(HALF_X - depth / 2.0, GAP, -1.5 * K), Vector3(depth, tall, 31.0 * K), board)
+	_cover(Rect2(HALF_X - depth, -17.0 * K, depth, 31.0 * K), GAP, Vector3(-1, 0, 0))
 
 
 func _build_counter() -> void:
@@ -518,6 +542,90 @@ func _prop(pos: Vector3, size: Vector3, mat: Material) -> void:
 	var m := Toon.box(size, mat)
 	m.position = pos
 	dollhouse.add_child(m)
+
+
+# --- Hair and gum ---------------------------------------------------------
+
+## Pins along the edges of the furniture, in layout units.
+func _build_hooks() -> void:
+	var brass := Toon.room(Toon.Kind.METAL, Color("e8b45a"))
+	for h: Array in [
+		[Vector3(-12, 18, -17.6), Vector3(0, 0, -1)], [Vector3(-34, 18, -17.6), Vector3(0, 0, -1)],
+		[Vector3(-2.3, 15, 6), Vector3(1, 0, 0)], [Vector3(26.3, 15, 13), Vector3(-1, 0, 0)],
+		[Vector3(13.2, 9.2, 21), Vector3(1, 0, 0)], [Vector3(58.7, 17, -8), Vector3(-1, 0, 0)],
+		[Vector3(46, 2.1, -3.8), Vector3(0, 0, -1)], [Vector3(76, 0.35, 6.2), Vector3(0, 0, -1)]]:
+		var at: Vector3 = h[0]
+		deco(Toon.ball(0.16, brass), at)
+		hooks.append({pos = at * K, inward = h[1] * 1.4, rope = null})
+
+
+## The free hook a hair would catch on at `p`, or -1.
+func hook_at(p: Vector3) -> int:
+	for i in hooks.size():
+		if hooks[i].rope == null and hooks[i].pos.distance_to(p) < 1.7:
+			return i
+	return -1
+
+
+## Ties a hair to a hook, so that it hangs to the floor.
+func hang_hair(i: int) -> void:
+	var h := hooks[i]
+	var top: Vector3 = h.pos
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.CLIMB
+	body.collision_mask = 0
+	var low := 0.1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.16, top.y - low + 0.3, 0.16)
+	shape.shape = box
+	body.add_child(shape)
+	body.position = Vector3(top.x, (top.y + low + 0.3) / 2.0, top.z) - h.inward * 0.1
+	var strand := Toon.mat(Color("d8b86a"), 0.006)
+	for n in 3:
+		var hair := Toon.cylinder(0.022, box.size.y, strand)
+		hair.position = Vector3(cos(n * 2.1), 0, sin(n * 2.1)) * 0.035
+		body.add_child(hair)
+	body.set_meta("mantle", top.y)
+	body.set_meta("inward", h.inward)
+	add_child(body)
+	h.rope = body
+
+
+func hung() -> Array:
+	return range(hooks.size()).filter(func(i: int) -> bool: return hooks[i].rope != null)
+
+
+## Fresh gum in three of its places.
+func _lay_gum() -> void:
+	for g: Dictionary in gums.duplicate():
+		take_gum(g)
+	var places := [Vector3(-3, 0, 12), Vector3(8, 0, -2), Vector3(-18, 0, 7), Vector3(33, 0, 14), Vector3(-25, 0, -12),
+		Vector3(56, 0, 17)]
+	places.shuffle()
+	for i in 3:
+		var node := Node3D.new()
+		node.position = places[i] * K
+		add_child(node)
+		var pink := Toon.mat(Color("ff8fc0"), 0.008)
+		for blob: Vector4 in [Vector4(0, 0, 0.5, 0.1), Vector4(0.42, 0.18, 0.26, 0.07), Vector4(-0.4, 0.22, 0.24, 0.06), Vector4(0.05, -0.45, 0.22, 0.07)]:
+			var m := Toon.ball(1.0, pink)
+			m.scale = Vector3(blob.z, blob.w, blob.z)
+			m.position = Vector3(blob.x, 0.02, blob.y)
+			node.add_child(m)
+		gums.append({pos = node.position, node = node})
+
+
+func gum_at(p: Vector3) -> Dictionary:
+	for g: Dictionary in gums:
+		if p.distance_to(g.pos) < 0.6:
+			return g
+	return {}
+
+
+func take_gum(g: Dictionary) -> void:
+	g.node.queue_free()
+	gums.erase(g)
 
 
 # --- Looks ----------------------------------------------------------------
@@ -708,9 +816,9 @@ func _merge_meshes() -> void:
 
 
 ## Shadows (red) and sunlight (green) for the floor, drawn once from the furniture's outlines.
-func _paint_floor() -> void:
+func _paint_floor(floor_: ShaderMaterial, room: Rect2, window: bool) -> void:
 	const PX := 4.0  # per layout unit
-	var area := Vector2i(int(80 * PX), int(60 * PX))
+	var area := Vector2i(room.size * PX)
 	var soft := Image.create(area.x, area.y, false, Image.FORMAT_L8)
 	soft.fill(Color.WHITE)
 	var close := soft.duplicate() as Image
@@ -718,7 +826,7 @@ func _paint_floor() -> void:
 	for shade: Array in _shades:
 		var rect: Rect2 = shade[0]
 		var gap: float = shade[1]
-		var on_map := Rect2((rect.position + Vector2(40, 30)) * PX, rect.size * PX)
+		var on_map := Rect2((rect.position - room.position) * PX, rect.size * PX)
 		# The higher something is, the paler and wider its shadow.
 		var tone := clampf(0.25 + gap * 0.035, 0.25, 0.8)
 		var cast := Rect2i(on_map.grow(PX * (0.6 + gap * 0.05)))
@@ -727,7 +835,7 @@ func _paint_floor() -> void:
 		if gap < 3.0:
 			_darken(close, Rect2i(on_map.grow(PX * 0.15)), 0.4)
 	# Sunlight falls through the panes of the window.
-	for column in 2:
+	for column in 2 if window else 0:
 		for row in 2:
 			for y in int(7 * PX):
 				var z := -3.0 + row * 8.0 + y / PX
@@ -745,7 +853,7 @@ func _paint_floor() -> void:
 		out[i * 3] = a[i] * b[i] / 255
 		@warning_ignore("integer_division")
 		out[i * 3 + 1] = c[i] * a[i] / 255
-	_floor.set_shader_parameter("ground", ImageTexture.create_from_image(
+	floor_.set_shader_parameter("ground", ImageTexture.create_from_image(
 		Image.create_from_data(area.x, area.y, false, Image.FORMAT_RGB8, out)))
 
 
