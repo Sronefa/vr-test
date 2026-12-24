@@ -474,14 +474,15 @@ func _add_sway() -> void:
 		_sway.set_center_from(c, SpringBoneSimulator3D.CENTER_FROM_NODE)
 		_sway.set_center_node(c, _sway.get_path_to(_center))
 		var on_head := _is_under(chains[c][0], bones.head)
-		_sway.set_stiffness(c, 6.0 if on_head else 4.0)
+		_sway.set_stiffness(c, 6.0 if on_head else 9.0)
 		_sway.set_drag(c, 0.5)
 		_sway.set_gravity(c, 0.7)
 		_sway.set_radius(c, 0.0)
 
 
 ## After a jump to another place, so that hair and clothes do not whip after her.
-func settle() -> void:
+func settle(yaw: float) -> void:
+	_center.rotation.y = yaw
 	if _sway != null:
 		_sway.reset()
 

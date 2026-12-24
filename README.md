@@ -69,6 +69,8 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |
 
+The surfaces of the house use `shaders/room.gdshader` (paint, wood, tiles, metal, cloth, paper), made with `Toon.room()`. There are no real-time shadows: `Kitchen._paint_floor()` draws them, and the sunlight, into one small texture when the room is built. Still objects are merged into one mesh per material.
+
 The kitchen and the friend are built by code, so the editor's 3D view is empty until you press Play.
 
 ## Tests

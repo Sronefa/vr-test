@@ -187,7 +187,7 @@ func pose(dt: float, moving: bool) -> void:
 func settle() -> void:
 	if rig != null:
 		pose(1.0, false)
-		rig.settle()
+		rig.settle(yaw)
 
 
 func _show_face(dt: float) -> void:
