@@ -9,7 +9,7 @@ signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK }
 
 const K := Kitchen.K
 const VIEW_ANGLE := 0.82  # radians either side of where she looks
@@ -21,6 +21,9 @@ const SEAT := Vector3(18, 0, 20) * K
 const UNDER_TABLE := Vector3(18, 0, 11.5) * K  # where her feet rest when she sits
 const STAND := Vector3(30, 0, 22) * K  # beside the chair
 const KNEEL := Vector3(30, 0, 12) * K  # beside the table
+const DOOR := Vector3(30, 0, 26) * K
+const FRIDGE := Vector3(28, 0, -9) * K
+const SNACK_TIME := 45.0
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
@@ -71,6 +74,13 @@ var alertness := 1.0  # grows by the day
 var knows := false
 var _just_recognised := false
 var hungry := false
+var sleepy := false  # bedtime: she leaves the kitchen
+var peckish := false  # she comes down for a midnight snack
+var away := false
+var sneak_chance := 0.4  # to fake giving up, then come back in socks
+var quiet_feet := false
+var _sneak_in := -1.0  # seconds until she creeps back, or -1
+var _lost_at := Vector3.ZERO
 var crumbs: Array = []
 var _meal := 0.0  # seconds since she sat down, negative while walking there
 var _bite := 0.0
@@ -142,6 +152,10 @@ func reset(new_mode: Mode) -> void:
 	alertness = 1.0
 	knows = false
 	hungry = false
+	sleepy = false
+	peckish = false
+	_sneak_in = -1.0
+	_appear(FRIDGE, "slipper")
 	crumbs.clear()
 	body.sit = 0.0
 	body.reach_point = null
@@ -169,6 +183,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.reach_point = null
 	body.angry = 0.0
 	body.sit = 0.0
+	_appear(pos, "slipper")
 	_set_state(State.IDLE)
 
 
@@ -178,7 +193,7 @@ func say(text: String, time := 3.0) -> void:
 
 
 func hear(pos: Vector3, loudness: float) -> void:
-	if not enabled or not hostile or state in [State.PINNING, State.GRAB]:
+	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB]:
 		return
 	var reach := 110.0 * loudness
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
@@ -188,6 +203,8 @@ func hear(pos: Vector3, loudness: float) -> void:
 
 ## How exposed the player is to her eyes right now, 0 to 1.
 func visibility() -> float:
+	if away:
+		return 0.0
 	var eye := body.eye()
 	var gaze := body.gaze()
 	var space := get_world_3d().direct_space_state
@@ -270,7 +287,7 @@ func _think(dt: float) -> void:
 	sfx.set_loop(sfx.hum, humming, -8.0)
 	sfx.hum.global_position = body.eye()
 
-	sees_player = visibility() * alertness if hostile and player.active else 0.0
+	sees_player = visibility() * alertness * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
 	if hostile:
 		var before := suspicion.level
 		suspicion.see(sees_player, player.global_position, dt)
@@ -283,6 +300,7 @@ func _think(dt: float) -> void:
 			# An insect is only worth a short look.
 			_patience = 60.0 * pow(10.0, rng.randf()) if knows else rng.randf_range(10.0, 40.0)
 		_since_hunt = 0.0
+		_lost_at = suspicion.last_known
 	else:
 		_since_hunt += dt
 	match state:
@@ -294,6 +312,9 @@ func _think(dt: float) -> void:
 		State.PRETEND: _pretend(dt)
 		State.MEAL: _eat(dt)
 		State.CLEAN: _clean(dt)
+		State.LEAVING: _leave(dt)
+		State.AWAY: _stay_away(dt)
+		State.SNACK: _snack(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -306,7 +327,8 @@ func _think(dt: float) -> void:
 
 func _react(before: int) -> void:
 	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED,
-			State.NOTICED, State.PRETEND, State.MEAL, State.CLEAN]:
+			State.NOTICED, State.PRETEND, State.MEAL, State.CLEAN,
+			State.LEAVING, State.AWAY]:
 		return
 	var level := suspicion.level
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
@@ -326,7 +348,7 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		_set_state(State.INVESTIGATE)
-	elif level >= Suspicion.Level.CURIOUS and state == State.ROUTINE:
+	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK]:
 		_set_state(State.INVESTIGATE)
 
 
@@ -336,7 +358,7 @@ func _set_state(s: State) -> void:
 	_repath = 0.0
 	if s not in [State.PEEK, State.REACH, State.GRAB, State.IDLE, State.NOTICED, State.CLEAN]:
 		_crouch_goal = 0.0
-	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN]:
+	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK]:
 		body.reach_point = null
 	if s == State.ROUTINE:
 		_path.clear()
@@ -348,6 +370,11 @@ func _set_state(s: State) -> void:
 # --- Behaviour ------------------------------------------------------------
 
 func _routine(dt: float) -> void:
+	if sleepy and _swing_foot < 0:
+		sleepy = false
+		say("*yawn* ...Bed.")
+		_go_away()
+		return
 	if hungry and _swing_foot < 0:
 		hungry = false
 		_meal = -1.0
@@ -416,6 +443,11 @@ func _peek() -> void:
 		return
 	if _time > 7.0:
 		suspicion.calm()
+		if knows and sees_player <= 0.0 and rng.randf() < sneak_chance:
+			say("Whatever. This is boring.", 4.0)
+			_sneak_in = rng.randf_range(15.0, 35.0)
+			_go_away()
+			return
 		say("Fine. You'll get hungry sooner or later~" if sees_player > 0.0 else "Hmph. I'll get you next time.")
 		_set_state(State.ROUTINE)
 
@@ -641,6 +673,80 @@ func _lift_off() -> void:
 	pin = null
 	_grace = 2.0
 	_begin_swing(_stomp_foot, _foot_home(_stomp_foot), 0.6)
+
+
+# --- Coming and going ------------------------------------------------------
+
+func _go_away() -> void:
+	_set_state(State.LEAVING)
+	_path = kitchen.path(body.ground, DOOR)
+
+
+func _leave(dt: float) -> void:
+	body.look_at_point = DOOR + Vector3(0, 15.0 * K, 10.0 * K)
+	_walk(dt, 7.0 * K)
+	if _path.is_empty() and _speed < 1.0 and _swing_foot < 0 and body.sit < 0.1:
+		away = true
+		visible = false
+		for f in 2:
+			body.feet[f] = Vector3(0, 0, 200.0 * K)  # out in the hallway
+		_set_state(State.AWAY)
+
+
+func _stay_away(dt: float) -> void:
+	if _sneak_in >= 0.0:
+		_sneak_in -= dt
+		if _sneak_in < 0.0:
+			# Back without a word or a footstep, straight to where she lost you.
+			_appear(DOOR, "sock")
+			suspicion.last_known = _lost_at
+			suspicion.persistent = true
+			suspicion.value = Suspicion.SEARCH_AT + 15.0
+			suspicion.level = Suspicion.Level.SEARCHING
+			_patience = rng.randf_range(30.0, 90.0)
+			_set_state(State.INVESTIGATE)
+	elif peckish:
+		peckish = false
+		sleepy = false
+		_appear(DOOR, "bare")
+		_bite = 6.0
+		_meal = 0.0
+		_set_state(State.SNACK)
+		_path = kitchen.path(body.ground, FRIDGE)
+
+
+func _appear(pos: Vector3, footwear: String) -> void:
+	if away:
+		_place_at(pos, 0.0)
+	away = false
+	visible = true
+	quiet_feet = footwear != "slipper"
+	body.wear(footwear)
+
+
+## Half asleep and barefoot in the dark, dropping half of what she takes.
+func _snack(dt: float) -> void:
+	if _meal <= 0.0:
+		body.look_at_point = FRIDGE + Vector3(0, 6.0 * K, -8.0 * K)
+		_walk(dt, 5.0 * K)
+		if _path.is_empty() and _speed < 1.0:
+			_meal = 0.01
+			say("...mmh... cheese...", 4.0)
+		return
+	_walk(dt, 0.0)
+	_meal += dt
+	_face(Vector3(31, 0, -30) * K, dt)
+	body.look_at_point = FRIDGE + Vector3(3, 20, -10) * K
+	var mouth := body.eye() + _forward() * 3.4 * K - Vector3(0, 1.6 * K, 0)
+	body.reach_point = (FRIDGE + Vector3(3, 18, -7) * K).lerp(mouth, 0.5 - 0.5 * cos(_meal * 1.2))
+	_bite -= dt
+	if _bite <= 0.0:
+		_bite = rng.randf_range(2.5, 5.0)
+		dropped_crumb.emit(body.ground + (Vector3(rng.randf_range(-6, 6), 12, rng.randf_range(-6, 3))) * K)
+	if _meal > SNACK_TIME:
+		body.reach_point = null
+		say("...bed...")
+		_go_away()
 
 
 # --- Meals ----------------------------------------------------------------
@@ -926,8 +1032,9 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	pos.y = 0.0
 	body.feet[i] = pos
 	var heavy := kind == "stomp"
-	sfx.play("thud", pos, 6.0 if heavy else 0.0, rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
-	stepped.emit(pos, 1.0 if heavy else 0.6)
+	var hush := quiet_feet and not heavy
+	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
+	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0:
 		return
 	if not player.take_foot(pos, body.foot_yaw[i], force, "slipper" if heavy else "stepped on"):
@@ -949,4 +1056,4 @@ func _update_feet_nodes() -> void:
 		_shadows[i].transform = Transform3D(toe, Vector3(f.x, 0.03 + 0.01 * i, f.z))
 		(_shadows[i].material_override as StandardMaterial3D).albedo_color.a = clampf(1.0 - f.y / (9.0 * K), 0.15, 1.0)
 		_foot_bodies[i].transform = Transform3D(toe, Vector3(f.x, 0, f.z))
-		_foot_bodies[i].collision_layer = Layers.FOOT if f.y < 0.05 else 0
+		_foot_bodies[i].collision_layer = Layers.FOOT if f.y < 0.05 and not away else 0

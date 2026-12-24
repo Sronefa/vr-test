@@ -25,7 +25,8 @@ Every build is signed with the same throwaway debug key (`tools/debug.keystore`)
 | Lie down or stand up | B | C |
 | Climb, grab, throw | Grips | Left and right mouse button, Space to pull up |
 | Eat and drink | Hold it to your mouth | Hold E |
-| Sleep | Lie still in the mouse hole when tired or in the evening | Same |
+| Keep quiet when out of breath | Empty hand over your mouth | Q |
+| Sleep (this saves) | Lie still in the mouse hole when tired or in the evening | Same |
 | Use first aid | Hold it to your chest and let go | Hold E while letting go |
 | Pull free when pinned | Yank your hands | Shake the mouse |
 | Restart after an ending | A | R |

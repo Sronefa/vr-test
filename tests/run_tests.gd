@@ -327,10 +327,66 @@ func _life() -> void:
 	check(game.day == 2 and game.phase == game.Phase.PLAYING and pl.needs.level.energy > 95.0, "lying still at home sleeps until day 2")
 	check(pl.health.is_crushed(P.L_LEG) and pl.health.bleed[P.L_LEG] == 0, "sleep closes wounds but does not mend a crushed leg")
 	check(game._items.any(func(i: Item) -> bool: return i.kind == "water"), "a new day brings water")
+	check(FileAccess.file_exists(game.SAVE), "sleeping saves the run")
+	game.to_menu()
+	check(game._buttons[3].visible, "and the menu offers to continue")
+	game.resume()
+	check(game.day == 2 and pl.health.is_crushed(P.L_LEG), "with the same day and the same wounds")
 	pl.needs.level.water = 0.0
 	pl.needs.failing = Needs.DESPERATE - 0.5
 	await wait(10.0)
 	check(game.phase == game.Phase.CARD and "Thirst" in game._card.text and "day 2" in game._card.text, "thirst kills, and the card counts the days")
+
+	check(not FileAccess.file_exists(game.SAVE), "death erases the save")
+
+	# Exhaustion.
+	await fresh(Friend.Mode.CLUELESS, open)
+	pl.needs.level.energy = 0.0
+	await wait(1.0)
+	check(pl.limp and game._ending_kind == "passed out", "no sleep for too long: down on the spot")
+	await wait(6.0)
+	check(game.day == 2 and pl.active and pl.global_position.distance_to(open) < 3.0, "waking up where you fell")
+
+	# Breath.
+	var heard: Array[float] = []
+	var listen := func(_p: Vector3, loud: float) -> void: heard.append(loud)
+	await fresh(Friend.Mode.CLUELESS, open)
+	pl.noise.connect(listen)
+	pl.flat = false
+	pl.hands[0].position = pl.camera.position + Vector3(0, 1.0, 0)
+	pl.hands[1].position = pl.camera.position + Vector3(0, 1.0, 0)
+	pl.health.stamina = 0.0
+	await wait(2.0)
+	check(not heard.is_empty(), "panting can be heard")
+	heard.clear()
+	pl.hands[1].position = pl.camera.position - Vector3(0, 0.08, 0)
+	pl.health.stamina = 0.0
+	await wait(5.0)
+	check(heard.is_empty() and pl.mouth_covered, "a hand over the mouth silences it")
+	await wait(4.0)
+	check(heard.has(0.5), "until the air runs out")
+	pl.noise.disconnect(listen)
+	pl.flat = true
+
+	# Night, and tricks.
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.sleepy = true
+	var gone := 0.0
+	while gone < 40.0 and not fr.away:
+		await physics_frame
+		gone += 1.0 / 72
+	check(fr.away and not fr.visible, "she goes to bed")
+	fr.peckish = true
+	await wait(30.0)
+	check(fr.state == Friend.State.SNACK and fr.quiet_feet and fr._crumbs_left().size() > 2, "and comes down barefoot, dropping food (%d)" % fr._crumbs_left().size())
+	fr._sneak_in = 0.5
+	fr._lost_at = Vector3(-57, 0, -60)
+	fr.knows = true
+	fr.away = true
+	fr._set_state(Friend.State.AWAY)
+	await wait(2.0)
+	check(fr.visible and fr.quiet_feet and fr.state == Friend.State.INVESTIGATE, "or creeps back in socks to where she lost you")
 
 	# There is always somewhere to run.
 	var worst := 0.0

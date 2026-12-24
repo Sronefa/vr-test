@@ -2,7 +2,7 @@ class_name Needs
 extends RefCounted
 ## Hunger, thirst and tiredness, 100 is fine and 0 is desperate.
 
-const DAY := 900.0  # seconds
+const DAY := 1800.0  # seconds
 const PER_DAY := {"food": 70.0, "water": 100.0, "energy": 80.0}
 const DESPERATE := 120.0  # seconds at zero food or water before it kills
 const GIVES := {

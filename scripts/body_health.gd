@@ -204,6 +204,16 @@ func sleep() -> void:
 	stamina = max_stamina()
 
 
+func to_dict() -> Dictionary:
+	return {"hp": hp, "fractured": fractured, "blood": blood}
+
+
+func from_dict(d: Dictionary) -> void:
+	hp.assign(d.hp)
+	fractured.assign(d.fractured)
+	blood = d.blood
+
+
 func die_of(reason: String) -> void:
 	instant = false
 	_die(reason)

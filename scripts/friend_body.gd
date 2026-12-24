@@ -39,6 +39,9 @@ var _uppers: Array[MeshInstance3D] = []
 var _lowers: Array[MeshInstance3D] = []
 var _hands: Array[MeshInstance3D] = []
 var _slippers: Array[Node3D] = []
+var _soles: Array[MeshInstance3D] = []
+var _toes: Array[MeshInstance3D] = []
+var _heels: Array[MeshInstance3D] = []
 var _torso: MeshInstance3D
 var _hips: MeshInstance3D
 var _head := Node3D.new()
@@ -68,12 +71,28 @@ func _ready() -> void:
 		var heel := Toon.ball(0.95, Toon.mat(SKIN, 0.06))
 		heel.position = Vector3(0, 0.95, 1.1)
 		slipper.add_child(heel)
+		_soles.append(sole)
+		_toes.append(upper)
+		_heels.append(heel)
 		add_child(slipper)
 		_slippers.append(slipper)
 	_torso = _limb(2.5, TORSO, SWEATER)
 	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
 	add_child(_hips)
 	_build_head()
+
+
+## "slipper", "sock" or "bare". Only slippers can be heard from afar.
+func wear(kind: String) -> void:
+	var colors: Array = {
+		"slipper": [Color("d98c5f"), SLIPPER, SKIN],
+		"sock": [Color("f4f4fb"), Color("f4f4fb"), Color("ff9eb5")],
+		"bare": [SKIN, SKIN, SKIN],
+	}[kind]
+	for i in 2:
+		_soles[i].material_override = Toon.mat(colors[0], 0.06)
+		_toes[i].material_override = Toon.mat(colors[1], 0.06)
+		_heels[i].material_override = Toon.mat(colors[2], 0.06)
 
 
 func eye() -> Vector3:

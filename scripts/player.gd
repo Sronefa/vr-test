@@ -40,6 +40,10 @@ var _blink := 0.0
 var _eating := 0.0
 var _snap_ready := true
 var _wheeze_timer := 0.0
+const AIR := 8.0  # seconds you can hold your breath
+var air := AIR
+var mouth_covered := false
+var _gasping := false
 var _body_parts: Array[MeshInstance3D] = []
 var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
@@ -88,6 +92,8 @@ func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
 	needs = Needs.new()
 	still_time = 0.0
+	air = AIR
+	_gasping = false
 	_eating = 0.0
 	global_position = pos
 	velocity = Vector3.ZERO
@@ -218,6 +224,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_update_grips()
 	_eat(dt)
+	_breathe(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
 	if is_pinned:
 		return
@@ -479,6 +486,35 @@ func _near_body(h: Hand) -> bool:
 	return h.global_position.distance_to(chest) < 0.33
 
 
+## Out of breath, you pant, and she can hear it. A hand over your mouth keeps
+## you quiet until the air runs out and you gasp.
+func _breathe(dt: float) -> void:
+	var panting := maxf(health.wheeze(), clampf(1.0 - health.stamina / 45.0, 0.0, 1.0))
+	mouth_covered = false
+	for h in hands:
+		if h.item != null or h.climbing != null:
+			continue
+		if Input.is_key_pressed(KEY_Q) if flat else h.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < 0.17:
+			mouth_covered = true
+	if _gasping:
+		mouth_covered = false
+	if mouth_covered:
+		air -= dt
+		health.use_stamina(10.0 * dt)  # you hardly recover while holding it in
+		if air <= 0.0:
+			_gasping = true
+			noise.emit(global_position, 0.5)
+			sfx.play("slap", head(), 0.0, 0.5)
+	else:
+		air = minf(AIR, air + dt * 2.0)
+		if air >= AIR:
+			_gasping = false
+	_wheeze_timer += dt
+	if panting > 0.15 and not mouth_covered and _wheeze_timer > 1.5:
+		_wheeze_timer = 0.0
+		noise.emit(global_position, panting * 0.35)
+
+
 ## Hold food or water to your mouth for a moment.
 func _eat(dt: float) -> void:
 	for h in hands:
@@ -586,17 +622,14 @@ func _update_effects(dt: float) -> void:
 	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
+	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
 	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
 		dread * 5.0, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
 	var wheeze := health.wheeze()
 	var puffed := clampf(1.0 - health.stamina / 60.0, 0.0, 1.0)
-	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
+	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1 and not mouth_covered, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
 		1.0 + wheeze * 0.4)
-	_wheeze_timer += dt
-	if wheeze > 0.1 and _wheeze_timer > 1.5:
-		_wheeze_timer = 0.0
-		noise.emit(global_position, wheeze * 0.35)
 
 
 func _build_body() -> void:

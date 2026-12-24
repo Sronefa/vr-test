@@ -4,12 +4,17 @@ extends Node3D
 enum Phase { MENU, PLAYING, ENDING, CARD }
 
 const RECORD := "user://record.cfg"
-const MEALS := [0.06, 0.55]  # when she eats, as a share of the day
+const SAVE := "user://run.cfg"
+# Her day, as shares of it.
+const MEALS := [0.04, 0.3, 0.6]
+const BEDTIME := 0.8
+const SNACK := 0.9
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
 	{mode = Friend.Mode.HUNTER, name = "MEAN", note = "If she sees you,\nrun", color = Color("ff5470")},
 	{mode = Friend.Mode.UNPREDICTABLE, name = "MOODY", note = "Listen for\nher humming", color = Color("a77bff")},
 	{mode = Friend.Mode.CLUELESS, name = "CLUELESS", note = "She has no idea\nyou exist", color = Color("55c9a0")},
+	{mode = -1, name = "CONTINUE", note = "From your last\nmorning", color = Color("ffb347")},
 ]
 
 var phase := Phase.MENU
@@ -92,6 +97,7 @@ func to_menu() -> void:
 	_card.visible = false
 	kitchen.dollhouse.visible = false
 	_menu.visible = true
+	_buttons[3].visible = FileAccess.file_exists(SAVE)
 	player.active = false
 	player.reset(Kitchen.HOME, START_YAW)
 	sfx.muffle(0.0)
@@ -132,8 +138,12 @@ func _physics_process(dt: float) -> void:
 				player.health.die_of(player.needs.failing_from)
 				return
 			for meal: float in MEALS:
-				if clock < meal * Needs.DAY and clock + dt >= meal * Needs.DAY:
+				if _reaches(meal, dt):
 					friend.hungry = true
+			if _reaches(BEDTIME, dt):
+				friend.sleepy = true
+			if _reaches(SNACK, dt):
+				friend.peckish = true
 			clock += dt
 			_set_daylight()
 			_check_sleep()
@@ -221,7 +231,17 @@ func can_sleep() -> bool:
 	return at_home() and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
+func _reaches(share: float, dt: float) -> bool:
+	return clock < share * Needs.DAY and clock + dt >= share * Needs.DAY
+
+
 func _check_sleep() -> void:
+	if player.needs.level.energy <= 0.0 and not player.is_pinned:
+		# Too tired to go on: asleep on the spot.
+		player.active = false
+		player.collapse()
+		_begin_ending("passed out")
+		return
 	if at_home() and player.still_time > 3.0:
 		if can_sleep():
 			_begin_ending("slept")
@@ -230,12 +250,20 @@ func _check_sleep() -> void:
 			hint("Not tired enough to sleep yet")
 
 
+## Sleeping in the open is asking for it.
+func _found_asleep() -> bool:
+	if at_home() or friend.mode == Friend.Mode.CLUELESS:
+		return false
+	return randf() < (0.15 if kitchen.is_covered(player.global_position) else 0.6)
+
+
 func _wake_up() -> void:
 	day += 1
 	clock = 0.0
 	player.needs.sleep()
 	player.health.sleep()
 	player.still_time = 0.0
+	player.limp = false
 	player.fx.blackout = 0.0
 	player.active = true
 	_lay_out_food()
@@ -245,6 +273,37 @@ func _wake_up() -> void:
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	phase = Phase.PLAYING
+	hint("DAY %d" % day, 4.0)
+	_save_run()
+
+
+## Sleeping saves. Dying or being kept erases the save.
+func _save_run() -> void:
+	var f := ConfigFile.new()
+	f.set_value("run", "day", day)
+	f.set_value("run", "mode", friend.mode)
+	f.set_value("run", "knows", friend.knows)
+	f.set_value("run", "needs", player.needs.level)
+	f.set_value("run", "health", player.health.to_dict())
+	f.save(SAVE)
+
+
+func _erase_run() -> void:
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+
+
+## Continue from the last morning, in the mouse hole.
+func resume() -> void:
+	var f := ConfigFile.new()
+	if f.load(SAVE) != OK:
+		return
+	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
+	day = f.get_value("run", "day", 1)
+	friend.knows = f.get_value("run", "knows", false)
+	friend.alertness = 1.0 + 0.12 * (day - 1)
+	player.needs.level.merge(f.get_value("run", "needs", {}), true)
+	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	hint("DAY %d" % day, 4.0)
 
 
@@ -291,6 +350,8 @@ func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
 	_ending = 0.0
 	_ending_kind = kind
+	if kind in ["died", "captured"]:
+		_erase_run()
 	_hint_time = 0.0
 	if kind != "died":
 		sfx.set_loop(sfx.hum, false)
@@ -316,6 +377,15 @@ func _run_ending(dt: float) -> void:
 			fx.blackout = clampf(_ending / 1.5, 0.0, 1.0)
 			if _ending > 3.0:
 				_wake_up()
+		"passed out":
+			fx.set_layer("nodding", clampf(_ending / 3.0, 0.0, 1.0) * 0.9)
+			fx.blackout = clampf((_ending - 2.0) / 1.5, 0.0, 1.0)
+			if _ending > 5.0:
+				fx.set_layer("nodding", 0.0)
+				if _found_asleep():
+					_begin_ending("captured")
+				else:
+					_wake_up()
 
 
 ## A full stomp: the light goes out before you know it.
@@ -439,9 +509,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nFirst aid: hold it to your chest and let go"
+	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: hold it to your chest and let go"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold\nE while letting go: use first aid"
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE while letting go: use first aid"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
@@ -476,11 +546,16 @@ func _build_labels() -> void:
 
 func _check_menu() -> void:
 	for i in _buttons.size():
+		if not _buttons[i].visible:
+			continue
 		var chosen := Input.is_key_pressed(KEY_1 + i)
 		if not player.flat:
 			for h in player.hands:
 				chosen = chosen or h.global_position.distance_to(_buttons[i].global_position) < 0.13
 		if chosen:
 			sfx.play("pop", _buttons[i].global_position)
-			start(MODES[i].mode)
+			if MODES[i].mode < 0:
+				resume()
+			else:
+				start(MODES[i].mode)
 			return
