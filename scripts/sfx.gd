@@ -39,15 +39,15 @@ func _ready() -> void:
 	_filter.cutoff_hz = 20500.0
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
-		p.unit_size = 12.0
-		p.max_distance = 160.0
+		p.unit_size = 32.0
+		p.max_distance = 450.0
 		add_child(p)
 		_pool.append(p)
 	heart.stream = sounds.heart
 	breath.stream = sounds.breath
 	hum.stream = sounds.hum
 	room.stream = sounds.room
-	hum.unit_size = 14.0
+	hum.unit_size = 40.0
 	hum.volume_db = -8.0
 	for p: Node in [heart, breath, hum, room]:
 		add_child(p)

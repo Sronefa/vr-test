@@ -1,17 +1,18 @@
 class_name Kitchen
 extends Node3D
-## The kitchen at 20 times life size, which makes the player about 8.5 cm tall.
-## North is -Z. Sizes are in player metres.
+## The kitchen at 57 times life size, which makes the player 3 cm tall.
+## North is -Z. Furniture is laid out in units of 5 cm of real kitchen, and K
+## turns those into player metres. Things sized for the player use metres.
 
-const HALF_X := 40.0
-const HALF_Z := 30.0
-const WALL_H := 50.0
-const COUNTER_TOP := 18.0
-const COUNTER_FRONT := -18.0
-const CELL := 2.0
-const HOME := Vector3(-43.5, 0.0, 15.0)
-const HOME_EXIT := Vector3(-37.0, 0.0, 15.0)
-const DOLLHOUSE := Vector3(-30.0, COUNTER_TOP, -23.0)
+const K := 2.85
+const HALF_X := 40.0 * K
+const HALF_Z := 30.0 * K
+const COUNTER_TOP := 18.0 * K
+const COUNTER_FRONT := -18.0  # layout units
+const CELL := 2.0 * K
+const HOME := Vector3(-HALF_X - 4.5, 0.0, 15.0 * K)
+const DOLLHOUSE := Vector3(-30.0 * K, COUNTER_TOP, -23.0 * K)
+const GAP := 2.3  # clearance under skirting boards and litter, in metres
 
 const WOOD := Color("d9a066")
 const CREAM := Color("fff3dc")
@@ -19,7 +20,7 @@ const TEAL := Color("5fb8a8")
 const STEEL := Color("c9d3e0")
 const PINK := Color("ff9eb5")
 
-## Where she likes to stand, and what she faces there.
+## Where she likes to stand, and what she faces there, in layout units.
 const SPOTS := [
 	{pos = Vector3(28, 0, -9), look = Vector3(30, 0, -30), text = "Hmm, what do I feel like..."},
 	{pos = Vector3(2, 0, -13), look = Vector3(2, 0, -30), text = "Is this burning?"},
@@ -47,27 +48,43 @@ func _ready() -> void:
 	_build_grid()
 
 
-func item_spawns() -> Array:
+## Fixed supplies in metres. Food and water are laid out anew each day.
+func supply_spawns() -> Array:
+	var h := HOME
 	return [
-		["cookie", Vector3(10, 0.4, 12)],
-		["berry", Vector3(-24, 0.4, -20)],
-		["sugar", Vector3(14, 15.6, 8)],
-		["cheese", Vector3(-4, COUNTER_TOP + 0.5, -21)],
-		["cookie", Vector3(31, 0.4, -22)],
-		["tissue", Vector3(-43.8, 0.4, 13.8)],
-		["thread", Vector3(-43.8, 0.4, 16.2)],
-		["thread", Vector3(-28, 0.4, 27.5)],
-		["tissue", Vector3(6, 0.4, 6)],
-		["match", Vector3(-12, 0.4, -20)],
-		["match", Vector3(18, 0.4, 14)],
-		["toothpick", Vector3(-34, 0.4, 9)],
-		["toothpick", Vector3(-1, 0.4, -19)],
+		["tissue", h + Vector3(-1.2, 0.4, -1.8)],
+		["thread", h + Vector3(-1.2, 0.4, 1.8)],
+		["match", Vector3(-12, 0, -20) * K + Vector3(0, 0.4, 0)],
+		["match", Vector3(-39.5, 0, 24) * K + Vector3(0, 0.4, 0)],
+		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
+		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 	]
+
+
+## Places where crumbs turn up. The last few are the rich, dangerous ones.
+func food_spots() -> Array:
+	var out := []
+	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-22, 0, -3),
+			Vector3(-30, 0, -20), Vector3(-15, 0, 12), Vector3(-10, 0, -20), Vector3(-14, 0, 3), Vector3(4, 0, 8),
+			Vector3(12, 0, 12), Vector3(31, 0, -22), Vector3(2, 0, -8)]:
+		out.append(p * K + Vector3(0, 0.4, 0))
+	for p: Vector3 in [Vector3(14, 15, 8), Vector3(-4, 18, -21)]:
+		out.append(p * K + Vector3(0, 0.4, 0))
+	return out
+
+
+## Beads of water: the leak below the sink, and the drip by the fridge.
+func water_spots() -> Array:
+	var out := []
+	for p: Vector3 in [Vector3(-24, 0, -20), Vector3(-25, 0, -20.5), Vector3(-23.4, 0, -21), Vector3(27, 0, -19),
+			Vector3(-39.4, 0, -4)]:
+		out.append(p * K + Vector3(0, 0.4, 0))
+	return out
 
 
 ## True when furniture protects this spot from her feet.
 func is_covered(p: Vector3) -> bool:
-	return cover_at(p) >= 0 or p.x < -HALF_X
+	return cover_at(p) >= 0 or p.x < -HALF_X + 0.2
 
 
 func cover_at(p: Vector3) -> int:
@@ -87,9 +104,9 @@ func lookout(p: Vector3) -> Vector3:
 	var r: Rect2 = covers[i].rect
 	var out := p
 	if front.x != 0.0:
-		out.x = (r.end.x if front.x > 0.0 else r.position.x) + front.x * 13.0
+		out.x = (r.end.x if front.x > 0.0 else r.position.x) + front.x * 13.0 * K
 	else:
-		out.z = (r.end.y if front.z > 0.0 else r.position.y) + front.z * 13.0
+		out.z = (r.end.y if front.z > 0.0 else r.position.y) + front.z * 13.0 * K
 	return out
 
 
@@ -146,12 +163,12 @@ func _build_grid() -> void:
 		for y in range(-13, 14):
 			var p := Vector2(x, y) * CELL
 			for r in _blocked:
-				if r.grow(2.6).has_point(p):
+				if r.grow(2.6 * K).has_point(p):
 					_grid.set_point_solid(Vector2i(x, y))
 					break
 
 
-## A solid box standing on `base` (centre of its underside).
+## A solid box standing on `base` (centre of its underside), in metres.
 func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
@@ -167,7 +184,19 @@ func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -
 	return body
 
 
-## Something to climb. `mantle` is the surface height to hop onto at the top.
+## The same in layout units, for furniture.
+func big(base: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
+	return block(base * K, size * K, mat)
+
+
+## A shape without collision, in layout units.
+func deco(node: MeshInstance3D, pos: Vector3) -> void:
+	node.position = pos * K
+	node.scale *= K
+	add_child(node)
+
+
+## Something to climb, in metres. `mantle` is the height to hop onto at the top.
 func climb(base: Vector3, size: Vector3, mat: Material, mantle := -1.0, inward := Vector3.ZERO) -> void:
 	var body := block(base, size, mat, Layers.CLIMB)
 	if mantle >= 0.0:
@@ -175,130 +204,166 @@ func climb(base: Vector3, size: Vector3, mat: Material, mantle := -1.0, inward :
 		body.set_meta("inward", inward)
 
 
-func _footprint(centre: Vector3, size: Vector2) -> Rect2:
-	return Rect2(Vector2(centre.x, centre.z) - size / 2.0, size)
+## Floor area in layout units that she walks around.
+func _keep_off(x: float, z: float, w: float, d: float) -> void:
+	_blocked.append(Rect2(x * K, z * K, w * K, d * K))
+
+
+func _cover(rect: Rect2, height: float, front: Vector3) -> void:
+	covers.append({rect = rect, height = height, front = front})
 
 
 func _build_room() -> void:
-	block(Vector3(0, -2, 0), Vector3(82, 2, 62), Toon.mat(Color("f7e3c8"), 0.0, Color("e8bfa0"), 8.0))
+	const WALL := 50.0
+	big(Vector3(0, -2, 0), Vector3(82, 2, 62), Toon.mat(Color("f7e3c8"), 0.0, Color("e8bfa0"), 8.0 * K))
 	var wall := Toon.mat(Color("ffe9d2"))
-	block(Vector3(0, 0, -HALF_Z - 1), Vector3(82, WALL_H, 2), wall)
-	block(Vector3(0, 0, HALF_Z + 1), Vector3(82, WALL_H, 2), wall)
-	block(Vector3(HALF_X + 1, 0, 0), Vector3(2, WALL_H, 60), wall)
-	# The west wall has the mouse hole in it, at z 13.7 to 16.3.
-	block(Vector3(-HALF_X - 1, 0, -8.15), Vector3(2, WALL_H, 43.7), wall)
-	block(Vector3(-HALF_X - 1, 0, 23.15), Vector3(2, WALL_H, 13.7), wall)
-	block(Vector3(-HALF_X - 1, 2.4, 15), Vector3(2, WALL_H - 2.4, 2.6), wall)
-	block(Vector3(0, WALL_H, 0), Vector3(82, 1, 62), Toon.mat(Color("fffaf0")))
-	block(Vector3(24, 0, HALF_Z - 0.2), Vector3(18, 41, 0.6), Toon.mat(WOOD))
-	var glass := Toon.box(Vector3(24, 15, 0.3), Toon.mat(Color("a8e0ff")))
-	glass.position = Vector3(-20, 33, -HALF_Z + 0.1)
-	add_child(glass)
-	for x: float in [-32.0, -20.0, -8.0]:
-		var bar := Toon.box(Vector3(0.8, 16, 0.6), Toon.mat(Color.WHITE))
-		bar.position = Vector3(x, 33, -HALF_Z + 0.3)
-		add_child(bar)
+	big(Vector3(0, 0, -31), Vector3(82, WALL, 2), wall)
+	big(Vector3(0, 0, 31), Vector3(82, WALL, 2), wall)
+	big(Vector3(41, 0, 0), Vector3(2, WALL, 60), wall)
+	# The west wall is thin, with the mouse hole in it.
+	var x := -HALF_X - 0.5
+	var north := HOME.z - 1.3 + HALF_Z
+	var south := HALF_Z - HOME.z - 1.3
+	block(Vector3(x, 0, -HALF_Z + north / 2.0), Vector3(1, WALL * K, north), wall)
+	block(Vector3(x, 0, HALF_Z - south / 2.0), Vector3(1, WALL * K, south), wall)
+	block(Vector3(x, 2.4, HOME.z), Vector3(1, WALL * K - 2.4, 2.6), wall)
+	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.mat(Color("fffaf0")))
+	big(Vector3(24, 1.2, 29.8), Vector3(18, 41, 0.6), Toon.mat(WOOD))
+	deco(Toon.box(Vector3(24, 15, 0.3), Toon.mat(Color("a8e0ff"))), Vector3(-20, 33, -29.9))
+	for bar: float in [-32.0, -20.0, -8.0]:
+		deco(Toon.box(Vector3(0.8, 16, 0.6), Toon.mat(Color.WHITE)), Vector3(bar, 33, -29.7))
+	_build_skirting()
+
+
+## Loose skirting boards leave a gap along the walls: feet can't follow you in,
+## but her fingers can.
+func _build_skirting() -> void:
+	const DEPTH := 4.0
+	const TALL := 13.0
+	var board := Toon.mat(Color("fff8ee"))
+	block(Vector3(-HALF_X + DEPTH / 2.0, GAP, 6.0 * K), Vector3(DEPTH, TALL, 48.0 * K), board)
+	_cover(Rect2(-HALF_X, -18.0 * K, DEPTH, 48.0 * K), GAP, Vector3(1, 0, 0))
+	block(Vector3(-10.0 * K, GAP, HALF_Z - DEPTH / 2.0), Vector3(48.0 * K, TALL, DEPTH), board)
+	_cover(Rect2(-34.0 * K, HALF_Z - DEPTH, 48.0 * K, DEPTH), GAP, Vector3(0, 0, -1))
+	block(Vector3(HALF_X - DEPTH / 2.0, GAP, 6.0 * K), Vector3(DEPTH, TALL, 46.0 * K), board)
+	_cover(Rect2(HALF_X - DEPTH, -17.0 * K, DEPTH, 46.0 * K), GAP, Vector3(-1, 0, 0))
 
 
 func _build_counter() -> void:
-	# Cabinets stand on legs, so there is a 2.2 m crawl space beneath.
+	# Cabinets stand on legs, so there is a dark space beneath, too deep to reach.
 	var front := Toon.mat(TEAL)
-	block(Vector3(-20, 2.2, -24), Vector3(40, 14.8, 12), front)
-	block(Vector3(14, 2.2, -24), Vector3(12, 14.8, 12), front)
-	block(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.mat(Color("4b4f63")))
-	block(Vector3(-10, 17, -24), Vector3(60, 1, 12), Toon.mat(CREAM))
+	big(Vector3(-20, 2.2, -24), Vector3(40, 14.8, 12), front)
+	big(Vector3(14, 2.2, -24), Vector3(12, 14.8, 12), front)
+	big(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.mat(Color("4b4f63")))
+	big(Vector3(-10, 17, -24), Vector3(60, 1, 12), Toon.mat(CREAM))
 	for x: float in [-39.0, -26.0, -13.0, 0.5, 7.5, 19.0]:
-		block(Vector3(x, 0, -28), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
-		block(Vector3(x, 0, -19.5), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
-	covers.append({rect = Rect2(-40, -30, 60, 12), height = 2.2, front = Vector3(0, 0, 1)})
-	_blocked.append(Rect2(-40, -30, 60, 12))
-	var pull := Toon.mat(STEEL)
+		big(Vector3(x, 0, -28), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
+		big(Vector3(x, 0, -19.5), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
+	_cover(Rect2(-40.0 * K, -30.0 * K, 60.0 * K, 12.0 * K), 2.2 * K, Vector3(0, 0, 1))
+	_keep_off(-40, -30, 60, 12)
 	for x: float in [-33.0, -20.0, -7.0, 14.0]:
-		var trim := Toon.box(Vector3(11, 14, 0.15), Toon.mat(Color("6fcab9")))
-		trim.position = Vector3(x, 9.6, COUNTER_FRONT + 0.05)
-		add_child(trim)
-		climb(Vector3(x, 13.4, COUNTER_FRONT + 0.4), Vector3(4, 0.35, 0.35), pull)
-	# Oven door handle with a towel over it: the way up.
-	climb(Vector3(4, 14.6, COUNTER_FRONT + 0.6), Vector3(7, 0.4, 0.4), pull)
-	climb(Vector3(4, 0.8, COUNTER_FRONT + 0.5), Vector3(3.4, 16.3, 0.25),
-		Toon.mat(PINK, 0.0, Color("fff0f3"), 0.85))
+		deco(Toon.box(Vector3(11, 14, 0.15), Toon.mat(Color("6fcab9"))), Vector3(x, 9.6, COUNTER_FRONT + 0.05))
+		deco(Toon.box(Vector3(4, 0.35, 0.35), Toon.mat(STEEL)), Vector3(x, 13.6, COUNTER_FRONT + 0.4))
+	# A towel over the oven door handle: the way up.
+	var face := COUNTER_FRONT * K
+	deco(Toon.box(Vector3(7, 0.4, 0.4), Toon.mat(STEEL)), Vector3(4, 14.8, COUNTER_FRONT + 0.3))
+	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25),
+		Toon.mat(PINK, 0.0, Color("fff0f3"), 0.85 * K))
 	# The edge of the worktop, all the way along.
-	climb(Vector3(-10, 17.1, COUNTER_FRONT + 0.25), Vector3(60, 0.9, 0.5), Toon.mat(Color("e8d3ae")),
+	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.mat(Color("e8d3ae")),
 		COUNTER_TOP, Vector3(0, 0, -1.2))
 	# On the worktop.
-	block(Vector3(-20, 18, -28), Vector3(7, 2.4, 1), Toon.mat(STEEL))
-	block(Vector3(12, 18, -26), Vector3(8, 6, 5), Toon.mat(Color("ff7f6e")))
-	block(Vector3(-10, 18, -27), Vector3(3, 6, 3), Toon.mat(Color("ffd166")))
+	big(Vector3(-20, 18, -28), Vector3(7, 2.4, 1), Toon.mat(STEEL))
+	big(Vector3(12, 18, -26), Vector3(8, 6, 5), Toon.mat(Color("ff7f6e")))
+	big(Vector3(-10, 18, -27), Vector3(3, 6, 3), Toon.mat(Color("ffd166")))
 	for x: float in [2.0, 6.0]:
-		var ring := Toon.cylinder(1.6, 0.15, Toon.mat(Color("2f3140")))
-		ring.position = Vector3(x, 18.05, -24)
-		add_child(ring)
+		deco(Toon.cylinder(1.6, 0.15, Toon.mat(Color("2f3140"))), Vector3(x, 18.05, -24))
+	# The puddle under the sink.
+	var water := Toon.cylinder(9.0, 0.03, Toon.mat(Color("9fdcff")))
+	water.position = Vector3(-24.2, 0, -20.4) * K + Vector3(0, 0.015, 0)
+	add_child(water)
 
 
 func _build_fridge() -> void:
-	block(Vector3(31, 1.0, -23.5), Vector3(14, 36, 13), Toon.mat(Color("eef4ff")))
-	var line := Toon.box(Vector3(14.1, 0.3, 0.2), Toon.mat(Color("9fb0c8")))
-	line.position = Vector3(31, 24, -17)
-	add_child(line)
-	for y: float in [12.0, 26.0]:
-		climb(Vector3(25.5, y, -16.6), Vector3(0.5, 8, 0.5), Toon.mat(STEEL))
+	big(Vector3(31, 1.0, -23.5), Vector3(14, 36, 13), Toon.mat(Color("eef4ff")))
+	deco(Toon.box(Vector3(14.1, 0.3, 0.2), Toon.mat(Color("9fb0c8"))), Vector3(31, 24, -17))
+	for y: float in [16.0, 30.0]:
+		deco(Toon.box(Vector3(0.5, 8, 0.5), Toon.mat(STEEL)), Vector3(25.5, y, -16.6))
 	for x: float in [25.0, 37.0]:
 		for z: float in [-29.0, -18.0]:
-			block(Vector3(x, 0, z), Vector3(1, 1, 1), Toon.mat(Color("5a6272")))
-	covers.append({rect = Rect2(24, -30, 14, 13), height = 1.0, front = Vector3(0, 0, 1)})
-	_blocked.append(Rect2(20, -30, 20, 13))
+			big(Vector3(x, 0, z), Vector3(1, 1, 1), Toon.mat(Color("5a6272")))
+	_cover(Rect2(24.0 * K, -30.0 * K, 14.0 * K, 13.0 * K), K, Vector3(0, 0, 1))
+	_keep_off(20, -30, 20, 13)
 
 
 func _build_table() -> void:
 	var wood := Toon.mat(WOOD)
-	block(Vector3(12, 14, 10), Vector3(28, 1, 16), wood)
+	big(Vector3(12, 14, 10), Vector3(28, 1, 16), wood)
 	for x: float in [0.0, 24.0]:
 		for z: float in [4.0, 16.0]:
-			block(Vector3(x, 0, z), Vector3(1.4, 14, 1.4), wood)
-	covers.append({rect = Rect2(-2, 2, 28, 16), height = 14.0, front = Vector3(0, 0, 1)})
-	_blocked.append(Rect2(-2, 2, 28, 16))
+			big(Vector3(x, 0, z), Vector3(1.4, 14, 1.4), wood)
+	_cover(Rect2(-2.0 * K, 2.0 * K, 28.0 * K, 16.0 * K), 14.0 * K, Vector3(0, 0, 1))
+	_keep_off(-2, 2, 28, 16)
 	# Tablecloth corner you can climb, then hop onto the table.
-	var cloth := Toon.mat(Color("ff6f91"), 0.0, Color("fff5f7"), 1.6)
-	climb(Vector3(4, 0.9, 18.2), Vector3(5, 13.3, 0.25), cloth)
-	climb(Vector3(4, 14.2, 18.2), Vector3(5, 0.85, 0.3), cloth, 15.0, Vector3(0, 0, -1.4))
-	var plate := Toon.cylinder(3.0, 0.3, Toon.mat(Color.WHITE), 3.6)
-	plate.position = Vector3(18, 15.15, 10)
-	add_child(plate)
+	var cloth := Toon.mat(Color("ff6f91"), 0.0, Color("fff5f7"), 1.6 * K)
+	var side := 18.0 * K
+	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), cloth)
+	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5), cloth, 15.0 * K, Vector3(0, 0, -1.4))
+	deco(Toon.cylinder(3.0, 0.3, Toon.mat(Color.WHITE), 3.6), Vector3(18, 15.15, 10))
 	# A chair pushed in on the south side.
 	var chair := Toon.mat(Color("b5713c"))
-	block(Vector3(18, 8.4, 20), Vector3(9, 0.8, 9), chair)
-	block(Vector3(18, 9.2, 24.1), Vector3(9, 11, 0.8), chair)
+	big(Vector3(18, 8.4, 20), Vector3(9, 0.8, 9), chair)
+	big(Vector3(18, 9.2, 24.1), Vector3(9, 11, 0.8), chair)
 	for x: float in [14.2, 21.8]:
 		for z: float in [16.4, 23.8]:
-			block(Vector3(x, 0, z), Vector3(0.9, 8.4, 0.9), chair)
-	covers.append({rect = Rect2(13.5, 15.5, 9, 9), height = 8.4, front = Vector3(-1, 0, 0)})
-	_blocked.append(Rect2(13.5, 15.5, 9, 9))
+			big(Vector3(x, 0, z), Vector3(0.9, 8.4, 0.9), chair)
+	_cover(Rect2(13.5 * K, 15.5 * K, 9.0 * K, 9.0 * K), 8.4 * K, Vector3(-1, 0, 0))
+	_keep_off(13.5, 15.5, 9, 9)
 
 
 func _build_clutter() -> void:
-	block(Vector3(-32, 0, 25), Vector3(8, 13, 7), Toon.mat(Color("8d9bb5")))
-	_blocked.append(Rect2(-36, 21.5, 8, 7))
-	# A dropped cereal box: a tunnel in the open.
-	var card := Toon.mat(Color("ffb347"))
-	block(Vector3(-22, 2.4, -3), Vector3(9, 0.2, 5), card)
-	block(Vector3(-22, 0, -5.4), Vector3(9, 2.4, 0.2), card)
-	block(Vector3(-22, 0, -0.6), Vector3(9, 2.4, 0.2), card)
-	_blocked.append(Rect2(-26.5, -5.5, 9, 5))
-	covers.append({rect = Rect2(-26.5, -5.5, 9, 5), height = 2.4, front = Vector3(1, 0, 0)})
+	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.mat(Color("8d9bb5")))
+	_keep_off(-34.5, 20.5, 7, 7)
+	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
+	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true)   # cereal box
+	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false)   # folded card
+	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true)     # sweet wrapper
+	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false)   # tea packet
+	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true)      # chocolate box
+	_tunnel(Vector3(20, 0, -6), Vector2(9, 9), Color("ffd98a"), true)      # receipt
+	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false)     # bottle label
+
+
+## An open-ended box. `at` is in layout units, `size` in metres.
+func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
+	var c := at * K
+	var mat := Toon.mat(color, 0.03)
+	block(c + Vector3(0, GAP, 0), Vector3(size.x, 0.2, size.y), mat)
+	for s: float in [-1.0, 1.0]:
+		if along_x:
+			block(c + Vector3(0, 0, s * (size.y / 2.0 - 0.1)), Vector3(size.x, GAP, 0.2), mat)
+		else:
+			block(c + Vector3(s * (size.x / 2.0 - 0.1), 0, 0), Vector3(0.2, GAP, size.y), mat)
+	var rect := Rect2(Vector2(c.x, c.z) - size / 2.0, size)
+	_cover(rect, GAP, Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1))
+	_blocked.append(rect)
 
 
 func _build_home() -> void:
 	var dark := Toon.mat(Color("8a6a55"))
-	block(Vector3(-45, -1, 15), Vector3(6, 1, 6), dark)
-	block(Vector3(-45, 2.6, 15), Vector3(6, 0.4, 6), dark)
-	block(Vector3(-47.7, 0, 15), Vector3(0.6, 2.6, 6), dark)
-	block(Vector3(-45, 0, 12.2), Vector3(6, 2.6, 0.4), dark)
-	block(Vector3(-45, 0, 17.8), Vector3(6, 2.6, 0.4), dark)
+	var h := HOME + Vector3(-0.5, 0, 0)
+	block(h + Vector3(0, -1, 0), Vector3(8, 1, 6), dark)
+	block(h + Vector3(0, 2.6, 0), Vector3(8, 0.4, 6), dark)
+	block(h + Vector3(-3.7, 0, 0), Vector3(0.6, 2.6, 6), dark)
+	for s: float in [-1.0, 1.0]:
+		block(h + Vector3(0, 0, s * 2.8), Vector3(8, 2.6, 0.4), dark)
 	var rug := Toon.cylinder(1.3, 0.04, Toon.mat(PINK))
 	rug.position = HOME + Vector3(0, 0.02, 0)
 	add_child(rug)
+	# A folded tissue to sleep on.
+	block(h + Vector3(-2.3, 0, 0), Vector3(1.3, 0.12, 2.2), Toon.mat(Color("f4f6ff"), 0.012))
 	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(-45.5, 2.1, 15)
+	lamp.position = HOME + Vector3(-2, 2.1, 0)
 	lamp.light_color = Color("ffd59a")
 	lamp.omni_range = 6.0
 	lamp.light_energy = 0.35

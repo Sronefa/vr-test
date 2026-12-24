@@ -194,6 +194,21 @@ func treat(kind: String) -> int:
 	return best
 
 
+## A night's sleep: wounds close, but crushed limbs stay crushed.
+func sleep() -> void:
+	for i in hp.size():
+		_set_bleed(i, Bleed.NONE, true)
+		if hp[i] > 0.0:
+			hp[i] = minf(MAX_HP[i], hp[i] + MAX_HP[i] * 0.35)
+	blood = minf(BLOOD_MAX, blood + 1.0)
+	stamina = max_stamina()
+
+
+func die_of(reason: String) -> void:
+	instant = false
+	_die(reason)
+
+
 func _set_bleed(part: int, level: int, force := false) -> void:
 	if level > bleed[part] or force:
 		bleed[part] = level

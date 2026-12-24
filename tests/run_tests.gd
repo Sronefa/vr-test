@@ -50,7 +50,7 @@ func _rules() -> void:
 	check(not h.dead and h.wheeze() > 0.3 and h.max_stamina() < 60.0, "a hurt chest wheezes and saps stamina")
 	h = BodyHealth.new()
 	h.fall(18.8)
-	check(not h.dead and h.locomotion() == BodyHealth.Move.CRAWL, "falling off the counter breaks both legs")
+	check(not h.dead and h.locomotion() == BodyHealth.Move.CRAWL, "a fall from a chair seat breaks both legs")
 	h = BodyHealth.new()
 	h.fall(5.0)
 	check(h.hp[P.L_LEG] == 65.0, "a small drop is harmless")
@@ -95,7 +95,7 @@ func fresh(mode: int, pos: Vector3) -> void:
 	await wait(0.1)
 	game.start(mode)
 	game.friend.enabled = false
-	game.friend.stage(Vector3(32, 0, 22), Vector3(40, 0, 22), 0.0)
+	game.friend.stage(Vector3(32, 0, 22) * Kitchen.K, Vector3(40, 0, 22) * Kitchen.K, 0.0)
 	game.player.global_position = pos
 	await wait(0.3)
 
@@ -107,12 +107,12 @@ func _run_scene() -> void:
 	var pl: Player = game.player
 	var fr: Friend = game.friend
 	var k: Kitchen = game.kitchen
-	var open := Vector3(-10, 0.05, 0)
+	var open := Vector3(-28, 0.05, 0)
 
 	# Her foot against a standing player.
 	await fresh(Friend.Mode.HUNTER, open)
 	check(pl.is_on_floor(), "player stands on the floor")
-	pl.take_foot(Vector3(open.x - 0.7, 0, open.z), 0.0, Friend.STOMP_FORCE, "slipper")
+	pl.take_foot(Vector3(open.x - Footprint.HALF.x + 0.35, 0, open.z), 0.0, Friend.STOMP_FORCE, "slipper")
 	check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL and pl.is_pinned,
 		"caught by the edge of the foot: legs gone, alive, pinned")
 	pl.free_from_pin()
@@ -127,7 +127,7 @@ func _run_scene() -> void:
 	await wait(4.0)
 	check(game.phase == game.Phase.CARD and "Slipper" in game._card.text, "death ends on the cause of death card")
 	await fresh(Friend.Mode.HUNTER, open)
-	check(not pl.take_foot(open + Vector3(1.6, 0, 0), 0.0, Friend.STOMP_FORCE, "slipper"), "a near miss does nothing")
+	check(not pl.take_foot(open + Vector3(Footprint.HALF.x + 0.7, 0, 0), 0.0, Friend.STOMP_FORCE, "slipper"), "a near miss does nothing")
 
 	# Any other death leaves a few aware seconds.
 	await fresh(Friend.Mode.HUNTER, open)
@@ -169,12 +169,12 @@ func _run_scene() -> void:
 		for i in 72 * 150:
 			await physics_frame
 			if fr._path.is_empty():
-				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos)
+				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos * Kitchen.K)
 			for f in 2:
 				var far := Vector2(fr.body.feet[f].x - fr.body.ground.x, fr.body.feet[f].z - fr.body.ground.z).length()
 				stretch = maxf(stretch, far)
-		check(visited.size() >= 4 and visited.values().max() < 5.0, "she walks her routine (%s)" % [visited])
-		check(stretch < 8.0, "her feet stay under her (max %.1f m)" % stretch)
+		check(visited.size() >= 4 and visited.values().max() < 8.0, "she walks her routine (%s)" % [visited])
+		check(stretch < 8.0 * Kitchen.K, "her feet stay under her (max %.1f m)" % stretch)
 
 	# Hunting a player who stands still in the open.
 	await fresh(Friend.Mode.HUNTER, open)
@@ -189,8 +189,8 @@ func _run_scene() -> void:
 	# Pinned while hostile, never pulling free: the dollhouse.
 	await fresh(Friend.Mode.HUNTER, open)
 	fr.reset(Friend.Mode.HUNTER)
-	fr._place_at(open + Vector3(0, 0, 6), 0.0)
-	fr.body.feet[0] = open + Vector3(-0.7, 0, 0)
+	fr._place_at(open + Vector3(0, 0, 15), 0.0)
+	fr.body.feet[0] = open + Vector3(0.35 - Footprint.HALF.x, -0.05, 0)
 	fr._land_foot(0, Friend.STOMP_FORCE, "stomp")
 	check(fr.state == Friend.State.PINNING, "landing on the player starts the pin")
 	fr.pin.keep_chance = 1.0
@@ -204,8 +204,8 @@ func _run_scene() -> void:
 	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the dollhouse ends on its own card")
 
 	# Hiding.
-	await fresh(Friend.Mode.HUNTER, Vector3(-20, 0.05, -28))
-	fr._place_at(Vector3(-20, 0, -13), 0.0)
+	await fresh(Friend.Mode.HUNTER, Vector3(-57, 0.05, -80))
+	fr._place_at(Vector3(-57, 0, -37), 0.0)
 	fr.body.look_at_point = pl.head()
 	await wait(1.0)
 	check(fr.visibility() == 0.0, "she cannot see under the counter while standing")
@@ -213,7 +213,7 @@ func _run_scene() -> void:
 	fr._crouch_goal = 1.0
 	await wait(3.0)
 	check(fr.visibility() > 0.0, "but she can from her hands and knees (eyes at %.1f m)" % fr.body.eye().y)
-	pl.global_position.z = -20.0
+	pl.global_position.z = -55.0
 	fr.enabled = true
 	fr.suspicion.see(1.0, pl.global_position, 5.0)
 	await wait(12.0)
@@ -221,32 +221,58 @@ func _run_scene() -> void:
 	check(k.is_covered(pl.global_position), "under the counter counts as cover")
 
 	# Climbing: pull hand over hand up the towel and onto the worktop.
-	await fresh(Friend.Mode.CLUELESS, Vector3(4, 0.05, -16.75))
+	await fresh(Friend.Mode.CLUELESS, Vector3(11.4, 0.05, Kitchen.COUNTER_FRONT * Kitchen.K + 1.25))
 	pl.flat = false  # drive the hands directly
 	pl.health.stamina = 100.0
 	var hand := 0
-	for step in 80:
-		if pl.global_position.y > 17.9:
+	for step in 120:
+		if pl.global_position.y > 51.0:
 			break
 		await _pull_up(pl, hand)
 		hand = 1 - hand
-	check(pl.global_position.y > 17.9, "climbs the towel onto the worktop (y %.1f, stamina %.0f)" % [pl.global_position.y, pl.health.stamina])
+	check(pl.global_position.y > 51.0, "climbs the towel onto the worktop (y %.1f, stamina %.0f)" % [pl.global_position.y, pl.health.stamina])
 	pl.hands[0].forced_grip = false
 	pl.hands[1].forced_grip = false
 	await wait(0.5)
-	check(pl.is_on_floor() and pl.global_position.y > 17.9, "and stands there")
+	check(pl.is_on_floor() and pl.global_position.y > 51.0, "and stands there")
 	pl.flat = true
 
-	# Food brought home wins the round.
-	await fresh(Friend.Mode.CLUELESS, Vector3(-30, 0.05, 15))
-	var put := 0
-	for i: Item in game._items:
-		if i.is_food() and put < 3:
-			i.global_position = Kitchen.HOME + Vector3(-1, 0.5, put - 1.0)
-			i.linear_velocity = Vector3.ZERO
-			put += 1
-	await wait(3.0)
-	check(game.phase == game.Phase.CARD and "SURVIVED" in game._card.text, "three pieces of food win the day")
+	# Eating, sleeping and the day count.
+	await fresh(Friend.Mode.CLUELESS, Kitchen.HOME)
+	pl.needs.level.food = 20.0
+	pl.consumed.emit("cookie")
+	check(pl.needs.level.food == 55.0, "a crumb fills the stomach")
+	pl.health.damage(P.L_LEG, 999.0, "stomp")
+	pl.needs.level.energy = 30.0
+	pl._set_prone(true, Vector3.RIGHT)
+	await wait(8.0)
+	check(game.day == 2 and game.phase == game.Phase.PLAYING and pl.needs.level.energy > 95.0, "lying still at home sleeps until day 2")
+	check(pl.health.is_crushed(P.L_LEG) and pl.health.bleed[P.L_LEG] == 0, "sleep closes wounds but does not mend a crushed leg")
+	check(game._items.any(func(i: Item) -> bool: return i.kind == "water"), "a new day brings water")
+	pl.needs.level.water = 0.0
+	pl.needs.failing = Needs.DESPERATE - 0.5
+	await wait(10.0)
+	check(game.phase == game.Phase.CARD and "Thirst" in game._card.text and "day 2" in game._card.text, "thirst kills, and the card counts the days")
+
+	# There is always somewhere to run.
+	var worst := 0.0
+	for x in range(-105, 106, 5):
+		for z in range(-45, 81, 5):
+			var here := Vector2(x, z)
+			var near := INF
+			for c in k.covers:
+				var r: Rect2 = c.rect
+				near = minf(near, here.distance_to(here.clamp(r.position, r.end)))
+			worst = maxf(worst, near)
+	check(worst < 45.0, "a hiding place is never more than %.0f m away" % worst)
+	# She really does get to a player anywhere in the open.
+	var stuck := 0
+	for i in 12:
+		var p := Vector3(randf_range(-100, 100), 0, randf_range(-45, 78))
+		if k.can_stand(p) and k.path(Kitchen.SPOTS[0].pos * Kitchen.K, p)[-1].distance_to(p) > 9.0:
+			stuck += 1
+	check(stuck == 0, "she can walk to any open spot")
+	pl.flat = true
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -256,7 +282,7 @@ func _pull_up(pl: Player, i: int) -> void:
 	var h := pl.hands[i]
 	var x := -0.15 + 0.3 * i
 	h.position = pl.camera.position + Vector3(x, 0.25, -0.6)
-	h.position = pl.origin.to_local(Vector3(pl.global_position.x + x, pl.head().y + 0.25, -17.5))
+	h.position = pl.origin.to_local(Vector3(pl.global_position.x + x, pl.head().y + 0.25, Kitchen.COUNTER_FRONT * Kitchen.K + 0.5))
 	await physics_frame
 	h.forced_grip = true
 	pl.hands[1 - i].forced_grip = false

@@ -6,10 +6,11 @@ extends CharacterBody3D
 signal noise(pos: Vector3, loudness: float)
 signal pinned
 signal treated(kind: String, part: int)
+signal consumed(kind: String)
 
 const EYE_PRONE := 0.35
 const WALK := 2.2
-const SPRINT := 4.2
+const SPRINT := 5.5
 const GRAVITY := 9.8
 const JUMP := 4.4
 
@@ -25,8 +26,9 @@ var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var sfx: Sfx
-var stabbed := false
 var dread := 0.0  # set by the game from what she is doing
+var needs := Needs.new()
+var still_time := 0.0  # how long the player has been lying still
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -35,10 +37,12 @@ var _low := SphereShape3D.new()
 var _fall_speed := 0.0
 var _step_distance := 0.0
 var _blink := 0.0
+var _eating := 0.0
 var _snap_ready := true
 var _wheeze_timer := 0.0
 var _body_parts: Array[MeshInstance3D] = []
 var _wrist: Array[MeshInstance3D] = []
+var _bars: Array[MeshInstance3D] = []
 var _blood: Array[MeshInstance3D] = []
 var _pitch := 0.0
 var _flat_pull := [0.0, 0.0]
@@ -60,7 +64,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	origin.add_child(camera)
 	origin.current = true
 	camera.near = 0.04
-	camera.far = 160.0
+	camera.far = 420.0
 	camera.current = true
 	camera.add_child(fx)
 	if flat:
@@ -82,6 +86,9 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 
 func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
+	needs = Needs.new()
+	still_time = 0.0
+	_eating = 0.0
 	global_position = pos
 	velocity = Vector3.ZERO
 	_fall_speed = 0.0
@@ -185,7 +192,6 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> boo
 			health.compressed[i] = true
 	if not pinned_parts.is_empty():
 		is_pinned = true
-		stabbed = false
 		velocity = Vector3.ZERO
 		collision_mask = Layers.WORLD
 		pinned.emit()
@@ -211,8 +217,9 @@ func _physics_process(dt: float) -> void:
 	if not active:
 		return
 	_update_grips()
+	_eat(dt)
+	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
 	if is_pinned:
-		_check_stab()
 		return
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
@@ -303,7 +310,7 @@ func _walk(dt: float) -> void:
 	elif _wants_sprint() and health.can_sprint() and stick != Vector2.ZERO:
 		speed = SPRINT
 		step_noise = 0.5
-		health.use_stamina(12.0 * dt)
+		health.use_stamina(9.0 * dt)
 	if speed < SPRINT:
 		health.rest(dt)
 	var grounded := is_on_floor()
@@ -451,7 +458,7 @@ func _release(h: Hand) -> void:
 	if was_climbing and hands[1 - h.index].climbing == null:
 		velocity = velocity.limit_length(3.5)
 	if h.item != null:
-		if _near_body(h) and not h.item.is_food() and h.item.kind != "toothpick":
+		if _near_body(h) and not h.item.is_food():
 			var kind := h.item.kind
 			var part := health.treat(kind)
 			if part >= 0:
@@ -472,13 +479,24 @@ func _near_body(h: Hand) -> bool:
 	return h.global_position.distance_to(chest) < 0.33
 
 
-func _check_stab() -> void:
+## Hold food or water to your mouth for a moment.
+func _eat(dt: float) -> void:
 	for h in hands:
-		if h.item != null and h.item.kind == "toothpick" and h.velocity.length() > 1.2:
-			stabbed = true
-			h.drop(Vector3.ZERO).queue_free()
-			sfx.play("slap", h.global_position)
+		if h.item == null or not h.item.is_food():
+			continue
+		var at_mouth := Input.is_key_pressed(KEY_E) if flat \
+			else h.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < 0.27
+		if at_mouth:
+			_eating += dt
+			if _eating > 0.6:
+				_eating = 0.0
+				var kind := h.item.kind
+				h.drop(Vector3.ZERO).queue_free()
+				h.buzz(0.4, 0.1)
+				sfx.play("pop", head(), -4.0, 0.7)
+				consumed.emit(kind)
 			return
+	_eating = 0.0
 
 
 func _climb(dt: float) -> bool:
@@ -499,7 +517,11 @@ func _climb(dt: float) -> bool:
 		pull.y = 0.0
 		health.use_stamina(1.0 * dt)
 	else:
-		health.use_stamina((3.0 if count == 2 else 5.5) * dt)
+		# Hanging still from both hands is a rest; hauling yourself up is not.
+		if count == 2 and pull.length() < 0.004:
+			health.rest(dt * 0.4)
+		else:
+			health.use_stamina((1.0 if count == 2 else 1.6) * dt)
 	velocity = (pull / dt).limit_length(1.6 if ground else 5.0)
 	if ground:
 		velocity.y = -1.0
@@ -558,6 +580,10 @@ func _update_effects(dt: float) -> void:
 	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
 	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
+	fx.set_layer("thirst", clampf(1.0 - needs.level.water / 25.0, 0.0, 1.0) * 0.35, Color(0.35, 0.25, 0.1))
+	fx.set_layer("failing", clampf(needs.failing / Needs.DESPERATE, 0.0, 1.0) * 0.7)
+	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
+		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
 	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
@@ -642,9 +668,23 @@ func _build_wrist() -> void:
 		m.position = Vector3(spots[i].x, spots[i].y, 0) * 0.01
 		board.add_child(m)
 		_wrist.append(m)
+	# Under it: food, water and sleep.
+	for i in 3:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.055, 0.007)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = [Color("ffb347"), Color("5cc8ff"), Color("b59cff")][i]
+		var m := Toon.mesh(q, mat)
+		m.position = Vector3(0, -0.042 - 0.011 * i, 0)
+		board.add_child(m)
+		_bars.append(m)
 
 
 func update_wrist() -> void:
+	for i in 3:
+		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
 	for i in _wrist.size():
 		var share: float = health.hp[i] / BodyHealth.MAX_HP[i]
 		var c := Color("d02040").lerp(Color("55e08a"), share) if share > 0.0 else Color("241018")

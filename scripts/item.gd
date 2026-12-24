@@ -1,23 +1,20 @@
 class_name Item
 extends RigidBody3D
-## Something the player can pick up: food to bring home, or first aid.
-
-signal bumped(pos: Vector3, loudness: float)
+## Something the player can pick up: food, water or first aid.
 
 const KINDS := {
 	"cookie": {food = true, label = "cookie crumb"},
 	"sugar": {food = true, label = "sugar cube"},
 	"cheese": {food = true, label = "cheese"},
-	"berry": {food = true, label = "blueberry"},
+	"berry": {food = true, label = "piece of blueberry"},
+	"water": {food = true, label = "bead of water"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
-	"match": {food = false, label = "matchstick: splint, sets a broken limb"},
-	"toothpick": {food = false, label = "toothpick: stab her if you are pinned"},
+	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
 }
 
 var kind := ""
 var holder: Node3D
-var _last_speed := 0.0
 
 
 static func create(item_kind: String) -> Item:
@@ -43,6 +40,8 @@ static func create(item_kind: String) -> Item:
 			size = Vector3(0.45, 0.3, 0.35)
 		"berry":
 			visual = Toon.ball(0.2, Toon.mat(Color("4a5bd4"), 0.015))
+		"water":
+			visual = Toon.ball(0.19, Toon.mat(Color("8fdcff"), 0.01))
 		"tissue":
 			visual = Toon.box(Vector3(0.45, 0.06, 0.35), Toon.mat(Color("f4f6ff"), 0.012))
 			size = Vector3(0.45, 0.1, 0.35)
@@ -55,19 +54,12 @@ static func create(item_kind: String) -> Item:
 			tip.position.z = -0.45
 			visual.add_child(tip)
 			size = Vector3(0.1, 0.1, 0.95)
-		"toothpick":
-			visual = Toon.cylinder(0.04, 1.1, Toon.mat(Color("f0d9a8"), 0.01), 0.005)
-			visual.rotation.x = -PI / 2.0
-			size = Vector3(0.1, 0.1, 1.1)
 	item.add_child(visual)
 	var shape := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = size
 	shape.shape = b
 	item.add_child(shape)
-	item.contact_monitor = true
-	item.max_contacts_reported = 1
-	item.body_entered.connect(item._on_hit)
 	return item
 
 
@@ -95,10 +87,4 @@ func release(velocity: Vector3) -> void:
 func _physics_process(_dt: float) -> void:
 	if holder != null:
 		global_transform = holder.global_transform.translated_local(Vector3(0, 0, -0.12))
-	else:
-		_last_speed = linear_velocity.length()
 
-
-func _on_hit(_body: Node) -> void:
-	if holder == null and _last_speed > 1.5:
-		bumped.emit(global_position, clampf(_last_speed / 8.0, 0.1, 1.0))

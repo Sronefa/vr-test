@@ -3,12 +3,12 @@ extends Node3D
 
 enum Phase { MENU, PLAYING, ENDING, CARD }
 
-const FOOD_NEEDED := 3
+const RECORD := "user://record.cfg"
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
-	{mode = Friend.Mode.CLUELESS, name = "CLUELESS", note = "She has no idea\nyou exist", color = Color("55c9a0")},
-	{mode = Friend.Mode.HUNTER, name = "HUNTER", note = "She wants\nto catch you", color = Color("ff5470")},
+	{mode = Friend.Mode.HUNTER, name = "MEAN", note = "If she sees you,\nrun", color = Color("ff5470")},
 	{mode = Friend.Mode.UNPREDICTABLE, name = "MOODY", note = "Listen for\nher humming", color = Color("a77bff")},
+	{mode = Friend.Mode.CLUELESS, name = "CLUELESS", note = "She has no idea\nyou exist", color = Color("55c9a0")},
 ]
 
 var phase := Phase.MENU
@@ -17,7 +17,9 @@ var kitchen := Kitchen.new()
 var player := Player.new()
 var friend := Friend.new()
 var survived := 0.0
-var food := 0
+var day := 1
+var clock := 0.0  # seconds since waking up
+var best := 0
 
 var _items: Array[Item] = []
 var _menu := Node3D.new()
@@ -28,6 +30,7 @@ var _hint_time := 0.0
 var _ending := 0.0
 var _ending_kind := ""
 var _light := DirectionalLight3D.new()
+var _env := Environment.new()
 
 
 func _ready() -> void:
@@ -51,8 +54,12 @@ func _ready() -> void:
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
+	player.consumed.connect(_on_consumed)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
+	var record := ConfigFile.new()
+	if record.load(RECORD) == OK:
+		best = record.get_value("best", "days", 0)
 	_build_menu()
 	_build_labels()
 	to_menu()
@@ -78,6 +85,8 @@ func _face_menu() -> void:
 
 func to_menu() -> void:
 	phase = Phase.MENU
+	day = 1
+	clock = 0.0
 	_card.visible = false
 	kitchen.dollhouse.visible = false
 	_menu.visible = true
@@ -85,19 +94,22 @@ func to_menu() -> void:
 	player.reset(Kitchen.HOME, START_YAW)
 	sfx.muffle(0.0)
 	friend.enabled = false
-	friend.stage(Vector3(2, 0, -11), Vector3(2, 14, -30), 0.0)
-	_spawn_items()
+	friend.stage(Vector3(2, 0, -11) * Kitchen.K, Vector3(2, 14, -30) * Kitchen.K, 0.0)
+	_clear_items()
+	for s: Array in kitchen.supply_spawns():
+		_add_item(s[0], s[1])
+	_lay_out_food()
+	_set_daylight()
 
 
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
 	survived = 0.0
-	food = 0
 	_menu.visible = false
 	player.active = true
 	player.health.died.connect(_on_died)
 	friend.reset(mode)
-	hint("Bring %d pieces of food back to this hole" % FOOD_NEEDED, 6.0)
+	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
 
 
 func hint(text: String, time := 3.0) -> void:
@@ -112,7 +124,14 @@ func _physics_process(dt: float) -> void:
 		Phase.PLAYING:
 			survived += dt
 			player.health.tick(dt)
-			_check_food()
+			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
+			player.health.stamina_modifiers["needs"] = player.needs.strength()
+			if player.needs.dying():
+				player.health.die_of(player.needs.failing_from)
+				return
+			clock += dt
+			_set_daylight()
+			_check_sleep()
 		Phase.ENDING:
 			_run_ending(dt)
 		Phase.CARD:
@@ -142,43 +161,99 @@ func _confirm_pressed() -> bool:
 
 # --- Rules ----------------------------------------------------------------
 
-func _spawn_items() -> void:
+func _clear_items() -> void:
 	for i in _items:
 		if is_instance_valid(i):
 			i.queue_free()
 	_items.clear()
-	for spawn: Array in kitchen.item_spawns():
-		var item := Item.create(spawn[0])
-		item.position = spawn[1]
-		add_child(item)
-		item.bumped.connect(friend.hear)
-		_items.append(item)
 
 
-func _check_food() -> void:
-	var n := 0
+func _add_item(kind: String, pos: Vector3) -> void:
+	var item := Item.create(kind)
+	item.position = pos
+	add_child(item)
+	_items.append(item)
+
+
+## Each day brings new crumbs and drips. Whatever you stored at home stays.
+func _lay_out_food() -> void:
+	var kept: Array[Item] = []
 	for i in _items:
-		if is_instance_valid(i) and i.is_food() and i.holder == null and i.global_position.x < -Kitchen.HALF_X - 0.8:
-			n += 1
-	if n > food:
-		hint("%d of %d pieces safe" % [n, FOOD_NEEDED])
-		sfx.play("pop", player.head())
-	food = n
-	if food >= FOOD_NEEDED:
-		player.active = false
-		friend.enabled = false
-		_begin_ending("won")
+		if not is_instance_valid(i) or i.is_queued_for_deletion():
+			continue
+		if i.is_food() and i.holder == null and i.global_position.x > -Kitchen.HALF_X:
+			i.queue_free()
+		else:
+			kept.append(i)
+	_items = kept
+	var spots := kitchen.food_spots()
+	var rich := spots.slice(-2)
+	var poor := spots.slice(0, -2)
+	poor.shuffle()
+	for i in 5:
+		_add_item(["cookie", "sugar", "berry"][randi() % 3], poor[i])
+	for p: Vector3 in rich:
+		_add_item("cheese", p)
+	for p: Vector3 in kitchen.water_spots():
+		_add_item("water", p)
+
+
+func _on_consumed(kind: String) -> void:
+	player.needs.consume(kind)
+	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good."}.get(kind, "Crunchy."), 2.0)
+
+
+func at_home() -> bool:
+	return player.global_position.x < -Kitchen.HALF_X - 1.0
+
+
+func can_sleep() -> bool:
+	return at_home() and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
+
+
+func _check_sleep() -> void:
+	if at_home() and player.still_time > 3.0:
+		if can_sleep():
+			_begin_ending("slept")
+			player.active = false
+		elif _hint_time <= 0.0 and player.still_time < 4.0:
+			hint("Not tired enough to sleep yet")
+
+
+func _wake_up() -> void:
+	day += 1
+	clock = 0.0
+	player.needs.sleep()
+	player.health.sleep()
+	player.still_time = 0.0
+	player.fx.blackout = 0.0
+	player.active = true
+	_lay_out_food()
+	_set_daylight()
+	var mode := friend.mode
+	friend.reset(mode)
+	friend.alertness = 1.0 + 0.12 * (day - 1)
+	phase = Phase.PLAYING
+	hint("DAY %d" % day, 4.0)
+
+
+## Warm by day, dim and blue once evening comes.
+func _set_daylight() -> void:
+	var t := clampf((clock / Needs.DAY - 0.6) / 0.4, 0.0, 1.0)
+	_light.light_energy = lerpf(0.62, 0.16, t)
+	_light.light_color = Color("fff0d8").lerp(Color("9fb4ff"), t)
+	_env.ambient_light_energy = lerpf(0.4, 0.24, t)
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
 	var d := pos.distance_to(player.global_position)
-	var shake := weight * clampf(1.0 - d / 45.0, 0.0, 1.0)
+	var shake := weight * clampf(1.0 - d / 125.0, 0.0, 1.0)
 	for h in player.hands:
 		h.buzz(shake * shake, 0.12)
 	# Loose things hop when she walks past.
 	for i in _items:
 		if is_instance_valid(i) and i.holder == null and i.global_position.y < 2.0:
-			var near := clampf(1.0 - pos.distance_to(i.global_position) / 14.0, 0.0, 1.0)
+			var near := clampf(1.0 - pos.distance_to(i.global_position) / 35.0, 0.0, 1.0)
 			if near > 0.0 and not kitchen.is_covered(i.global_position):
 				i.apply_central_impulse(Vector3(0, 2.4 * near * weight * i.mass, 0))
 
@@ -226,10 +301,10 @@ func _run_ending(dt: float) -> void:
 				_run_slow_death()
 		"captured":
 			_run_capture(before)
-		"won":
+		"slept":
 			fx.blackout = clampf(_ending / 1.5, 0.0, 1.0)
-			if _ending > 1.8:
-				_show_card("DAY 1 SURVIVED\n\nYou eat like royalty.\nTomorrow she cleans the kitchen.\n\n%s" % _clock())
+			if _ending > 3.0:
+				_wake_up()
 
 
 ## A full stomp: the light goes out before you know it.
@@ -258,7 +333,7 @@ func _run_slow_death() -> void:
 
 
 func _show_death_card() -> void:
-	_show_card("CAUSE OF DEATH\n\n%s\n\nyou lasted %s" % [player.health.cause.capitalize(), _clock()])
+	_show_card("CAUSE OF DEATH\n\n%s\n\n%s" % [player.health.cause.capitalize(), _score()])
 
 
 ## Darkness, then waking up in her dollhouse with her face filling the window.
@@ -273,7 +348,9 @@ func _run_capture(before: float) -> void:
 		player.reset(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
 		player.health = hurt
 		kitchen.dollhouse.visible = true
-		friend.stage(Vector3(Kitchen.DOLLHOUSE.x, 0, -11.6), Kitchen.DOLLHOUSE + Vector3(0, 1.6, 0), 0.5)
+		# One eye is as big as the window.
+		friend.stage(Vector3(Kitchen.DOLLHOUSE.x + 3.2, 0, Kitchen.DOLLHOUSE.z + 27.3),
+			Kitchen.DOLLHOUSE + Vector3(3.2, 1.6, 0), 0.55)
 		friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
 		sfx.play("thud", player.head(), 0.0, 1.6)
 	sfx.muffle(0.5)
@@ -287,11 +364,19 @@ func _run_capture(before: float) -> void:
 	if _ending > 13.0:
 		fx.blackout = clampf((_ending - 13.0) / 1.0, 0.0, 1.0)
 	if _ending > 14.5:
-		_show_card("KEPT\n\nDay 1 in the dollhouse.\nNobody is looking for you.\n\nyou were free for %s" % _clock())
+		_show_card("KEPT\n\nNobody is looking for you.\n\n%s" % _score())
 
 
-func _clock() -> String:
-	return "%d min %02d s" % [int(survived) / 60, int(survived) % 60]
+## Days survived, and the record.
+func _score() -> String:
+	var days := "You made it to day %d" % day
+	if day > best:
+		best = day
+		var record := ConfigFile.new()
+		record.set_value("best", "days", best)
+		record.save(RECORD)
+		return days + "\nYour best so far"
+	return days + "\nBest: day %d" % best
 
 
 func _show_card(text: String) -> void:
@@ -312,14 +397,13 @@ func _show_card(text: String) -> void:
 # --- Building -------------------------------------------------------------
 
 func _build_light() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("ffe9d2")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c9b8e8")
-	env.ambient_light_energy = 0.4
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color("ffe9d2")
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color("c9b8e8")
+	_env.ambient_light_energy = 0.4
 	var we := WorldEnvironment.new()
-	we.environment = env
+	we.environment = _env
 	add_child(we)
 	_light.rotation_degrees = Vector3(-55, 35, 0)
 	_light.light_color = Color("fff0d8")
@@ -344,9 +428,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nFirst aid: hold it to your chest and let go"
+	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nFirst aid: hold it to your chest and let go"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE while letting go: use first aid"
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold\nE while letting go: use first aid"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)

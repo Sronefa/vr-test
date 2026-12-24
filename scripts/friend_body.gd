@@ -1,8 +1,10 @@
 class_name FriendBody
 extends Node3D
 ## Placeholder look for the friend, posed by code. A real anime model can
-## replace this file: Friend only sets the pose variables below.
+## replace this file: Friend only sets the pose variables below, in metres.
+## The model itself is laid out at 20 times life size and scaled up by K.
 
+const K := Kitchen.K
 const HIP := 16.6
 const TORSO := 8.6
 const THIGH := 8.4
@@ -27,6 +29,9 @@ var angry := 0.0
 var stare := 0.0  # pinprick pupils on a blank face
 var neck_speed := 5.0
 
+var _g := Vector3.ZERO
+var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _look := Vector3.ZERO
 var _thighs: Array[MeshInstance3D] = []
 var _shins: Array[MeshInstance3D] = []
 var _uppers: Array[MeshInstance3D] = []
@@ -42,6 +47,7 @@ var _swing := 0.0
 
 
 func _ready() -> void:
+	scale = Vector3.ONE * K
 	for i in 2:
 		_thighs.append(_limb(1.75, THIGH, JEANS))
 		_shins.append(_limb(1.3, SHIN, JEANS))
@@ -74,18 +80,22 @@ func eye() -> Vector3:
 
 
 func gaze() -> Vector3:
-	return -_head.global_basis.z
+	return -_head.global_basis.z.normalized()
 
 
 func right_shoulder() -> Vector3:
-	return _shoulder(1)
+	return _shoulder(1) * K
 
 
 func hand_rest() -> Vector3:
-	return _shoulder(1) + Vector3(0, -11, 0) + _side() * 1.5
+	return (_shoulder(1) + Vector3(0, -11, 0) + _side() * 1.5) * K
 
 
 func pose(dt: float, moving: bool) -> void:
+	_g = ground / K
+	_look = look_at_point / K
+	for i in 2:
+		_f[i] = feet[i] / K
 	_swing = lerpf(_swing, 1.0 if moving else 0.0, minf(1.0, dt * 3.0))
 	var hip := _hip()
 	var neck := _neck()
@@ -95,19 +105,19 @@ func pose(dt: float, moving: bool) -> void:
 	for i in 2:
 		var side := _side() * (1.7 if i == 1 else -1.7)
 		var toe := Basis(Vector3.UP, foot_yaw[i])
-		_slippers[i].transform = Transform3D(toe, feet[i])
-		var ankle := feet[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
+		_slippers[i].transform = Transform3D(toe, _f[i])
+		var ankle := _f[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
 		var knee := _bend(hip + side, ankle, THIGH, SHIN, fwd)
 		_place(_thighs[i], hip + side, knee, THIGH)
 		_place(_shins[i], knee, ankle, SHIN)
 		var shoulder := _shoulder(i)
 		# Arms swing against the opposite foot.
-		var phase := (feet[1 - i] - ground).dot(fwd)
+		var phase := (_f[1 - i] - _g).dot(fwd)
 		var target := shoulder + Vector3(0, -11, 0) + side * 0.6 + fwd * phase * 0.5 * _swing
 		if crouch > 0.3:
 			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
 		if i == 1 and reach_point != null:
-			target = reach_point
+			target = reach_point / K
 		var elbow := _bend(shoulder, target, ARM, ARM, -fwd)
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
@@ -116,7 +126,7 @@ func pose(dt: float, moving: bool) -> void:
 
 
 func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
-	var to := look_at_point - _head.position
+	var to := _look - _head.position
 	# Looking down pushes her head forward, so the face shows from below.
 	var stoop := clampf(-to.normalized().y, 0.0, 1.0) * 2.2
 	var up_pos := neck + Vector3(0, 3.0 - stoop * 0.3, 0) + fwd * (0.5 + stoop)
@@ -145,7 +155,7 @@ func _side() -> Vector3:
 
 
 func _hip() -> Vector3:
-	return ground + Vector3(0, lerpf(HIP, 6.0, crouch), 0) - _forward() * crouch * 6.0
+	return _g + Vector3(0, lerpf(HIP, 6.0, crouch), 0) - _forward() * crouch * 6.0
 
 
 func _neck() -> Vector3:

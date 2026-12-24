@@ -1,6 +1,6 @@
 # Shrunk
 
-A personal VR survival game for the Pico 4. You are about 8 cm tall in your friend's kitchen. Bring three pieces of food back to the mouse hole without being seen, stomped or kept.
+A personal VR survival game for the Pico 4. You are 3 cm tall in your friend's kitchen. Survive as many days as you can: find food and water, sleep in the mouse hole, and don't let her see you. If she does, run for a gap.
 
 Made with Godot 4.8. It runs on the headset alone.
 
@@ -22,6 +22,8 @@ Every build is signed with the same throwaway debug key (`tools/debug.keystore`)
 | Jump | A | Space |
 | Lie down or stand up | B | C |
 | Climb, grab, throw | Grips | Left and right mouse button, Space to pull up |
+| Eat and drink | Hold it to your mouth | Hold E |
+| Sleep | Lie still in the mouse hole when tired or in the evening | Same |
 | Use first aid | Hold it to your chest and let go | Hold E while letting go |
 | Pull free when pinned | Yank your hands | Shake the mouse |
 | Restart after an ending | A | R |
@@ -32,6 +34,7 @@ Every build is signed with the same throwaway debug key (`tools/debug.keystore`)
 |---|---|
 | `scripts/game.gd` | Rounds, menu, endings |
 | `scripts/body_health.gd` | Health per body part, bleeding, splints |
+| `scripts/needs.gd` | Hunger, thirst, sleep and the length of a day |
 | `scripts/footprint.gd` | Which body parts are under her foot |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |

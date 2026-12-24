@@ -2,8 +2,8 @@ class_name Footprint
 extends RefCounted
 ## Geometry of a giant sole against a tiny body, on the floor plane.
 
-const HALF := Vector2(1.0, 2.5)  # half width, half length in metres
-const DIVE := 1.25  # how far a standing player gets thrown clear of the foot
+const HALF := Vector2(1.0, 2.5) * Kitchen.K  # half width, half length in metres
+const DIVE := 1.6  # how far a standing player gets thrown clear of the foot
 
 
 ## Position relative to a foot at `centre` facing `yaw`. x is across, y is along.

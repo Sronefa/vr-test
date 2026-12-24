@@ -1,0 +1,45 @@
+class_name Needs
+extends RefCounted
+## Hunger, thirst and tiredness, 100 is fine and 0 is desperate.
+
+const DAY := 900.0  # seconds
+const PER_DAY := {"food": 70.0, "water": 100.0, "energy": 80.0}
+const DESPERATE := 120.0  # seconds at zero food or water before it kills
+const GIVES := {
+	"cookie": {"food": 35.0},
+	"sugar": {"food": 25.0, "energy": 10.0},
+	"berry": {"food": 30.0, "water": 15.0},
+	"cheese": {"food": 60.0},
+	"water": {"water": 40.0},
+}
+
+var level := {"food": 80.0, "water": 70.0, "energy": 100.0}
+var failing := 0.0  # seconds spent with nothing left
+var failing_from := ""
+
+
+func tick(dt: float) -> void:
+	for k: String in level:
+		level[k] = maxf(0.0, level[k] - PER_DAY[k] / DAY * dt)
+	failing_from = "thirst" if level.water <= 0.0 else ("hunger" if level.food <= 0.0 else "")
+	failing = failing + dt if failing_from != "" else 0.0
+
+
+func dying() -> bool:
+	return failing >= DESPERATE
+
+
+func consume(kind: String) -> void:
+	for k: String in GIVES[kind]:
+		level[k] = minf(100.0, level[k] + GIVES[kind][k])
+
+
+func sleep() -> void:
+	level.food = maxf(5.0, level.food - 20.0)
+	level.water = maxf(5.0, level.water - 25.0)
+	level.energy = 100.0
+
+
+## What is left of the player's stamina.
+func strength() -> float:
+	return lerpf(0.4, 1.0, clampf(level.food / 40.0, 0.0, 1.0)) * lerpf(0.5, 1.0, clampf(level.energy / 30.0, 0.0, 1.0))

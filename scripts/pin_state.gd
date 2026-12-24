@@ -1,7 +1,7 @@
 class_name PinState
 extends RefCounted
 ## What happens while the player is alive under her foot.
-## Struggle to slip out, lie still to play dead, or stab the foot.
+## Struggle to slip out, or lie still to play dead.
 
 enum Outcome { NONE, ESCAPED, RELEASED, CAPTURED, KILLED }
 
@@ -27,10 +27,8 @@ func _init(is_hostile: bool, rng: RandomNumberGenerator) -> void:
 
 
 ## hand_speed: how fast the player is moving their hands, in m/s.
-func tick(dt: float, hand_speed: float, stabbed := false) -> Outcome:
+func tick(dt: float, hand_speed: float) -> Outcome:
 	elapsed += dt
-	if stabbed:
-		return Outcome.ESCAPED
 	if hand_speed < STILL_SPEED:
 		still += dt
 	else:

@@ -13,6 +13,7 @@ var value := 0.0
 var level := Level.CALM
 var last_known := Vector3.ZERO
 var unseen := 0.0
+var persistent := false  # she is searching on purpose, so doubt does not fade
 
 
 ## visibility: 0 (hidden) to 1 (in plain view).
@@ -41,7 +42,7 @@ func tick(dt: float) -> Level:
 			value = HUNT_AT - 15.0
 			level = Level.SEARCHING
 		return level
-	if unseen > 1.0:
+	if unseen > 1.0 and not persistent:
 		value = maxf(0.0, value - 5.0 * dt)
 	if value >= HUNT_AT:
 		level = Level.HUNTING
@@ -56,4 +57,5 @@ func tick(dt: float) -> Level:
 
 func calm() -> void:
 	value = 0.0
+	persistent = false
 	level = Level.CALM
