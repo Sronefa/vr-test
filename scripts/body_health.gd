@@ -255,6 +255,13 @@ func treat(kind: String, part := -1) -> int:
 	return best
 
 
+## Bent until it gives.
+func break_bone(part: int) -> void:
+	fractured[part] = true
+	splinted[part] = false
+	bruised[part] = 1.0
+
+
 ## Someone else dressed the wound.
 func bandage(part: int) -> void:
 	_set_bleed(part, Bleed.NONE, true)

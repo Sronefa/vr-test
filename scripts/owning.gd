@@ -47,6 +47,14 @@ func _init(c: Captivity, game: Node3D) -> void:
 	_f = game.friend
 
 
+func acts() -> Array:
+	return ACTS
+
+
+func lines(what: String) -> Array:
+	return WARNING[what]
+
+
 func possible(what: String) -> bool:
 	var m := _p.marks
 	match what:
@@ -106,8 +114,8 @@ func mock(dt: float) -> void:
 		return  # she needs something to laugh about
 	about.pop_front()
 	var what: String = about[randi() % about.size()]
-	var lines: Array = MOCKERY[what] + (MOCKERY[""] if randf() < 0.3 else [])
-	_f.say(lines[randi() % lines.size()], 3.5)
+	var jokes: Array = MOCKERY[what] + (MOCKERY[""] if randf() < 0.3 else [])
+	_f.say(jokes[randi() % jokes.size()], 3.5)
 	_f.body.smug = 1.0
 	_p.mind.hurt(Marks.MOCKERY)
 
@@ -240,7 +248,7 @@ func _begin_walk() -> void:
 	var k := Kitchen.K
 	var from := Vector3(-25, 0, Captivity.LAY.z) * k
 	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
-	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 4.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
+	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
 	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
 	_rope = Toon.mesh(null, Toon.mat(Color("e0405a"), 0.002))
 	_c.add_child(_rope)
@@ -264,7 +272,12 @@ func _run_leash(dt: float) -> void:
 	var over := to.length() - float(ROPE[tied_to])
 	if over > 0.0:
 		var before := _p.global_position
-		_p.move_and_collide(to.normalized() * minf(over, 7.0 * dt))
+		var hit := _p.move_and_collide(to.normalized() * minf(over, 7.0 * dt))
+		if hit != null:
+			_p.move_and_collide(hit.get_remainder().slide(hit.get_normal()))
+			if over > 4.0:
+				# Caught on something: the thread yanks you past it.
+				_p.global_position += to.normalized() * 12.0 * dt
 		var moved := (_p.global_position - before).length()
 		dragged += moved
 		_bruising += moved

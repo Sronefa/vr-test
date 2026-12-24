@@ -7,9 +7,9 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse"],
-	Mood.BORED: ["squeeze", "taste", "tease", "smear", "snot", "dress", "leash"],
-	Mood.ANGRY: ["crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists"],
+	Mood.BORED: ["squeeze", "taste", "tease", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists"],
+	Mood.ANGRY: ["crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper"],
 }
 const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
@@ -32,6 +32,9 @@ const SPOTS := 8  # patches of dirt within reach on her sole
 const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear floor along the counter
 
 var owning: Owning
+var games: Games
+var punishments: Punishments
+var next := ""  # what a lost game has earned you
 var boredom := 0.2
 var anger := 0.0
 var learned := false  # she has seen what the smell does to you
@@ -68,6 +71,8 @@ func _init(game: Node3D) -> void:
 	_p = game.player
 	_f = game.friend
 	owning = Owning.new(self, game)
+	games = Games.new(self, game)
+	punishments = Punishments.new(self, game)
 
 
 func begin() -> void:
@@ -77,8 +82,17 @@ func begin() -> void:
 	_leave()
 
 
+## Which of the three runs this act, or null if it is one of the old ones.
+func _part(what: String) -> Owning:
+	for p: Owning in [owning, games, punishments]:
+		if what in p.acts():
+			return p
+	return null
+
+
 func _exit_tree() -> void:
-	owning.clear()
+	for p: Owning in [owning, games, punishments]:
+		p.clear()
 	_f.body.foot_lay[1] = null
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -203,7 +217,7 @@ func tick(dt: float) -> void:
 		return
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
-	owning.mock(dt)
+	(_part(act) if _part(act) != null else owning).mock(dt)
 	match act:
 		"order": _run_order(dt)
 		"gift": _run_gift()
@@ -213,7 +227,7 @@ func tick(dt: float) -> void:
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
-		_: owning.run(act, dt)
+		_: _part(act).run(act, dt)
 
 
 ## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
@@ -259,6 +273,12 @@ func _break_out() -> void:
 
 
 func choose() -> String:
+	if next != "":
+		var due := next
+		next = ""
+		return due
+	if games.insists():
+		return Games.GAMES[randi() % Games.GAMES.size()]
 	var mood := Mood.FINE
 	if anger > 0.55:
 		mood = Mood.ANGRY
@@ -273,7 +293,8 @@ func _possible(what: String) -> bool:
 		"scrub", "lick": return _f.dirt > 0.15
 		"tease": return learned
 		"jar", "shoe": return place != ("jar" if what == "jar" else "boot")
-	return owning.possible(what)
+	var part := _part(what)
+	return part == null or part.possible(what)
 
 
 func start(what: String) -> void:
@@ -292,9 +313,11 @@ func start(what: String) -> void:
 		_to_the_floor()
 	else:
 		_at_the_window()
-	var lines: Array = WARNING.get(what, Owning.WARNING.get(what))
+	var part := _part(what)
+	var lines: Array = WARNING[what] if part == null else part.lines(what)
 	_f.say(lines[randi() % lines.size()], 4.0)
-	owning.start(what)
+	if part != null:
+		part.start(what)
 	match what:
 		"order":
 			_order = ["come", "down", "still", "dance"][randi() % 4]
@@ -311,7 +334,8 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	if not learned and _p.mind.level < 60.0:
 		learned = true
 		_f.say("Oh? Your eyes went all funny. Is it the smell?", 5.0)
-	owning.clear()
+	if _part(was) != null:
+		_part(was).clear()
 	_f.body.foot_lay[1] = null
 	_f.body.reach_point = null
 	if _f.body.rig != null:
@@ -326,7 +350,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		go_to("boot")
 	elif _game.clock > EVENING * Needs.DAY:
 		go_to("sock")  # you sleep where she wants you to
-	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or was in Owning.ACTS or place != "dollhouse":
+	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or _part(was) != null or place != "dollhouse":
 		go_to("dollhouse")
 	_let_go()
 	if place in ["dollhouse", "jar"]:
@@ -699,4 +723,4 @@ func _stand_over() -> void:
 
 
 func _foot_down(height: float) -> void:
-	_f.body.feet[1] = _p.global_position * Vector3(1, 0, 1) + Vector3(0, height, 0)
+	_f.body.feet[1] = Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, height, 0)

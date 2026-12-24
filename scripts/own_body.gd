@@ -4,7 +4,7 @@ extends Node3D
 ## hands. The headset only knows where those three are, so the rest is worked out:
 ## the spine bends under the head, arms reach for the controllers, and the feet
 ## stay planted on the floor until you have moved far enough to take a step.
-## Everything here is for the eyes; what can be hit is still Player.body_points().
+## What can be hit follows the same joints: see parts().
 
 const SET_BACK := 0.1  # the body sits a little behind your eyes, as part of the torso's length
 const LEAN_BACK := 0.26  # and further back when you look down, or your chest would hide your legs
@@ -33,17 +33,16 @@ var _crushed: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _shapes := {}  # limb index: [[mesh, shape index]]
 var wear := 0.0  # 0 to 1, how many days the clothes have been through
 var pale := 0.0
-var _coats: Array[ShaderMaterial] = []  # the second coat of paint: for clothes, for skin, for the face
+var _coats: Array[ShaderMaterial] = []  # the second coat of paint: for clothes and for skin
 var _dressed := {}  # mesh: its coat
 var _painted := {}  # what was last sent to the shader
 var _splints: Array[Node3D] = []
 var _bell: Node3D
 var _collar: Node3D
 var _frills: Node3D
-var _has_face := false  # a face of its own, for mirrors
-var _looks := {}  # "tired", "smile", "blink": [[mesh, shape index]]
-var _blink_in := 3.0
 var _started := false
+var _was_prone := false
+var _was_at := Vector3.ZERO
 
 
 class Foot:
@@ -59,7 +58,9 @@ class Foot:
 
 ## Null if there is no model for the player.
 static func create() -> OwnBody:
-	var found := Rig.find("player")
+	Rig.last_error = ""
+	var who := Character.wearing()
+	var found := Rig.load_character(who) if who != null else null
 	if found == null:
 		return null
 	var body := OwnBody.new()
@@ -149,14 +150,7 @@ func _fold_head() -> void:
 		if m.skin == null:
 			continue
 		if String(m.name).to_lower() in HEAD_PARTS:
-			# Mirrors still show these.
-			m.layers = Layers.FACE
-			_has_face = true
-			for i in m.get_blend_shape_count():
-				var shape := String((m.mesh as ArrayMesh).get_blend_shape_name(i)).to_lower()
-				if not _looks.has(shape):
-					_looks[shape] = []
-				_looks[shape].append([m, i])
+			m.visible = false
 			continue
 		var on_head := {}
 		for i in m.skin.get_bind_count():
@@ -195,7 +189,7 @@ func _find_shapes() -> void:
 ## Blood and other filth is painted over skin and clothes, but only on models that
 ## say where each point sits on the body (a second and third UV map).
 func _find_clothes() -> void:
-	for on_skin: float in [0.0, 1.0, 1.0]:
+	for on_skin: float in [0.0, 1.0]:
 		var coat := ShaderMaterial.new()
 		coat.shader = MESS
 		coat.set_shader_parameter("on_skin", on_skin)
@@ -205,7 +199,7 @@ func _find_clothes() -> void:
 			var a := m.mesh.surface_get_arrays(0)
 			if a[Mesh.ARRAY_TEX_UV2] != null and a[Mesh.ARRAY_CUSTOM0] != null:
 				var kind := AnimeLook.kind_of(m.mesh.surface_get_material(0).resource_name)
-				_dressed[m] = _coats[1 if kind == AnimeLook.Kind.SKIN else (2 if kind == AnimeLook.Kind.FACE else 0)]
+				_dressed[m] = _coats[1 if kind == AnimeLook.Kind.SKIN else 0]
 	for k in 4:
 		var splint := Node3D.new()
 		var wide := 0.047 if k < 2 else 0.058
@@ -289,32 +283,17 @@ func follow(player: Player, dt: float) -> void:
 		_walk_legs(player, floor_y, dt)
 	else:
 		_dangle_legs(player, dt)
-	if not _has_face:
-		rig.hide_head()
+	rig.hide_head()
 	rig._follow()
 	rig._center.position = rig.joint("hips")
 	rig._center.rotation.y = lerp_angle(rig._center.rotation.y, atan2(-heading.x, -heading.z), minf(1.0, dt * 12.0))
 	if not _started:
 		rig.settle(atan2(-heading.x, -heading.z))
 	_started = true
-	_show_wounds(player.health, dt)
+	_was_prone = player.prone
+	_was_at = player.global_position
+	_show_wounds(player.health, dt, player.cold)
 	_show_marks(player.marks)
-
-
-## What a mirror shows on your face. It may smile when you don't.
-func wear_face(tired: float, smile: float, dt: float) -> void:
-	_blink_in -= dt
-	if _blink_in < -0.14:
-		_blink_in = randf_range(1.5, 5.0)
-	_look("tired", tired)
-	_look("smile", smile)
-	# It forgets to blink once it smiles.
-	_look("blink", 1.0 if _blink_in < 0.0 and smile < 0.3 else 0.0)
-
-
-func _look(shape: String, amount: float) -> void:
-	for l: Array in _looks.get(shape, []):
-		l[0].set_blend_shape_value(l[1], clampf(amount, 0.0, 1.0))
 
 
 # --- Trunk ----------------------------------------------------------------
@@ -450,6 +429,7 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	if not usable:
 		closed = 0.12
 	closed *= 1.0 - 0.8 * player.weak
+	closed = lerpf(closed, 0.45, player.cold * 0.8)  # stiff
 	rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), lerpf(0.18, 1.15, closed), minf(1.0, dt * 18.0)))
 
 
@@ -480,6 +460,37 @@ func waist() -> Transform3D:
 		* (rig._rest.hips.basis as Basis).orthonormalized().inverse()
 	var by := tall / 1.6
 	return Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012)
+
+
+## False until the model has caught up with a jump or with lying down.
+func fresh(player: Player) -> bool:
+	return _started and _was_prone == player.prone and _was_at.distance_to(player.global_position) < 0.5
+
+
+## Points along each body part, in BodyHealth.Part order, on the joints of the model.
+func parts() -> Array:
+	var chest := rig.joint("neck") if rig.bones.has("neck") else rig.joint("head") - (rig.joint("head") - rig.joint("hips")).normalized() * 0.1
+	var hips := (_hip(0) + _hip(1)) / 2.0
+	var head := rig.joint("head")
+	var crown := head + (head - chest).normalized() * 0.2 * tall / 1.45
+	var out := [PackedVector3Array([head.lerp(crown, 0.5), crown, head]),
+		PackedVector3Array([chest, chest.lerp(hips, 0.25), chest.lerp(hips, 0.5)]),
+		PackedVector3Array([chest.lerp(hips, 0.6), chest.lerp(hips, 0.8), hips])]
+	for side: String in SIDES:
+		var wrist := rig.joint(side + "Hand")
+		var elbow := rig.joint(side + "LowerArm")
+		out.append(PackedVector3Array([rig.joint(side + "UpperArm"), elbow, wrist, wrist + (wrist - elbow).normalized() * 0.11 * tall / 1.45]))
+	for k in 2:
+		var ankle := rig.joint(SIDES[k] + "Foot")
+		var toe: Vector3 = (_global_turn(SIDES[k] + "Foot") * Vector3.FORWARD) * 0.13 + Vector3(0, -0.02, 0)
+		out.append(PackedVector3Array([_hip(k), rig.joint(SIDES[k] + "LowerLeg"), ankle, ankle + toe * tall / 1.45]))
+	return out
+
+
+## How far a bone has turned from its rest pose.
+func _global_turn(bone: String) -> Basis:
+	return (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones[bone]).basis).orthonormalized() \
+		* (rig._rest[bone].basis as Basis).orthonormalized().inverse()
 
 
 # --- Legs -----------------------------------------------------------------
@@ -552,7 +563,7 @@ func _walk_legs(player: Player, floor_y: float, dt: float) -> void:
 		if player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.crooked[BodyHealth.Part.L_LEG + k]:
 			# The shin gave way: the knee falls in and the foot points out.
 			knees -= side * (0.7 if k == 1 else -0.7)
-			turn = Basis(Vector3.UP, -0.75 if k == 1 else 0.75) * turn
+			turn = Basis(Vector3.UP, -0.4 if k == 1 else 0.4) * turn
 		_leg(k, ankle, turn, knees)
 
 
@@ -627,7 +638,7 @@ func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
 
 # --- Wounds and filth -----------------------------------------------------
 
-func _show_wounds(health: BodyHealth, dt: float) -> void:
+func _show_wounds(health: BodyHealth, dt: float, cold := 0.0) -> void:
 	for k in 4:
 		var part: int = LIMBS[k]
 		var want := 1.0 if health.is_crushed(part) else 0.0
@@ -651,7 +662,7 @@ func _show_wounds(health: BodyHealth, dt: float) -> void:
 	stain("scars", PackedFloat32Array(health.scarred))
 	stain("old_blood", PackedFloat32Array(health.stained))
 	stain("wear", wear)
-	pale = move_toward(pale, clampf((4.2 - health.blood) / 1.6, 0.0, 1.0), dt * 0.3)
+	pale = move_toward(pale, maxf(clampf((4.2 - health.blood) / 1.6, 0.0, 1.0), cold), dt * 0.3)
 	stain("pale", pale)
 
 
@@ -705,16 +716,16 @@ func _make_bell() -> Node3D:
 	return out
 
 
-## You can only see it in a mirror.
+## The band itself is out of sight under your chin; what you see is the tag that hangs from it.
 func _make_collar() -> Node3D:
 	var out := Node3D.new()
-	var band := Toon.mesh(Carry.tube(_ring(0.062, 0.0), 0.012), Toon.mat(Color("b3203c"), 0.002))
+	var red := Toon.mat(Color("b3203c"), 0.002)
+	var cord := PackedVector3Array([Vector3(0, -0.02, -0.07), Vector3(0, -0.07, -0.105), Vector3(0, -0.125, -0.125)])
+	out.add_child(Toon.mesh(Carry.tube(cord, 0.005), red))
 	var tag := Toon.cylinder(0.024, 0.008, Toon.mat(Color("f2c14e"), 0.002))
 	tag.rotation.x = PI / 2.0
-	tag.position = Vector3(0, -0.035, -0.072)
-	for part: MeshInstance3D in [band, tag]:
-		part.layers = Layers.FACE
-		out.add_child(part)
+	tag.position = Vector3(0, -0.148, -0.13)
+	out.add_child(tag)
 	add_child(out)
 	return out
 
@@ -818,11 +829,8 @@ func stain(what: String, amount: Variant) -> void:
 	for coat in _coats:
 		var here: Variant = amount
 		if amount is PackedFloat32Array:
-			# The shader's lists leave the head out; the face has a coat to itself.
-			var list := (amount as PackedFloat32Array).slice(1)
-			if coat == _coats[2]:
-				list.fill(amount[0])
-			here = list
+			# The shader's lists leave the head out, because you never see your own.
+			here = (amount as PackedFloat32Array).slice(1)
 		coat.set_shader_parameter(what, here)
 	var any := false
 	for a in _painted.values():

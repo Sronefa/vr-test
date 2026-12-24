@@ -203,7 +203,7 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give a letter from "a" to "h" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "i" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
@@ -222,6 +222,8 @@ func _run_scene() -> void:
 		await _mishaps()
 	if part in ["", "h"]:
 		await _own_body()
+	if part in ["", "i"]:
+		await _games()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -235,7 +237,7 @@ func _harm() -> void:
 	# Her foot against a standing player.
 	await fresh(Friend.Mode.HUNTER, open)
 	check(pl.is_on_floor(), "player stands on the floor")
-	pl.take_foot(Vector3(open.x - Footprint.HALF.x + 0.35, 0, open.z), 0.0, Friend.STOMP_FORCE, "her bare foot")
+	pl.take_foot(_edge_on(open, 1), 0.0, Friend.STOMP_FORCE, "her bare foot")
 	check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL and pl.is_pinned,
 		"caught by the edge of the foot: legs gone, alive, pinned")
 	pl.free_from_pin()
@@ -243,7 +245,7 @@ func _harm() -> void:
 	pl.toggle_prone()
 	check(pl.prone, "crushed legs cannot stand up again")
 	await fresh(Friend.Mode.HUNTER, open)
-	pl.take_foot(open, 0.0, Friend.STOMP_FORCE, "her bare foot")
+	pl.take_foot(Footprint.landing(open, 0.0), 0.0, Friend.STOMP_FORCE, "her bare foot")
 	check(pl.health.dead and pl.health.instant, "caught under the middle of a stomp: dead at once")
 	await wait(0.1)
 	check(pl.fx.blackout == 1.0, "a full stomp goes dark straight away")
@@ -315,7 +317,7 @@ func _harm() -> void:
 	await fresh(Friend.Mode.HUNTER, open)
 	fr.reset(Friend.Mode.HUNTER)
 	fr._place_at(open + Vector3(0, 0, 15), 0.0)
-	fr.body.feet[0] = open + Vector3(0.35 - Footprint.HALF.x, -0.05, 0)
+	fr.body.feet[0] = _edge_on(open, 0)
 	fr._land_foot(0, Friend.STOMP_FORCE, "stomp")
 	check(fr.state == Friend.State.PINNING, "landing on the player starts the pin")
 	fr.pin.keep_chance = 1.0
@@ -327,6 +329,14 @@ func _harm() -> void:
 	print("      face offset in dollhouse: ", face)
 	await wait(12.0)
 	check(game.phase == game.Phase.KEPT and pl.active, "and there she keeps you")
+
+
+## Where to put her foot, facing -Z, so that its right edge just catches whoever stands at `p`.
+func _edge_on(p: Vector3, side: int) -> Vector3:
+	var at := Footprint.landing(Vector3(p.x, 0, p.z), 0.0, side)
+	while Footprint.contains(p + Vector3(0.35, 0, 0), at, 0.0, side):
+		at.x -= 0.1
+	return at
 
 
 ## Being mistaken for a bug, meals, hiding, climbing and staying alive.
@@ -343,7 +353,7 @@ func _life() -> void:
 	await wait(0.2)
 	check(fr.state == Friend.State.HUNT and not fr.knows and "BUG" in fr._bubble.text, "a first glimpse is just a bug to stomp")
 	fr._place_at(open + Vector3(0, 0, 15), 0.0)
-	fr.body.feet[0] = open + Vector3(0.35 - Footprint.HALF.x, -0.05, 0)
+	fr.body.feet[0] = _edge_on(open, 0)
 	fr._set_state(Friend.State.STUNNED)
 	fr._land_foot(0, Friend.STOMP_FORCE, "stomp")
 	fr.pin.still = -100.0
@@ -972,9 +982,249 @@ func _swap_looks() -> void:
 			DirAccess.remove_absolute(friends.path_join(who).path_join(file))
 		DirAccess.remove_absolute(friends.path_join(who))
 	Character.chosen = ""
+	await _swap_outfits()
+	_shape_of_a_foot()
+	await _reach_and_touch()
+
+
+## Two outfits of your own, and the card that switches them.
+func _swap_outfits() -> void:
+	var mine := "user://models/player"
+	DirAccess.make_dir_recursive_absolute(mine)
+	for look: String in ["test_day", "test_night"]:
+		_write_doll(mine.path_join(look + ".glb"), "Hips")
+	var ids := Character.outfits().map(func(c: Character) -> String: return c.id)
+	check("test_day" in ids and "test_night" in ids, "each file is an outfit (%s)" % [ids])
+	game.set_outfit("test_day")
+	await wait(0.5)
+	game = current_scene
+	check(game.player.own != null and Character.wearing().id == "test_day", "the chosen outfit is worn (%s)" % game.player.model_error)
+	check(game._outfit_button.visible, "with more than one, the menu has a card for it")
+	var next := Character.outfit_after("test_day")
+	check(next != "test_day" and next in ids, "the card goes on to the next one")
+	var saved := ConfigFile.new()
+	saved.load(game.SETTINGS)
+	check(saved.get_value("player", "outfit", "") == "test_day", "the choice is kept for the next time")
+	for look: String in ["test_day", "test_night"]:
+		DirAccess.remove_absolute(mine.path_join(look + ".glb"))
+	Character.outfit = ""
+	check(Character.outfits().size() == ids.size() - 2, "outfits that are gone are off the list")
+
+
+## A made-up sole: a heel, a ball and an arch between them, all 1 wide.
+func _shape_of_a_foot() -> void:
+	var skin := PackedVector3Array()
+	for part: Array in [[-2.0, -0.5, 0.0], [-0.5, 1.0, 0.3], [1.0, 2.0, 0.0]]:
+		var a := Vector3(-0.5, part[2], part[0])
+		var b := Vector3(0.5, part[2], part[1])
+		skin.append_array([a, Vector3(b.x, a.y, a.z), b, a, b, Vector3(a.x, a.y, b.z)])
+	var had := Footprint.soles.duplicate()
+	Footprint.soles[1] = Footprint.Sole.from(skin)
+	var big := Kitchen.K
+	var lying := func(z: float) -> Array:
+		return [PackedVector3Array([Vector3(-0.3, 0.2, z * big), Vector3(0.3, 0.2, z * big)])]
+	check(Footprint.coverage(lying.call(-1.2), Vector3.ZERO, 0.0)[0] == 1.0, "the ball of the foot crushes")
+	check(Footprint.coverage(lying.call(0.2), Vector3.ZERO, 0.0)[0] == 0.0, "whoever lies under the arch is spared")
+	check(Footprint.contains(Vector3(0.45, 0, -1) * big, Vector3.ZERO, 0.0) and not Footprint.contains(Vector3(0.7, 0, -1) * big, Vector3.ZERO, 0.0),
+		"the outline is the skin's, not a box around it")
+	check(Footprint.contains(Vector3(-1, 0, 0.45) * big, Vector3.ZERO, PI / 2.0), "and it turns with the foot")
+	var ball := Footprint.landing(Vector3.ZERO, 0.0)
+	check(Footprint.under(Vector3.ZERO, ball, 0.0) == 0.0, "a stomp lands with solid skin on the spot")
+	var out := Footprint.way_out(Vector3(0.3, 0, -1.2) * big, Vector3.ZERO, 0.0)
+	check(out.x > 0.0 and out.length() < 0.5 * big, "the shortest way out is sideways (%s)" % out)
+	Footprint.soles.assign(had)
+
+
+## Her hand has to arrive before it grabs.
+func _reach_and_touch() -> void:
+	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(pl.global_position + Vector3(0, 0, 6.0) * Kitchen.K, 0.0)
+	fr.body.crouch = 1.0
+	fr._crouch_goal = 1.0
+	await wait(0.2)
+	fr._start_reach()
+	var gap := INF
+	for i in 72 * 6:
+		if fr.state != Friend.State.REACH:
+			break
+		gap = pl.gap_to(fr.body.hand_skin())
+		await physics_frame
+	check(fr.state == Friend.State.GRAB and gap < 1.0, "she grabs once her hand is on you (%.2f away, %d)" % [gap, fr.state])
 
 
 ## A stick figure as the player's own body: it has to follow head, hands and floor.
+## Her games and what losing them costs.
+func _games() -> void:
+	var pl: Player = game.player
+	var c := await _capture()
+	var g := c.games
+	check(g.possible("music") and Games.INVITE.has("music"), "she knows some games")
+
+	# Musical feet, played well, then badly.
+	c.start("music")
+	check(g._squares.size() == 4, "four squares on the floor")
+	for name_: String in g._squares:
+		var up := PhysicsRayQueryParameters3D.create(g._squares[name_].position + Vector3(0, 0.5, 0), g._squares[name_].position + Vector3(0, 12, 0), Layers.WORLD)
+		check(pl.get_world_3d().direct_space_state.intersect_ray(up).is_empty(), "nothing in her way over %s" % name_)
+	var bold: float = pl.health.hp[P.THORAX]
+	for i in 72 * 90:
+		if c.act == "" or not is_instance_valid(c):
+			break
+		if g._phase in ["run", "stomp"] and not g.safe():
+			for name_: String in Games.COLORS:
+				if (name_ != g.called) == g.forbidden:
+					pl.global_position = g._squares[name_].position + Vector3(0, 0.05, 0)
+					break
+		await physics_frame
+	check(c.act == "" and g.streak == 1 and pl.health.hp[P.THORAX] == bold, "always on the right square, you win unhurt")
+	check(c.next == "" and c.alone_for > Captivity.ALONE.x * 1.5, "and she leaves you alone for longer")
+	c.start("music")
+	for i in 72 * 90:
+		if c.act == "":
+			break
+		await physics_frame
+	check(c.act == "" and g.streak == 0 and c.next in Punishments.LIST, "standing still loses, and losing costs (%s)" % c.next)
+	check(pl.health.hp[P.THORAX] < bold and not pl.health.dead, "her foot came down on you")
+	var due := c.next
+	check(c.choose() == due and c.next == "", "the punishment comes next")
+
+	# Red light, green light.
+	c = await _capture()
+	g = c.games
+	c.start("redlight")
+	var goal := 0.0
+	for i in 72 * 80:
+		if c.act == "":
+			break
+		if g._phase == "green":
+			pl.global_position.x += 1.4 / 72.0
+			goal = pl.global_position.x
+		await physics_frame
+	check(c.act == "" and g.streak == 1 and g.missed == 0, "walking on green and freezing on red gets you to her toes (%.1f, missed %d)" % [goal, g.missed])
+	c.start("redlight")
+	while g._phase != "red":
+		await physics_frame
+	await wait(0.7)
+	for i in 30:
+		pl.velocity.x = 2.0
+		pl.move_and_slide()
+		if g.missed > 0:
+			break
+		await physics_frame
+	check(g.missed == 1 and pl.global_position.distance_to(g._start_at) < 0.5, "moving on red sends you back to the start")
+
+	# Simon says.
+	c = await _capture()
+	g = c.games
+	pl.flat = false
+	c.start("simon")
+	var h := pl.hands
+	pl.camera.position.y = 1.6
+	for n: Hand in h:
+		n.position = Vector3(0.3 if n.index == 1 else -0.3, 2.0, -0.1)
+	check(g.doing("up") and not g.doing("head"), "hands up counts")
+	h[0].position = Vector3(0, 1.68, 0)
+	h[1].position = Vector3(0.3, 1.0, -0.2)
+	check(g.doing("head") and not g.doing("up"), "so does touching your head")
+	h[0].position = Vector3(-0.3, 1.0, -0.2)
+	await wait(0.2)
+	g._enter("do", 3.0)
+	g.called = "up"
+	g.truly = false
+	await wait(3.2)
+	check(g.missed == 0 and g.round_ == 1, "ignoring an order Simon didn't give is right")
+	g._enter("do", 1.0)
+	g.called = "up"
+	g.truly = true
+	await wait(1.2)
+	check(g.missed == 1, "ignoring Simon is wrong")
+	pl.flat = true
+
+	# The staring contest.
+	c = await _capture()
+	g = c.games
+	pl.flat = false
+	c.start("stare")
+	for i in 72 * 40:
+		if c.act == "":
+			break
+		pl.camera.look_at(game.friend.body.eye())
+		await physics_frame
+	check(g.streak == 1, "looking into her eyes to the end wins")
+	c.start("stare")
+	for i in 72 * 40:
+		if c.act == "" or g._phase == "stare" and g._clock > 4.0:
+			break
+		pl.camera.look_at(game.friend.body.eye())
+		await physics_frame
+	pl.camera.rotation = Vector3(0, PI, 0)
+	pl.camera.look_at(pl.head() * 2.0 - game.friend.body.eye())
+	await wait(1.0)
+	check(c.act == "" and g.streak == 0, "looking away loses")
+	pl.camera.rotation = Vector3.ZERO
+
+	# The freezer: keep moving or die.
+	for moving: bool in [true, false]:
+		c = await _capture()
+		c.start("ice")
+		for i in 72 * 80:
+			if c.act == "" or pl.health.dead:
+				break
+			if moving:
+				pl.hands[0].position = Vector3(-0.3, 1.0 + 0.35 * sin(i * 0.13), -0.3)
+			await physics_frame
+		if moving:
+			check(not pl.health.dead and c.act == "", "moving keeps you alive in the freezer (%.2f cold)" % pl.cold)
+		else:
+			check(pl.cold > 0.9 or pl.health.dead, "lying still, you freeze (%.2f cold, chest %d)" % [pl.cold, pl.health.hp[P.THORAX]])
+
+	# The shaker.
+	var left := []
+	for brace: bool in [true, false]:
+		c = await _capture()
+		c.start("shaker")
+		var worst := 0.0
+		for i in 72 * 30:
+			if c.act == "" or pl.health.dead:
+				break
+			for n: Hand in pl.hands:
+				n.position = Vector3((0.6 if brace else 0.1) * (1.0 if n.index == 1 else -1.0), 1.4, 0)
+			worst = maxf(worst, absf(pl.camera.global_basis.y.angle_to(Vector3.UP)))
+			await physics_frame
+		check(worst < 0.01, "the box shakes, your view doesn't")
+		check(not pl.health.dead, "you live through it")
+		left.append(pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b))
+	check(left[0] > left[1] + 50.0, "bracing saves a lot of it (%d or %d left)" % left)
+
+	# Flypaper.
+	c = await _capture()
+	var hour: float = game.clock
+	var whole: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+	c.start("flypaper")
+	await wait(20.0)
+	check(pl.glued and game.clock > hour + 100.0, "stuck, the day goes by")
+	for i in 72 * 20:
+		if c.act == "":
+			break
+		pl.hands[0].position = Vector3(-0.3, 0.8 + 0.3 * sin(i * 0.1), -0.3)
+		await physics_frame
+	check(c.act == "" and not pl.glued and pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b) < whole - 20.0, "pulling free costs skin (%s, %.1f)" % [c.act, c.punishments.torn])
+	pl.flat = true
+
+	# Which hand.
+	for bad: bool in [false, true]:
+		c = await _capture()
+		c.start("fists")
+		c.punishments.contents.assign(["punishment", "treat"] if not bad else ["treat", "punishment"])
+		await wait(4.6)
+		pl.global_position.x = Kitchen.DOLLHOUSE.x + 1.6
+		await wait(4.5)
+		check(c.act == "" and (c.next != "") == bad, "the right fist holds %s" % ("something bad" if bad else "a treat"))
+
+
 func _own_body() -> void:
 	var pl: Player = game.player
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
@@ -1097,26 +1347,6 @@ func _own_body() -> void:
 	check(not m.costume, "both hands pull the costume off (%.1f)" % m.undone)
 	m.collar = false
 
-	# In front of the spoon.
-	pl.health = BodyHealth.new()
-	pl.set_physics_process(false)
-	if pl.prone:
-		pl.toggle_prone()
-	place.call(0.0, Vector3(0.25, -0.4, -0.3))
-	pl.origin.rotation.y = 0.0
-	pl.global_position = Vector3(28.0, 0.02, -15.4) * Kitchen.K
-	await wait(0.3)
-	check(pl.glass.showing != null, "you can see yourself in the spoon")
-	if pl.glass.showing != null:
-		var part := pl.glass.showing.window(pl.head())
-		check(part.size.x <= Mirror.WINDOW and part.size.y <= Mirror.WINDOW, "only a small part of a mirror is drawn")
-	pl.mind.level = 5.0
-	await wait(6.0)
-	check(pl._smile > 0.9, "with a broken mind your reflection smiles (%.2f, watched for %.1f s, mind at %.0f)" % [pl._smile, pl.glass.watched, pl.mind.level])
-	pl.camera.rotation.y = PI
-	await wait(0.2)
-	check(pl.glass.showing == null and pl._smile == 0.0, "nothing is drawn behind your back (%s, %.2f)" % [pl.glass.showing, pl._smile])
-	pl.camera.rotation.y = 0.0
 	pl.set_physics_process(true)
 	pl.flat = true
 	pl.own = had

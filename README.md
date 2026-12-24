@@ -30,7 +30,9 @@ models/
       character.cfg    settings, only if something needs them
     somebody_else/
       model.vrm
-  player.vrm           your own body (or player.glb)
+  player/
+    everyday.glb       your own body, one file for each outfit
+    another_outfit.glb
 ```
 
 1. Start the game once, so that its folder exists, then close it.
@@ -64,10 +66,9 @@ ridges=1103                       ; skin ridges, for feet with their own second 
 dirt_area=[0.47, 0.64, 0.36, 0.36]  ; where the dirt map lies on that UV map
 ```
 
-`player.glb` is your own body. The head is hidden from you, the spine, arms and legs follow your head and hands, and the feet step by themselves. It learns your height in the first seconds you stand. Some things show only on models made for them:
+Your own body is a file in `player/`, one for each outfit; the purple menu card goes through them. A single `player.glb` works too. The head is hidden from you, the spine, arms and legs follow your head and hands, and the feet step by themselves. It learns your height in the first seconds you stand. Some things show only on models made for them:
 
 - crushed limbs, if the model has shape keys named `Crushed_L_ARM`, `Crushed_R_ARM`, `Crushed_L_LEG` and `Crushed_R_LEG`;
-- your face in mirrors (the spoon by the fridge, the oven glass, the puddle), if the head is in separate meshes named `Head`, `Eyes`, `Hair` and `Collar`; `Tired`, `Smile` and `Blink` shape keys move it;
 - blood, bruises, infection, scars, bandages, wear and filth on skin and clothes, if every point carries its place on the body at rest: across and up in the second UV map, front to back and arm (-1 left, 1 right) in the third, leg in the fourth.
 
 Dirt on the soles shows only on models with a dirt map: a texture in the occlusion slot of the foot material, plus `dirt_area`. The smell and the rest of the dirt rules work with every model.
@@ -131,8 +132,10 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/captivity.gd` | Being kept: her moods, what she does, and the ways out |
 | `scripts/owning.gd` | How she marks a captive: filth, bell, collar, costume, walks, the bad nurse, mockery |
 | `scripts/marks.gd` | What is on you, what it does to you and how it comes off |
+| `scripts/games.gd` | The games she makes you play: musical feet, red light green light, Simon says, staring |
+| `scripts/punishments.gd` | The freezer, the shaker, the flypaper and the two fists |
 | `scripts/enthralled.gd` | The ending after the third blackout |
-| `scripts/footprint.gd` | Which body parts are under her foot |
+| `scripts/footprint.gd` | Which body parts are under her foot, measured from the skin of the model she uses |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |
 | `scripts/friend.gd`, `suspicion.gd` | Her behaviour and senses |

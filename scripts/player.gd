@@ -45,11 +45,11 @@ var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
 var tremor := 0.0  # how much your hands shake
+const WARMS_UP := 60.0  # seconds
+var cold := 0.0  # 1 when you are freezing to death
 var weak := 0.0  # 1 just before you pass out
 var marks := Marks.new()  # what she has put on you
 var in_water := false  # set by the game
-var glass := Mirror.Glass.new()  # what you see of yourself in shiny things
-var _smile := 0.0
 var _rinsed: Array[float] = [0.0, 0.0]
 var limp := false  # dying: no control, but you can still look around
 
@@ -94,9 +94,6 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
-	camera.cull_mask = 0xFFFFF & ~Layers.FACE
-	fx.layers = Layers.SEEN_BY_YOU
-	add_child(glass)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -126,6 +123,7 @@ func reset(pos: Vector3, yaw: float) -> void:
 	needs = Needs.new()
 	mind = Mind.new()
 	marks = Marks.new()
+	cold = 0.0
 	carry.clear()
 	put(pos, yaw)
 
@@ -208,8 +206,24 @@ func struggle_speed() -> float:
 	return best
 
 
-## Sample points for each body part, in BodyHealth.Part order.
+## Points along each body part, in BodyHealth.Part order: on the model you wear, or a guess without one.
 func body_points() -> Array:
+	return own.parts() if own != null and own.fresh(self) else _guess_points()
+
+
+## Nearest gap between your body and any of `points`, which lie on something's skin.
+func gap_to(points: PackedVector3Array) -> float:
+	var best := INF
+	var parts := body_points()
+	for part in parts.size():
+		var line: PackedVector3Array = parts[part]
+		for i in line.size() - 1:
+			for p in points:
+				best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, line[i], line[i + 1])) - Footprint.THICK[part])
+	return best
+
+
+func _guess_points() -> Array:
 	var up := Vector3.UP
 	var h := head()
 	var down := -up
@@ -234,12 +248,12 @@ func body_points() -> Array:
 
 
 ## Her foot landed. Returns true if it touched the player.
-func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> bool:
+func take_foot(centre: Vector3, yaw: float, force: float, source: String, side := 1) -> bool:
 	if not active or health.dead or is_pinned:
 		return false
 	if absf(global_position.y - centre.y) > 1.5:
 		return false
-	var cover := Footprint.coverage(body_points(), centre, yaw)
+	var cover := Footprint.coverage(body_points(), centre, yaw, side)
 	var touched: float = cover.max()
 	if not prone:
 		# An outstretched hand is brushed aside, not trapped.
@@ -250,12 +264,13 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> boo
 		h.let_go()
 	if not prone:
 		# Thrown clear as it lands: near the edge only the legs are caught.
-		var out := Footprint.way_out(global_position, centre, yaw)
+		var out := Footprint.way_out(global_position, centre, yaw, side)
 		_blink = 1.0
-		_set_prone(true, out)
+		_set_prone(true, out.normalized())
 		collision_mask = Layers.WORLD
-		move_and_collide(out * Footprint.DIVE)
-		cover = Footprint.coverage(body_points(), centre, yaw)
+		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
+		# The body you see only gets there on the next frame.
+		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
 	sfx.play("crack", head(), 4.0)
 	for h in hands:
 		h.buzz(1.0, 0.5)
@@ -322,29 +337,17 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	_mirror(dt)
 	_blink = maxf(0.0, _blink - dt * 4.0)
 	_update_height(dt)
 	var fear := clampf((dread - 0.35) * 1.4, 0.0, 1.0)
-	tremor = move_toward(tremor, maxf(fear, 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
+	cold = maxf(0.0, cold - dt / WARMS_UP)
+	tremor = move_toward(tremor, maxf(maxf(fear, cold), 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
 	weak = move_toward(weak, maxf(clampf(mind.broken_for / Mind.BLACKOUT * 4.0 - 3.0, 0.0, 1.0),
 		clampf(1.0 - needs.level.energy / 6.0, 0.0, 1.0)), dt * 0.5)
 	_update_body(dt)
 	_update_effects(dt)
 	for h in hands:
 		h.show_state(health.can_grip(h.index))
-
-
-## Your face, for the oven door, the spoon and the puddle.
-func _mirror(dt: float) -> void:
-	glass.look(camera, dt)
-	if glass.showing == null or own == null:
-		_smile = 0.0
-		return
-	# Look long enough with a broken mind, and it starts to smile.
-	var wrong := mind.broken or mind.level < 25.0
-	_smile = move_toward(_smile, 1.0 if wrong and glass.watched > 2.5 else 0.0, dt * 0.35)
-	own.wear_face(maxf(1.0 - needs.level.energy / 60.0, 1.0 - health.blood / 4.0), _smile, dt)
 
 
 # --- Movement -------------------------------------------------------------
