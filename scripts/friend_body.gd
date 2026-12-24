@@ -36,8 +36,11 @@ var talk := 0.0  # seconds left of moving her mouth
 var chewing := false
 var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
+var lounge := 0.0  # 1 when she sits on the floor with her legs out
+var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
+var who: Character
 var rig: Rig
 var model_error := ""
 var _g := Vector3.ZERO
@@ -93,7 +96,8 @@ func _ready() -> void:
 	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
 	add_child(_hips)
 	_build_head()
-	rig = Rig.find("friend")
+	who = Character.current()
+	rig = Rig.load_character(who)
 	model_error = Rig.last_error
 	if rig != null:
 		for part in get_children():
@@ -148,7 +152,10 @@ func pose(dt: float, moving: bool) -> void:
 		var side := _side() * (1.7 if i == 1 else -1.7)
 		var toe := Basis(Vector3.UP, foot_yaw[i])
 		_feet[i].transform = Transform3D(toe, _f[i])
-		var ankle := _f[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
+		if foot_lay[i] != null:
+			toe = foot_lay[i]
+			_feet[i].transform = Transform3D(toe, _f[i])
+		var ankle := _f[i] + toe * Vector3(0, ANKLE, 1.1)
 		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, fwd)
 		_place(_thighs[i], hip + side, knee, THIGH)
 		_place(_shins[i], knee, ankle, SHIN)
@@ -231,6 +238,10 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		var side := _side() * (1.7 if i == 1 else -1.7)
 		var foot := Quaternion(Vector3.UP, foot_yaw[i])
 		toes.append(Basis(foot.slerp(Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -2.6), kneel)))
+		if foot_lay[i] != null:
+			toes[i] = foot_lay[i]
+			ankles[i] = _f[i] + toes[i] * Vector3(0, rig.ankle_height, 1.1)
+			continue
 		ankles[i].y = _f[i].y + rig.ankle_height
 		ankles[i] = ankles[i].lerp(Vector3(hip.x, 1.0, hip.z) + side - fwd * rig.leg[1], kneel)
 	var up := (neck - hip).normalized()
@@ -275,7 +286,7 @@ func _side() -> Vector3:
 
 
 func _hip() -> Vector3:
-	return _g + Vector3(0, lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 0) - _forward() * crouch * 6.0
+	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge), 0) - _forward() * crouch * 6.0
 
 
 func _neck() -> Vector3:

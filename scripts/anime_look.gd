@@ -5,10 +5,6 @@ extends RefCounted
 
 const SHADER := preload("res://shaders/anime.gdshader")
 const OUTLINE := preload("res://shaders/anime_outline.gdshader")
-## Skin ridges across the second UV map: one every 0.5 mm on a map 55 cm wide.
-const FOOT_RIDGES := 1103.0
-## The part of that map covered by the dirt map, which a model carries as its occlusion texture.
-const DIRT_AREA := Vector4(0.47, 0.64, 0.36, 0.36)
 enum Kind { CLOTH, SKIN, FACE, HAIR, METAL, EYES }
 const WORDS := {
 	Kind.EYES: ["iris", "eye", "teeth", "tongue", "mouth"],
@@ -22,6 +18,24 @@ var _head_materials: Array[ShaderMaterial] = []
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
 var _size := 0.0
+var _own_words := {}
+var _ridges := 0.0
+var _dirt_area := Vector4.ZERO  # a model with one carries its dirt map as the occlusion texture
+
+
+## Takes what is particular to one character. Call it before `convert`.
+func suit(who: Character) -> void:
+	_own_words = who.materials
+	_ridges = who.ridges
+	_dirt_area = who.dirt_area
+
+
+func _kind(material_name: String) -> Kind:
+	for kind: Kind in _own_words:
+		for word: String in _own_words[kind]:
+			if word in material_name.to_lower():
+				return kind
+	return kind_of(material_name)
 
 
 static func kind_of(material_name: String) -> Kind:
@@ -37,7 +51,7 @@ static func kind_of(material_name: String) -> Kind:
 func convert(from: BaseMaterial3D) -> Material:
 	if from.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 		return from
-	var kind := kind_of(from.resource_name)
+	var kind := _kind(from.resource_name)
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	m.resource_name = from.resource_name
@@ -50,13 +64,13 @@ func convert(from: BaseMaterial3D) -> Material:
 			m.set_shader_parameter("deep_shadow", Color("d99c9f"))
 			m.set_shader_parameter("edge_glow", Color(0.1, 0.0, 0.0))
 			m.set_shader_parameter("rim", 0.2)
-			if from.normal_texture != null:
+			if from.normal_texture != null and _ridges > 0.0:
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
-				m.set_shader_parameter("ridge_count", FOOT_RIDGES)
-				if from.ao_texture != null:
+				m.set_shader_parameter("ridge_count", _ridges)
+				if from.ao_texture != null and _dirt_area != Vector4.ZERO:
 					m.set_shader_parameter("dirt", from.ao_texture)
-					m.set_shader_parameter("dirt_area", DIRT_AREA)
+					m.set_shader_parameter("dirt_area", _dirt_area)
 					_sole_materials.append(m)
 		Kind.HAIR:
 			m.set_shader_parameter("half_shadow", Color("dcc3bd"))
@@ -89,6 +103,14 @@ func soil(amount: float) -> void:
 	for m in _sole_materials:
 		m.set_shader_parameter("dust", amount)
 		m.set_shader_parameter("detail_strength", 1.0 + 0.6 * amount)
+
+
+## Where the dirt has been rubbed off, for as long as the foot stays where it is.
+func wash(patches: Array) -> void:
+	var all := PackedVector4Array(patches.slice(0, 12))
+	all.resize(12)
+	for m in _sole_materials:
+		m.set_shader_parameter("washed", all)
 
 
 ## Keeps the face shadow and the hair highlight fixed to the head.

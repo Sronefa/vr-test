@@ -19,13 +19,52 @@ Every build is signed with the same throwaway debug key (`tools/debug.keystore`)
 
 The game uses any rigged humanoid in `.vrm` or `.glb` format. Without files, it falls back to simple shapes.
 
-1. Name the files `friend.vrm` or `friend.glb` for her, and `player.vrm` or `player.glb` for your own body.
-2. Start the game once, so that its folder exists, then close it.
-3. Copy the files to `Android/data/com.sronefa.shrunk/files/models` in the headset's internal storage and start the game again. On a PC, use a `models` folder next to `project.godot`.
+Each look for her is one folder, and the folder's name is up to you:
 
-If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset.
+```
+models/
+  friends/
+    evelyn/
+      model.glb        needed (or model.vrm)
+      barefoot.glb     the same model without shoes
+      character.cfg    settings, only if something needs them
+    somebody_else/
+      model.vrm
+  player.vrm           your own body (or player.glb)
+```
 
-She leaves her boots at the front door, so she is barefoot all day. For that, add the same model without shoes as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ. Without it she keeps her shoes on. Her soles get dirtier every day until she washes them.
+1. Start the game once, so that its folder exists, then close it.
+2. Copy the `models` folder to `Android/data/com.sronefa.shrunk/files` in the headset's internal storage and start the game again. On a PC, put it next to `project.godot`.
+3. Touch the orange card in the menu (or press 6) to go through the looks. The game remembers the last one. A run you saved carries on with whichever look is chosen.
+
+If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset. A single `models/friend.glb` still works too.
+
+She leaves her boots at the front door, so she is barefoot all day. That is what `barefoot.glb` is for. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ. Without it she looks as she does in `model.glb`.
+
+Most models need no `character.cfg`. It fills in what the game can't guess, and every line is optional:
+
+```
+[character]
+name="Evelyn"                     ; shown in the menu
+hide=["Sword"]                    ; parts of the model to leave out
+loose=["scarf"]                   ; more bones that swing, by words in their names
+
+[bones]
+hips="Bone_001"                   ; for bones with names the game doesn't know
+
+[faces]
+blink=["Eyes_Shut"]               ; blink, wide, tired, angry, smile, open
+
+[materials]
+skin=["mat_03"]                   ; skin, face, hair, metal, eyes, cloth
+
+[feet]
+smell=1.0                         ; 0 to 2, compared to the usual
+ridges=1103                       ; skin ridges, for feet with their own second UV map
+dirt_area=[0.47, 0.64, 0.36, 0.36]  ; where the dirt map lies on that UV map
+```
+
+Dirt on the soles shows only on models with a dirt map: a texture in the occlusion slot of the foot material, plus `dirt_area`. The smell and the rest of the dirt rules work with every model.
 
 These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.
 
@@ -81,12 +120,16 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/body_health.gd` | Health per body part, bleeding, splints |
 | `scripts/carry.gd` | The belt and the bag |
 | `scripts/needs.gd` | Hunger, thirst, sleep and the length of a day |
-| `scripts/mind.gd` | Smell, the broken mind and blackouts |
+| `scripts/mind.gd` | The mind bar, blackouts and their scars |
+| `scripts/smells.gd` | Her boots and sock by the door |
+| `scripts/captivity.gd` | Being kept: her moods, what she does, and the ways out |
+| `scripts/enthralled.gd` | The ending after the third blackout |
 | `scripts/footprint.gd` | Which body parts are under her foot |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |
 | `scripts/friend.gd`, `suspicion.gd` | Her behaviour and senses |
 | `scripts/friend_body.gd` | Her poses and her placeholder shapes |
+| `scripts/character.gd` | One folder per look for her, and its settings |
 | `scripts/rig.gd` | Loads and moves your character models |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/bathroom.gd`, `swing_door.gd` | The bathroom and its door |

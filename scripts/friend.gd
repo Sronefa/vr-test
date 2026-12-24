@@ -193,6 +193,7 @@ func reset(new_mode: Mode) -> void:
 	crumbs.clear()
 	body.sit = 0.0
 	body.reach_point = null
+	body.lounge = 0.0
 	body.crouch = 0.0
 	_crouch_goal = 0.0
 	_place_at(Kitchen.SPOTS[0].pos * K, 0.0)
@@ -219,11 +220,13 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	bubble_at = Vector3.INF
 	pin = null
 	var d := look - pos
+	away = false
 	_place_at(pos, atan2(-d.x, -d.z))
 	body.crouch = crouch
 	_crouch_goal = crouch
 	body.look_at_point = look
 	body.reach_point = null
+	body.lounge = 0.0
 	body.angry = 0.0
 	body.sit = 0.0
 	_appear(pos)
@@ -792,7 +795,7 @@ func foot_smell(pos: Vector3) -> float:
 	if away:
 		return 0.0
 	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
-	return Mind.fade(lerpf(0.3, 1.0, dirt), gap, lerpf(4.0, 14.0, dirt) * K)
+	return Mind.fade(minf(1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
 
 
 func nearest_foot(pos: Vector3) -> Vector3:

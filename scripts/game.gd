@@ -1,7 +1,7 @@
 extends Node3D
 ## Starts the headset, builds the world and runs one round after another.
 
-enum Phase { MENU, PLAYING, ENDING, CARD }
+enum Phase { MENU, PLAYING, KEPT, ENDING, CARD }
 
 const SETTINGS := "user://settings.cfg"
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
@@ -40,6 +40,13 @@ static var _resuming := false  # the world is being rebuilt to continue a run
 
 var _items: Array[Item] = []
 var _size_button: Node3D
+var _friend_button: Node3D
+var _enthralled: Enthralled
+var captivity: Captivity  # while she keeps you
+var _lost_in := ""  # which of her things you blacked out in
+var _health_before := -1.0
+var _phantom := 0.0  # seconds until you hear steps that aren't there
+var _phantom_steps := 0
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
@@ -56,6 +63,7 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS) == OK:
 		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
+		Character.chosen = settings.get_value("friend", "character", "")
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
 	if in_headset:
@@ -119,11 +127,22 @@ func _face_menu() -> void:
 ## The whole world depends on the size, so it is built again.
 func set_size(cm: float) -> void:
 	Kitchen.size_cm = cm
+	_remember("player", "size_cm", cm)
+	get_tree().reload_current_scene()
+
+
+## Who she is. `id` is the name of a folder in models/friends.
+func set_character(id: String) -> void:
+	Character.chosen = id
+	_remember("friend", "character", id)
+	get_tree().reload_current_scene()
+
+
+func _remember(section: String, key: String, value: Variant) -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS)
-	settings.set_value("player", "size_cm", cm)
+	settings.set_value(section, key, value)
 	settings.save(SETTINGS)
-	get_tree().reload_current_scene()
 
 
 func to_menu() -> void:
@@ -131,7 +150,7 @@ func to_menu() -> void:
 	day = 1
 	clock = 0.0
 	_card.visible = false
-	kitchen.dollhouse.visible = false
+	_end_captivity()
 	_menu.visible = true
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
 	player.active = false
@@ -149,6 +168,8 @@ func to_menu() -> void:
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
 	survived = 0.0
+	_health_before = -1.0
+	_phantom = 20.0
 	_menu.visible = false
 	player.active = true
 	player.health.died.connect(_on_died)
@@ -201,6 +222,8 @@ func _physics_process(dt: float) -> void:
 			clock += dt
 			_set_daylight()
 			_check_sleep()
+		Phase.KEPT:
+			_be_kept(dt)
 		Phase.ENDING:
 			_run_ending(dt)
 		Phase.CARD:
@@ -218,7 +241,7 @@ func _process(dt: float) -> void:
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.set_loop(sfx.room, phase in [Phase.MENU, Phase.PLAYING] and not friend.holds_breath(), -14.0)
 	if phase == Phase.PLAYING:
-		player.dread = move_toward(player.dread, friend.dread(), dt * 0.8)
+		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
@@ -269,6 +292,8 @@ func _lay_out_food() -> void:
 	_add_item("grape", rich[1])
 	for p: Vector3 in kitchen.water_spots():
 		_add_item("water", p)
+	for p: Vector3 in kitchen.smells.sweat_spots():
+		_add_item("sweat", p)
 	kitchen.laundry.visible = true
 	if _groceries:
 		# A torn bag by the front door. She doesn't remember ordering it.
@@ -279,6 +304,10 @@ func _lay_out_food() -> void:
 
 func _on_consumed(kind: String) -> void:
 	player.needs.consume(kind)
+	if Mind.VILE.has(kind):
+		player.mind.hurt(Mind.VILE[kind])
+		hint({"sweat": "Salt. Her salt. You drink it anyway.", "grime": "You try not to think about where she walked."}[kind], 4.0)
+		return
 	if player.needs.risk(kind, randf()):
 		hint("That was rotten. Your stomach turns.", 4.0)
 		return
@@ -290,19 +319,34 @@ func at_home() -> bool:
 
 
 func can_sleep() -> bool:
-	return at_home() and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
+	return (at_home() or captivity != null) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
 func _reaches(share: float, dt: float) -> bool:
 	return clock < share * Needs.DAY and clock + dt >= share * Needs.DAY
 
 
-## Her feet are the only smell so far. A hand over the mouth and nose halves it.
+## Her feet, and what she took off at the door. A hand over the mouth and nose halves it.
 func _smell(dt: float) -> void:
 	var mind := player.mind
 	var was_broken := mind.broken
+	var strongest := friend.foot_smell(player.head())
 	player.smell_from = friend.nearest_foot(player.head())
-	mind.tick(dt, maxf(friend.foot_smell(player.head()), accidents.smell(player.head())) * (0.5 if player.mouth_covered else 1.0))
+	if captivity != null:
+		strongest = 0.0
+	else:
+		strongest = maxf(strongest, accidents.smell(player.head()))
+	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smells.at(player.head())
+	if things.strength > strongest:
+		strongest = things.strength
+		player.smell_from = things.from
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0))
+	var health := 0.0
+	for hp in player.health.hp:
+		health += hp
+	mind.pain(_health_before - health if _health_before >= 0.0 else 0.0)
+	_health_before = health
+	_live_with_scars(dt)
 	player.health.stamina_modifiers["smell"] = mind.strength()
 	player.health.stamina = minf(player.health.stamina, player.health.max_stamina())
 	if mind.broken and not was_broken:
@@ -415,9 +459,29 @@ func _burn(part: int, heat: float, dt: float) -> void:
 	player.health.damage(part, 14.0 * heat * dt, "burns")
 
 
+func _live_with_scars(dt: float) -> void:
+	var scars := player.mind.scars
+	for h in player.hands:
+		h.tremble(Mind.Scar.SHAKING in scars)
+	if Mind.Scar.STEPS not in scars:
+		return
+	_phantom -= dt
+	if _phantom > 0.0:
+		return
+	# A few steps behind you, coming closer. Nobody is there.
+	var from := player.head() - player.facing() * (9.0 - 2.0 * _phantom_steps) * Kitchen.K
+	sfx.play("thud", from, -6.0 + 2.0 * _phantom_steps, 0.9)
+	_phantom_steps += 1
+	_phantom = 0.9
+	if _phantom_steps >= 4:
+		_phantom_steps = 0
+		_phantom = randf_range(40.0, 120.0)
+
+
 func _check_sleep() -> void:
 	if player.mind.passing_out() and not player.is_pinned:
 		player.active = false
+		_lost_in = kitchen.smells.at(player.head()).inside
 		player.collapse()
 		_begin_ending("mind gave out")
 		return
@@ -427,7 +491,7 @@ func _check_sleep() -> void:
 		player.collapse()
 		_begin_ending("passed out")
 		return
-	if at_home() and player.still_time > 3.0:
+	if (at_home() or captivity != null) and player.still_time > 3.0:
 		if can_sleep():
 			_begin_ending("slept")
 			player.active = false
@@ -437,7 +501,7 @@ func _check_sleep() -> void:
 
 ## Sleeping in the open is asking for it.
 func _found_asleep() -> bool:
-	if at_home() or friend.mode == Friend.Mode.CLUELESS:
+	if captivity != null or at_home() or friend.mode == Friend.Mode.CLUELESS:
 		return false
 	return randf() < (0.15 if kitchen.is_covered(player.global_position) else 0.6)
 
@@ -454,6 +518,12 @@ func _wake_up() -> void:
 	player.active = true
 	_lay_out_food()
 	_set_daylight()
+	if captivity != null:
+		friend.pass_night()
+		captivity.wake()
+		phase = Phase.KEPT
+		hint("DAY %d. Still hers." % day, 4.0)
+		return
 	var knows := friend.knows
 	friend.reset(friend.mode)
 	friend.pass_night()
@@ -533,6 +603,9 @@ func _on_step(pos: Vector3, weight: float) -> void:
 	var shake := weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0)
 	for h in player.hands:
 		h.buzz(shake * shake, 0.12)
+	# Now and then a scrap comes off her sole.
+	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
+		_add_item("grime", pos + Vector3(0, 0.3, 0))
 	# Loose things hop when she walks past.
 	for i in _items:
 		if is_instance_valid(i) and i.holder == null and i.global_position.y < 2.0:
@@ -563,7 +636,7 @@ func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
 	_ending = 0.0
 	_ending_kind = kind
-	if kind in ["died", "captured"]:
+	if kind in ["died", "captured", "enthralled"]:
 		_erase_run()
 	_hint_time = 0.0
 	if kind != "died":
@@ -605,11 +678,20 @@ func _run_ending(dt: float) -> void:
 			if _ending > 5.0:
 				fx.set_layer("smell", 0.0)
 				# After the last blackout you only wake because she has you.
-				if player.mind.black_out() or _found_asleep():
+				if player.mind.black_out():
+					_end_captivity()
+					_enthralled = Enthralled.new(self, _lost_in)
+					_begin_ending("enthralled")
+				elif _found_asleep():
 					_begin_ending("captured")
 				else:
 					_wake_up()
-					hint("Something in your head stays broken.", 6.0)
+					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+		"enthralled":
+			if _enthralled.run(dt, _confirm_pressed()):
+				_enthralled = null
+				friend.body.toe_grip[1] = 0.0
+				_show_card("ENTHRALLED\n\nYou never left.\n\n%s" % _score())
 
 
 ## A full stomp: the light goes out before you know it.
@@ -649,16 +731,7 @@ func _run_capture(before: float) -> void:
 		sfx.muffle(1.0)
 		return
 	if before < 2.0:
-		var hurt := player.health
-		player.reset(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
-		player.health = hurt
-		kitchen.dollhouse.visible = true
-		# One eye is as big as the window.
-		var aside := 1.12 * Kitchen.K  # half the distance between her eyes
-		var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
-		friend.stage(Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K),
-			Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0), crouch)
-		friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
+		wake_in_dollhouse()
 		sfx.play("thud", player.head(), 0.0, 1.6)
 	sfx.muffle(0.5)
 	fx.blackout = clampf(1.0 - (_ending - 2.0) / 1.5, 0.0, 1.0)
@@ -669,9 +742,77 @@ func _run_capture(before: float) -> void:
 			if line[0] > 7.0:
 				sfx.play("thud", player.head(), 2.0, 2.2)
 	if _ending > 13.0:
-		fx.blackout = clampf((_ending - 13.0) / 1.0, 0.0, 1.0)
-	if _ending > 14.5:
-		_show_card("KEPT\n\nNobody is looking for you.\n\n%s" % _score())
+		captivity = Captivity.new(self)
+		add_child(captivity)
+		captivity.begin()
+		phase = Phase.KEPT
+		hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
+
+
+func _be_kept(dt: float) -> void:
+	survived += dt
+	player.health.tick(dt)
+	player.needs.tick(dt)
+	player.health.stamina_modifiers["needs"] = player.needs.strength()
+	_smell(dt)
+	if player.health.dead:
+		return
+	if player.needs.dying():
+		player.health.die_of(player.needs.failing_from)
+		return
+	captivity.tick(dt)
+	if player.health.dead:
+		return
+	if captivity.free:
+		_get_away()
+		return
+	clock += dt
+	_set_daylight()
+	if captivity.act == "":
+		_check_sleep()
+
+
+## Out, but she knows you now, and she will notice.
+func _get_away() -> void:
+	var place := captivity.place
+	_end_captivity()
+	var dirt := friend.dirt
+	friend.reset(friend.mode)
+	friend.hostile = true
+	friend.knows = true
+	friend.dirt = dirt
+	friend.alertness = 1.0 + 0.12 * day
+	if place in ["dollhouse", "jar"]:
+		player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2), PI)
+	else:
+		var line := kitchen.smells.line(place)
+		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), PI / 2.0)
+	phase = Phase.PLAYING
+	hint("OUT. Before she notices, run.", 5.0)
+
+
+func _end_captivity() -> void:
+	if captivity != null:
+		captivity.queue_free()
+		captivity = null
+	kitchen.dollhouse.visible = false
+	friend.body.lounge = 0.0
+
+
+## Her face fills the window.
+func wake_in_dollhouse() -> void:
+	player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
+	kitchen.dollhouse.visible = true
+	stage_at_window()
+
+
+func stage_at_window() -> void:
+	# One eye is as big as the window.
+	var aside := 1.12 * Kitchen.K  # half the distance between her eyes
+	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
+	friend.stage(Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K),
+		Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0), crouch)
+	friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
 
 
 ## Each size has its own record.
@@ -740,13 +881,9 @@ func _build_menu() -> void:
 		b.add_child(_label(MODES[i].note, 0.0007, Vector3(0, -0.04, 0.02)))
 		_menu.add_child(b)
 		_buttons.append(b)
-	_size_button = Node3D.new()
-	_size_button.position = Kitchen.HOME + Vector3(0.62, 1.2, -0.84)
-	_size_button.rotation.y = START_YAW
-	_size_button.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(Color("6fa8ff"), 0.008)))
-	_size_button.add_child(_label("%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"), 0.001, Vector3(0, 0.06, 0.02)))
-	_size_button.add_child(_label("Touch to change\nyour size" if not player.flat else "Press 5 to change\nyour size", 0.0007, Vector3(0, -0.04, 0.02)))
-	_menu.add_child(_size_button)
+	_size_button = _setting_card(1.2, Color("6fa8ff"), "%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"),
+		"change\nyour size", 5)
+	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
 		help = "Press 1, 2 or 3 to choose how she behaves"
@@ -759,6 +896,17 @@ func _build_menu() -> void:
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
+
+
+func _setting_card(height: float, color: Color, heading: String, does: String, key: int) -> Node3D:
+	var b := Node3D.new()
+	b.position = Kitchen.HOME + Vector3(0.62, height, -0.84)
+	b.rotation.y = START_YAW
+	b.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(color, 0.008)))
+	b.add_child(_label(heading, 0.001, Vector3(0, 0.06, 0.02)))
+	b.add_child(_label(("Touch to " if not player.flat else "Press %d to " % key) + does, 0.0007, Vector3(0, -0.04, 0.02)))
+	_menu.add_child(b)
+	return b
 
 
 func _label(text: String, size: float, pos: Vector3) -> Label3D:
@@ -791,7 +939,7 @@ func _build_labels() -> void:
 func _check_menu() -> void:
 	var touched := -1
 	var cards: Array[Node3D] = _buttons.duplicate()
-	cards.append(_size_button)
+	cards.append_array([_size_button, _friend_button])
 	for i in cards.size():
 		if not cards[i].visible:
 			continue
@@ -810,6 +958,8 @@ func _check_menu() -> void:
 	sfx.play("pop", cards[touched].global_position)
 	if touched == _buttons.size():
 		set_size(SIZES[(SIZES.find(Kitchen.size_cm) + 1) % SIZES.size()])
+	elif touched == _buttons.size() + 1:
+		set_character(Character.after(friend.body.who.id).id)
 	elif MODES[touched].mode < 0:
 		resume()
 	else:

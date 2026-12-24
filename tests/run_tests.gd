@@ -77,15 +77,38 @@ func _rules() -> void:
 		filthy.tick(1.0 / 72, 1.0)
 	check(filthy.broken and filthy.passing_out(), "staying in it breaks the mind, then you pass out")
 	check(not filthy.black_out() and filthy.most == 75.0 and not filthy.broken, "a blackout takes some of the mind for good")
+	var scar: int = filthy.scars[0]
+	filthy.scars.clear()
 	for i in 72 * 600:
 		filthy.tick(1.0 / 72, 0.0)
 	check(is_equal_approx(filthy.level, 75.0), "clean air heals the rest, but never past the scar")
+	filthy.scars.assign([Mind.Scar.CRAVING])
+	for i in 72 * 600:
+		filthy.tick(1.0 / 72, 0.0)
+	check(is_equal_approx(filthy.level, 30.0), "unless you crave the smell, then clean air wears you down")
+	filthy.scars.assign([scar])
+	filthy.level = 10.0
+	filthy.broken = true
+	filthy.pain(20.0)
+	var first := filthy.level
+	check(first > 25.0 and not filthy.broken, "sharp pain brings a broken mind back (%.0f)" % first)
+	filthy.pain(20.0)
+	check(filthy.level - first < first - 10.0, "but less each time")
+	filthy.pain(5000.0)
+	check(filthy.level <= filthy.most, "and never past the scar")
 	filthy.level = 1.0
 	filthy.broken = true
 	filthy.tick(1.0 / 72, 0.0)
 	check(filthy.broken and filthy.strength() == 0.0, "a broken mind in clean air has no strength")
 	filthy.black_out()
+	check(filthy.scars.size() == 2 and filthy.scars[0] != filthy.scars[1], "each blackout leaves another scar")
+	var saved := Mind.new()
+	saved.from_dict(filthy.to_dict())
+	check(saved.scars == filthy.scars and saved.most == filthy.most, "which stay with a saved run")
 	check(filthy.black_out(), "the third blackout is the last")
+	filthy.level = 5.0
+	filthy.pain(50.0)
+	check(filthy.level == 5.0, "after which pain changes nothing")
 
 	var s := Suspicion.new()
 	for i in 20:
@@ -155,13 +178,17 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give "a", "b", "c", "d" or "f" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "g" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
 		await _harm()
 	if part in ["", "b"]:
 		await _life()
+	if part in ["", "e"]:
+		await _her_things()
+	if part in ["", "g"]:
+		await _kept()
 	if part in ["", "c"]:
 		await _sizes()
 	if part in ["", "d"]:
@@ -272,7 +299,7 @@ func _harm() -> void:
 	var face := (fr.body.eye() - pl.head())
 	print("      face offset in dollhouse: ", face)
 	await wait(12.0)
-	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the dollhouse ends on its own card")
+	check(game.phase == game.Phase.KEPT and pl.active, "and there she keeps you")
 
 
 ## Being mistaken for a bug, meals, hiding, climbing and staying alive.
@@ -561,6 +588,7 @@ func _sizes() -> void:
 	var kept := ConfigFile.new()
 	kept.load(game.SETTINGS)
 	check(kept.get_value("player", "size_cm") == 4.5, "the chosen size is remembered")
+	await _swap_looks()
 	if had.is_empty():
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
@@ -573,6 +601,346 @@ func _sizes() -> void:
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
 		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
+
+
+## The boots and the sock by the door, and what they do to you in the end.
+func _her_things() -> void:
+	var pl: Player = game.player
+	var smells: Smells = game.kitchen.smells
+	for place: String in ["sock", "boot"]:
+		var line: PackedVector3Array = smells.places.filter(func(p: Dictionary) -> bool: return p.name == place)[0].line
+		var out := (line[0] - line[1]).normalized()
+		await fresh(Friend.Mode.CLUELESS, line[0] * Vector3(1, 0, 1) + out * 2.0 + Vector3(0, 0.05, 0))
+		pl._set_prone(true, -out)
+		check(smells.at(pl.head()).inside == "", "in front of the %s is not in it" % place)
+		# Crawl along the middle to the deepest point.
+		for goal in line.slice(1, -1):
+			for i in 400:
+				var to := (goal - pl.global_position) * Vector3(1, 0, 1)
+				if to.length() < 0.4:
+					break
+				pl.velocity = to.normalized() * 6.0 + Vector3(0, -2, 0)
+				pl.move_and_slide()
+				await physics_frame
+		var end := line[line.size() - 2] * Vector3(1, 0, 1)
+		check((pl.global_position * Vector3(1, 0, 1)).distance_to(end) < 0.8, "you can crawl to the end of the %s (%s)" % [place, pl.global_position - end])
+		var here := smells.at(pl.head())
+		check(here.inside == place and here.strength > 0.8 and game.kitchen.is_covered(pl.global_position), "it hides you, and it reeks (%.2f)" % here.strength)
+		pl.velocity = Vector3.ZERO
+		pl.global_position.y += 0.1
+		await wait(1.0)
+		check(pl.global_position.y > -0.05 and pl.global_position.y < 0.5, "and holds you up")
+		if place == "boot":
+			break
+		# Climbing or dragging yourself out does not work either.
+		pl.mind.level = 0.0
+		await wait(0.2)
+		var pull := pl._held_back(out * 2.0, Vector3.ONE)
+		check(pl.mind.broken and pull.dot(out) < 0.4, "with a broken mind your arms won't pull you out (%.2f)" % pull.dot(out))
+		check(pl._held_back(-out, Vector3.ONE).dot(-out) > 0.6, "only further in")
+		pl.mind.blackouts = 2
+		pl.mind.broken_for = Mind.BLACKOUT
+		await wait(6.0)
+		check(game._ending_kind == "enthralled" and not FileAccess.file_exists(game.SAVE), "the third time the run is over")
+		await wait(5.0)
+		check(pl.fx.blackout == 1.0, "and you wake only when she comes")
+		await wait(17.0)
+		var toes: float = game.friend.body.feet[1].distance_to(pl.global_position)
+		check(toes < Footprint.HALF.y + 1.2 and pl.limp and not pl.active, "with her foot in the sock (%.1f)" % toes)
+		var stuck := pl.global_position
+		await wait(60.0)
+		check(game.phase == game.Phase.ENDING and pl.global_position.distance_to(stuck) < 0.3, "it does not end, and there is no way out")
+		game._enthralled.held = Enthralled.HOLD - 0.001
+		check(game._enthralled.run(1.0 / 72, true), "until you let go")
+		game._enthralled = null
+		game._show_card("")
+	# Food for the desperate.
+	await fresh(Friend.Mode.CLUELESS, Vector3(-28, 0.05, 0))
+	pl.needs.level.water = 10.0
+	game._on_consumed("sweat")
+	check(pl.needs.level.water > 30.0 and pl.mind.level < 80.0, "her sweat keeps you alive and costs you some of your mind")
+	pl.mind.level = 40.0
+	await wait(0.1)
+	pl.health.damage(BodyHealth.Part.L_ARM, 15.0, "a squeeze")
+	await wait(0.1)
+	check(pl.mind.level > 50.0, "pain clears your head")
+	pl.mind.scars.assign([Mind.Scar.STEPS, Mind.Scar.VOICE])
+	game._phantom = 0.1
+	await wait(1.5)
+	check(game._phantom_steps >= 1, "you hear steps that aren't there")
+
+
+## Kept by her, act by act.
+func _kept() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var c := await _capture()
+	check(c.place == "dollhouse" and pl.active and c.act == "", "kept in the dollhouse, alone at first")
+	await wait(5.0)
+	check(fr.away and not fr.visible, "she goes away")
+	# The walls hold.
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		pl.global_position = Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0)
+		for i in 150:
+			pl.velocity = way * 5.0 + Vector3(0, -1, 0)
+			pl.move_and_slide()
+		var off := pl.global_position - Kitchen.DOLLHOUSE
+		check(absf(off.x) < 3.3 and absf(off.z) < 2.3, "you can't walk out of it (%s)" % off)
+
+	c.boredom = 0.0
+	c.anger = 0.0
+	check(c.choose() in Captivity.ACTS[Captivity.Mood.FINE], "a calm her gives orders and work")
+	c.boredom = 0.9
+	check(c.choose() in Captivity.ACTS[Captivity.Mood.BORED], "a bored her plays with you")
+	c.anger = 0.9
+	check(c.choose() in Captivity.ACTS[Captivity.Mood.ANGRY], "an angry her punishes you")
+	for i in 30:
+		c.last_act = "crush"
+		if c.choose() == "crush":
+			check(false, "never the same twice")
+	check(true, "never the same twice in a row")
+
+	# Orders.
+	c.boredom = 0.2
+	c.anger = 0.3
+	c.start("order")
+	check(fr.visible and not fr.away, "she comes back to the window")
+	c._order = "down"
+	pl._set_prone(true, Vector3.BACK)
+	await wait(9.0)
+	check(c.act == "" and c.anger < 0.2 and c.boredom > 0.3, "obeying calms her and bores her")
+	c.start("order")
+	c._order = "dance"
+	await wait(14.0)
+	check(c.act == "" and c.anger > 0.35, "ignoring her makes her angry")
+	c.start("gift")
+	await wait(3.5)
+	check(game._items.any(func(i: Item) -> bool: return i.kind == "water" and i.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0), "being good gets you fed")
+
+	# Pain.
+	pl.mind.level = 20.0
+	var before: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+	c.start("squeeze")
+	await wait(9.5)
+	check(pl.mind.level > 25.0 and not pl.health.dead, "a squeeze hurts and clears your head (%.0f)" % pl.mind.level)
+	check(pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b) < before, "and costs you health")
+	check(c.act == "" and pl.active and not pl.is_pinned, "then she lets go")
+
+	# The three ways a tasting ends.
+	for fate: String in ["spat", "swallowed", "finished"]:
+		c = await _capture()
+		c.start("taste")
+		await wait(4.0)
+		check(pl.limp and not pl.active, "nothing you do matters in her hand")
+		c._fate = fate
+		await wait(15.0)
+		if fate == "spat":
+			check(not pl.health.dead and c.act == "" and pl.active, "she spits you out")
+		else:
+			check(pl.health.dead and game._ending_kind == "died", "or it kills you: %s" % pl.health.cause)
+
+	# Crushed slowly, lying still.
+	c = await _capture()
+	c.anger = 0.8
+	c.start("crush")
+	await wait(12.0)
+	check(fr.body.feet[1].y < 0.6 and pl.limp, "her foot comes down slowly")
+	await wait(4.0)
+	check(not pl.health.dead and c.act == "" and c.anger < 0.4, "lying still, you live and she calms down")
+
+	# Cleaning.
+	pl.flat = false
+	fr.dirt = 0.8
+	for tongue: bool in [false, true]:
+		c = await _capture()
+		fr.dirt = 0.8
+		c.start("lick" if tongue else "scrub")
+		await wait(1.0)
+		var gap := c._sole_centre().x - pl.head().x
+		check(c.spots.size() == Captivity.SPOTS and absf(gap) < 6.0, "her sole is a wall in front of you (%.1f)" % gap)
+		for s in c.spots:
+			for i in 72 * 12:
+				if s.left <= 0.0 or c.act == "":
+					break
+				if tongue:
+					pl.global_position = Vector3(s.pos.x + 0.4, 0.05, s.pos.z)
+					pl.camera.global_position = s.pos + Vector3(0.35, 0, 0)
+				else:
+					pl.global_position = Vector3(s.pos.x + 0.6, 0.05, s.pos.z)
+					pl.hands[0].global_position = s.pos + Vector3(0.05, 0.12 * sin(i * 0.5), 0)
+				await physics_frame
+		await wait(0.2)
+		check(c.act == "" and fr.dirt < 0.4, "the dirt comes off %s (%.2f left)" % ["with your tongue" if tongue else "with your hands", fr.dirt])
+		pl.camera.position = Vector3(0, 1.6, 0)
+	pl.flat = true
+	c = await _capture()
+	fr.dirt = 0.8
+	c.anger = 0.0
+	c.start("scrub")
+	await wait(62.0)
+	check(c.act == "" and c.anger > 0.4 and fr.dirt > 0.75, "doing nothing makes her angry")
+
+	# Teasing.
+	c = await _capture()
+	c.start("tease")
+	await wait(3.2)
+	pl.origin.look_at(pl.origin.global_position + Vector3.RIGHT)
+	var calm: float = pl.mind.level
+	await wait(3.0)
+	var away: float = calm - pl.mind.level
+	pl.origin.look_at(pl.origin.global_position + Vector3.LEFT)
+	calm = pl.mind.level
+	await wait(3.0)
+	check(calm - pl.mind.level > away + 8.0, "looking at her feet eats your mind (%.0f, away %.0f)" % [calm - pl.mind.level, away])
+	pl.mind.level = 0.0
+	pl.global_position += Vector3(0, 0, -6)
+	await wait(0.3)
+	var from := pl.global_position.z
+	await wait(3.0)
+	check(pl.global_position.z > from + 1.0, "once it breaks, you walk to her toes (%.1f)" % (pl.global_position.z - from))
+
+	# The jar, her boot, and the night.
+	for where: Array in [["jar", "jar"], ["shoe", "boot"]]:
+		c = await _capture()
+		c.start(where[0])
+		await wait(6.0)
+		check(c.place == where[1] and pl.active, "she puts you in the %s" % where[1])
+		await wait(3.0)
+		check(pl.mind.smell > 0.15, "where it smells (%.2f)" % pl.mind.smell)
+	c = await _capture()
+	game.clock = Needs.DAY * 0.9
+	c.start("gift")
+	await wait(3.5)
+	check(c.place == "sock", "in the evening it is her sock")
+	pl._set_prone(true, pl.facing())
+	await wait(8.0)
+	check(game.day == 2 and game.phase == game.Phase.KEPT and game.captivity == c, "sleeping there, you wake up still hers")
+	check(not FileAccess.file_exists(game.SAVE), "and nothing is saved")
+
+	# Out.
+	pl.flat = false
+	for place: String in ["dollhouse", "jar", "sock", "boot"]:
+		c = await _capture()
+		c.go_to(place)
+		await wait(4.5)
+		var h := pl.hands[0]
+		h.forced_grip = true
+		for i in 72 * 40:
+			if not is_instance_valid(c) or c.free:
+				break
+			c.time = 5.0
+			pl.health.stamina = 50.0
+			h.global_position = c._weak.global_position + Vector3(0, 0.1 * sin(i * 0.12), 0.1)
+			await physics_frame
+		h.forced_grip = false
+		await wait(0.2)
+		check(game.phase == game.Phase.PLAYING and game.captivity == null and pl.active, "the loose spot in the %s gives way" % place)
+		check(fr.enabled and fr.knows and pl.global_position.y > -0.2, "and she will be looking for you")
+	pl.flat = true
+
+
+## Straight to being kept.
+func _capture() -> Captivity:
+	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
+	game._on_captured()
+	game._ending = 12.95
+	game.wake_in_dollhouse()
+	await wait(0.3)
+	return game.captivity
+
+
+## Two made-up characters with odd names for everything, chosen from the menu.
+func _swap_looks() -> void:
+	var friends := "user://models/friends"
+	for who: String in ["test_a", "test_b"]:
+		DirAccess.make_dir_recursive_absolute(friends.path_join(who))
+		_write_doll(friends.path_join(who).path_join("model.glb"))
+	var f := ConfigFile.new()
+	f.set_value("character", "name", "Second one")
+	f.set_value("character", "hide", ["Sword"])
+	f.set_value("bones", "hips", "Lump")
+	f.set_value("materials", "metal", ["plain"])
+	f.set_value("feet", "smell", 0.5)
+	f.save(friends.path_join("test_b/character.cfg"))
+	var ids := Character.all().map(func(c: Character) -> String: return c.id)
+	check("test_a" in ids and "test_b" in ids and ids[-1] == Character.SHAPES, "each folder is a character (%s)" % [ids])
+	check(Character.after("test_a").id == "test_b" and Character.after(Character.SHAPES).id == ids[0], "the card goes round all of them")
+	game.set_character("test_b")
+	await wait(0.5)
+	game = current_scene
+	var her: FriendBody = game.friend.body
+	check(her.rig != null and her.who.title == "Second one" and her.model_error == "", "a chosen character is used (%s)" % her.model_error)
+	if her.rig != null:
+		check(her.rig.skeleton.get_bone_name(her.rig.bones.hips) == "Lump", "with bones named in its settings")
+		check(her.rig.find_children("Sword*", "MeshInstance3D", true, false).is_empty()
+			and not her.rig.find_children("Skin*", "MeshInstance3D", true, false).is_empty(), "and without the parts it hides")
+		check(her.rig._look._kind("Plain") == AnimeLook.Kind.METAL, "and its own material names")
+	game.friend.away = false
+	var near: float = game.friend.foot_smell(her.feet[0])
+	check(near > 0.0 and near < 0.3, "and its own smell (%.2f)" % near)
+	game.set_character("test_a")
+	await wait(0.5)
+	game = current_scene
+	check(game.friend.body.rig == null and "hips" in game.friend.body.model_error, "one that can't be used says why, and she still appears")
+	game.set_character("gone")
+	await wait(0.5)
+	game = current_scene
+	check(game.friend.body.who.id == ids[0], "a deleted character falls back to the first")
+	for who: String in ["test_a", "test_b"]:
+		for file in DirAccess.get_files_at(friends.path_join(who)):
+			DirAccess.remove_absolute(friends.path_join(who).path_join(file))
+		DirAccess.remove_absolute(friends.path_join(who))
+	Character.chosen = ""
+
+
+## A stick figure whose hips have a name the game can't guess.
+func _write_doll(path: String) -> void:
+	var bones := [["Lump", -1, Vector3(0, 1, 0)], ["Head", 0, Vector3(0, 0.5, 0)]]
+	for side: String in ["L", "R"]:
+		var x := 0.1 if side == "L" else -0.1
+		var n := bones.size()
+		bones.append_array([["Thigh." + side, 0, Vector3(x, 0, 0)], ["Shin." + side, n, Vector3(0, -0.45, 0)],
+			["Foot." + side, n + 1, Vector3(0, -0.45, 0)], ["UpperArm." + side, 0, Vector3(x * 1.5, 0.4, 0)],
+			["Forearm." + side, n + 3, Vector3(x * 2.5, 0, 0)], ["Hand." + side, n + 4, Vector3(x * 2.5, 0, 0)]])
+	var root := Node3D.new()
+	var skeleton := Skeleton3D.new()
+	root.add_child(skeleton)
+	skeleton.owner = root
+	for b: Array in bones:
+		var i := skeleton.add_bone(b[0])
+		if b[1] >= 0:
+			skeleton.set_bone_parent(i, b[1])
+		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, b[2]))
+	skeleton.reset_bone_poses()
+	for part: String in ["Skin", "Sword"]:
+		var m := MeshInstance3D.new()
+		m.name = part
+		var box := BoxMesh.new()
+		box.material = StandardMaterial3D.new()
+		box.material.resource_name = "Plain"
+		var st := SurfaceTool.new()
+		st.create_from(box, 0)
+		var arrays := st.commit_to_arrays()
+		var ids := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		for v in arrays[Mesh.ARRAY_VERTEX].size():
+			ids.append_array([0, 0, 0, 0])
+			weights.append_array([1.0, 0.0, 0.0, 0.0])
+		arrays[Mesh.ARRAY_BONES] = ids
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, box.material)
+		m.mesh = mesh
+		skeleton.add_child(m)
+		m.owner = root
+		m.skin = skeleton.create_skin_from_rest_transforms()
+		m.skeleton = NodePath("..")
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	doc.append_from_scene(root, state)
+	doc.write_to_filesystem(state, path)
+	root.free()
 
 
 ## One reach and pull with one hand, moving it the way a controller would.

@@ -11,6 +11,18 @@ const WHOLE_AGAIN := 15.0  # points that end the broken state
 const BLACKOUT := 45.0  # seconds broken in the smell before passing out
 const SCAR := 25.0  # taken off the maximum by every blackout, for good
 const LAST_BLACKOUT := 3
+const PAIN := 0.9  # points given back for each point of health lost
+const CLEAN := 0.03  # less smell than this is clean air to someone who craves it
+const VILE := {"sweat": 22.0, "grime": 16.0}  # food that costs you some of your mind
+
+## What a blackout leaves behind for good, one each time.
+enum Scar { STEPS, SHAKING, CRAVING, VOICE }
+const SCAR_TEXT := {
+	Scar.STEPS: "You hear her walking. Even when she isn't.",
+	Scar.SHAKING: "Your hands won't stop shaking.",
+	Scar.CRAVING: "The clean air feels wrong. You miss the smell.",
+	Scar.VOICE: "Her voice sounds kind now. Your heart no longer warns you.",
+}
 
 var level := 100.0
 var most := 100.0
@@ -18,12 +30,16 @@ var blackouts := 0
 var smell := 0.0  # 0 clean air, 1 the worst there is
 var broken := false
 var broken_for := 0.0
+var scars: Array[int] = []
+var numb := 0.0  # pain helps less each time, until you sleep
 
 
 func tick(dt: float, strength: float) -> void:
 	smell = move_toward(smell, strength, dt * 0.6)
 	if smell > SAFE:
 		level = maxf(0.0, level - (smell - SAFE) / (1.0 - SAFE) * WEAR * dt)
+	elif Scar.CRAVING in scars and smell < CLEAN:
+		level = move_toward(level, minf(most, 30.0), 0.12 * dt)
 	else:
 		level = minf(most, level + HEAL * dt)
 	if level <= 0.0:
@@ -40,6 +56,9 @@ func passing_out() -> bool:
 ## True when this blackout was the last one.
 func black_out() -> bool:
 	blackouts += 1
+	var left := Scar.values().filter(func(s: int) -> bool: return s not in scars)
+	if blackouts < LAST_BLACKOUT:
+		scars.append(left[randi() % left.size()])
 	most = 100.0 - SCAR * mini(blackouts, LAST_BLACKOUT)
 	level = most
 	broken = false
@@ -48,7 +67,24 @@ func black_out() -> bool:
 	return blackouts >= LAST_BLACKOUT
 
 
+## Sharp pain clears the head, but never past what the scars have left of it.
+func pain(lost: float) -> void:
+	if blackouts >= LAST_BLACKOUT or lost <= 0.0:
+		return
+	var back := lost * PAIN / (1.0 + numb / 30.0)
+	numb += back
+	level = minf(most, level + back)
+	if level >= WHOLE_AGAIN:
+		broken = false
+		broken_for = 0.0
+
+
+func hurt(points: float) -> void:
+	level = maxf(0.0, level - points)
+
+
 func sleep() -> void:
+	numb = 0.0
 	level = minf(most, level + 40.0)
 	smell = 0.0
 
@@ -66,10 +102,11 @@ static func fade(source: float, distance: float, reach: float) -> float:
 
 
 func to_dict() -> Dictionary:
-	return {"level": level, "most": most, "blackouts": blackouts}
+	return {"level": level, "most": most, "blackouts": blackouts, "scars": scars}
 
 
 func from_dict(d: Dictionary) -> void:
 	level = d.get("level", level)
 	most = d.get("most", most)
 	blackouts = d.get("blackouts", blackouts)
+	scars.assign(d.get("scars", []))
