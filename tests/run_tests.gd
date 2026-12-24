@@ -178,7 +178,7 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give a letter from "a" to "g" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "h" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
@@ -195,6 +195,8 @@ func _run_scene() -> void:
 		await _gear()
 	if part in ["", "f"]:
 		await _mishaps()
+	if part in ["", "h"]:
+		await _own_body()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -903,9 +905,91 @@ func _swap_looks() -> void:
 	Character.chosen = ""
 
 
+## A stick figure as the player's own body: it has to follow head, hands and floor.
+func _own_body() -> void:
+	var pl: Player = game.player
+	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
+	var had := pl.own
+	var file := "user://models/player.glb"
+	if had == null:
+		DirAccess.make_dir_recursive_absolute("user://models")
+		_write_doll(file, "Hips")
+		pl.own = OwnBody.create()
+		check(pl.own != null, "a model for the player is found (%s)" % Rig.last_error)
+		pl.add_child(pl.own)
+	pl.flat = false  # drive head and hands directly
+	var own := pl.own
+	var rig := own.rig
+	var place := func(low: float, reach: Vector3) -> void:
+		pl.camera.position = Vector3(pl.camera.position.x, 1.6 - low, pl.camera.position.z)
+		pl.camera.rotation = Vector3.ZERO
+		for h in pl.hands:
+			h.position = pl.camera.position + reach * Vector3(1.0 if h.index == 1 else -1.0, 1, 1)
+	place.call(0.0, Vector3(0.25, -0.4, -0.3))
+	await wait(2.0)
+	check(absf(own.tall - 1.6) < 0.08, "it learns how tall you stand (%.2f)" % own.tall)
+	var apart := func(k: int) -> float: return rig.joint(OwnBody.SIDES[k] + "Hand").distance_to(pl.hands[k].global_position)
+	check(apart.call(0) < 0.14 and apart.call(1) < 0.14, "its hands are where yours are (%.2f, %.2f)" % [apart.call(0), apart.call(1)])
+	check(rig.joint("head").distance_to(pl.head()) < 0.3 and rig.joint("head").y < pl.head().y, "its head is on your shoulders")
+	var ankle := func(k: int) -> float: return rig.joint(OwnBody.SIDES[k] + "Foot").y - rig.ankle_height
+	check(absf(ankle.call(0)) < 0.05 and absf(ankle.call(1)) < 0.05, "both feet stand on the floor (%.2f, %.2f)" % [ankle.call(0), ankle.call(1)])
+	var hips := rig.joint("hips").y
+
+	# A step at a time: the foot you stand on must not slide.
+	var slid := 0.0
+	var steps := [0, 0]
+	for i in 144:
+		var before: Array = own._feet.map(func(f: OwnBody.Foot) -> Vector3: return f.at)
+		var standing: Array = own._feet.map(func(f: OwnBody.Foot) -> bool: return f.time >= 1.0)
+		pl.global_position.x += 1.5 / 72.0
+		await wait(1.0 / 72.0)
+		for k in 2:
+			if standing[k] and own._feet[k].time >= 1.0:
+				slid = maxf(slid, own._feet[k].at.distance_to(before[k]))
+			elif standing[k]:
+				steps[k] += 1
+	check(slid < 0.01, "a planted foot doesn't slide (%.3f)" % slid)
+	check(steps[0] >= 3 and absi(steps[0] - steps[1]) <= 1, "the feet take turns (%s)" % [steps])
+
+	place.call(0.6, Vector3(0.25, -0.3, -0.3))
+	await wait(1.0)
+	check(rig.joint("hips").y < hips - 0.3 and absf(ankle.call(0)) < 0.12, "ducking bends the knees (%.2f)" % rig.joint("hips").y)
+	place.call(0.0, Vector3(0.25, 0.3, -0.3))
+	pl.set_physics_process(false)
+	pl.global_position.y = 4.0
+	await wait(0.5)
+	check(rig.joint("leftFoot").y > 3.5 and rig.joint("leftFoot").y < rig.joint("hips").y - 0.5, "in the air the legs hang")
+	pl.global_position.y = 0.05
+	pl.set_physics_process(true)
+
+	pl.toggle_prone()
+	await wait(0.8)
+	check(rig.joint("hips").y < 0.35 and rig.joint("leftFoot").y < 0.25, "lying down puts it on its belly (%.2f)" % rig.joint("hips").y)
+	var way := pl.prone_dir
+	pl.camera.rotation.y = 2.6
+	await wait(1.0)
+	check(pl.prone_dir.dot(way) > 0.95, "you can look back at your legs without turning over")
+	pl.camera.rotation.y = 0.0
+	pl.health.damage(P.L_LEG, 500.0, "a test")
+	await wait(0.5)
+	check(own._crushed[2] > 0.9 and own._crushed[3] == 0.0, "a crushed leg shows as one")
+	var at: Vector3 = own._feet[0].at
+	pl.global_position += way * 0.6
+	await wait(0.3)
+	var foot := own._feet[0].at
+	check((foot - at).length() > 0.1 and foot.distance_to(rig.joint("leftUpperLeg")) < (rig.leg[0] + rig.leg[1]) * 1.02, "and is dragged along")
+
+	pl.flat = true
+	pl.own = had
+	if had == null:
+		own.queue_free()
+		DirAccess.remove_absolute(file)
+	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
+
+
 ## A stick figure whose hips have a name the game can't guess.
-func _write_doll(path: String) -> void:
-	var bones := [["Lump", -1, Vector3(0, 1, 0)], ["Head", 0, Vector3(0, 0.5, 0)]]
+func _write_doll(path: String, hips := "Lump") -> void:
+	var bones := [[hips, -1, Vector3(0, 1, 0)], ["Head", 0, Vector3(0, 0.5, 0)]]
 	for side: String in ["L", "R"]:
 		var x := 0.1 if side == "L" else -0.1
 		var n := bones.size()

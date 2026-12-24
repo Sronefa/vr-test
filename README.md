@@ -64,6 +64,11 @@ ridges=1103                       ; skin ridges, for feet with their own second 
 dirt_area=[0.47, 0.64, 0.36, 0.36]  ; where the dirt map lies on that UV map
 ```
 
+`player.glb` is your own body. The head is hidden from you, the spine, arms and legs follow your head and hands, and the feet step by themselves. It learns your height in the first seconds you stand. Two things show only on models made for them:
+
+- crushed limbs, if the model has shape keys named `Crushed_L_ARM`, `Crushed_R_ARM`, `Crushed_L_LEG` and `Crushed_R_LEG`;
+- blood and filth on skin and clothes, if every point carries its place on the body at rest: across and up in the second UV map, front to back and arm (-1 left, 1 right) in the third, leg in the fourth.
+
 Dirt on the soles shows only on models with a dirt map: a texture in the occlusion slot of the foot material, plus `dirt_area`. The smell and the rest of the dirt rules work with every model.
 
 These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.

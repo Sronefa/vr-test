@@ -37,17 +37,24 @@ func _init() -> void:
 	add_child(_bag)
 
 
-## Follows the hips, or the back when lying down.
-func follow(head: Vector3, facing: Vector3, floor_y: float, prone: bool) -> void:
+## Follows the hips, or the back when lying down. `waist` is where a visible body
+## has its waist, with the girth of the belt as its scale.
+func follow(head: Vector3, facing: Vector3, floor_y: float, prone: bool, waist := Transform3D.IDENTITY) -> void:
 	var tall := maxf(0.6, head.y - floor_y)
 	var hips := Vector3(head.x, floor_y + tall * 0.56, head.z) - facing * 0.1
 	var back := Vector3(head.x, head.y - 0.32, head.z) - facing * 0.4
 	if prone:
 		hips = Vector3(head.x, floor_y + 0.2, head.z) - facing * 0.8
 		back = Vector3(head.x, floor_y + 0.4, head.z) - facing * 0.45
+	var fitted := waist != Transform3D.IDENTITY and not prone
+	if fitted:
+		hips = waist.origin
 	global_transform = Transform3D(Basis.looking_at(facing), hips)
+	_belt.basis = global_basis.inverse() * waist.basis if fitted else Basis.IDENTITY
 	for i in BELT:
 		slots[i].position = Vector3(-0.29 if i == 0 else 0.29, 0, -0.04)
+		if fitted:
+			slots[i].position = Vector3(-0.22 if i == 0 else 0.22, -0.13, -0.02)
 	var pack := global_transform.affine_inverse() * back
 	for i in BAG:
 		slots[BELT + i].position = pack + Vector3(-0.09 + 0.18 * (i % 2), -0.08 + 0.16 * (i / 2), 0.0)

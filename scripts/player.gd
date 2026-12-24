@@ -27,7 +27,7 @@ var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var sfx: Sfx
-var rig: Rig  # your own character model, if there is a file for it
+var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
 var dread := 0.0  # set by the game from what she is doing
 var needs := Needs.new()
@@ -60,6 +60,7 @@ var air := AIR
 var mouth_covered := false
 var _gasping := false
 var _body_parts: Array[MeshInstance3D] = []
+var _board := Node3D.new()  # the little body on your left wrist
 var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
 var _blood: Array[MeshInstance3D] = []
@@ -100,12 +101,10 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 			h.button_pressed.connect(_on_button.bind(i))
 	add_child(carry)
 	_build_body()
-	rig = Rig.find("player")
+	own = OwnBody.create()
 	model_error = Rig.last_error
-	if rig != null:
-		rig.top_level = true
-		add_child(rig)
-		rig.fit(0.86)
+	if own != null:
+		add_child(own)
 		for h in hands:
 			h.show_glove(false)
 	_build_wrist()
@@ -153,6 +152,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	origin.position = Vector3.ZERO
 	_recentre()
 	fx.clear()
+	if own != null:
+		own.settle(facing())
 
 
 func head() -> Vector3:
@@ -165,6 +166,11 @@ func facing() -> Vector3:
 	if Vector2(f.x, f.z).length() < 0.2:
 		f = camera.global_basis.y * signf(-f.y)
 	return Vector3(f.x, 0, f.z).normalized()
+
+
+## Where your chest points. It can lag behind the way you look.
+func front() -> Vector3:
+	return own.heading if own != null else facing()
 
 
 ## 0 when frozen, about 1 when running or waving about.
@@ -260,7 +266,8 @@ func _physics_process(dt: float) -> void:
 	if limp and not is_pinned:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
-	carry.follow(head(), prone_dir if prone else facing(), global_position.y, prone)
+	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
+		own.waist() if own != null else Transform3D.IDENTITY)
 	if not active:
 		return
 	health.on_the_floor = prone
@@ -276,8 +283,10 @@ func _physics_process(dt: float) -> void:
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
 	if prone:
-		prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
-			if prone_dir.dot(facing()) > -0.95 else facing()
+		# Lying still, you can look back at your own legs without rolling over.
+		if prone_dir.dot(facing()) > 0.2 or Vector2(velocity.x, velocity.z).length() > 0.1:
+			prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
+				if prone_dir.dot(facing()) > -0.95 else facing()
 	if not riding:
 		_recentre()
 	_turn()
@@ -289,7 +298,7 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	_blink = maxf(0.0, _blink - dt * 4.0)
 	_update_height(dt)
-	_update_body()
+	_update_body(dt)
 	_update_effects(dt)
 	for h in hands:
 		h.show_state(health.can_grip(h.index))
@@ -851,10 +860,11 @@ func _build_body() -> void:
 
 
 ## What you see when you look down at yourself.
-func _update_body() -> void:
+func _update_body(dt: float) -> void:
 	var points := body_points()
-	if rig != null:
-		_pose_rig(points)
+	if own != null:
+		own.follow(self, dt)
+		_board.global_transform = own.forearm(0)
 	for i in 4:
 		var part: int = [1, 2, 5, 6][i]
 		var p: PackedVector3Array = points[part]
@@ -879,7 +889,7 @@ func _update_body() -> void:
 			centre.y = global_position.y + 0.05
 		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
 		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
-		m.visible = rig == null and not (i < 2 and prone)
+		m.visible = own == null and not (i < 2 and prone)
 	for i in 2:
 		var part := BodyHealth.Part.L_LEG + i
 		var leg: PackedVector3Array = points[part]
@@ -887,32 +897,8 @@ func _update_body() -> void:
 		_blood[i].global_position = Vector3(leg[2].x, global_position.y + 0.015, leg[2].z)
 
 
-## The same body points move your character model.
-func _pose_rig(points: Array) -> void:
-	var hip: Vector3 = (points[BodyHealth.Part.L_LEG][0] + points[BodyHealth.Part.R_LEG][0]) / 2.0
-	var up: Vector3 = (points[BodyHealth.Part.THORAX][0] - points[BodyHealth.Part.STOMACH][2]).normalized()
-	var forward := Vector3.DOWN if prone else facing()
-	var ankles := []
-	var toes := []
-	for i in 2:
-		var leg: PackedVector3Array = points[BodyHealth.Part.L_LEG + i]
-		if prone:
-			ankles.append(leg[3])
-			toes.append(Rig._frame(up, Vector3.DOWN) * Rig._frame(Vector3.UP, Vector3.FORWARD).inverse())
-		else:
-			hip.y = global_position.y + minf(0.86, (head().y - global_position.y) * 0.52)
-			ankles.append(Vector3(leg[3].x, global_position.y + rig.ankle_height, leg[3].z) - facing() * 0.1)
-			toes.append(Basis.looking_at(facing()))
-	if not prone:
-		hip -= facing() * 0.12
-	var elbows := Vector3.DOWN - forward * 0.4
-	rig.pose(hip, up, forward, Basis.IDENTITY, [hands[0].global_position, hands[1].global_position], ankles, toes,
-		forward, elbows)
-	rig.hide_head()
-
-
 func _build_wrist() -> void:
-	var board := Node3D.new()
+	var board := _board
 	board.position = Vector3(0, 0.05, 0.12)
 	board.rotation_degrees.x = -90
 	hands[0].add_child(board)
