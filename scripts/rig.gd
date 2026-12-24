@@ -19,6 +19,7 @@ const NAMES := {
 	"Hand": ["hand", "wrist"],
 }
 const MAX_TEXTURE := 1024
+const HEAD_SIZE := 0.17  # radius of the head, as part of the torso's length
 ## Words in the names of bones that hang loose, for files without VRM information.
 const LOOSE := ["hair", "bang", "ponytail", "coat", "cape", "skirt", "ribbon", "necktie", "earring", "j_sec",
 	"发", "刘海", "外套", "领带", "耳坠"]
@@ -51,6 +52,7 @@ var _curled := {}
 var _faces := {}  # role: [[mesh, shape index]]
 var _sway: SpringBoneSimulator3D
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
+var _look := AnimeLook.new()
 var _model: Node3D
 var _to_rig := Transform3D.IDENTITY  # from skeleton space to this node
 var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such as sleeves
@@ -114,7 +116,7 @@ static func open(path: String) -> Rig:
 		p.free()
 	rig.add_child(scene)
 	rig._stand_straight()
-	rig._simplify_materials(scene, {})
+	rig._dress(scene)
 	rig._find_curls()
 	rig._find_faces()
 	rig._add_sway()
@@ -155,6 +157,7 @@ func _add_barefoot(path: String) -> void:
 		skeleton.add_child(m)
 		m.skeleton = m.get_path_to(skeleton)
 		_bare_meshes.append(m)
+	_look.absorb(other._look)
 	_bare_drop = _hip_height() - other._hip_height()
 	has_bare = not _bare_meshes.is_empty()
 	other.free()
@@ -200,10 +203,10 @@ func arm_length() -> float:
 ## All in this node's space. `up` runs from the hips to the neck. Arrays are left, right.
 func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Array, ankles: Array, toes: Array,
 		knees: Vector3, elbows: Vector3) -> void:
-	var torso := _frame(up, forward) * _frame(Vector3.UP, Vector3.FORWARD).inverse()
+	var lean := _frame(up, forward) * _frame(Vector3.UP, Vector3.FORWARD).inverse()
 	var mid: Vector3 = (_rest.leftUpperLeg.origin + _rest.rightUpperLeg.origin) / 2.0
-	_turn("hips", torso)
-	var origin: Vector3 = hips + torso * (_rest.hips.origin - mid)
+	_turn("hips", lean)
+	var origin: Vector3 = hips + lean * (_rest.hips.origin - mid)
 	_center.position = origin
 	_center.rotation.y = lerp_angle(_center.rotation.y, atan2(-forward.x, -forward.z), 0.25)
 	var parent := skeleton.get_bone_parent(bones.hips)
@@ -218,6 +221,8 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Arra
 		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hands[i], arm, elbows, Vector3.BACK)
 	_turn("head", head)
 	_follow()
+	var size := torso * HEAD_SIZE
+	_look.follow(global_transform * (joint("head") + head * Vector3(0, size, 0)), global_basis * head, size)
 
 
 func joint(bone: String) -> Vector3:
@@ -508,16 +513,19 @@ func _collect_chains(from: int, bone: int, chains: Array) -> void:
 		chains.append([from, at])
 
 
-## Flat cel-shaded materials and smaller textures, to suit a standalone headset.
-static func _simplify_materials(model: Node3D, done: Dictionary) -> void:
+## Anime materials and smaller textures, to suit a standalone headset.
+func _dress(model: Node3D) -> void:
+	var done := {}
 	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.extra_cull_margin = 4.0
 		for i in node.mesh.get_surface_count():
 			var mat := node.get_active_material(i) as BaseMaterial3D
-			if mat == null or done.has(mat):
+			if mat == null:
 				continue
-			done[mat] = true
+			if done.has(mat):
+				node.mesh.surface_set_material(i, done[mat])
+				continue
 			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			mat.metallic = 0.0
@@ -528,6 +536,8 @@ static func _simplify_materials(model: Node3D, done: Dictionary) -> void:
 			mat.roughness_texture = null
 			mat.albedo_texture = _shrink(mat.albedo_texture)
 			mat.emission_texture = _shrink(mat.emission_texture)
+			done[mat] = _look.convert(mat)
+			node.mesh.surface_set_material(i, done[mat])
 
 
 static func _shrink(texture: Texture2D) -> Texture2D:

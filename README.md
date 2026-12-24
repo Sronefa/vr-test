@@ -29,6 +29,8 @@ She can take her shoes off if you add the same model without them as `friend_bar
 
 These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.
 
+Models are drawn with the game's anime shader (`scripts/anime_look.gd`). It picks skin, face, hair, metal or eyes from words in the material names, such as `Hair` or `FaceSkin`, and treats the rest as cloth.
+
 Git ignores the `models` folder. Keep downloaded models out of this repository, because most licences don't allow sharing them again.
 
 ## Player size
