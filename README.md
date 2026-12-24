@@ -111,12 +111,15 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/body_health.gd` | Health per body part, bleeding, splints |
 | `scripts/carry.gd` | The belt and the bag |
 | `scripts/needs.gd` | Hunger, thirst, sleep and the length of a day |
-| `scripts/mind.gd` | Smell, the broken mind and blackouts |
+| `scripts/mind.gd` | The mind bar, blackouts and their scars |
+| `scripts/smells.gd` | Her boots and sock by the door |
+| `scripts/enthralled.gd` | The ending after the third blackout |
 | `scripts/footprint.gd` | Which body parts are under her foot |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |
 | `scripts/player.gd`, `hand.gd` | Movement, climbing, grabbing |
 | `scripts/friend.gd`, `suspicion.gd` | Her behaviour and senses |
 | `scripts/friend_body.gd` | Her poses and her placeholder shapes |
+| `scripts/character.gd` | One folder per look for her, and its settings |
 | `scripts/rig.gd` | Loads and moves your character models |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |

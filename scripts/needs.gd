@@ -13,6 +13,8 @@ const GIVES := {
 	"water": {"water": 40.0},
 	"grape": {"food": 12.0, "water": 15.0},
 	"biscuit": {"food": 25.0, "water": -5.0},
+	"sweat": {"water": 25.0},
+	"grime": {"food": 15.0},
 }
 
 var level := {"food": 80.0, "water": 70.0, "energy": 100.0}

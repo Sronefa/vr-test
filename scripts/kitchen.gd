@@ -49,6 +49,7 @@ var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
+var smells := Smells.new()  # her boots and sock by the door
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
@@ -65,6 +66,7 @@ func _ready() -> void:
 	_build_fridge()
 	_build_table()
 	_build_clutter()
+	smells.build(self)
 	_build_home()
 	_build_details()
 	_scatter_specks()

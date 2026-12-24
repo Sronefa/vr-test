@@ -49,6 +49,12 @@ func show_state(usable: bool) -> void:
 	_glove.material_override = Toon.mat(Color("ffd9c0") if usable else Color("8e2435"), 0.006)
 
 
+func tremble(on: bool) -> void:
+	var off := Vector3(randf() - 0.5, randf() - 0.5, 0.0) * 0.006 if on else Vector3.ZERO
+	_glove.position = off
+	_thumb.position = Vector3(0.045 if index == 0 else -0.045, 0.01, -0.01) + off
+
+
 func buzz(strength: float, time: float) -> void:
 	if strength > 0.02 and tracker != "":
 		trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), time, 0.0)

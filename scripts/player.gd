@@ -362,11 +362,7 @@ func _walk(dt: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
 		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)
-	if mind.broken and mind.smell > Mind.SAFE and smell_from != Vector3.INF:
-		var away := (global_position - smell_from) * Vector3(1, 0, 1)
-		if away.length() > 0.5:
-			away = away.normalized()
-			velocity -= away * maxf(0.0, velocity.dot(away))
+	velocity = _held_back(velocity, Vector3(1, 0, 1))
 	velocity.y -= GRAVITY * dt
 	_fall_speed = -velocity.y
 	move_and_slide()
@@ -397,6 +393,17 @@ func _slide(want: Vector3, dt: float) -> void:
 ## Both arms are full.
 func hauling() -> bool:
 	return hands[0].item != null and hands[0].item == hands[1].item
+
+
+## A broken mind lets you go anywhere but away from the smell.
+func _held_back(going: Vector3, axes: Vector3) -> Vector3:
+	if not mind.broken or mind.smell <= Mind.SAFE or smell_from == Vector3.INF:
+		return going
+	var away := (global_position - smell_from) * axes
+	if away.length() <= 0.5:
+		return going
+	away = away.normalized()
+	return going - away * maxf(0.0, going.dot(away))
 
 
 func _land(speed: float) -> void:
@@ -664,7 +671,7 @@ func _climb(dt: float) -> bool:
 			ground = true
 	if count == 0:
 		return false
-	pull /= count
+	pull = _held_back(pull / count, Vector3(1, 0, 1) if ground else Vector3.ONE)
 	if ground:
 		pull.y = 0.0
 		health.use_stamina(1.0 * dt)
@@ -673,7 +680,7 @@ func _climb(dt: float) -> bool:
 		if count == 2 and pull.length() < 0.004:
 			health.rest(dt * 0.4)
 		else:
-			health.use_stamina((1.0 if count == 2 else 1.6) * dt)
+			health.use_stamina((1.0 if count == 2 else 1.6) * (1.6 if Mind.Scar.SHAKING in mind.scars else 1.0) * dt)
 	velocity = (pull / dt).limit_length(1.6 if ground else 5.0)
 	if ground:
 		velocity.y = -1.0

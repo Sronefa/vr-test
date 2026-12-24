@@ -11,6 +11,8 @@ const KINDS := {
 	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
 	"biscuit": {food = true, label = "piece of biscuit, needs both arms", bites = 3, heavy = true},
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
+	"sweat": {food = true, label = "bead of sweat"},
+	"grime": {food = true, label = "scrap from under her foot"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
@@ -67,6 +69,11 @@ static func create(item_kind: String) -> Item:
 			visual = Toon.ball(0.17, Toon.mat(Color("7fe0c0"), 0.012))
 			visual.scale = Vector3(1.0, 0.6, 1.0)
 			size = Vector3(0.34, 0.2, 0.34)
+		"sweat":
+			visual = Toon.ball(0.19, Toon.mat(Color("e3dc9c"), 0.01))
+		"grime":
+			visual = Toon.cylinder(0.24, 0.12, Toon.mat(Color("5a4338"), 0.015))
+			size = Vector3(0.45, 0.14, 0.45)
 		"tissue":
 			visual = Toon.box(Vector3(0.45, 0.06, 0.35), Toon.mat(Color("f4f6ff"), 0.012))
 			size = Vector3(0.45, 0.1, 0.35)

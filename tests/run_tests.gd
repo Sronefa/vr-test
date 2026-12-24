@@ -77,15 +77,38 @@ func _rules() -> void:
 		filthy.tick(1.0 / 72, 1.0)
 	check(filthy.broken and filthy.passing_out(), "staying in it breaks the mind, then you pass out")
 	check(not filthy.black_out() and filthy.most == 75.0 and not filthy.broken, "a blackout takes some of the mind for good")
+	var scar: int = filthy.scars[0]
+	filthy.scars.clear()
 	for i in 72 * 600:
 		filthy.tick(1.0 / 72, 0.0)
 	check(is_equal_approx(filthy.level, 75.0), "clean air heals the rest, but never past the scar")
+	filthy.scars.assign([Mind.Scar.CRAVING])
+	for i in 72 * 600:
+		filthy.tick(1.0 / 72, 0.0)
+	check(is_equal_approx(filthy.level, 30.0), "unless you crave the smell, then clean air wears you down")
+	filthy.scars.assign([scar])
+	filthy.level = 10.0
+	filthy.broken = true
+	filthy.pain(20.0)
+	var first := filthy.level
+	check(first > 25.0 and not filthy.broken, "sharp pain brings a broken mind back (%.0f)" % first)
+	filthy.pain(20.0)
+	check(filthy.level - first < first - 10.0, "but less each time")
+	filthy.pain(5000.0)
+	check(filthy.level <= filthy.most, "and never past the scar")
 	filthy.level = 1.0
 	filthy.broken = true
 	filthy.tick(1.0 / 72, 0.0)
 	check(filthy.broken and filthy.strength() == 0.0, "a broken mind in clean air has no strength")
 	filthy.black_out()
+	check(filthy.scars.size() == 2 and filthy.scars[0] != filthy.scars[1], "each blackout leaves another scar")
+	var saved := Mind.new()
+	saved.from_dict(filthy.to_dict())
+	check(saved.scars == filthy.scars and saved.most == filthy.most, "which stay with a saved run")
 	check(filthy.black_out(), "the third blackout is the last")
+	filthy.level = 5.0
+	filthy.pain(50.0)
+	check(filthy.level == 5.0, "after which pain changes nothing")
 
 	var s := Suspicion.new()
 	for i in 20:
@@ -155,12 +178,14 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give "a", "b", "c" or "d" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "e" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	if part in ["", "a"]:
 		await _harm()
 	if part in ["", "b"]:
 		await _life()
+	if part in ["", "e"]:
+		await _her_things()
 	if part in ["", "c"]:
 		await _sizes()
 	if part in ["", "d"]:
@@ -563,6 +588,73 @@ func _sizes() -> void:
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
 		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
+
+
+## The boots and the sock by the door, and what they do to you in the end.
+func _her_things() -> void:
+	var pl: Player = game.player
+	var smells: Smells = game.kitchen.smells
+	for place: String in ["sock", "boot"]:
+		var line: PackedVector3Array = smells.places.filter(func(p: Dictionary) -> bool: return p.name == place)[0].line
+		var out := (line[0] - line[1]).normalized()
+		await fresh(Friend.Mode.CLUELESS, line[0] * Vector3(1, 0, 1) + out * 2.0 + Vector3(0, 0.05, 0))
+		pl._set_prone(true, -out)
+		check(smells.at(pl.head()).inside == "", "in front of the %s is not in it" % place)
+		# Crawl along the middle to the deepest point.
+		for goal in line.slice(1, -1):
+			for i in 400:
+				var to := (goal - pl.global_position) * Vector3(1, 0, 1)
+				if to.length() < 0.4:
+					break
+				pl.velocity = to.normalized() * 6.0 + Vector3(0, -2, 0)
+				pl.move_and_slide()
+				await physics_frame
+		var end := line[line.size() - 2] * Vector3(1, 0, 1)
+		check((pl.global_position * Vector3(1, 0, 1)).distance_to(end) < 0.8, "you can crawl to the end of the %s (%s)" % [place, pl.global_position - end])
+		var here := smells.at(pl.head())
+		check(here.inside == place and here.strength > 0.8 and game.kitchen.is_covered(pl.global_position), "it hides you, and it reeks (%.2f)" % here.strength)
+		pl.velocity = Vector3.ZERO
+		pl.global_position.y += 0.1
+		await wait(1.0)
+		check(pl.global_position.y > -0.05 and pl.global_position.y < 0.5, "and holds you up")
+		if place == "boot":
+			break
+		# Climbing or dragging yourself out does not work either.
+		pl.mind.level = 0.0
+		await wait(0.2)
+		var pull := pl._held_back(out * 2.0, Vector3.ONE)
+		check(pl.mind.broken and pull.dot(out) < 0.4, "with a broken mind your arms won't pull you out (%.2f)" % pull.dot(out))
+		check(pl._held_back(-out, Vector3.ONE).dot(-out) > 0.6, "only further in")
+		pl.mind.blackouts = 2
+		pl.mind.broken_for = Mind.BLACKOUT
+		await wait(6.0)
+		check(game._ending_kind == "enthralled" and not FileAccess.file_exists(game.SAVE), "the third time the run is over")
+		await wait(5.0)
+		check(pl.fx.blackout == 1.0, "and you wake only when she comes")
+		await wait(17.0)
+		var toes: float = game.friend.body.feet[1].distance_to(pl.global_position)
+		check(toes < Footprint.HALF.y + 1.2 and pl.limp and not pl.active, "with her foot in the sock (%.1f)" % toes)
+		var stuck := pl.global_position
+		await wait(60.0)
+		check(game.phase == game.Phase.ENDING and pl.global_position.distance_to(stuck) < 0.3, "it does not end, and there is no way out")
+		game._enthralled.held = Enthralled.HOLD - 0.001
+		check(game._enthralled.run(1.0 / 72, true), "until you let go")
+		game._enthralled = null
+		game._show_card("")
+	# Food for the desperate.
+	await fresh(Friend.Mode.CLUELESS, Vector3(-28, 0.05, 0))
+	pl.needs.level.water = 10.0
+	game._on_consumed("sweat")
+	check(pl.needs.level.water > 30.0 and pl.mind.level < 80.0, "her sweat keeps you alive and costs you some of your mind")
+	pl.mind.level = 40.0
+	await wait(0.1)
+	pl.health.damage(BodyHealth.Part.L_ARM, 15.0, "a squeeze")
+	await wait(0.1)
+	check(pl.mind.level > 50.0, "pain clears your head")
+	pl.mind.scars.assign([Mind.Scar.STEPS, Mind.Scar.VOICE])
+	game._phantom = 0.1
+	await wait(1.5)
+	check(game._phantom_steps >= 1, "you hear steps that aren't there")
 
 
 ## Two made-up characters with odd names for everything, chosen from the menu.
