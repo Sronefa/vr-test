@@ -1,0 +1,134 @@
+class_name Character
+extends RefCounted
+## One look for the friend: a folder inside models/friends that holds model.vrm or
+## model.glb, and if wanted the same model without shoes and a character.cfg.
+## Everything that differs between models lives in that folder, so a new one needs no
+## code. The code only knows bones, face shapes and materials by their usual names;
+## character.cfg fills in what those don't cover.
+
+const ENDINGS := ["vrm", "glb"]
+const SHAPES := "shapes"  # the simple body built in code, always there
+
+## Folder name of the one to use. Empty means the first one found.
+static var chosen := ""
+
+var id := ""
+var title := ""
+var model := ""
+var barefoot := ""
+var bones := {}  # humanoid role: bone name in the file
+var faces := {}  # role in Rig.FACE: names of face shapes
+var loose: Array[String] = []  # more words for bones that swing
+var hidden: Array[String] = []  # meshes to leave out
+var materials := {}  # AnimeLook.Kind: words in material names
+var ridges := 0.0  # skin ridges across the second UV map of the feet
+var dirt_area := Vector4.ZERO  # part of that map covered by the dirt map; zero for none
+var smell := 1.0  # how strong her feet smell, next to the usual
+
+
+## Every look on this device, always ending with the simple shapes.
+static func all() -> Array[Character]:
+	var out: Array[Character] = []
+	var seen := {}
+	for folder in Rig.folders():
+		var friends: String = folder.path_join("friends")
+		if DirAccess.dir_exists_absolute(friends):
+			var names := DirAccess.get_directories_at(friends)
+			names.sort()
+			for n in names:
+				var c := read(friends.path_join(n))
+				if c != null and not seen.has(c.id):
+					seen[c.id] = true
+					out.append(c)
+		# A single friend.glb straight in the models folder works too.
+		var plain := _single(folder, "friend")
+		if plain != null and not seen.has(plain.id):
+			seen[plain.id] = true
+			out.append(plain)
+	var shapes := Character.new()
+	shapes.id = SHAPES
+	shapes.title = "Simple shapes"
+	out.append(shapes)
+	return out
+
+
+static func current() -> Character:
+	var list := all()
+	for c in list:
+		if c.id == chosen:
+			return c
+	return list[0]
+
+
+static func after(id_now: String) -> Character:
+	var list := all()
+	for i in list.size():
+		if list[i].id == id_now:
+			return list[(i + 1) % list.size()]
+	return list[0]
+
+
+## Null when the folder has no model in it.
+static func read(folder: String) -> Character:
+	var c := Character.new()
+	c.id = folder.get_file()
+	c.title = c.id.capitalize()
+	c.model = _file(folder, "model")
+	c.barefoot = _file(folder, "barefoot")
+	if c.model == "":
+		return null
+	var f := ConfigFile.new()
+	if f.load(folder.path_join("character.cfg")) == OK:
+		c._apply(f)
+	return c
+
+
+static func _single(folder: String, who: String) -> Character:
+	var c := Character.new()
+	c.id = who
+	c.title = who.capitalize()
+	c.model = _file(folder, who)
+	c.barefoot = _file(folder, who + "_barefoot")
+	return c if c.model != "" else null
+
+
+static func _file(folder: String, base: String) -> String:
+	for ending: String in ENDINGS:
+		var path := folder.path_join("%s.%s" % [base, ending])
+		if FileAccess.file_exists(path):
+			return path
+	return ""
+
+
+func _apply(f: ConfigFile) -> void:
+	title = str(f.get_value("character", "name", title))
+	hidden = _words(f.get_value("character", "hide", []))
+	loose = _words(f.get_value("character", "loose", []))
+	if f.has_section("bones"):
+		for role in f.get_section_keys("bones"):
+			bones[role] = str(f.get_value("bones", role))
+	if f.has_section("faces"):
+		for role in f.get_section_keys("faces"):
+			faces[role] = _words(f.get_value("faces", role))
+	if f.has_section("materials"):
+		for key in f.get_section_keys("materials"):
+			var kind: int = AnimeLook.Kind.get(key.to_upper(), -1)
+			if kind >= 0:
+				materials[kind] = _words(f.get_value("materials", key))
+	ridges = _number(f.get_value("feet", "ridges", 0.0), 0.0)
+	smell = clampf(_number(f.get_value("feet", "smell", 1.0), 1.0), 0.0, 2.0)
+	var area = f.get_value("feet", "dirt_area", [])
+	if area is Array and area.size() == 4:
+		dirt_area = Vector4(_number(area[0], 0.0), _number(area[1], 0.0), _number(area[2], 0.0), _number(area[3], 0.0))
+
+
+static func _number(value, otherwise: float) -> float:
+	return float(value) if value is float or value is int else otherwise
+
+
+## One name or a list of them, in lower case.
+static func _words(value) -> Array[String]:
+	var out: Array[String] = []
+	for w in (value if value is Array else [value]):
+		out.append(str(w).to_lower())
+	return out

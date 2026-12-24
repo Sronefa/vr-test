@@ -35,6 +35,7 @@ static var _resuming := false  # the world is being rebuilt to continue a run
 
 var _items: Array[Item] = []
 var _size_button: Node3D
+var _friend_button: Node3D
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
@@ -51,6 +52,7 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS) == OK:
 		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
+		Character.chosen = settings.get_value("friend", "character", "")
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
 	if in_headset:
@@ -110,11 +112,22 @@ func _face_menu() -> void:
 ## The whole world depends on the size, so it is built again.
 func set_size(cm: float) -> void:
 	Kitchen.size_cm = cm
+	_remember("player", "size_cm", cm)
+	get_tree().reload_current_scene()
+
+
+## Who she is. `id` is the name of a folder in models/friends.
+func set_character(id: String) -> void:
+	Character.chosen = id
+	_remember("friend", "character", id)
+	get_tree().reload_current_scene()
+
+
+func _remember(section: String, key: String, value: Variant) -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS)
-	settings.set_value("player", "size_cm", cm)
+	settings.set_value(section, key, value)
 	settings.save(SETTINGS)
-	get_tree().reload_current_scene()
 
 
 func to_menu() -> void:
@@ -636,13 +649,9 @@ func _build_menu() -> void:
 		b.add_child(_label(MODES[i].note, 0.0007, Vector3(0, -0.04, 0.02)))
 		_menu.add_child(b)
 		_buttons.append(b)
-	_size_button = Node3D.new()
-	_size_button.position = Kitchen.HOME + Vector3(0.62, 1.2, -0.84)
-	_size_button.rotation.y = START_YAW
-	_size_button.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(Color("6fa8ff"), 0.008)))
-	_size_button.add_child(_label("%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"), 0.001, Vector3(0, 0.06, 0.02)))
-	_size_button.add_child(_label("Touch to change\nyour size" if not player.flat else "Press 5 to change\nyour size", 0.0007, Vector3(0, -0.04, 0.02)))
-	_menu.add_child(_size_button)
+	_size_button = _setting_card(1.2, Color("6fa8ff"), "%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"),
+		"change\nyour size", 5)
+	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
 		help = "Press 1, 2 or 3 to choose how she behaves"
@@ -655,6 +664,17 @@ func _build_menu() -> void:
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
+
+
+func _setting_card(height: float, color: Color, heading: String, does: String, key: int) -> Node3D:
+	var b := Node3D.new()
+	b.position = Kitchen.HOME + Vector3(0.62, height, -0.84)
+	b.rotation.y = START_YAW
+	b.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(color, 0.008)))
+	b.add_child(_label(heading, 0.001, Vector3(0, 0.06, 0.02)))
+	b.add_child(_label(("Touch to " if not player.flat else "Press %d to " % key) + does, 0.0007, Vector3(0, -0.04, 0.02)))
+	_menu.add_child(b)
+	return b
 
 
 func _label(text: String, size: float, pos: Vector3) -> Label3D:
@@ -687,7 +707,7 @@ func _build_labels() -> void:
 func _check_menu() -> void:
 	var touched := -1
 	var cards: Array[Node3D] = _buttons.duplicate()
-	cards.append(_size_button)
+	cards.append_array([_size_button, _friend_button])
 	for i in cards.size():
 		if not cards[i].visible:
 			continue
@@ -706,6 +726,8 @@ func _check_menu() -> void:
 	sfx.play("pop", cards[touched].global_position)
 	if touched == _buttons.size():
 		set_size(SIZES[(SIZES.find(Kitchen.size_cm) + 1) % SIZES.size()])
+	elif touched == _buttons.size() + 1:
+		set_character(Character.after(friend.body.who.id).id)
 	elif MODES[touched].mode < 0:
 		resume()
 	else:

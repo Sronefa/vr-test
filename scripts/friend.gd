@@ -781,7 +781,7 @@ func foot_smell(pos: Vector3) -> float:
 	if away:
 		return 0.0
 	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
-	return Mind.fade(lerpf(0.3, 1.0, dirt), gap, lerpf(4.0, 14.0, dirt) * K)
+	return Mind.fade(minf(1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
 
 
 func nearest_foot(pos: Vector3) -> Vector3:

@@ -53,6 +53,7 @@ var _faces := {}  # role: [[mesh, shape index]]
 var _sway: SpringBoneSimulator3D
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
 var _look := AnimeLook.new()
+var _who: Character
 var _model: Node3D
 var _to_rig := Transform3D.IDENTITY  # from skeleton space to this node
 var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such as sleeves
@@ -70,22 +71,27 @@ static func folders() -> PackedStringArray:
 	return out
 
 
-## Loads friend.vrm, friend.glb, player.vrm or player.glb. Null if there is none.
+## Your own body: player.vrm or player.glb. Null if there is none.
 static func find(who: String) -> Rig:
 	last_error = ""
 	for folder in folders():
-		for ending: String in ["vrm", "glb"]:
-			var path: String = folder.path_join("%s.%s" % [who, ending])
-			if FileAccess.file_exists(path):
-				var rig := open(path)
-				var bare: String = folder.path_join("%s_barefoot.%s" % [who, ending])
-				if rig != null and FileAccess.file_exists(bare):
-					rig._add_barefoot(bare)
-				return rig
+		var c := Character._single(folder, who)
+		if c != null:
+			return load_character(c)
 	return null
 
 
-static func open(path: String) -> Rig:
+static func load_character(c: Character) -> Rig:
+	last_error = ""
+	if c.model == "":
+		return null
+	var rig := open(c.model, c)
+	if rig != null and c.barefoot != "":
+		rig._add_barefoot(c.barefoot)
+	return rig
+
+
+static func open(path: String, who := Character.new()) -> Rig:
 	var file := path.get_file()
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
@@ -103,8 +109,13 @@ static func open(path: String) -> Rig:
 		return null
 	var rig := Rig.new()
 	rig._model = scene
+	rig._who = who
+	rig._look.suit(who)
 	rig.skeleton = found[0]
 	rig._map_bones(state)
+	for m in scene.find_children("*", "MeshInstance3D", true, false):
+		if is_instance_valid(m) and String(m.name).to_lower() in who.hidden:
+			m.free()
 	var missing := REQUIRED.filter(func(b: String) -> bool: return not rig.bones.has(b))
 	if not missing.is_empty():
 		last_error = "%s: could not find these bones: %s" % [file, ", ".join(missing)]
@@ -125,7 +136,7 @@ static func open(path: String) -> Rig:
 
 ## A copy of the same model without shoes. Only what differs is kept, on the same bones.
 func _add_barefoot(path: String) -> void:
-	var other := open(path)
+	var other := open(path, _who)
 	if other == null:
 		return
 	for i in other.skeleton.get_bone_count():
@@ -327,6 +338,10 @@ func _map_bones(state: GLTFState) -> void:
 		var role := guess(skeleton.get_bone_name(i))
 		if role != "" and not bones.has(role):
 			bones[role] = i
+	for role: String in _who.bones:
+		var named := skeleton.find_bone(_who.bones[role])
+		if named >= 0:
+			bones[role] = named
 
 
 ## VRM 1.0 files can have bones that copy or aim at another bone.
@@ -452,7 +467,7 @@ func _find_faces() -> void:
 		for i in m.get_blend_shape_count():
 			var shape := String((m.mesh as ArrayMesh).get_blend_shape_name(i)).to_lower()
 			for role: String in FACE:
-				if shape in FACE[role]:
+				if shape in _who.faces.get(role, FACE[role]):
 					if not _faces.has(role):
 						_faces[role] = []
 					_faces[role].append([m, i])
@@ -496,7 +511,7 @@ func _is_loose(bone: int) -> bool:
 	if bone < 0 or bone in bones.values():
 		return false
 	var bone_name := skeleton.get_bone_name(bone).to_lower()
-	return LOOSE.any(func(w: String) -> bool: return w in bone_name)
+	return (LOOSE + _who.loose).any(func(w: String) -> bool: return w in bone_name)
 
 
 func _is_under(bone: int, ancestor: int) -> bool:

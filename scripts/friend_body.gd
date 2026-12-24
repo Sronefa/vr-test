@@ -38,6 +38,7 @@ var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
+var who: Character
 var rig: Rig
 var model_error := ""
 var _g := Vector3.ZERO
@@ -93,7 +94,8 @@ func _ready() -> void:
 	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
 	add_child(_hips)
 	_build_head()
-	rig = Rig.find("friend")
+	who = Character.current()
+	rig = Rig.load_character(who)
 	model_error = Rig.last_error
 	if rig != null:
 		for part in get_children():

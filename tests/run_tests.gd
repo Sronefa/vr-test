@@ -558,10 +558,105 @@ func _sizes() -> void:
 	var kept := ConfigFile.new()
 	kept.load(game.SETTINGS)
 	check(kept.get_value("player", "size_cm") == 4.5, "the chosen size is remembered")
+	await _swap_looks()
 	if had.is_empty():
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
 		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
+
+
+## Two made-up characters with odd names for everything, chosen from the menu.
+func _swap_looks() -> void:
+	var friends := "user://models/friends"
+	for who: String in ["test_a", "test_b"]:
+		DirAccess.make_dir_recursive_absolute(friends.path_join(who))
+		_write_doll(friends.path_join(who).path_join("model.glb"))
+	var f := ConfigFile.new()
+	f.set_value("character", "name", "Second one")
+	f.set_value("character", "hide", ["Sword"])
+	f.set_value("bones", "hips", "Lump")
+	f.set_value("materials", "metal", ["plain"])
+	f.set_value("feet", "smell", 0.5)
+	f.save(friends.path_join("test_b/character.cfg"))
+	var ids := Character.all().map(func(c: Character) -> String: return c.id)
+	check("test_a" in ids and "test_b" in ids and ids[-1] == Character.SHAPES, "each folder is a character (%s)" % [ids])
+	check(Character.after("test_a").id == "test_b" and Character.after(Character.SHAPES).id == ids[0], "the card goes round all of them")
+	game.set_character("test_b")
+	await wait(0.5)
+	game = current_scene
+	var her: FriendBody = game.friend.body
+	check(her.rig != null and her.who.title == "Second one" and her.model_error == "", "a chosen character is used (%s)" % her.model_error)
+	if her.rig != null:
+		check(her.rig.skeleton.get_bone_name(her.rig.bones.hips) == "Lump", "with bones named in its settings")
+		check(her.rig.find_children("Sword*", "MeshInstance3D", true, false).is_empty()
+			and not her.rig.find_children("Skin*", "MeshInstance3D", true, false).is_empty(), "and without the parts it hides")
+		check(her.rig._look._kind("Plain") == AnimeLook.Kind.METAL, "and its own material names")
+	game.friend.away = false
+	var near: float = game.friend.foot_smell(her.feet[0])
+	check(near > 0.0 and near < 0.3, "and its own smell (%.2f)" % near)
+	game.set_character("test_a")
+	await wait(0.5)
+	game = current_scene
+	check(game.friend.body.rig == null and "hips" in game.friend.body.model_error, "one that can't be used says why, and she still appears")
+	game.set_character("gone")
+	await wait(0.5)
+	game = current_scene
+	check(game.friend.body.who.id == ids[0], "a deleted character falls back to the first")
+	for who: String in ["test_a", "test_b"]:
+		for file in DirAccess.get_files_at(friends.path_join(who)):
+			DirAccess.remove_absolute(friends.path_join(who).path_join(file))
+		DirAccess.remove_absolute(friends.path_join(who))
+	Character.chosen = ""
+
+
+## A stick figure whose hips have a name the game can't guess.
+func _write_doll(path: String) -> void:
+	var bones := [["Lump", -1, Vector3(0, 1, 0)], ["Head", 0, Vector3(0, 0.5, 0)]]
+	for side: String in ["L", "R"]:
+		var x := 0.1 if side == "L" else -0.1
+		var n := bones.size()
+		bones.append_array([["Thigh." + side, 0, Vector3(x, 0, 0)], ["Shin." + side, n, Vector3(0, -0.45, 0)],
+			["Foot." + side, n + 1, Vector3(0, -0.45, 0)], ["UpperArm." + side, 0, Vector3(x * 1.5, 0.4, 0)],
+			["Forearm." + side, n + 3, Vector3(x * 2.5, 0, 0)], ["Hand." + side, n + 4, Vector3(x * 2.5, 0, 0)]])
+	var root := Node3D.new()
+	var skeleton := Skeleton3D.new()
+	root.add_child(skeleton)
+	skeleton.owner = root
+	for b: Array in bones:
+		var i := skeleton.add_bone(b[0])
+		if b[1] >= 0:
+			skeleton.set_bone_parent(i, b[1])
+		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, b[2]))
+	skeleton.reset_bone_poses()
+	for part: String in ["Skin", "Sword"]:
+		var m := MeshInstance3D.new()
+		m.name = part
+		var box := BoxMesh.new()
+		box.material = StandardMaterial3D.new()
+		box.material.resource_name = "Plain"
+		var st := SurfaceTool.new()
+		st.create_from(box, 0)
+		var arrays := st.commit_to_arrays()
+		var ids := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		for v in arrays[Mesh.ARRAY_VERTEX].size():
+			ids.append_array([0, 0, 0, 0])
+			weights.append_array([1.0, 0.0, 0.0, 0.0])
+		arrays[Mesh.ARRAY_BONES] = ids
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, box.material)
+		m.mesh = mesh
+		skeleton.add_child(m)
+		m.owner = root
+		m.skin = skeleton.create_skin_from_rest_transforms()
+		m.skeleton = NodePath("..")
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	doc.append_from_scene(root, state)
+	doc.write_to_filesystem(state, path)
+	root.free()
 
 
 ## One reach and pull with one hand, moving it the way a controller would.
