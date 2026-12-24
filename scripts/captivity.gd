@@ -7,9 +7,9 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order"],
-	Mood.BORED: ["squeeze", "taste", "tease"],
-	Mood.ANGRY: ["crush", "jar", "lick", "shoe"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse"],
+	Mood.BORED: ["squeeze", "taste", "tease", "smear", "snot", "dress", "leash"],
+	Mood.ANGRY: ["crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash"],
 }
 const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
@@ -31,6 +31,7 @@ const PRY := 14.0  # metres of pulling to break the loose spot
 const SPOTS := 8  # patches of dirt within reach on her sole
 const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear floor along the counter
 
+var owning: Owning
 var boredom := 0.2
 var anger := 0.0
 var learned := false  # she has seen what the smell does to you
@@ -66,6 +67,7 @@ func _init(game: Node3D) -> void:
 	_game = game
 	_p = game.player
 	_f = game.friend
+	owning = Owning.new(self, game)
 
 
 func begin() -> void:
@@ -76,6 +78,7 @@ func begin() -> void:
 
 
 func _exit_tree() -> void:
+	owning.clear()
 	_f.body.foot_lay[1] = null
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -180,7 +183,7 @@ func _build_jar() -> void:
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
 func smell(pos: Vector3) -> Dictionary:
-	if act in ["scrub", "lick", "tease"]:
+	if act in ["scrub", "lick", "tease", "wipe"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -200,6 +203,7 @@ func tick(dt: float) -> void:
 		return
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
+	owning.mock(dt)
 	match act:
 		"order": _run_order(dt)
 		"gift": _run_gift()
@@ -209,6 +213,7 @@ func tick(dt: float) -> void:
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
+		_: owning.run(act, dt)
 
 
 ## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
@@ -268,7 +273,7 @@ func _possible(what: String) -> bool:
 		"scrub", "lick": return _f.dirt > 0.15
 		"tease": return learned
 		"jar", "shoe": return place != ("jar" if what == "jar" else "boot")
-	return true
+	return owning.possible(what)
 
 
 func start(what: String) -> void:
@@ -280,14 +285,16 @@ func start(what: String) -> void:
 	_stepped = 0.0
 	_coming = false
 	_fate = ""
-	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste"]:
+	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste", "smear", "snot"]:
 		# She shakes you out first.
 		go_to("dollhouse")
-	if what in ["scrub", "lick", "tease", "crush"]:
+	if what in ["scrub", "lick", "tease", "crush", "wipe"]:
 		_to_the_floor()
 	else:
 		_at_the_window()
-	_f.say(WARNING[what][randi() % WARNING[what].size()], 4.0)
+	var lines: Array = WARNING.get(what, Owning.WARNING.get(what))
+	_f.say(lines[randi() % lines.size()], 4.0)
+	owning.start(what)
 	match what:
 		"order":
 			_order = ["come", "down", "still", "dance"][randi() % 4]
@@ -304,6 +311,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	if not learned and _p.mind.level < 60.0:
 		learned = true
 		_f.say("Oh? Your eyes went all funny. Is it the smell?", 5.0)
+	owning.clear()
 	_f.body.foot_lay[1] = null
 	_f.body.reach_point = null
 	if _f.body.rig != null:
@@ -318,7 +326,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		go_to("boot")
 	elif _game.clock > EVENING * Needs.DAY:
 		go_to("sock")  # you sleep where she wants you to
-	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or place != "dollhouse":
+	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or was in Owning.ACTS or place != "dollhouse":
 		go_to("dollhouse")
 	_let_go()
 	if place in ["dollhouse", "jar"]:
@@ -496,6 +504,7 @@ func _run_taste(dt: float) -> void:
 			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")
 		return
 	_f.say("Pfeh! Salty.", 3.0)
+	_p.marks.smear("saliva")
 	_finish(-0.5, 0.0)
 
 

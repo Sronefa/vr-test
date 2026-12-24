@@ -37,6 +37,9 @@ var _coats: Array[ShaderMaterial] = []  # the second coat of paint: for clothes,
 var _dressed := {}  # mesh: its coat
 var _painted := {}  # what was last sent to the shader
 var _splints: Array[Node3D] = []
+var _bell: Node3D
+var _collar: Node3D
+var _frills: Node3D
 var _has_face := false  # a face of its own, for mirrors
 var _looks := {}  # "tired", "smile", "blink": [[mesh, shape index]]
 var _blink_in := 3.0
@@ -295,6 +298,7 @@ func follow(player: Player, dt: float) -> void:
 		rig.settle(atan2(-heading.x, -heading.z))
 	_started = true
 	_show_wounds(player.health, dt)
+	_show_marks(player.marks)
 
 
 ## What a mirror shows on your face. It may smile when you don't.
@@ -649,6 +653,135 @@ func _show_wounds(health: BodyHealth, dt: float) -> void:
 	stain("wear", wear)
 	pale = move_toward(pale, clampf((4.2 - health.blood) / 1.6, 0.0, 1.0), dt * 0.3)
 	stain("pale", pale)
+
+
+## What she put on you.
+func _show_marks(marks: Marks) -> void:
+	for what: String in ["saliva", "snot", "dirt"]:
+		stain(what, marks.get(what))
+	if marks.bell and _bell == null:
+		_bell = _make_bell()
+	if marks.collar and _collar == null:
+		_collar = _make_collar()
+	if marks.costume and _frills == null:
+		_frills = _make_frills()
+	var size := tall / 1.6
+	if _bell != null:
+		_bell.visible = marks.bell
+		var ankle := rig.joint("rightFoot")
+		_bell.transform = Transform3D(Rig._frame(rig.joint("rightLowerLeg") - ankle, heading).scaled(Vector3.ONE * size), ankle.lerp(rig.joint("rightLowerLeg"), 0.3))
+	if _collar != null:
+		_collar.visible = marks.collar
+		var neck := rig.joint("head") - Vector3(0, 0.1, 0) if _spine.is_empty() else rig.joint(_spine.back())
+		_collar.transform = Transform3D(Rig._frame(rig.joint("head") - neck, heading).scaled(Vector3.ONE * size), neck.lerp(rig.joint("head"), 0.45))
+	if _frills != null:
+		_frills.visible = marks.costume
+		var hips := rig.joint("hips")
+		var belly := hips.lerp(rig.joint("head"), 0.3) if _spine.size() < 2 else rig.joint(_spine[1])
+		# The skirt hangs down unless you lie on it.
+		var up := (belly - hips).normalized()
+		_frills.transform = Transform3D(Rig._frame(up, heading).scaled(Vector3.ONE * size), belly)
+		for k in 2:
+			var cuff := _frills.get_child(k) as Node3D
+			var wrist := rig.joint(SIDES[k] + "Hand")
+			var elbow := rig.joint(SIDES[k] + "LowerArm")
+			cuff.global_transform = Transform3D(Rig._frame(elbow - wrist, heading).scaled(Vector3.ONE * size), wrist.lerp(elbow, 0.12))
+
+
+## Sewing thread twice around the ankle, and a bell as big as your fist.
+func _make_bell() -> Node3D:
+	var out := Node3D.new()
+	var red := Toon.mat(Color("e0405a"), 0.0015)
+	for y: float in [-0.006, 0.006]:
+		out.add_child(Toon.mesh(Carry.tube(_ring(0.072, y), 0.007), red))
+	var gold := Toon.mat(Color("f2c14e"), 0.003)
+	var ball := Toon.ball(0.036, gold)
+	ball.position = Vector3(0.02, -0.03, -0.108)
+	out.add_child(ball)
+	var slit := Toon.box(Vector3(0.008, 0.03, 0.05), Toon.mat(Color("3a2b12")))
+	slit.position = ball.position + Vector3(0, -0.02, -0.014)
+	out.add_child(slit)
+	add_child(out)
+	return out
+
+
+## You can only see it in a mirror.
+func _make_collar() -> Node3D:
+	var out := Node3D.new()
+	var band := Toon.mesh(Carry.tube(_ring(0.062, 0.0), 0.012), Toon.mat(Color("b3203c"), 0.002))
+	var tag := Toon.cylinder(0.024, 0.008, Toon.mat(Color("f2c14e"), 0.002))
+	tag.rotation.x = PI / 2.0
+	tag.position = Vector3(0, -0.035, -0.072)
+	for part: MeshInstance3D in [band, tag]:
+		part.layers = Layers.FACE
+		out.add_child(part)
+	add_child(out)
+	return out
+
+
+## Worn over everything else: two tiers of skirt, an apron bow and frilled cuffs.
+func _make_frills() -> Node3D:
+	var out := Node3D.new()
+	var pink := _cloth(Color("ff7fb2"))
+	var white := _cloth(Color("fff4f8"))
+	for k in 2:
+		var cuff := Node3D.new()
+		cuff.add_child(Toon.mesh(_ruffle(0.055, 0.095, 0.05, 11, 0.012), white))
+		cuff.add_child(Toon.mesh(Carry.tube(_ring(0.056, 0.0), 0.008), pink))
+		out.add_child(cuff)
+	for tier: Array in [[0.14, 0.33, 0.37, 0.0, white, 17], [0.165, 0.4, 0.29, 0.0, pink, 14], [0.185, 0.36, 0.11, 0.02, white, 12]]:
+		var skirt := Toon.mesh(_ruffle(tier[0], tier[1], tier[2], tier[5], 0.028), tier[4])
+		skirt.position.y = tier[3]
+		out.add_child(skirt)
+	out.add_child(Toon.mesh(Carry.tube(_ring(0.165, 0.01), 0.02), pink))
+	for side: float in [-1.0, 1.0]:
+		var loop := Toon.ball(0.055, pink)
+		loop.scale = Vector3(1.3, 0.8, 0.5)
+		loop.rotation.z = side * 0.35
+		loop.position = Vector3(side * 0.07, 0.02, -0.175)
+		out.add_child(loop)
+	var knot := Toon.ball(0.026, white)
+	knot.position = Vector3(0, 0.01, -0.2)
+	out.add_child(knot)
+	add_child(out)
+	return out
+
+
+static func _cloth(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = color
+	return m
+
+
+static func _ring(radius: float, y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for n in 25:
+		out.append(Vector3(cos(TAU * n / 24.0) * radius, y, sin(TAU * n / 24.0) * radius))
+	return out
+
+
+## A band of cloth that starts smooth and gets wavier toward its hem.
+static func _ruffle(top: float, hem: float, length: float, waves: int, deep: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	const DOWN := 5
+	var around := waves * 6
+	var spot := func(i: int, n: int) -> Vector3:
+		var t := float(i) / DOWN
+		var a := TAU * (n % around) / around
+		var wide := lerpf(top, hem, sqrt(t)) + deep * t * sin(a * waves)
+		return Vector3(cos(a) * wide, -length * t + 0.3 * deep * t * cos(a * waves), sin(a) * wide)
+	for i in DOWN:
+		for n in around:
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				st.add_vertex(spot.call(i + c.x, n + c.y))
+	st.index()
+	st.generate_normals()
+	return st.commit()
 
 
 ## Can this model show how you are? Then nothing else needs to.

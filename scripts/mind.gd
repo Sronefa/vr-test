@@ -34,14 +34,16 @@ var scars: Array[int] = []
 var numb := 0.0  # pain helps less each time, until you sleep
 
 
-func tick(dt: float, strength: float) -> void:
+## `grief` is what wears you down wherever you are, in points a second.
+func tick(dt: float, strength: float, grief := 0.0) -> void:
 	smell = move_toward(smell, strength, dt * 0.6)
 	if smell > SAFE:
 		level = maxf(0.0, level - (smell - SAFE) / (1.0 - SAFE) * WEAR * dt)
 	elif Scar.CRAVING in scars and smell < CLEAN:
 		level = move_toward(level, minf(most, 30.0), 0.12 * dt)
-	else:
+	elif grief <= 0.0:
 		level = minf(most, level + HEAL * dt)
+	level = maxf(0.0, level - grief * dt)
 	if level <= 0.0:
 		broken = true
 	elif level >= WHOLE_AGAIN:

@@ -38,6 +38,21 @@ func _rules() -> void:
 		h.tick(1.0 / 72)
 	check(not h.dead and h.blood < 3.5, "crushed legs bleed badly but clot in time (%.2f L)" % h.blood)
 	check(h.treat("match") >= P.L_LEG and h.locomotion() == BodyHealth.Move.LIMP, "a splint turns crawling into limping")
+	var m := Marks.new()
+	for what: String in ["saliva", "snot", "dirt"]:
+		m.smear(what)
+	var young := m.grief()
+	for i in 950:
+		m.tick(1.0)
+	check(m.saliva == 0.0 and m.snot == 1.0 and m.dirt == 1.0, "spit dries in half a day, the rest stays")
+	check(m.reek() > Marks.REEK.x + 0.08 and m.grief() > young - 0.05, "her dirt smells worse with time")
+	m.rinse(1.0)
+	check(m.snot == 0.0 and m.dirt == 0.5, "water takes snot off faster than dirt")
+	m.bell = true
+	check(m.noise(true) > 0.3 and m.noise(false) < 0.1, "the bell rings when you run")
+	var kept := Marks.new()
+	kept.from_dict(m.to_dict())
+	check(kept.bell and kept.dirt == 0.5, "marks are saved")
 	check(h.splinted.has(true) and h.bruised[P.L_LEG] > 0.0, "the splint and the bruises show")
 	h.crooked[P.L_LEG] = true
 	h.scarred[P.L_ARM] = 0.7
@@ -815,6 +830,50 @@ func _kept() -> void:
 	await wait(3.0)
 	check(pl.global_position.z > from + 1.0, "once it breaks, you walk to her toes (%.1f)" % (pl.global_position.z - from))
 
+	# Marked as hers.
+	c = await _capture()
+	for what: String in ["smear", "snot", "wipe", "bell", "collar", "dress"]:
+		fr.dirt = 0.7
+		c.start(what)
+		await wait(5.6)
+		if what != "wipe":
+			check(_face_to_face(), "%s: up at her face" % what)
+		await wait(10.5)
+		check(c.act == "" and pl.active and not pl.is_pinned and not pl.health.dead, "%s ends and she lets go" % what)
+	var m := pl.marks
+	check(m.saliva > 0.7 and m.snot > 0.9 and m.dirt > 0.5, "three kinds of filth on you (%.2f, %.2f, %.2f)" % [m.saliva, m.snot, m.dirt])
+	check(m.bell and m.collar and m.costume and not c.owning.possible("bell"), "a bell, a collar and a costume")
+	pl.mind.level = 60.0
+	c.time = 5.0
+	calm = pl.mind.level
+	await wait(4.0)
+	check(pl.mind.level < calm - 0.5, "it wears you down, even alone (%.1f)" % (calm - pl.mind.level))
+	c.start("order")
+	c._order = "still"
+	c.owning._wait = 0.0
+	fr._bubble_time = 0.0
+	calm = pl.mind.level
+	await wait(0.2)
+	check(calm - pl.mind.level > Marks.MOCKERY * 0.8, "her laughing at you hurts more")
+	for knot: String in ["ankle", "toe"]:
+		c.start("leash")
+		c.owning.tied_to = knot
+		await wait(16.0)
+		check(c.act == "leash" and c.owning.dragged > 1.0, "tied to her %s, you are dragged along (%.1f)" % [knot, c.owning.dragged])
+		var apart := (c.owning.anchor() - pl.global_position) * Vector3(1, 0, 1)
+		check(apart.length() < Owning.ROPE[knot] + 2.5, "the thread doesn't stretch (%.1f)" % apart.length())
+		await wait(14.0)
+		check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
+	pl.health = BodyHealth.new()
+	pl.health.fractured[P.L_LEG] = true
+	pl.health.wounded[P.L_LEG] = true
+	c.start("nurse")
+	await wait(14.0)
+	check(not pl.health.fractured[P.L_LEG] and pl.health.splinted[P.L_LEG] and pl.health.covered[P.L_LEG], "she can put you back together")
+	pl.health.fractured[P.R_LEG] = true
+	c.owning.mend(P.R_LEG, true)
+	check(pl.health.crooked[P.R_LEG] and pl.health.locomotion() == BodyHealth.Move.LIMP, "and sometimes a bone ends up wrong for good")
+
 	# The jar, her boot, and the night.
 	for where: Array in [["jar", "jar"], ["shoe", "boot"]]:
 		c = await _capture()
@@ -996,6 +1055,47 @@ func _own_body() -> void:
 	await wait(0.3)
 	var foot := own._feet[0].at
 	check((foot - at).length() > 0.1 and foot.distance_to(rig.joint("leftUpperLeg")) < (rig.leg[0] + rig.leg[1]) * 1.02, "and is dragged along")
+
+	# Her marks, and getting rid of them by hand.
+	pl.health = BodyHealth.new()
+	pl.set_physics_process(true)
+	if pl.prone:
+		pl.toggle_prone()
+	place.call(0.0, Vector3(0.25, -0.4, -0.3))
+	var m := pl.marks
+	m.bell = true
+	m.collar = true
+	m.costume = true
+	m.smear("snot")
+	await wait(0.4)
+	check(own._bell.visible and own._bell.global_position.distance_to(rig.joint("rightFoot")) < 0.3, "a bell hangs on your ankle")
+	check(own._frills.visible and own._collar.visible and own._painted.snot > 0.9, "and the rest shows on you too")
+	var rub := func(h: Hand, at: Callable, seconds: float) -> void:
+		for i in int(seconds * 72.0):
+			h.global_position = at.call() + Vector3(0, 0.1 * sin(i * 0.2), 0)
+			await physics_frame
+	var belly := func() -> Vector3: return pl.body_points()[P.STOMACH][1] + Vector3(0, 0, -0.1)
+	var give := func(kind: String) -> void:
+		var it: Item = game._add_item(kind, pl.hands[0].global_position)
+		pl.hands[0].item = it
+		it.grab(pl.hands[0])
+	give.call("water")
+	await rub.call(pl.hands[0], belly, 3.0)
+	check(m.snot < 0.4 and pl.hands[0].item == null, "a drop of water washes the snot off (%.2f)" % m.snot)
+	give.call("nail")
+	await rub.call(pl.hands[0], func() -> Vector3: return rig.joint("rightFoot") + Vector3(0, 0.05, 0), 4.0)
+	check(not m.bell and m.collar, "a sharp edge cuts the bell off")
+	pl.hands[0].drop(Vector3.ZERO).queue_free()
+	for h in pl.hands:
+		h.forced_grip = true
+	for i in 72 * 8:
+		for h in pl.hands:
+			h.global_position = pl.body_points()[P.THORAX][1] + Vector3(0.1 * (1 if h.index == 1 else -1), 0.1 * sin(i * 0.2), -0.15)
+		await physics_frame
+	for h in pl.hands:
+		h.forced_grip = false
+	check(not m.costume, "both hands pull the costume off (%.1f)" % m.undone)
+	m.collar = false
 
 	# In front of the spoon.
 	pl.health = BodyHealth.new()

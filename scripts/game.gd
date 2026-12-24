@@ -342,7 +342,11 @@ func _smell(dt: float) -> void:
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
-	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0))
+	player.marks.tick(dt)
+	if player.marks.reek() > strongest:
+		strongest = player.marks.reek()
+		player.smell_from = Vector3.INF  # it comes along
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief())
 	var health := 0.0
 	for hp in player.health.hp:
 		health += hp
@@ -359,6 +363,7 @@ func _smell(dt: float) -> void:
 func _hazards(dt: float) -> void:
 	kitchen.dry(dt)
 	player.slick = kitchen.slick_at(player.global_position)
+	player.in_water = kitchen.in_water(player.global_position)
 	accidents.tick(dt)
 	kitchen.phone.tick(dt, player, friend, _plans)
 	var wind := accidents.wind(player.global_position)
@@ -514,6 +519,7 @@ func _wake_up() -> void:
 	player.needs.sleep()
 	player.mind.sleep()
 	player.health.sleep()
+	player.marks.sleep()
 	player.still_time = 0.0
 	player.limp = false
 	player.fx.blackout = 0.0
@@ -551,6 +557,7 @@ func _save_run() -> void:
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
+	f.set_value("run", "marks", player.marks.to_dict())
 	f.save(SAVE)
 
 
@@ -577,6 +584,7 @@ func resume() -> void:
 	player.mind.from_dict(f.get_value("run", "mind", {}))
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
+	player.marks.from_dict(f.get_value("run", "marks", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):

@@ -129,6 +129,8 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/mind.gd` | The mind bar, blackouts and their scars |
 | `scripts/smells.gd` | Her boots and sock by the door |
 | `scripts/captivity.gd` | Being kept: her moods, what she does, and the ways out |
+| `scripts/owning.gd` | How she marks a captive: filth, bell, collar, costume, walks, the bad nurse, mockery |
+| `scripts/marks.gd` | What is on you, what it does to you and how it comes off |
 | `scripts/enthralled.gd` | The ending after the third blackout |
 | `scripts/footprint.gd` | Which body parts are under her foot |
 | `scripts/pin_state.gd` | Escape, release, capture or death while pinned |

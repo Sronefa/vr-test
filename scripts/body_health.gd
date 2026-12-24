@@ -255,6 +255,13 @@ func treat(kind: String, part := -1) -> int:
 	return best
 
 
+## Someone else dressed the wound.
+func bandage(part: int) -> void:
+	_set_bleed(part, Bleed.NONE, true)
+	covered[part] = wounded[part]
+	dirt[part] = 0.0
+
+
 ## A night's sleep: wounds close, but crushed limbs stay crushed.
 func sleep() -> void:
 	for i in hp.size():

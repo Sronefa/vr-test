@@ -97,7 +97,7 @@ void fragment() {
 		lay(ground, cover, vec3(0.09, 0.07, 0.09), tear * 0.85);
 	}
 	if (dirt > 0.0) {
-		float a = smoothstep(0.75 - 0.6 * dirt, 1.05 - 0.6 * dirt, coarse) * 0.75;
+		float a = smoothstep(0.75 - 0.45 * dirt, 0.98 - 0.45 * dirt, mix(coarse, fine, 0.25)) * 0.78;
 		lay(ground, cover, vec3(0.2, 0.155, 0.12), max(a, 0.22 * dirt * smoothstep(0.35, 0.6, coarse)));
 	}
 	float dried = here(old_blood) * (1.0 - 0.7 * on_skin);

@@ -46,8 +46,11 @@ var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
 var tremor := 0.0  # how much your hands shake
 var weak := 0.0  # 1 just before you pass out
+var marks := Marks.new()  # what she has put on you
+var in_water := false  # set by the game
 var glass := Mirror.Glass.new()  # what you see of yourself in shiny things
 var _smile := 0.0
+var _rinsed: Array[float] = [0.0, 0.0]
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -122,6 +125,7 @@ func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
 	needs = Needs.new()
 	mind = Mind.new()
+	marks = Marks.new()
 	carry.clear()
 	put(pos, yaw)
 
@@ -296,6 +300,7 @@ func _physics_process(dt: float) -> void:
 	_craft(dt)
 	_gum(dt)
 	_first_aid(dt)
+	_clean_up(dt)
 	_eat(dt)
 	_breathe(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
@@ -438,7 +443,10 @@ func _walk(dt: float) -> void:
 		_step_distance += Vector2(velocity.x, velocity.z).length() * dt
 		if _step_distance > 0.8:
 			_step_distance = 0.0
+			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
 			noise.emit(global_position, step_noise)
+			if marks.bell:
+				sfx.play("bell", global_position, -6.0 if speed >= SPRINT else -20.0, randf_range(0.95, 1.05))
 
 
 ## No grip underfoot: you keep going the way you were, and running ends on your back.
@@ -698,6 +706,69 @@ func _first_aid(dt: float) -> void:
 			h.drop(Vector3.ZERO).queue_free()
 			h.buzz(0.7, 0.2)
 			treated.emit(kind, part)
+
+
+## Washing, sawing through her threads, and getting out of the costume.
+func _clean_up(dt: float) -> void:
+	var busy := Input.is_key_pressed(KEY_E) if flat else true
+	var spots := body_points()
+	for h in hands:
+		var work := 2.0 * dt if flat else h.velocity.length() * dt
+		if not busy or work < 0.2 * dt or _aid[h.index] > 0.0:
+			continue
+		var kind := h.item.kind if h.item != null else ""
+		var at := h.global_position
+		if marks.messy() and (kind == "water" and h.item.lifted() or kind == "" and in_water):
+			var near := flat or at.distance_to(head()) > 0.28 and spots.any(func(points: PackedVector3Array) -> bool:
+				return points[1].distance_to(at) < 0.38)
+			if near:
+				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
+				_rinsed[h.index] += work
+				h.buzz(0.15, 0.03)
+				if kind == "water" and _rinsed[h.index] > 1.8:
+					_rinsed[h.index] = 0.0
+					h.drop(Vector3.ZERO).queue_free()
+					sfx.play("pop", at, -8.0, 0.8)
+		elif kind == "nail" and (marks.bell or marks.collar):
+			_saw(h, work, spots)
+	if marks.costume and hands.all(func(h: Hand) -> bool: return h.item == null and h.climbing == null and (flat or h.gripping)):
+		var chest: Vector3 = spots[BodyHealth.Part.THORAX][1]
+		var pull := 2.0 if flat and busy else 0.0
+		if not flat and hands.all(func(h: Hand) -> bool: return h.global_position.distance_to(chest) < 0.75):
+			pull = minf(hands[0].velocity.length(), hands[1].velocity.length())
+		if pull > 0.3:
+			marks.undone += pull * dt
+			for h in hands:
+				h.buzz(0.3, 0.03)
+			if marks.undone >= Marks.PULL:
+				marks.costume = false
+				noise.emit(global_position, 0.3)
+				sfx.play("slap", chest, -8.0, 0.7)
+				hinted.emit("The costume is off. Your own clothes are still there.")
+
+
+## The thread is tight against your skin, so hurrying costs blood.
+func _saw(h: Hand, work: float, spots: Array) -> void:
+	var foot: Vector3 = own.rig.joint("rightFoot") if own != null else spots[BodyHealth.Part.R_LEG][-1]
+	var at_bell := h.global_position.distance_to(foot) < 0.4 or flat
+	var at_neck := h.global_position.distance_to(head() - Vector3(0, 0.2, 0)) < 0.25 or flat
+	if not (marks.bell and at_bell or marks.collar and at_neck):
+		return
+	h.buzz(0.3, 0.03)
+	if h.velocity.length() > 1.8 and randf() < 0.02:
+		health.damage(BodyHealth.Part.R_LEG if at_bell else BodyHealth.Part.THORAX, 4.0, "a slip of the blade")
+	if marks.bell and at_bell:
+		marks.bell_cut += work
+		if marks.bell_cut >= Marks.CUT:
+			marks.bell = false
+			sfx.play("bell", foot, -10.0, 0.8)
+			hinted.emit("The bell is off.")
+	else:
+		marks.collar_cut += work
+		if marks.collar_cut >= Marks.CUT:
+			marks.collar = false
+			sfx.play("pop", head(), -8.0, 0.6)
+			hinted.emit("The collar is off.")
 
 
 ## The body part next to this hand that its item can help, or -1.
