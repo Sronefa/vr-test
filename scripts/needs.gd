@@ -11,6 +11,8 @@ const GIVES := {
 	"sugar": {"food": 25.0, "energy": 10.0},
 	"cheese": {"food": 60.0},
 	"water": {"water": 40.0},
+	"grape": {"food": 12.0, "water": 15.0},
+	"biscuit": {"food": 25.0, "water": -5.0},
 }
 
 var level := {"food": 80.0, "water": 70.0, "energy": 100.0}
@@ -35,7 +37,7 @@ func dying() -> bool:
 
 func consume(kind: String) -> void:
 	for k: String in GIVES[kind]:
-		level[k] = minf(100.0, level[k] + GIVES[kind][k])
+		level[k] = clampf(level[k] + GIVES[kind][k], 0.0, 100.0)
 
 
 ## Old food fills you a little and poisons you half of the time.

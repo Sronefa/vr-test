@@ -8,6 +8,9 @@ const KINDS := {
 	"sugar": {food = true, label = "sugar cube"},
 	"cheese": {food = true, label = "cheese"},
 	"water": {food = true, label = "bead of water"},
+	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
+	"biscuit": {food = true, label = "piece of biscuit, needs both arms", bites = 3, heavy = true},
+	"ointment": {food = false, label = "ointment: heals an infected wound"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
@@ -15,6 +18,13 @@ const KINDS := {
 
 var kind := ""
 var holder: Node3D
+var helper: Node3D  # the second hand on something heavy
+var bites := 1
+var stowed := false:
+	set(value):
+		stowed = value
+		_visual.scale = Vector3.ONE * (0.55 if value else 1.0)
+var _visual: MeshInstance3D
 
 
 static func create(item_kind: String) -> Item:
@@ -23,7 +33,8 @@ static func create(item_kind: String) -> Item:
 	item.name = item_kind.capitalize()
 	item.collision_layer = Layers.ITEM
 	item.collision_mask = Layers.WORLD | Layers.ITEM
-	item.mass = 2.0
+	item.bites = KINDS[item_kind].get("bites", 1)
+	item.mass = 12.0 if item.is_heavy() else 2.0
 	item.continuous_cd = true
 	var size := Vector3(0.35, 0.35, 0.35)
 	var visual: MeshInstance3D
@@ -41,6 +52,21 @@ static func create(item_kind: String) -> Item:
 			size = Vector3(0.45, 0.3, 0.35)
 		"water":
 			visual = Toon.ball(0.19, Toon.mat(Color("8fdcff"), 0.01))
+		"grape":
+			visual = Toon.ball(0.42, Toon.mat(Color("8a5bd0"), 0.015))
+			visual.scale = Vector3(0.95, 1.1, 0.95)
+			size = Vector3(0.7, 0.8, 0.7)
+		"biscuit":
+			visual = Toon.cylinder(0.5, 0.16, Toon.mat(Color("d9a35c"), 0.015))
+			for p: Vector2 in [Vector2(0.2, 0.1), Vector2(-0.15, 0.25), Vector2(-0.2, -0.2), Vector2(0.15, -0.25)]:
+				var chip := Toon.ball(0.06, Toon.mat(Color("5a3322")))
+				chip.position = Vector3(p.x, 0.08, p.y)
+				visual.add_child(chip)
+			size = Vector3(0.9, 0.16, 0.9)
+		"ointment":
+			visual = Toon.ball(0.17, Toon.mat(Color("7fe0c0"), 0.012))
+			visual.scale = Vector3(1.0, 0.6, 1.0)
+			size = Vector3(0.34, 0.2, 0.34)
 		"tissue":
 			visual = Toon.box(Vector3(0.45, 0.06, 0.35), Toon.mat(Color("f4f6ff"), 0.012))
 			size = Vector3(0.45, 0.1, 0.35)
@@ -53,7 +79,10 @@ static func create(item_kind: String) -> Item:
 			tip.position.z = -0.45
 			visual.add_child(tip)
 			size = Vector3(0.1, 0.1, 0.95)
-	item.add_child(visual)
+	var holder_mesh := MeshInstance3D.new()  # scales without touching the shape
+	holder_mesh.add_child(visual)
+	item._visual = holder_mesh
+	item.add_child(holder_mesh)
 	var shape := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = size
@@ -70,20 +99,70 @@ func label() -> String:
 	return KINDS[kind].label
 
 
+func is_heavy() -> bool:
+	return KINDS[kind].get("heavy", false)
+
+
+## Small enough for the belt.
+func is_small() -> bool:
+	return kind not in ["cheese", "match"] and not is_heavy()
+
+
+func lifted() -> bool:
+	return holder != null and (not is_heavy() or helper != null)
+
+
+## Something heavy only leaves the floor once both hands hold it.
 func grab(hand: Node3D) -> void:
+	stowed = false
+	if is_heavy() and holder != null and holder != hand:
+		helper = hand
+		freeze = true
+		return
 	if holder != null:
 		holder.call("lose_item")
 	holder = hand
-	freeze = true
+	freeze = not is_heavy()
 
 
 func release(velocity: Vector3) -> void:
+	for hand: Node3D in [holder, helper]:
+		if hand != null:
+			hand.call("lose_item")
 	holder = null
+	helper = null
+	stowed = false
 	freeze = false
-	linear_velocity = velocity.limit_length(9.0)
+	linear_velocity = velocity.limit_length(2.0 if is_heavy() else 9.0)
+
+
+## One bite. True when nothing is left.
+func bite() -> bool:
+	bites -= 1
+	_visual.scale = Vector3.ONE * lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
+	return bites <= 0
 
 
 func _physics_process(_dt: float) -> void:
-	if holder != null:
-		global_transform = holder.global_transform.translated_local(Vector3(0, 0, -0.12))
-
+	if holder == null:
+		return
+	if not is_heavy():
+		# In a hand it sits in front of the fist, in a slot it stands upright.
+		global_transform = holder.global_transform * (Transform3D(Basis(Vector3.RIGHT, PI / 2.0)) if stowed
+			else Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.12)))
+	elif helper != null:
+		var apart := helper.global_position - holder.global_position
+		if apart.length() > 1.5:
+			release(Vector3.ZERO)
+			return
+		var side := Vector3(apart.x, 0, apart.z)
+		var turn := Basis.looking_at(side.cross(Vector3.UP)) if side.length() > 0.05 else global_basis
+		global_transform = Transform3D(turn, holder.global_position + apart / 2.0)
+	else:
+		# With one hand it only drags along the floor.
+		var pull := holder.global_position - global_position
+		if pull.length() > 1.6:
+			release(Vector3.ZERO)
+			return
+		pull.y = 0.0
+		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * 3.0).limit_length(0.9)

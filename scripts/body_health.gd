@@ -22,6 +22,9 @@ const CLOT_TIME := [0.0, 60.0, 45.0]  # heavy clots down to light, light to none
 ## A full-speed stomp is over at once. Anything weaker leaves a few seconds.
 const INSTANT_FORCE := 300.0
 const ADRENALINE_TIME := 12.0
+const DIRTY_AFTER := [240.0, 60.0]  # seconds for a bare wound, standing or crawling
+const INFECTED_AFTER := 3600.0  # seconds for a filthy wound to kill
+const SICK_FROM := 0.15  # infection you can feel
 
 var hp: Array[float] = []
 var fractured: Array[bool] = []
@@ -29,6 +32,12 @@ var bleed: Array[int] = []
 var clot: Array[float] = []
 ## Parts under pressure (pinned) do not bleed until the weight comes off.
 var compressed: Array[bool] = []
+## Open wounds get dirty, dirt breeds infection, and infection gets worse every day.
+var wounded: Array[bool] = []
+var covered: Array[bool] = []
+var dirt: Array[float] = []
+var infection: Array[float] = []
+var on_the_floor := false  # crawling drags wounds through the dust
 var blood := BLOOD_MAX
 var stamina := 100.0
 var adrenaline := 0.0
@@ -47,6 +56,10 @@ func _init() -> void:
 		bleed.append(Bleed.NONE)
 		clot.append(0.0)
 		compressed.append(false)
+		wounded.append(false)
+		covered.append(false)
+		dirt.append(0.0)
+		infection.append(0.0)
 
 
 func is_crushed(part: int) -> bool:
@@ -105,6 +118,14 @@ func tick(dt: float) -> void:
 		clot[i] -= dt
 		if clot[i] <= 0.0:
 			_set_bleed(i, bleed[i] - 1, true)
+	for i in wounded.size():
+		if wounded[i] and not covered[i]:
+			dirt[i] = minf(1.0, dirt[i] + dt / DIRTY_AFTER[int(on_the_floor)])
+		if dirt[i] > 0.2 or infection[i] > SICK_FROM:
+			infection[i] += maxf(dirt[i], 0.4) * dt / INFECTED_AFTER
+			if infection[i] >= 1.0:
+				_die("an infected " + PART_NAMES[i])
+				return
 	if blood <= BLOOD_DEATH:
 		_die("blood loss after " + last_source)
 	elif not bleeding:
@@ -134,6 +155,7 @@ func can_grip(hand: int) -> bool:
 func max_stamina() -> float:
 	var chest := hp[Part.THORAX] / float(MAX_HP[Part.THORAX])
 	var out := 100.0 * lerpf(0.25, 1.0, chest) * clampf((blood - 1.5) / 2.0, 0.2, 1.0)
+	out *= lerpf(1.0, 0.35, fever())
 	for m: float in stamina_modifiers.values():
 		out *= m
 	return out
@@ -145,6 +167,11 @@ func use_stamina(amount: float) -> void:
 
 func rest(dt: float) -> void:
 	stamina = minf(max_stamina(), stamina + 15.0 * dt)
+
+
+## 0 to 1: how ill the worst infection makes you.
+func fever() -> float:
+	return clampf((infection.max() - SICK_FROM) / (1.0 - SICK_FROM), 0.0, 1.0)
 
 
 ## 0 to 1. Adrenaline hides it for a while after each hit.
@@ -162,35 +189,47 @@ func wheeze() -> float:
 	return clampf(1.0 - hp[Part.THORAX] / (MAX_HP[Part.THORAX] * 0.7), 0.0, 1.0)
 
 
-## Uses an item on the part that needs it most. Returns that part, or -1.
-func treat(kind: String) -> int:
-	var best := -1
-	var best_score := 0.0
-	for i in hp.size():
-		var score := 0.0
-		match kind:
-			"tissue":
-				score = float(bleed[i])
-			"thread":
-				if i >= Part.L_ARM:
-					score = float(bleed[i])
-			"match":
-				if i >= Part.L_ARM and (fractured[i] or is_crushed(i)):
-					# Legs first: walking again matters more than gripping.
-					score = 2.0 if i >= Part.L_LEG else 1.0
-		if score > best_score:
-			best_score = score
-			best = i
-	if best < 0:
+## How much this part would gain from an item. 0 means not at all.
+func need(kind: String, part: int) -> float:
+	match kind:
+		"tissue":
+			return bleed[part] + (0.5 if wounded[part] and not covered[part] else 0.0)
+		"thread":
+			return float(bleed[part]) if part >= Part.L_ARM else 0.0
+		"match":
+			if part >= Part.L_ARM and (fractured[part] or is_crushed(part)):
+				# Legs first: walking again matters more than gripping.
+				return 2.0 if part >= Part.L_LEG else 1.0
+		"water":
+			return dirt[part] if wounded[part] and dirt[part] > 0.1 else 0.0
+		"ointment":
+			return infection[part]
+	return 0.0
+
+
+## Uses an item on `part`, or on the part that needs it most. Returns that part, or -1.
+func treat(kind: String, part := -1) -> int:
+	var best := part
+	if part < 0:
+		for i in hp.size():
+			if need(kind, i) > (need(kind, best) if best >= 0 else 0.0):
+				best = i
+	if best < 0 or need(kind, best) <= 0.0:
 		return -1
 	match kind:
 		"tissue":
-			_set_bleed(best, bleed[best] - 1, true)
+			_set_bleed(best, maxi(0, bleed[best] - 1), true)
+			covered[best] = true
 		"thread":
 			_set_bleed(best, Bleed.NONE, true)
 		"match":
 			fractured[best] = false
 			hp[best] = maxf(hp[best], 15.0)
+		"water":
+			dirt[best] = 0.0
+		"ointment":
+			infection[best] = 0.0
+			dirt[best] = 0.0
 	return best
 
 
@@ -198,6 +237,12 @@ func treat(kind: String) -> int:
 func sleep() -> void:
 	for i in hp.size():
 		_set_bleed(i, Bleed.NONE, true)
+		if dirt[i] > 0.2:
+			infection[i] = minf(0.95, infection[i] + 0.2 * dirt[i])
+		elif infection[i] < SICK_FROM and hp[i] > 0.0:
+			wounded[i] = false
+			covered[i] = false
+			infection[i] = 0.0
 		if hp[i] > 0.0:
 			hp[i] = minf(MAX_HP[i], hp[i] + MAX_HP[i] * 0.35)
 	blood = minf(BLOOD_MAX, blood + 1.0)
@@ -205,13 +250,18 @@ func sleep() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"hp": hp, "fractured": fractured, "blood": blood}
+	return {"hp": hp, "fractured": fractured, "blood": blood, "wounded": wounded, "covered": covered,
+		"dirt": dirt, "infection": infection}
 
 
 func from_dict(d: Dictionary) -> void:
 	hp.assign(d.hp)
 	fractured.assign(d.fractured)
 	blood = d.blood
+	wounded.assign(d.get("wounded", wounded))
+	covered.assign(d.get("covered", covered))
+	dirt.assign(d.get("dirt", dirt))
+	infection.assign(d.get("infection", infection))
 
 
 func die_of(reason: String) -> void:
@@ -221,6 +271,9 @@ func die_of(reason: String) -> void:
 
 func _set_bleed(part: int, level: int, force := false) -> void:
 	if level > bleed[part] or force:
+		if level > bleed[part]:
+			wounded[part] = true
+			covered[part] = false
 		bleed[part] = level
 		clot[part] = CLOT_TIME[level]
 

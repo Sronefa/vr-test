@@ -9,7 +9,7 @@ signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM }
 
 static var K: float:
 	get: return Kitchen.K
@@ -57,6 +57,13 @@ var rng := RandomNumberGenerator.new()
 var enabled := false
 var sees_player := 0.0
 var captured_count := 0
+## What makes her different in every run. Rolled at the start, kept until the end.
+const PLAIN := {patience = 1.0, hearing = 1.0, sight = 1.0, pretend = 0.35, sneak = 0.4}
+var traits := PLAIN:
+	set(value):
+		traits = value
+		pretend_chance = value.pretend
+		sneak_chance = value.sneak
 ## Chance that she acts as if she had not seen you, and comes for you later.
 var pretend_chance := 0.35
 ## Where her words appear when her head is out of view, or INF for above her head.
@@ -90,6 +97,9 @@ var knows := false
 var _just_recognised := false
 var hungry := false
 var sleepy := false  # bedtime: she leaves the kitchen
+var dusty := false  # time to vacuum
+var _lane := 0
+var _nozzle: Node3D
 var peckish := false  # she comes down for a midnight snack
 var away := false
 var sneak_chance := 0.4  # to fake giving up, then come back on tiptoe
@@ -173,6 +183,7 @@ func reset(new_mode: Mode) -> void:
 	hungry = false
 	sleepy = false
 	peckish = false
+	dusty = false
 	_sneak_in = -1.0
 	_appear(FRIDGE)
 	crumbs.clear()
@@ -187,6 +198,15 @@ func reset(new_mode: Mode) -> void:
 	_path.clear()
 	_set_state(State.ROUTINE)
 	enabled = true
+
+
+func roll_traits() -> void:
+	# She has one favourite trick, and uses it far more than the other.
+	var trick := rng.randi() % 3
+	traits = {
+		patience = rng.randf_range(0.6, 1.6), hearing = rng.randf_range(0.8, 1.25), sight = rng.randf_range(0.85, 1.2),
+		pretend = 0.7 if trick == 0 else 0.2, sneak = 0.75 if trick == 1 else 0.25,
+	}
 
 
 ## Put her somewhere at once, for scenes such as the dollhouse.
@@ -214,9 +234,9 @@ func say(text: String, time := 3.0) -> void:
 
 
 func hear(pos: Vector3, loudness: float) -> void:
-	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB]:
+	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB, State.VACUUM]:
 		return
-	var reach := 110.0 * loudness
+	var reach := 110.0 * loudness * float(traits.hearing)
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
 		suspicion.hear(loudness * (1.0 - d / reach) + 0.05, pos)
@@ -314,7 +334,7 @@ func _think(dt: float) -> void:
 	sfx.set_loop(sfx.hum, humming, -8.0)
 	sfx.hum.global_position = body.eye()
 
-	sees_player = visibility() * alertness * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
+	sees_player = visibility() * alertness * float(traits.sight) * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
 	if hostile:
 		var before := suspicion.level
 		suspicion.see(sees_player, player.global_position, dt)
@@ -325,7 +345,7 @@ func _think(dt: float) -> void:
 		if _since_hunt > 0.0:
 			# Once she has lost the player she may look for one minute or for ten.
 			# An insect is only worth a short look.
-			_patience = 60.0 * pow(10.0, rng.randf()) if knows else rng.randf_range(10.0, 40.0)
+			_patience = float(traits.patience) * 60.0 * pow(10.0, rng.randf()) if knows else rng.randf_range(10.0, 40.0)
 		_since_hunt = 0.0
 		_lost_at = suspicion.last_known
 	else:
@@ -342,6 +362,7 @@ func _think(dt: float) -> void:
 		State.LEAVING: _leave(dt)
 		State.AWAY: _stay_away(dt)
 		State.SNACK: _snack(dt)
+		State.VACUUM: _vacuum(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -375,7 +396,7 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		_set_state(State.INVESTIGATE)
-	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK]:
+	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM]:
 		_set_state(State.INVESTIGATE)
 
 
@@ -385,7 +406,10 @@ func _set_state(s: State) -> void:
 	_repath = 0.0
 	if s not in [State.PEEK, State.REACH, State.GRAB, State.IDLE, State.NOTICED, State.CLEAN]:
 		_crouch_goal = 0.0
-	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK]:
+	if s != State.VACUUM and _nozzle != null:
+		_nozzle.visible = false
+		sfx.set_loop(sfx.motor, false)
+	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM]:
 		body.reach_point = null
 	if s == State.ROUTINE:
 		_path.clear()
@@ -407,9 +431,19 @@ func _routine(dt: float) -> void:
 		_meal = -1.0
 		_path = kitchen.path(body.ground, STAND)
 		say("Finally, food!")
+		kitchen.hot = 1.0  # she has just cooked
 		_set_state(State.MEAL)
 		return
+	if dusty and _swing_foot < 0:
+		dusty = false
+		_lane = 0
+		_path.clear()
+		say("Ugh, dust everywhere. Vacuum time~")
+		_set_state(State.VACUUM)
+		return
 	var spot: Dictionary = Kitchen.SPOTS[_spot]
+	if _spot == 1 and _path.is_empty():
+		kitchen.hot = minf(1.0, kitchen.hot + dt * 0.25)
 	if _path.is_empty():
 		_wait -= dt
 		_face(spot.look * K, dt)
@@ -790,6 +824,69 @@ func _snack(dt: float) -> void:
 		body.reach_point = null
 		say("...bed...")
 		_go_away()
+
+
+# --- Vacuuming ------------------------------------------------------------
+
+## Up and down the open floor. The motor drowns out every other sound, yours too.
+func _vacuum(dt: float) -> void:
+	const LANES := [Vector3(-30, 0, -10), Vector3(-6, 0, -11), Vector3(18, 0, -9), Vector3(30, 0, -4), Vector3(8, 0, -5),
+		Vector3(-12, 0, -4), Vector3(-30, 0, 2), Vector3(-10, 0, 8), Vector3(-26, 0, 13), Vector3(-10, 0, 20)]
+	if _nozzle == null:
+		_build_nozzle()
+	_nozzle.visible = true
+	sfx.set_loop(sfx.motor, true, 2.0)
+	if _path.is_empty():
+		if _lane >= LANES.size():
+			say("All clean.")
+			_set_state(State.ROUTINE)
+			return
+		_path = kitchen.path(body.ground, LANES[_lane] * K)
+		_lane += 1
+	_walk(dt, 6.0 * K)
+	var mouth := nozzle_mouth()
+	_nozzle.global_transform = Transform3D(Basis(Vector3.UP, body.yaw), mouth)
+	sfx.motor.global_position = mouth
+	body.reach_point = body.right_shoulder() + (_forward() * 5.0 - Vector3(0, 6.5, 0)) * K
+	body.look_at_point = mouth
+	var low := mouth + Vector3(0, 0.9 * K, 0)
+	var up: Vector3 = body.reach_point - low
+	var turn := Basis(Quaternion(Vector3.UP, up.normalized())) * Basis.from_scale(Vector3(1, up.length() / (14.0 * K), 1))
+	_nozzle.get_node("Tube").global_transform = Transform3D(turn, low + up / 2.0)
+	for c: Variant in crumbs.duplicate():
+		if is_instance_valid(c) and c.holder == null and c.global_position.distance_to(mouth) < 3.0 * K:
+			c.queue_free()
+			crumbs.erase(c)
+
+
+func nozzle_mouth() -> Vector3:
+	return body.ground + (_forward() * 9.0 + _forward().cross(Vector3.UP) * 2.0) * K
+
+
+## Which way the air drags something at `pos`, in metres a second.
+func suction(pos: Vector3) -> Vector3:
+	if state != State.VACUUM or away or pos.x < -Kitchen.HALF_X or pos.y > 3.0 * K:
+		return Vector3.ZERO
+	var d := (nozzle_mouth() - pos) * Vector3(1, 0, 1)
+	var power := clampf(1.0 - d.length() / (9.0 * K), 0.0, 1.0)
+	return d.normalized() * power * power * (4.0 if kitchen.is_covered(pos) else 9.0)
+
+
+func _build_nozzle() -> void:
+	_nozzle = Node3D.new()
+	add_child(_nozzle)
+	var red := Toon.mat(Color("e04a5a"), 0.02 * K)
+	var dark := Toon.mat(Color("2b2d3c"), 0.02 * K)
+	var head_ := Toon.box(Vector3(5.5, 1.0, 2.2) * K, red)
+	head_.position.y = 0.75 * K
+	_nozzle.add_child(head_)
+	var gap := Toon.box(Vector3(5.0, 0.5, 0.3) * K, dark)
+	gap.position = Vector3(0, 0.35, -1.0) * K
+	_nozzle.add_child(gap)
+	# The tube runs to her hand, see _vacuum().
+	var tube := Toon.cylinder(0.35 * K, 14.0 * K, dark)
+	tube.name = "Tube"
+	_nozzle.add_child(tube)
 
 
 # --- Meals ----------------------------------------------------------------

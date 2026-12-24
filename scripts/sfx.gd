@@ -12,6 +12,7 @@ var _filter := AudioEffectLowPassFilter.new()
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
+var motor := AudioStreamPlayer3D.new()  # the vacuum cleaner
 var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it stops
 
 
@@ -31,6 +32,8 @@ func _ready() -> void:
 		"breath": _synth(2.4, func(t: float) -> float:
 			return rng.randf_range(-0.5, 0.5) * pow(absf(sin(PI * t / 1.2)), 2.0) * (1.0 if t < 1.2 else 0.6), true),
 		"hum": _synth(4.0, _hum, true),
+		"motor": _synth(1.0, func(t: float) -> float:
+			return rng.randf_range(-0.35, 0.35) + 0.3 * sin(TAU * 120.0 * t) + 0.15 * sin(TAU * 240.0 * t) + 0.1 * sin(TAU * 1130.0 * t), true),
 		"room": _synth(2.0, func(t: float) -> float:
 			var tick := exp(-90.0 * fmod(t, 1.0)) * sin(TAU * (2100.0 if t < 1.0 else 1700.0) * t) * 0.35
 			return sin(TAU * 50.0 * t) * 0.22 + sin(TAU * 100.0 * t) * 0.12 + tick, true),
@@ -47,9 +50,11 @@ func _ready() -> void:
 	breath.stream = sounds.breath
 	hum.stream = sounds.hum
 	room.stream = sounds.room
+	motor.stream = sounds.motor
+	motor.unit_size = 16.0 * Kitchen.K
 	hum.unit_size = 14.0 * Kitchen.K
 	hum.volume_db = -8.0
-	for p: Node in [heart, breath, hum, room]:
+	for p: Node in [heart, breath, hum, room, motor]:
 		add_child(p)
 
 

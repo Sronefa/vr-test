@@ -56,6 +56,7 @@ func _rules() -> void:
 	h.fall(5.0)
 	check(h.hp[P.L_LEG] == 65.0, "a small drop is harmless")
 
+	_infection()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	check(_pin(true, rng, 1.0, 0.7) == PinState.Outcome.ESCAPED, "pulling hard slips out")
@@ -143,6 +144,7 @@ func fresh(mode: int, pos: Vector3) -> void:
 	game.to_menu()
 	await wait(0.1)
 	game.start(mode)
+	game.friend.traits = Friend.PLAIN
 	game.friend.enabled = false
 	game.friend.stage(Vector3(32, 0, 22) * Kitchen.K, Vector3(40, 0, 22) * Kitchen.K, 0.0)
 	game.player.global_position = pos
@@ -153,7 +155,7 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give "a", "b" or "c" after -- to run one part, so they can run side by side.
+	# Give "a", "b", "c" or "d" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	if part in ["", "a"]:
 		await _harm()
@@ -161,6 +163,8 @@ func _run_scene() -> void:
 		await _life()
 	if part in ["", "c"]:
 		await _sizes()
+	if part in ["", "d"]:
+		await _gear()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -576,3 +580,192 @@ func _pull_up(pl: Player, i: int) -> void:
 			return
 		h.position.y -= 0.02
 		await physics_frame
+
+
+func _days(h: BodyHealth, days: float) -> void:
+	for i in int(days * Needs.DAY):
+		h.tick(1.0)
+
+
+func _infection() -> void:
+	var h := BodyHealth.new()
+	h.damage(P.L_LEG, 30.0, "a cut")
+	h._set_bleed(P.L_LEG, BodyHealth.Bleed.LIGHT, true)
+	h.treat("tissue", P.L_LEG)
+	_days(h, 1.0)
+	check(not h.dead and h.infection[P.L_LEG] == 0.0, "a wound wrapped at once stays clean")
+	h = BodyHealth.new()
+	h._set_bleed(P.R_ARM, BodyHealth.Bleed.LIGHT, true)
+	h.treat("thread", P.R_ARM)
+	_days(h, 0.7)
+	var first := h.max_stamina()
+	_days(h, 0.7)
+	check(not h.dead and h.fever() > 0.1 and h.max_stamina() < first, "a bare wound festers and weakens you day by day")
+	var cured := BodyHealth.new()
+	cured.from_dict(h.to_dict())
+	_days(h, 3.0)
+	check(h.dead and "infected" in h.cause, "left alone, an infection kills")
+	check(cured.treat("ointment") == P.R_ARM and cured.fever() == 0.0, "ointment cures it")
+
+
+## Brings a hand to a place, over and over, so it stays there while the body moves.
+func _hold(pl: Player, i: int, at: Vector3, seconds: float, rub := 0.0) -> void:
+	for n in int(seconds * 72):
+		pl.hands[i].global_position = at + Vector3(0, sin(n * 0.35) * rub, 0)
+		await physics_frame
+
+
+func _take(pl: Player, i: int, kind: String) -> Item:
+	pl.hands[i].forced_grip = false
+	await _hold(pl, i, pl.hands[i].global_position, 0.05)
+	var item: Item = game._add_item(kind, pl.hands[i].global_position)
+	pl.hands[i].forced_grip = true
+	await _hold(pl, i, pl.hands[i].global_position, 0.1)
+	return item
+
+
+## Carrying, first aid by hand and what the house does to you.
+func _gear() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var open := Vector3(-28, 0.05, 0)
+
+	# Belt and bag.
+	await fresh(Friend.Mode.HUNTER, open)
+	pl.flat = false  # drive the hands directly
+	for h in pl.hands:
+		h.global_position = pl.head() + pl.facing() * 0.4 + Vector3(-0.25 + 0.5 * h.index, -0.4, 0)
+	var thread: Item = await _take(pl, 0, "thread")
+	check(pl.hands[0].item == thread, "a hand picks up a thread")
+	await _hold(pl, 0, pl.carry.slots[0].global_position, 0.1)
+	pl.hands[0].forced_grip = false
+	await wait(0.2)
+	check(pl.carry.slots[0].item == thread and pl.hands[0].item == null, "let go at the hip: it hangs on the belt")
+	pl.global_position += Vector3(3, 0, 0)
+	await wait(0.2)
+	check(thread.global_position.distance_to(pl.carry.slots[0].global_position) < 0.2, "and comes along")
+	await _hold(pl, 0, pl.carry.slots[0].global_position, 0.05)
+	pl.hands[0].forced_grip = true
+	await wait(0.1)
+	check(pl.hands[0].item == thread and pl.carry.slots[0].item == null, "and can be taken again")
+	pl.hands[1].global_position = pl.head() + pl.facing() * 0.5
+	await _take(pl, 1, "tissue")
+	for n in 72 * 2:
+		pl.hands[0].global_position = pl.head() + pl.facing() * 0.5 + Vector3(-0.05, -0.2, 0)
+		pl.hands[1].global_position = pl.head() + pl.facing() * 0.5 + Vector3(0.05, -0.2, 0)
+		await physics_frame
+	check(pl.carry.has_bag and pl.hands[0].item == null and pl.hands[1].item == null, "tissue and thread held together become a bag")
+	pl.hands[1].global_position = pl.head() + pl.facing() * 0.5
+	var stick := await _take(pl, 1, "match")
+	await _hold(pl, 1, pl.carry.slots[Carry.BELT + 1].global_position, 0.1)
+	pl.hands[1].forced_grip = false
+	await wait(0.2)
+	check(stick.stowed, "a match fits in the bag over your shoulder")
+
+	# Saved with the run.
+	game._save_run()
+	game.to_menu()
+	await wait(0.1)
+	game.resume()
+	await wait(0.2)
+	check(pl.carry.has_bag and pl.carry.to_dict().kinds.count("match") == 1, "the bag and what is in it are saved")
+
+	# Big food.
+	await fresh(Friend.Mode.HUNTER, open)
+	check(not pl.carry.has_bag, "a new run starts without a bag")
+	var front := pl.head() + pl.facing() * 0.5 - Vector3(0, 0.5, 0)
+	pl.hands[0].global_position = front + Vector3(-0.2, 0, 0)
+	pl.hands[1].global_position = front + Vector3(0.2, 0, 0)
+	var grape: Item = await _take(pl, 0, "grape")
+	check(not grape.lifted(), "one hand cannot lift a grape")
+	grape.global_position = front
+	for h in pl.hands:
+		h.forced_grip = true
+	await wait(0.2)
+	check(grape.lifted() and pl.hauling(), "two hands can")
+	pl.needs.level.food = 20.0
+	var before: float = pl.needs.level.food
+	for n in 72 * 6:
+		for h in pl.hands:
+			h.global_position = pl.head() + pl.facing() * 0.3 + Vector3(-0.2 + 0.4 * h.index, -0.1, 0)
+		await physics_frame
+	check(pl.needs.level.food > before + 10.0, "and it is eaten in several bites (%d left)" % (grape.bites if is_instance_valid(grape) else 0))
+
+	# First aid.
+	await fresh(Friend.Mode.HUNTER, open)
+	pl.health.hp[P.L_LEG] = 0.0
+	pl.health.fractured[P.L_LEG] = true
+	pl.health._set_bleed(P.R_LEG, BodyHealth.Bleed.LIGHT, true)
+	await wait(0.2)
+	pl.hands[0].global_position = pl.head() + pl.facing() * 0.5
+	await _take(pl, 0, "tissue")
+	var limb: PackedVector3Array = pl.body_points()[P.R_LEG]
+	var at := (limb[0] + limb[1]) / 2.0
+	await _hold(pl, 0, at, 0.5)
+	check(pl.health.bleed[P.R_LEG] > 0, "holding a tissue on a wound is not enough")
+	await _hold(pl, 0, at, 2.5, 0.1)
+	check(pl.health.bleed[P.R_LEG] == 0 and pl.health.covered[P.R_LEG], "wrapping it stops the blood")
+	pl.hands[0].global_position = pl.head() + pl.facing() * 0.5
+	await _take(pl, 0, "match")
+	limb = pl.body_points()[P.L_LEG]
+	await _hold(pl, 0, (limb[0] + limb[1]) / 2.0, 4.5)
+	check(not pl.health.fractured[P.L_LEG], "a match held still sets the bone")
+
+	# Wet floor.
+	await fresh(Friend.Mode.HUNTER, open)
+	k.spill(open, 6.0, 0.9, 5.0, Color.WHITE)
+	await wait(0.1)
+	check(pl.slick > 0.8, "a puddle is slippery")
+	pl.velocity = Vector3(Player.SPRINT, 0, 0)
+	await wait(0.6)
+	check(pl.prone, "running over it ends on your back")
+	await wait(5.0)
+	check(k.slick_at(open) == 0.0, "it dries")
+
+	# Hot hob.
+	await fresh(Friend.Mode.HUNTER, Vector3(2, 18.4, -24) * Kitchen.K)
+	k.hot = 1.0
+	await wait(1.0)
+	check(pl.health.hp[P.L_LEG] < 65.0, "the hob burns your feet while she cooks")
+	k.hot = 0.0
+	var hp: float = pl.health.hp[P.L_LEG]
+	await wait(1.0)
+	check(pl.health.hp[P.L_LEG] == hp, "and is harmless when cold")
+
+	# The vacuum cleaner.
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.dusty = true
+	await wait(3.0)
+	check(fr.state == Friend.State.VACUUM and game.sfx.motor.playing, "she starts to vacuum")
+	fr.suspicion.value = 0.0
+	fr.hear(pl.global_position, 1.0)
+	check(fr.suspicion.value == 0.0, "the motor covers your noise")
+	check(fr.suction(pl.global_position) == Vector3.ZERO, "the mouse hole is safe from it")
+	var mouth := fr.nozzle_mouth()
+	pl.global_position = Vector3(mouth.x, 0.05, mouth.z) + fr._forward() * 4.0 * Kitchen.K
+	await wait(0.1)
+	check(pl.push.length() > 1.0, "near the nozzle the air drags you (%.1f m/s)" % pl.push.length())
+	var t := 0.0
+	while t < 10.0 and not pl.health.dead:
+		await physics_frame
+		t += 1.0 / 72
+	check(pl.health.dead and pl.health.cause == "the vacuum cleaner", "and standing in its way kills")
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.dusty = true
+	t = 0.0
+	await wait(1.0)
+	while t < 170.0 and fr.state == Friend.State.VACUUM:
+		await physics_frame
+		t += 1.0 / 72
+	check(t > 20.0 and fr.state == Friend.State.ROUTINE and not game.sfx.motor.playing, "she finishes the floor and stops (%.0f s)" % t)
+
+	# Every run she is someone else.
+	var seen := {}
+	for i in 12:
+		fr.roll_traits()
+		seen[fr.traits.patience] = true
+	check(seen.size() == 12 and fr.pretend_chance == fr.traits.pretend, "her character changes with every run")
+	pl.flat = true

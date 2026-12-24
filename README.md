@@ -37,6 +37,14 @@ Git ignores the `models` folder. Keep downloaded models out of this repository, 
 
 Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and 8.5 cm. Each size has its own record. The size is one number, `Kitchen.size_cm`, and the room, her body, distances and sounds all follow from it. Add more to `SIZES` in `scripts/game.gd`.
 
+## Dangers of the house
+
+- Bare wounds get dirty, faster when you crawl. A dirty wound gets infected, and that gets worse every day. Rinse it with a water drop and cover it with tissue. Once you are ill, only the ointment on the worktop helps.
+- Every other day she vacuums the open floor. The motor hides your noise, but the nozzle kills. Get under something.
+- Spilled water and oil are slippery. Running over them ends in a fall.
+- The hob and the oven door are hot around meals, and the towel hangs over the oven.
+- Her patience, hearing, sight and favourite trick are rolled for every run (`Friend.roll_traits()`).
+
 ## Controls
 
 | | Headset | Keyboard and mouse (quick checks on a PC) |
@@ -49,7 +57,10 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | Eat and drink | Hold it to your mouth | Hold E |
 | Keep quiet when out of breath, or halve a smell | Empty hand over your mouth | Q |
 | Sleep (this saves) | Lie still in the mouse hole when tired or in the evening | Same |
-| Use first aid | Hold it to your chest and let go | Hold E while letting go |
+| Use first aid | Wrap tissue or thread around the wound, rub water over it, hold a match still on a broken limb | Hold E |
+| Belt (two small things) | Let go of them at your hip, grip there to take them | - |
+| Make a bag (four things) | Hold a tissue and a thread together, then use it over your shoulder | Hold E with both |
+| Carry a grape or biscuit | Grip it with both hands | Both mouse buttons |
 | Pull free when pinned | Yank your hands | Shake the mouse |
 | Restart after an ending | A | R |
 
@@ -59,6 +70,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 |---|---|
 | `scripts/game.gd` | Rounds, menu, endings |
 | `scripts/body_health.gd` | Health per body part, bleeding, splints |
+| `scripts/carry.gd` | The belt and the bag |
 | `scripts/needs.gd` | Hunger, thirst, sleep and the length of a day |
 | `scripts/mind.gd` | Smell, the broken mind and blackouts |
 | `scripts/footprint.gd` | Which body parts are under her foot |
@@ -81,7 +93,7 @@ godot --headless --import
 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 ```
 
-Add `-- a`, `-- b` or `-- c` to run one part. The parts can run at the same time.
+Add `-- a`, `-- b`, `-- c` or `-- d` to run one part. The parts can run at the same time.
 
 ## Pico notes
 

@@ -45,6 +45,10 @@ const SPOTS := [
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
+var hot := 0.0  # the hob and the oven: 1 while she cooks
+var _slicks: Array[Dictionary] = []
+var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
+var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
@@ -65,6 +69,9 @@ func _ready() -> void:
 	_build_details()
 	_scatter_specks()
 	_merge_meshes()
+	# Under the sink it is always wet, and there is a smear of oil beside the hob.
+	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
+	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))
 	_paint_floor()
 	_build_dollhouse()
 	_build_grid()
@@ -79,6 +86,7 @@ func supply_spawns() -> Array:
 		["match", Vector3(-12, 0, -20) * K + Vector3(0, 0.4, 0)],
 		["match", Vector3(-39.5, 0, 24) * K + Vector3(0, 0.4, 0)],
 		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
+		["ointment", Vector3(-36, 18, -21) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 	]
 
@@ -102,6 +110,74 @@ func water_spots() -> Array:
 			Vector3(-39.4, 0, -4)]:
 		out.append(p * K + Vector3(0, 0.4, 0))
 	return out
+
+
+## 0 dry, 1 like ice, at a spot on the floor or on the worktop.
+func slick_at(p: Vector3) -> float:
+	for s: Dictionary in _slicks:
+		if absf(p.y - s.pos.y) < 1.0 and Vector2(p.x - s.pos.x, p.z - s.pos.z).length() < s.radius:
+			return s.slip
+	return 0.0
+
+
+## Something wet on the floor that dries after `seconds`, or never if that is INF.
+func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Color) -> void:
+	var pool := Node3D.new()
+	add_child(pool)
+	pool.position = pos + Vector3(0, 0.02, 0)
+	# A few overlapping rounds with a darker rim, and window light on the surface.
+	var rim := Toon.mat(color.darkened(0.25))
+	var fill := Toon.mat(color)
+	var shine := Toon.mat(color.lerp(Color.WHITE, 0.75))
+	for i in 7:
+		var a := i * TAU / 6.0
+		var middle := i == 6
+		var size := radius * (0.72 if middle else 0.34 + 0.09 * sin(i * 2.4 + pos.x))
+		var at := Vector3.ZERO if middle else Vector3(cos(a), 0, sin(a)) * radius * 0.6
+		for layer in 2:
+			var disc := Toon.cylinder(size + radius * 0.05 * (1 - layer), 0.03, fill if layer == 1 else rim)
+			disc.position = at + Vector3(0, 0.012 * layer, 0)
+			pool.add_child(disc)
+	for i in 3:
+		var glint := Toon.cylinder(radius * (0.2 - 0.05 * i), 0.03, shine)
+		glint.scale.z = 0.35
+		glint.position = Vector3(-0.3 + 0.32 * i, 0, -0.3 + 0.25 * i) * radius + Vector3(0, 0.024, 0)
+		glint.rotation.y = 0.5
+		pool.add_child(glint)
+	_slicks.append({pos = pos, radius = radius, slip = slip, left = seconds, node = pool})
+
+
+## Cold hob and dry floor, for a new run.
+func settle() -> void:
+	hot = 0.0
+	for s: Dictionary in _slicks:
+		s.left = minf(s.left, 0.0) if s.left != INF else INF
+	dry(0.0)
+
+
+func dry(dt: float) -> void:
+	for s: Dictionary in _slicks.duplicate():
+		s.left -= dt
+		if s.left < 20.0:
+			s.node.scale = Vector3.ONE * maxf(0.05, s.left / 20.0)
+		if s.left <= 0.0:
+			s.node.queue_free()
+			_slicks.erase(s)
+	hot = move_toward(hot, 0.0, dt / 90.0)
+	_ring.set_shader_parameter("color", Color("7d4a4a").lerp(Color("ff5a2a"), hot))
+	_oven.set_shader_parameter("color", Color("23253a").lerp(Color("e8722a"), hot))
+
+
+## 0 to 1: rings on the hob, and the oven door behind the towel.
+func heat_at(p: Vector3) -> float:
+	if hot <= 0.1:
+		return 0.0
+	for x: float in [2.0, 6.0]:
+		if p.y > COUNTER_TOP - 0.5 and p.y < COUNTER_TOP + 3.0 and Vector2(p.x - x * K, p.z + 24.0 * K).length() < 1.9 * K:
+			return hot
+	if absf(p.x - 4.0 * K) < 3.4 * K and absf(p.z - COUNTER_FRONT * K) < 1.6 and p.y > 3.0 * K and p.y < 14.5 * K:
+		return hot * 0.45
+	return 0.0
 
 
 ## True when furniture protects this spot from her feet.
@@ -488,14 +564,14 @@ func _build_details() -> void:
 			deco(Toon.bevel(Vector3(0.7, 11, 0.15), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(x + side * 4.3, 8.6, COUNTER_FRONT + 0.15))
 			deco(Toon.bevel(Vector3(9.3, 0.7, 0.15), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(x, 8.6 + side * 5.2, COUNTER_FRONT + 0.15))
 	# Oven window and knobs.
-	deco(Toon.bevel(Vector3(6, 6, 0.15), Toon.room(Toon.Kind.METAL, Color("23253a"))), Vector3(4, 8, COUNTER_FRONT + 0.05))
+	deco(Toon.bevel(Vector3(6, 6, 0.15), _oven), Vector3(4, 8, COUNTER_FRONT + 0.05))
 	for i in 4:
 		var knob := Toon.cylinder(0.35, 0.4, steel)
 		knob.rotation.x = PI / 2.0
 		deco(knob, Vector3(1.6 + 1.6 * i, 16.0, COUNTER_FRONT + 0.2))
 	# Rings on the hob, and a kettle.
 	for x: float in [2.0, 6.0]:
-		deco(Toon.cylinder(1.0, 0.1, Toon.room(Toon.Kind.METAL, Color("7d4a4a"))), Vector3(x, 18.13, -24))
+		deco(Toon.cylinder(1.0, 0.1, _ring), Vector3(x, 18.13, -24))
 	# Tap over the sink.
 	deco(Toon.cylinder(0.35, 5, steel), Vector3(-20, 22.5, -28))
 	deco(Toon.bevel(Vector3(0.6, 0.6, 4), steel), Vector3(-20, 25, -26.3))

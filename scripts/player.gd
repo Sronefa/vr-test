@@ -7,6 +7,7 @@ signal noise(pos: Vector3, loudness: float)
 signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
+signal hinted(text: String)
 
 const EYE_PRONE := 0.35
 const WALK := 2.2
@@ -33,6 +34,11 @@ var needs := Needs.new()
 var mind := Mind.new()
 var smell_from := Vector3.INF  # what a broken mind can't walk away from
 var still_time := 0.0  # how long the player has been lying still
+var carry := Carry.new()
+var slick := 0.0  # how slippery the floor is here, set by the game
+var push := Vector3.ZERO  # air dragging you along, set by the game
+var _aid := [0.0, 0.0]  # how far each hand is with bandaging
+var _slipping := 0.0
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -87,6 +93,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 			h.position = Vector3(-0.25 + 0.5 * i, 1.3, -0.4)
 		else:
 			h.button_pressed.connect(_on_button.bind(i))
+	add_child(carry)
 	_build_body()
 	rig = Rig.find("player")
 	model_error = Rig.last_error
@@ -109,6 +116,10 @@ func reset(pos: Vector3, yaw: float) -> void:
 	air = AIR
 	_gasping = false
 	_eating = 0.0
+	_aid = [0.0, 0.0]
+	slick = 0.0
+	push = Vector3.ZERO
+	carry.clear()
 	global_position = pos
 	velocity = Vector3.ZERO
 	_fall_speed = 0.0
@@ -236,7 +247,11 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 	if not active:
 		return
+	carry.follow(head(), prone_dir if prone else facing(), global_position.y, prone)
+	health.on_the_floor = prone
 	_update_grips()
+	_craft(dt)
+	_first_aid(dt)
 	_eat(dt)
 	_breathe(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
@@ -332,12 +347,18 @@ func _walk(dt: float) -> void:
 		speed = SPRINT
 		step_noise = 0.5
 		health.use_stamina(9.0 * dt)
+	if speed == SPRINT and hauling():
+		speed = WALK
+	if hauling():
+		speed *= 0.55
 	if speed < SPRINT:
 		health.rest(dt)
 	var grounded := is_on_floor()
-	if grounded:
-		velocity.x = dir.x * speed
-		velocity.z = dir.z * speed
+	if grounded and slick > 0.0:
+		_slide(dir * speed, dt)
+	elif grounded:
+		velocity.x = dir.x * speed + push.x
+		velocity.z = dir.z * speed + push.z
 	else:
 		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
 		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)
@@ -356,6 +377,26 @@ func _walk(dt: float) -> void:
 		if _step_distance > 0.8:
 			_step_distance = 0.0
 			noise.emit(global_position, step_noise)
+
+
+## No grip underfoot: you keep going the way you were, and running ends on your back.
+func _slide(want: Vector3, dt: float) -> void:
+	var grip := lerpf(14.0, 1.2, slick)
+	velocity.x = move_toward(velocity.x, want.x + push.x, grip * dt)
+	velocity.z = move_toward(velocity.z, want.z + push.z, grip * dt)
+	_slipping = _slipping + dt if not prone and Vector2(velocity.x, velocity.z).length() > WALK * 1.4 else 0.0
+	if _slipping > 0.35:
+		_slipping = 0.0
+		_blink = 0.8
+		_set_prone(true, facing())
+		health.damage(BodyHealth.Part.STOMACH, 6.0, "a slip")
+		noise.emit(global_position, 0.35)
+		sfx.play("slap", global_position, -2.0, 0.8)
+
+
+## Both arms are full.
+func hauling() -> bool:
+	return hands[0].item != null and hands[0].item == hands[1].item
 
 
 func _land(speed: float) -> void:
@@ -484,25 +525,80 @@ func _release(h: Hand) -> void:
 	if was_climbing and hands[1 - h.index].climbing == null:
 		velocity = velocity.limit_length(3.5)
 	if h.item != null:
-		if _near_body(h) and not h.item.is_food():
-			var kind := h.item.kind
-			var part := health.treat(kind)
-			if part >= 0:
-				h.drop(Vector3.ZERO).queue_free()
-				h.buzz(0.7, 0.2)
-				treated.emit(kind, part)
-				return
+		if carry.stow(h.item, h.global_position):
+			h.item = null
+			h.buzz(0.5, 0.08)
+			sfx.play("pop", h.global_position, -10.0, 0.6)
+			return
 		h.drop(origin.global_basis * h.velocity + velocity)
 
 
-## Pressing first aid against your own torso uses it.
-func _near_body(h: Hand) -> bool:
-	if flat:
-		return Input.is_key_pressed(KEY_E)
-	var chest := head() + Vector3(0, -0.4, 0)
-	if prone:
-		chest = head() - prone_dir * 0.3 - Vector3(0, 0.15, 0)
-	return h.global_position.distance_to(chest) < 0.33
+func _craft(dt: float) -> void:
+	var a := hands[0].item
+	var b := hands[1].item
+	var together := Input.is_key_pressed(KEY_E) if flat \
+		else hands[0].global_position.distance_to(hands[1].global_position) < 0.25
+	if carry.craft(a, b, together, dt):
+		for h in hands:
+			h.drop(Vector3.ZERO).queue_free()
+			h.buzz(0.7, 0.2)
+		sfx.play("pop", head(), -4.0, 0.5)
+		hinted.emit("A bag! Reach over your shoulder to use it.")
+
+
+## Wrapping, tying and rinsing take movement around the wound. Setting a bone takes
+## a steady hold, and is quicker with both hands on the limb.
+func _first_aid(dt: float) -> void:
+	for h in hands:
+		var part := _wound_at(h) if h.item != null and not carry.crafting() else -1
+		if part < 0:
+			_aid[h.index] = maxf(0.0, _aid[h.index] - dt)
+			continue
+		var kind := h.item.kind
+		var before: float = _aid[h.index]
+		if flat:
+			_aid[h.index] += dt / 1.5
+		elif kind == "match":
+			var steady := h.velocity.length() < 0.35
+			var helped := _gap_to(part, hands[1 - h.index].global_position) < 0.35
+			_aid[h.index] += dt / (1.5 if helped else 3.5) if steady else 0.0
+		else:
+			_aid[h.index] += h.velocity.length() * dt / 1.1
+		if before <= 0.0:
+			hinted.emit({"match": "Hold it still against your %s", "water": "Rub it over your %s"}.get(kind, "Wrap it around your %s") % BodyHealth.PART_NAMES[part])
+		if floorf(before * 5.0) != floorf(_aid[h.index] * 5.0):
+			h.buzz(0.35, 0.05)
+			sfx.play("slap", h.global_position, -18.0, 1.6)
+		if _aid[h.index] >= 1.0:
+			_aid[h.index] = 0.0
+			health.treat(kind, part)
+			h.drop(Vector3.ZERO).queue_free()
+			h.buzz(0.7, 0.2)
+			treated.emit(kind, part)
+
+
+## The body part next to this hand that its item can help, or -1.
+func _wound_at(h: Hand) -> int:
+	var best := -1
+	var near := 0.3
+	for part in BodyHealth.Part.size():
+		if part == BodyHealth.Part.L_ARM + h.index or health.need(h.item.kind, part) <= 0.0:
+			continue  # a hand can't reach its own arm
+		var gap := _gap_to(part, h.global_position)
+		if flat:
+			gap = 0.1 if Input.is_key_pressed(KEY_E) else INF
+		if gap < near:
+			near = gap
+			best = part
+	return best
+
+
+func _gap_to(part: int, pos: Vector3) -> float:
+	var points: PackedVector3Array = body_points()[part]
+	var best := INF
+	for i in points.size() - 1:
+		best = minf(best, pos.distance_to(Geometry3D.get_closest_point_to_segment(pos, points[i], points[i + 1])))
+	return best
 
 
 ## Out of breath, you pant, and she can hear it. A hand over your mouth keeps
@@ -537,16 +633,17 @@ func _breathe(dt: float) -> void:
 ## Hold food or water to your mouth for a moment.
 func _eat(dt: float) -> void:
 	for h in hands:
-		if h.item == null or not h.item.is_food():
+		if h.item == null or not h.item.is_food() or not h.item.lifted() or _aid[h.index] > 0.0:
 			continue
 		var at_mouth := Input.is_key_pressed(KEY_E) if flat \
-			else h.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < 0.27
+			else h.item.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < (0.6 if h.item.is_heavy() else 0.27)
 		if at_mouth:
 			_eating += dt
 			if _eating > 0.6:
 				_eating = 0.0
 				var kind := h.item.kind
-				h.drop(Vector3.ZERO).queue_free()
+				if h.item.bite():
+					h.drop(Vector3.ZERO).queue_free()
 				h.buzz(0.4, 0.1)
 				sfx.play("pop", head(), -4.0, 0.7)
 				consumed.emit(kind)
@@ -637,6 +734,7 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
 	fx.set_layer("thirst", clampf(1.0 - needs.level.water / 25.0, 0.0, 1.0) * 0.35, Color(0.35, 0.25, 0.1))
 	fx.set_layer("sick", 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.002) if needs.sick > 0.0 else 0.0, Color(0.2, 0.3, 0.05))
+	fx.set_layer("fever", health.fever() * (0.4 + 0.1 * sin(Time.get_ticks_msec() * 0.0015)), Color(0.4, 0.12, 0.02))
 	fx.set_layer("failing", clampf(needs.failing / Needs.DESPERATE, 0.0, 1.0) * 0.7)
 	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
 		_blink = 1.6  # nodding off
@@ -772,6 +870,8 @@ func update_wrist() -> void:
 		var c := Color("d02040").lerp(Color("55e08a"), share) if share > 0.0 else Color("241018")
 		if health.bleed[i] > 0 and Time.get_ticks_msec() % 600 < 300:
 			c = Color("ff1030")
+		elif health.infection[i] > BodyHealth.SICK_FROM and Time.get_ticks_msec() % 1600 < 800:
+			c = Color("9ad02a")
 		elif health.fractured[i] and Time.get_ticks_msec() % 1200 < 400:
 			c = Color("ffd23f")
 		(_wrist[i].material_override as StandardMaterial3D).albedo_color = c

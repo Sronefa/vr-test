@@ -11,6 +11,8 @@ const SAVE := "user://run.cfg"
 const MEALS := [0.04, 0.3, 0.6]
 const BEDTIME := 0.8
 const SNACK := 0.9
+const VACUUM := 0.45  # every other day
+const SPILL := 0.36
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
 	{mode = Friend.Mode.HUNTER, name = "MEAN", note = "If she sees you,\nrun", color = Color("ff5470")},
@@ -70,9 +72,10 @@ func _ready() -> void:
 	player.treated.connect(func(kind: String, part: int) -> void:
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
 	player.consumed.connect(_on_consumed)
+	player.hinted.connect(hint)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
-	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("crumb", pos)))
+	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("biscuit" if randf() < 0.1 else "crumb", pos)))
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
 		best = record.get_value("best", _record_key(), 0)
@@ -140,6 +143,8 @@ func start(mode: Friend.Mode) -> void:
 	_menu.visible = false
 	player.active = true
 	player.health.died.connect(_on_died)
+	kitchen.settle()
+	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
 
@@ -159,6 +164,9 @@ func _physics_process(dt: float) -> void:
 			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
 			player.health.stamina_modifiers["needs"] = player.needs.strength()
 			_smell(dt)
+			_hazards(dt)
+			if player.health.dead:
+				return
 			if player.needs.dying():
 				player.health.die_of(player.needs.failing_from)
 				return
@@ -169,6 +177,10 @@ func _physics_process(dt: float) -> void:
 				friend.sleepy = true
 			if _reaches(SNACK, dt):
 				friend.peckish = true
+			if day % 2 == 0 and _reaches(VACUUM, dt):
+				friend.dusty = true
+			if _reaches(SPILL, dt):
+				kitchen.spill(Vector3(randf_range(-28.0, -12.0), 0, randf_range(-14.0, -9.0)) * Kitchen.K, 3.0 * Kitchen.K, 0.85, 260.0, Color("bfe9ff"))
 			clock += dt
 			_set_daylight()
 			_check_sleep()
@@ -235,7 +247,9 @@ func _lay_out_food() -> void:
 	# when she eats.
 	for i in 3:
 		_add_item("stale" if i < 2 else "sugar", poor[i])
-	_add_item("cheese", rich[randi() % rich.size()])
+	rich.shuffle()
+	_add_item("cheese", rich[0])
+	_add_item("grape", rich[1])
 	for p: Vector3 in kitchen.water_spots():
 		_add_item("water", p)
 
@@ -245,7 +259,7 @@ func _on_consumed(kind: String) -> void:
 	if player.needs.risk(kind, randf()):
 		hint("That was rotten. Your stomach turns.", 4.0)
 		return
-	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky."}.get(kind, "Crunchy."), 2.0)
+	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet."}.get(kind, "Crunchy."), 2.0)
 
 
 func at_home() -> bool:
@@ -270,6 +284,36 @@ func _smell(dt: float) -> void:
 	player.health.stamina = minf(player.health.stamina, player.health.max_stamina())
 	if mind.broken and not was_broken:
 		hint("You can't make yourself leave the smell.", 5.0)
+
+
+## Wet floors, hot metal and the vacuum cleaner.
+func _hazards(dt: float) -> void:
+	kitchen.dry(dt)
+	player.slick = kitchen.slick_at(player.global_position)
+	player.push = friend.suction(player.global_position)
+	if player.push != Vector3.ZERO:
+		var gap := (friend.nozzle_mouth() - player.global_position) * Vector3(1, 0, 1)
+		if gap.length() < 1.3 * Kitchen.K and not kitchen.is_covered(player.global_position):
+			player.health.damage(BodyHealth.Part.THORAX, 999.0, "the vacuum cleaner")
+			return
+		for i in _items:
+			if is_instance_valid(i) and i.holder == null:
+				i.apply_central_force(friend.suction(i.global_position) * i.mass * 4.0)
+	for h in player.hands:
+		if h.climbing != null:
+			_burn(BodyHealth.Part.L_ARM + h.index, kitchen.heat_at(h.global_position), dt)
+	if player.is_on_floor():
+		for leg: int in BodyHealth.LEGS:
+			_burn(leg, kitchen.heat_at(player.global_position), dt)
+
+
+func _burn(part: int, heat: float, dt: float) -> void:
+	if heat <= 0.0:
+		return
+	if _hint_time <= 0.0:
+		hint("HOT!", 1.0)
+	player.hands[part % 2].buzz(0.6, 0.05)
+	player.health.damage(part, 14.0 * heat * dt, "burns")
 
 
 func _check_sleep() -> void:
@@ -329,6 +373,8 @@ func _save_run() -> void:
 	f.set_value("run", "size_cm", Kitchen.size_cm)
 	f.set_value("run", "knows", friend.knows)
 	f.set_value("run", "dirt", friend.dirt)
+	f.set_value("run", "traits", friend.traits)
+	f.set_value("run", "carry", player.carry.to_dict())
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
@@ -358,6 +404,13 @@ func resume() -> void:
 	player.mind.from_dict(f.get_value("run", "mind", {}))
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
+	friend.traits = f.get_value("run", "traits", friend.traits)
+	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
+	if carried.bag:
+		player.carry.give_bag()
+	for i in carried.kinds.size():
+		if carried.kinds[i] != "":
+			player.carry.put(_add_item(carried.kinds[i], player.head()), player.carry.slots[i])
 	hint("DAY %d" % day, 4.0)
 
 
@@ -596,9 +649,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: hold it to your chest and let go"
+	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE while letting go: use first aid"
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
