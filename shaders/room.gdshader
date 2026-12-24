@@ -11,6 +11,7 @@ uniform float size = 0.0;  // of a tile or stripe, in layout units
 uniform float unit = 2.85;  // one layout unit in metres
 uniform float grounded = 0.0;  // 1 for the floor itself
 uniform vec2 half_room = vec2(40.0, 30.0);  // layout units
+uniform vec2 room_middle = vec2(0.0);
 uniform float sun = 1.0;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D ground : filter_linear, repeat_disable;
@@ -76,7 +77,7 @@ void fragment() {
 	c *= 0.98 + 0.04 * broad;
 	c *= 1.0 + 0.16 * corner;
 	if (grounded > 0.5) {
-		vec3 map = texture(ground, (place.xz + half_room) / (2.0 * half_room)).rgb;
+		vec3 map = texture(ground, (place.xz - room_middle + half_room) / (2.0 * half_room)).rgb;
 		c *= mix(vec3(0.5, 0.42, 0.66), vec3(1.0), map.r);
 		c += c * vec3(0.4, 0.28, 0.08) * smoothstep(0.35, 0.65, map.g) * sun;
 	} else {

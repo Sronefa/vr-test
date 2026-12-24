@@ -157,6 +157,7 @@ func _run_scene() -> void:
 	await wait(0.5)
 	# Give "a", "b", "c" or "d" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
+	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
 		await _harm()
 	if part in ["", "b"]:
@@ -769,3 +770,119 @@ func _gear() -> void:
 		seen[fr.traits.patience] = true
 	check(seen.size() == 12 and fr.pretend_chance == fr.traits.pretend, "her character changes with every run")
 	pl.flat = true
+	await _bathroom()
+
+
+## Hand over hand up something whose front is at `z`, until the player hops off at the top.
+func _climb_front(pl: Player, x: float, z: float, top: float) -> bool:
+	pl.global_position = Vector3(x, pl.global_position.y, z + 0.35)
+	await wait(0.1)
+	for n in 60:
+		var h := pl.hands[n % 2]
+		h.global_position = Vector3(x - 0.08 + 0.16 * (n % 2), pl.head().y + 0.3, z)
+		await physics_frame
+		h.forced_grip = true
+		pl.hands[1 - n % 2].forced_grip = false
+		await physics_frame
+		await physics_frame
+		for step in 35:
+			if h.climbing == null:
+				break
+			h.position.y -= 0.02
+			await physics_frame
+		if pl.is_on_floor() and absf(pl.global_position.y - top) < 0.2:
+			break
+	for h in pl.hands:
+		h.forced_grip = false
+	await wait(0.3)
+	return absf(pl.global_position.y - top) < 0.2
+
+
+## The second room, and hair, gum and nails.
+func _bathroom() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var s := Kitchen.K
+	var open := Vector3(-28, 0.05, 0)
+
+	# The door.
+	var way := k.path(Vector3(32, 0, 22) * s, Vector3(51, 0, 2) * s)
+	check(way.size() > 3 and way[-1].distance_to(Vector3(51, 0, 2) * s) < 3.0 * s, "there is a way into the bathroom")
+	await fresh(Friend.Mode.HUNTER, Vector3(38, 0, 21.5) * s)
+	pl.toggle_prone()
+	await wait(0.3)
+	check(not pl.test_move(pl.global_transform, Vector3(6.0 * s, 0, 0)), "you can crawl under the closed door")
+	pl.toggle_prone()
+	await wait(0.3)
+	check(pl.test_move(pl.global_transform, Vector3(6.0 * s, 0, 0)), "but not walk")
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(Vector3(32, 0, 22) * s, 0.0)
+	fr._spot = 6
+	fr._path = k.path(fr.body.ground, Kitchen.SPOTS[6].pos * s)
+	var widest := 0.0
+	var through := 0.0
+	var t := 0.0
+	while t < 25.0 and not (fr._path.is_empty() and k.door.angle == 0.0 and t > 3.0):
+		await physics_frame
+		t += 1.0 / 72
+		widest = maxf(widest, k.door.angle)
+		if absf(fr.body.ground.x - 41.0 * s) < 1.0:
+			through = k.door.angle
+	check(fr.body.ground.x > 45.0 * s and through > 1.2, "she walks through the open door (%.0f s, %.1f rad)" % [t, through])
+	check(k.door.angle == 0.0, "and it falls shut behind her")
+	await fresh(Friend.Mode.HUNTER, Vector3(41.6, 0, 18) * s)
+	k.door.angle = 0.5
+	k.door.goal = 0.0
+	await wait(1.0)
+	check(pl.prone and pl.health.hp[P.THORAX] < 85.0 and not pl.health.dead, "a door falling shut on you breaks something")
+
+	# The cabinet.
+	await fresh(Friend.Mode.HUNTER, Vector3(48, 0, -3) * s)
+	pl.flat = false
+	check(await _climb_front(pl, 48.0 * s, -3.9 * s + 0.1, 2.1 * s), "you climb the cloth into the cabinet (%.1f m)" % pl.global_position.y)
+	check(await _climb_front(pl, 49.0 * s, -9.05 * s, Bathroom.SHELF * s), "and the pipe to the shelf (%.1f m)" % pl.global_position.y)
+	var cure: Array = game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "ointment")
+	check(cure.size() == 1 and absf(cure[0].global_position.y - pl.global_position.y) < 0.6 \
+		and cure[0].global_position.distance_to(pl.global_position) < 18.0, "where the ointment stands")
+
+	# Hair.
+	await fresh(Friend.Mode.HUNTER, Vector3(46, 0, -2.8) * s)
+	pl.hands[0].global_position = pl.head() + Vector3(0, -0.2, -0.5)
+	pl.hands[0].forced_grip = true
+	var hair: Item = game._add_item("hair", pl.head() + Vector3(0, 0.2, 0))
+	hair.linear_velocity = Vector3(0, 8.6, -2.4)
+	await wait(1.5)
+	pl.hands[0].forced_grip = false
+	check(k.hung() == [6], "a hair thrown at a pin hangs from it")
+	check(await _climb_front(pl, 46.0 * s, -3.8 * s + 0.14, 2.1 * s), "and can be climbed")
+	await fresh(Friend.Mode.HUNTER, open)
+	check(k.hung().is_empty(), "a new run starts without it")
+
+	# Gum.
+	for g: Dictionary in k.gums.duplicate():
+		k.take_gum(g)
+	k._lay_gum()
+	pl.global_position = k.gums[0].pos + Vector3(0, 0.05, 0)
+	await wait(0.3)
+	check(pl.stuck > 0.9, "gum catches your foot")
+	t = 0.0
+	while pl.stuck > 0.0 and t < 15.0:
+		pl.hands[0].position.y += 0.05 * sin(t * 12.0)
+		await physics_frame
+		t += 1.0 / 72
+	check(pl.stuck == 0.0 and t > 3.0, "you tear loose with your arms (%.1f s)" % t)
+	await wait(0.2)
+	check(k.gums.size() == 2 and game._items.any(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "gum"), "and keep a piece")
+	await fresh(Friend.Mode.HUNTER, Vector3(53, 0, 12) * s)
+	pl.sticky = 40.0
+	check(await _climb_front(pl, 53.0 * s, 9.0 * s + 3.5, Kitchen.GAP + 0.2), "sticky hands climb a bare wall (%.1f m)" % pl.global_position.y)
+	pl.flat = true
+
+	# Nail clippings.
+	await fresh(Friend.Mode.HUNTER, open)
+	game._add_item("nail", open + Vector3(0, 0.1, 0))
+	pl.velocity = Vector3(2, 0, 0)
+	await wait(0.1)
+	check(pl.health.bleed[P.L_LEG] + pl.health.bleed[P.R_LEG] > 0, "stepping on a nail clipping cuts")

@@ -39,10 +39,12 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 
 ## Dangers of the house
 
-- Bare wounds get dirty, faster when you crawl. A dirty wound gets infected, and that gets worse every day. Rinse it with a water drop and cover it with tissue. Once you are ill, only the ointment on the worktop helps.
+- Bare wounds get dirty, faster when you crawl. A dirty wound gets infected, and that gets worse every day. Rinse it with a water drop and cover it with tissue. Once you are ill, only the ointment helps. It stands on the shelf in the bathroom cabinet: climb the cloth, then the pipe.
 - Every other day she vacuums the open floor. The motor hides your noise, but the nozzle kills. Get under something.
 - Spilled water and oil are slippery. Running over them ends in a fall.
 - The hob and the oven door are hot around meals, and the towel hangs over the oven.
+- The bathroom door opens for her and falls shut behind her. Crawl under it, and never stand in its way.
+- Gum on the floor holds your foot until you yank yourself loose, which she can hear. A nail clipping cuts it quickly. Clippings also cut bare feet.
 - Her patience, hearing, sight and favourite trick are rolled for every run (`Friend.roll_traits()`).
 
 ## Controls
@@ -61,6 +63,8 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | Belt (two small things) | Let go of them at your hip, grip there to take them | - |
 | Make a bag (four things) | Hold a tissue and a thread together, then use it over your shoulder | Hold E with both |
 | Carry a grape or biscuit | Grip it with both hands | Both mouse buttons |
+| Hang up a hair to climb | Throw it at one of the brass pins on the furniture | Same |
+| Climb any wall for 45 seconds | Press a piece of gum between your hands | Hold E |
 | Pull free when pinned | Yank your hands | Shake the mouse |
 | Restart after an ending | A | R |
 
@@ -80,6 +84,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/friend_body.gd` | Her poses and her placeholder shapes |
 | `scripts/rig.gd` | Loads and moves your character models |
 | `scripts/kitchen.gd` | The room, items and hiding places |
+| `scripts/bathroom.gd`, `swing_door.gd` | The bathroom and its door |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |
 
 The surfaces of the house use `shaders/room.gdshader` (paint, wood, tiles, metal, cloth, paper), made with `Toon.room()`. There are no real-time shadows: `Kitchen._paint_floor()` draws them, and the sunlight, into one small texture when the room is built. Still objects are merged into one mesh per material.

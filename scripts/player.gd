@@ -37,6 +37,8 @@ var still_time := 0.0  # how long the player has been lying still
 var carry := Carry.new()
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
+var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
+var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
 var limp := false  # dying: no control, but you can still look around
@@ -118,6 +120,8 @@ func reset(pos: Vector3, yaw: float) -> void:
 	_eating = 0.0
 	_aid = [0.0, 0.0]
 	slick = 0.0
+	stuck = 0.0
+	sticky = 0.0
 	push = Vector3.ZERO
 	carry.clear()
 	global_position = pos
@@ -251,6 +255,7 @@ func _physics_process(dt: float) -> void:
 	health.on_the_floor = prone
 	_update_grips()
 	_craft(dt)
+	_gum(dt)
 	_first_aid(dt)
 	_eat(dt)
 	_breathe(dt)
@@ -351,6 +356,8 @@ func _walk(dt: float) -> void:
 		speed = WALK
 	if hauling():
 		speed *= 0.55
+	if stuck > 0.0:
+		speed = 0.0
 	if speed < SPRINT:
 		health.rest(dt)
 	var grounded := is_on_floor()
@@ -387,11 +394,61 @@ func _slide(want: Vector3, dt: float) -> void:
 	_slipping = _slipping + dt if not prone and Vector2(velocity.x, velocity.z).length() > WALK * 1.4 else 0.0
 	if _slipping > 0.35:
 		_slipping = 0.0
-		_blink = 0.8
-		_set_prone(true, facing())
+		knock_down()
 		health.damage(BodyHealth.Part.STOMACH, 6.0, "a slip")
 		noise.emit(global_position, 0.35)
 		sfx.play("slap", global_position, -2.0, 0.8)
+
+
+func knock_down() -> void:
+	_blink = 0.8
+	for h in hands:
+		h.let_go()
+	_set_prone(true, facing())
+
+
+## Gum holds your foot until you tear it loose with your arms, or cut it with a nail.
+## Pressed between your hands, it holds on walls instead.
+func _gum(dt: float) -> void:
+	sticky = maxf(0.0, sticky - dt)
+	if sticky > 0.0 and sticky < dt * 1.5:
+		hinted.emit("The gum has lost its grip")
+	if stuck > 0.0:
+		var work := 1.0 if flat and Input.is_key_pressed(KEY_E) else clampf((hand_speed() - 0.8) / 2.0, 0.0, 1.0)
+		for h in hands:
+			if h.item != null and h.item.kind == "nail":
+				work *= 4.0
+		stuck = maxf(0.0, stuck - work * dt / 5.0)
+		if work > 0.0 and randf() < dt * 2.0:
+			noise.emit(global_position, 0.3)
+			sfx.play("slap", global_position, -10.0, 0.6)
+		return
+	for h in hands:
+		var other := hands[1 - h.index]
+		if h.item == null or h.item.kind != "gum" or other.item != null:
+			continue
+		if Input.is_key_pressed(KEY_E) if flat else h.item.global_position.distance_to(other.global_position) < 0.16:
+			h.drop(Vector3.ZERO).queue_free()
+			sticky = 45.0
+			sfx.play("slap", h.global_position, -10.0, 0.7)
+			hinted.emit("Sticky hands! Any wall will do, but not for long.")
+
+
+## Over the top of a wall you climbed with gum. Such a wall has no marked edge, so feel for one.
+func _over_edge(h: Hand) -> bool:
+	var ahead := (h.anchor - head()) * Vector3(1, 0, 1)
+	if ahead.length() < 0.05:
+		return false
+	var from := h.anchor + ahead.normalized() * 0.8
+	from.y = head().y - 0.3
+	if from.y <= h.anchor.y - 0.6:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(from, Vector3(from.x, h.anchor.y - 0.6, from.z), Layers.WORLD)
+	ray.hit_from_inside = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or hit.normal.y < 0.7:
+		return false
+	return _hop(Vector3(from.x, hit.position.y + 0.05, from.z))
 
 
 ## Both arms are full.
@@ -424,7 +481,7 @@ func collapse() -> void:
 
 
 func jump() -> void:
-	if active and is_on_floor() and not prone and not is_pinned \
+	if active and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
 			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
 		health.use_stamina(8.0)
 		velocity.y = JUMP
@@ -507,7 +564,7 @@ func _try_grab(h: Hand) -> void:
 	if is_pinned:
 		return
 	var mask := Layers.CLIMB
-	if prone:
+	if prone or sticky > 0.0:
 		mask |= Layers.WORLD  # drag yourself along the floor
 	var best: Node3D = null
 	for hit in _touching(pos, 0.2, mask):
@@ -660,7 +717,7 @@ func _climb(dt: float) -> bool:
 			continue
 		count += 1
 		pull += h.anchor - h.global_position
-		if h.climbing.collision_layer & Layers.CLIMB == 0:
+		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0):
 			ground = true
 	if count == 0:
 		return false
@@ -684,6 +741,8 @@ func _climb(dt: float) -> bool:
 			if h.climbing != null and h.climbing.has_meta("mantle"):
 				if _try_mantle(h):
 					return true
+			elif h.climbing != null and _over_edge(h):
+				return true
 	if health.stamina <= 0.0:
 		for h in hands:
 			h.let_go()
@@ -699,6 +758,10 @@ func _try_mantle(h: Hand) -> bool:
 	var inward: Vector3 = h.climbing.get_meta("inward")
 	var p := h.anchor + inward
 	p.y = top + 0.05
+	return _hop(p)
+
+
+func _hop(p: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _stand
 	q.transform.origin = p + Vector3(0, 0.87, 0)
