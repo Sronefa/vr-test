@@ -70,7 +70,9 @@ These work when the model has them: face shapes (blink, wide or tired or angry e
 
 Models are drawn with the game's anime shader (`scripts/anime_look.gd`). It picks skin, face, hair, metal or eyes from words in the material names, such as `Hair` or `FaceSkin`, and treats the rest as cloth.
 
-Git ignores the `models` folder. Keep downloaded models out of this repository, because most licences don't allow sharing them again.
+Git ignores the `models` folder, which is for trying things out. The characters that come with the app are in `characters/`, laid out the same way. To add one, copy its files there with a `.glb.import` file next to each model like the ones already there (it tells Godot to pack the file as it is), then check it with `godot --headless --path . -s tools/pack_check.gd`.
+
+**Keep this repository private.** `characters/` holds downloaded models, and most licences don't allow sharing them. They stay in its history even if they are deleted later.
 
 ## Player size
 

@@ -60,7 +60,13 @@ var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such
 var _rest := {}  # rest transform of each mapped bone, in this node's space
 
 
-## Where model files are looked for. On the headset it is a folder you can reach over USB.
+## The models that come with the app, laid out like a models folder.
+const PACKED := "res://characters"
+static var use_packed := true  # the tests run without them
+
+
+## Where model files are looked for. On the headset the first is a folder you can reach
+## over USB, so a file there replaces the one that came with the app.
 static func folders() -> PackedStringArray:
 	var out := PackedStringArray(["user://models", "res://models"])
 	if OS.get_name() == "Android" and Engine.has_singleton("AndroidRuntime"):
@@ -68,6 +74,8 @@ static func folders() -> PackedStringArray:
 		var dir = context.getExternalFilesDir("models")
 		if dir != null:
 			out.insert(0, dir.getAbsolutePath())
+	if use_packed:
+		out.append(PACKED)
 	return out
 
 
