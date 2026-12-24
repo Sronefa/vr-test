@@ -1,0 +1,80 @@
+name: Test and build for Pico 4
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT: 4.8-stable
+  GODOT_DIR: 4.8.stable
+  VENDORS: 5.2.1-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -fsSL -o /tmp/godot.zip $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSL -o /tmp/templates.zip $base/Godot_v${GODOT}_export_templates.tpz
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v${GODOT}_linux.x86_64 /usr/local/bin/godot
+          dir=$HOME/.local/share/godot/export_templates/$GODOT_DIR
+          mkdir -p $dir
+          unzip -qj /tmp/templates.zip 'templates/android*' templates/version.txt -d $dir
+          rm /tmp/templates.zip
+
+      - name: Import and test
+        run: |
+          godot --headless --import
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
+
+      - name: Install the OpenXR vendors plugin
+        run: |
+          curl -fsSL -o /tmp/vendors.zip https://github.com/GodotVR/godot_openxr_vendors/releases/download/$VENDORS/godotopenxrvendorsaddon.zip
+          unzip -q /tmp/vendors.zip 'asset/addons/*' -d /tmp/vendors
+          mkdir -p addons
+          cp -r /tmp/vendors/asset/addons/godotopenxrvendors addons/
+
+      - name: Export the app
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          mkdir -p ~/.config/godot build
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/tools/debug.keystore
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --import
+          godot --headless --install-android-build-template --export-debug "Pico 4" build/shrunk.apk
+          test -s build/shrunk.apk
+
+      - name: Check the app
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify build/shrunk.apk
+          "$tools/aapt2" dump badging build/shrunk.apk | head -20
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml build/shrunk.apk | grep -iE 'pico|pvr|openxr|vr' || true
+          unzip -l build/shrunk.apk | grep -E '\.so$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shrunk-pico4
+          path: build/shrunk.apk

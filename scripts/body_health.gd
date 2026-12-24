@@ -1,0 +1,204 @@
+class_name BodyHealth
+extends RefCounted
+## Per-limb health. Pure simulation with no scene access, so tests can run it.
+
+signal died(cause: String)
+signal part_crushed(part: int)
+signal part_fractured(part: int)
+
+enum Part { HEAD, THORAX, STOMACH, L_ARM, R_ARM, L_LEG, R_LEG }
+enum Bleed { NONE, LIGHT, HEAVY }
+enum Move { NORMAL, LIMP, CRAWL }
+
+const PART_NAMES := ["head", "chest", "stomach", "left arm", "right arm", "left leg", "right leg"]
+const MAX_HP := [35.0, 85.0, 70.0, 60.0, 60.0, 65.0, 65.0]
+const LEGS := [Part.L_LEG, Part.R_LEG]
+const ARMS := [Part.L_ARM, Part.R_ARM]
+
+const BLOOD_MAX := 5.0
+const BLOOD_DEATH := 2.0
+const BLEED_RATE := [0.0, 0.006, 0.025]  # litres per second
+const CLOT_TIME := [0.0, 60.0, 45.0]  # heavy clots down to light, light to none
+const ADRENALINE_TIME := 12.0
+
+var hp: Array[float] = []
+var fractured: Array[bool] = []
+var bleed: Array[int] = []
+var clot: Array[float] = []
+## Parts under pressure (pinned) do not bleed until the weight comes off.
+var compressed: Array[bool] = []
+var blood := BLOOD_MAX
+var stamina := 100.0
+var adrenaline := 0.0
+## Named multipliers on maximum stamina, so later systems can plug in.
+var stamina_modifiers := {}
+var dead := false
+var cause := ""
+var last_source := "bad luck"
+
+
+func _init() -> void:
+	for i in MAX_HP.size():
+		hp.append(MAX_HP[i])
+		fractured.append(false)
+		bleed.append(Bleed.NONE)
+		clot.append(0.0)
+		compressed.append(false)
+
+
+func is_crushed(part: int) -> bool:
+	return hp[part] <= 0.0
+
+
+func damage(part: int, amount: float, source: String) -> void:
+	if dead or amount <= 0.0:
+		return
+	last_source = source
+	adrenaline = ADRENALINE_TIME
+	var was_alive := hp[part] > 0.0
+	hp[part] = maxf(0.0, hp[part] - amount)
+	if hp[part] <= 0.0:
+		if part == Part.HEAD or part == Part.THORAX:
+			_die(source)
+			return
+		if was_alive:
+			_set_bleed(part, Bleed.HEAVY)
+			part_crushed.emit(part)
+	elif amount > MAX_HP[part] * 0.3:
+		_set_bleed(part, Bleed.LIGHT)
+	if part >= Part.L_ARM and not fractured[part] and amount > MAX_HP[part] * 0.4:
+		fractured[part] = true
+		part_fractured.emit(part)
+
+
+## coverage: how much of each part is under the weight, 0 to 1.
+func crush(coverage: Array[float], force: float, source: String) -> void:
+	for i in coverage.size():
+		damage(i, coverage[i] * force, source)
+
+
+func fall(speed: float) -> void:
+	var over := speed - 9.0
+	if over <= 0.0:
+		return
+	damage(Part.L_LEG, over * 7.5, "a long fall")
+	damage(Part.R_LEG, over * 7.0, "a long fall")
+	if speed > 15.0:
+		damage(Part.STOMACH, (speed - 15.0) * 6.0, "a long fall")
+		damage(Part.THORAX, (speed - 15.0) * 6.0, "a long fall")
+
+
+func tick(dt: float) -> void:
+	if dead:
+		return
+	adrenaline = maxf(0.0, adrenaline - dt)
+	var bleeding := false
+	for i in bleed.size():
+		if bleed[i] == Bleed.NONE or compressed[i]:
+			continue
+		bleeding = true
+		blood -= BLEED_RATE[bleed[i]] * dt
+		clot[i] -= dt
+		if clot[i] <= 0.0:
+			_set_bleed(i, bleed[i] - 1, true)
+	if blood <= BLOOD_DEATH:
+		_die("blood loss after " + last_source)
+	elif not bleeding:
+		blood = minf(BLOOD_MAX, blood + 0.002 * dt)
+
+
+func locomotion() -> Move:
+	var l := is_crushed(Part.L_LEG)
+	var r := is_crushed(Part.R_LEG)
+	if l and r:
+		return Move.CRAWL
+	if l or r:
+		return Move.LIMP
+	if (fractured[Part.L_LEG] or fractured[Part.R_LEG]) and adrenaline <= 0.0:
+		return Move.LIMP
+	return Move.NORMAL
+
+
+func can_sprint() -> bool:
+	return locomotion() == Move.NORMAL and stamina > 5.0
+
+
+func can_grip(hand: int) -> bool:
+	return not is_crushed(Part.L_ARM + hand)
+
+
+func max_stamina() -> float:
+	var chest := hp[Part.THORAX] / float(MAX_HP[Part.THORAX])
+	var out := 100.0 * lerpf(0.25, 1.0, chest) * clampf((blood - 1.5) / 2.0, 0.2, 1.0)
+	for m: float in stamina_modifiers.values():
+		out *= m
+	return out
+
+
+func use_stamina(amount: float) -> void:
+	stamina = maxf(0.0, stamina - amount)
+
+
+func rest(dt: float) -> void:
+	stamina = minf(max_stamina(), stamina + 15.0 * dt)
+
+
+## 0 to 1. Adrenaline hides it for a while after each hit.
+func pain() -> float:
+	var p := 0.0
+	for i in hp.size():
+		p += 0.25 * (1.0 - hp[i] / float(MAX_HP[i]))
+		if fractured[i]:
+			p += 0.15
+	return clampf(p, 0.0, 1.0) * (1.0 - clampf(adrenaline / 4.0, 0.0, 1.0))
+
+
+## A crushed chest wheezes loudly enough for her to hear.
+func wheeze() -> float:
+	return clampf(1.0 - hp[Part.THORAX] / (MAX_HP[Part.THORAX] * 0.7), 0.0, 1.0)
+
+
+## Uses an item on the part that needs it most. Returns that part, or -1.
+func treat(kind: String) -> int:
+	var best := -1
+	var best_score := 0.0
+	for i in hp.size():
+		var score := 0.0
+		match kind:
+			"tissue":
+				score = float(bleed[i])
+			"thread":
+				if i >= Part.L_ARM:
+					score = float(bleed[i])
+			"match":
+				if i >= Part.L_ARM and (fractured[i] or is_crushed(i)):
+					# Legs first: walking again matters more than gripping.
+					score = 2.0 if i >= Part.L_LEG else 1.0
+		if score > best_score:
+			best_score = score
+			best = i
+	if best < 0:
+		return -1
+	match kind:
+		"tissue":
+			_set_bleed(best, bleed[best] - 1, true)
+		"thread":
+			_set_bleed(best, Bleed.NONE, true)
+		"match":
+			fractured[best] = false
+			hp[best] = maxf(hp[best], 15.0)
+	return best
+
+
+func _set_bleed(part: int, level: int, force := false) -> void:
+	if level > bleed[part] or force:
+		bleed[part] = level
+		clot[part] = CLOT_TIME[level]
+
+
+func _die(source: String) -> void:
+	if dead:
+		return
+	dead = true
+	cause = source
+	died.emit(source)

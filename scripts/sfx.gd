@@ -1,0 +1,106 @@
+class_name Sfx
+extends Node3D
+## Every sound is synthesised at start-up, so the project ships no audio files.
+
+const RATE := 22050
+const VOICES := 10
+
+var sounds := {}
+var _pool: Array[AudioStreamPlayer3D] = []
+var _next := 0
+var _filter := AudioEffectLowPassFilter.new()
+var heart := AudioStreamPlayer.new()
+var breath := AudioStreamPlayer.new()
+var hum := AudioStreamPlayer3D.new()
+
+
+func _ready() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	sounds = {
+		"thud": _synth(0.8, func(t: float) -> float:
+			return sin(TAU * (48.0 - 22.0 * t) * t) * exp(-6.0 * t) + rng.randf_range(-0.35, 0.35) * exp(-25.0 * t)),
+		"crack": _synth(0.45, func(t: float) -> float:
+			var snap := exp(-60.0 * t) + 0.8 * exp(-70.0 * absf(t - 0.09)) + 0.6 * exp(-50.0 * absf(t - 0.2))
+			return rng.randf_range(-1.0, 1.0) * snap + sin(TAU * 90.0 * t) * exp(-12.0 * t) * 0.5),
+		"slap": _synth(0.25, func(t: float) -> float: return rng.randf_range(-1.0, 1.0) * exp(-22.0 * t)),
+		"pop": _synth(0.15, func(t: float) -> float: return sin(TAU * (500.0 + 1500.0 * t) * t) * exp(-20.0 * t) * 0.6),
+		"glass": _synth(1.0, func(t: float) -> float:
+			return (sin(TAU * 1870.0 * t) + 0.6 * sin(TAU * 2930.0 * t)) * exp(-5.0 * t) * 0.4),
+		"heart": _synth(0.9, func(t: float) -> float:
+			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
+		"breath": _synth(2.4, func(t: float) -> float:
+			return rng.randf_range(-0.5, 0.5) * pow(absf(sin(PI * t / 1.2)), 2.0) * (1.0 if t < 1.2 else 0.6), true),
+		"hum": _synth(4.0, _hum, true),
+	}
+	AudioServer.add_bus_effect(0, _filter)
+	_filter.cutoff_hz = 20500.0
+	for i in VOICES:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 12.0
+		p.max_distance = 160.0
+		add_child(p)
+		_pool.append(p)
+	heart.stream = sounds.heart
+	breath.stream = sounds.breath
+	hum.stream = sounds.hum
+	hum.unit_size = 14.0
+	hum.volume_db = -8.0
+	for p: Node in [heart, breath, hum]:
+		add_child(p)
+
+
+func _exit_tree() -> void:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) == _filter:
+			AudioServer.remove_bus_effect(0, i)
+			break
+
+
+func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
+	var p := _pool[_next]
+	_next = (_next + 1) % VOICES
+	p.stream = sounds[sound]
+	p.global_position = pos
+	p.volume_db = volume
+	p.pitch_scale = pitch
+	p.play()
+
+
+## 0 is clear, 1 is as if a foot were over your ears.
+func muffle(amount: float) -> void:
+	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(amount, 0.0, 1.0)))
+
+
+func set_loop(player: Node, on: bool, volume := 0.0, pitch := 1.0) -> void:
+	if on != player.playing:
+		if on:
+			player.play()
+		else:
+			player.stop()
+	player.volume_db = volume
+	player.pitch_scale = pitch
+
+
+func _hum(t: float) -> float:
+	const NOTES := [392.0, 440.0, 494.0, 392.0, 330.0, 392.0, 294.0, 330.0]
+	var i := int(t * 2.0) % NOTES.size()
+	var local := fmod(t, 0.5)
+	var env := minf(local * 12.0, 1.0) * minf((0.5 - local) * 12.0, 1.0)
+	return (sin(TAU * NOTES[i] * t) + 0.3 * sin(TAU * NOTES[i] * 2.0 * t)) * env * 0.35
+
+
+func _synth(length: float, f: Callable, loop := false) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		data.encode_s16(i * 2, int(clampf(f.call(float(i) / RATE), -1.0, 1.0) * 30000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.data = data
+	if loop:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = n
+	return s

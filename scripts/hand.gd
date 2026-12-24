@@ -1,0 +1,63 @@
+class_name Hand
+extends XRController3D
+## One hand: gripping, and the little glove you see.
+
+var index := 0  # 0 left, 1 right
+var gripping := false  # what the player is asking for
+var forced_grip := false  # set by tests, which have no controller
+var climbing: Node3D
+var anchor := Vector3.ZERO
+var item: Item
+var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothing
+var _last := Vector3.ZERO
+var _glove: MeshInstance3D
+var _thumb: MeshInstance3D
+
+
+func setup(i: int, flat: bool) -> void:
+	index = i
+	name = "LeftHand" if i == 0 else "RightHand"
+	if not flat:
+		tracker = "left_hand" if i == 0 else "right_hand"
+		pose = "grip"
+	var skin := Toon.mat(Color("ffd9c0"), 0.006)
+	_glove = Toon.box(Vector3(0.07, 0.035, 0.1), skin)
+	add_child(_glove)
+	_thumb = Toon.box(Vector3(0.025, 0.025, 0.06), skin)
+	_thumb.position = Vector3(0.045 if i == 0 else -0.045, 0.01, -0.01)
+	add_child(_thumb)
+	var sleeve := Toon.cylinder(0.04, 0.14, Toon.mat(Color("4d7cff"), 0.006), 0.045)
+	sleeve.rotation.x = PI / 2.0
+	sleeve.position.z = 0.12
+	add_child(sleeve)
+
+
+func track(dt: float) -> void:
+	velocity = (position - _last) / dt
+	_last = position
+
+
+func show_state(usable: bool) -> void:
+	_glove.scale = Vector3(0.85, 1.3, 0.7) if gripping else Vector3.ONE
+	_glove.material_override = Toon.mat(Color("ffd9c0") if usable else Color("8e2435"), 0.006)
+
+
+func buzz(strength: float, time: float) -> void:
+	if strength > 0.02 and tracker != "":
+		trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), time, 0.0)
+
+
+func lose_item() -> void:
+	item = null
+
+
+func drop(throw_velocity: Vector3) -> Item:
+	var dropped := item
+	if item != null:
+		item.release(throw_velocity)
+		item = null
+	return dropped
+
+
+func let_go() -> void:
+	climbing = null

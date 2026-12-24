@@ -1,0 +1,236 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
+## Pure rules first, then the real game scene driven by simulated play.
+
+const P := BodyHealth.Part
+
+var _failed := 0
+var _count := 0
+var game: Node3D
+
+
+func _initialize() -> void:
+	_rules()
+	_run_scene()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	if not ok:
+		_failed += 1
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func cover(parts: Dictionary) -> Array[float]:
+	var out: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	for k: int in parts:
+		out[k] = parts[k]
+	return out
+
+
+func _rules() -> void:
+	var h := BodyHealth.new()
+	h.crush(cover({P.L_LEG: 1.0, P.R_LEG: 1.0}), 300.0, "stomp")
+	check(not h.dead and h.locomotion() == BodyHealth.Move.CRAWL, "both legs crushed: alive, crawling")
+	check(h.can_grip(0) and h.can_grip(1), "crushed legs leave the hands working")
+	for i in 72 * 240:
+		h.tick(1.0 / 72)
+	check(not h.dead and h.blood < 3.5, "crushed legs bleed badly but clot in time (%.2f L)" % h.blood)
+	check(h.treat("match") >= P.L_LEG and h.locomotion() == BodyHealth.Move.LIMP, "a splint turns crawling into limping")
+
+	h = BodyHealth.new()
+	h.crush(cover({P.L_ARM: 1.0}), 300.0, "stomp")
+	check(not h.can_grip(0) and h.can_grip(1), "a crushed arm cannot grip")
+	check(h.treat("thread") == P.L_ARM and h.bleed[P.L_ARM] == 0, "a tourniquet stops the bleeding")
+	h = BodyHealth.new()
+	h.crush(cover({P.HEAD: 1.0}), 300.0, "slipper")
+	check(h.dead and h.cause == "slipper", "a crushed head kills")
+	h = BodyHealth.new()
+	h.damage(P.THORAX, 60.0, "stomp")
+	check(not h.dead and h.wheeze() > 0.3 and h.max_stamina() < 60.0, "a hurt chest wheezes and saps stamina")
+	h = BodyHealth.new()
+	h.fall(18.8)
+	check(not h.dead and h.locomotion() == BodyHealth.Move.CRAWL, "falling off the counter breaks both legs")
+	h = BodyHealth.new()
+	h.fall(5.0)
+	check(h.hp[P.L_LEG] == 65.0, "a small drop is harmless")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	check(_pin(true, rng, 1.0, 0.7) == PinState.Outcome.ESCAPED, "pulling hard slips out")
+	check(_pin(true, rng, 0.0, 0.7) == PinState.Outcome.RELEASED, "playing dead works")
+	check(_pin(true, rng, 0.4, 1.0) == PinState.Outcome.CAPTURED, "hostile and undecided: captured")
+	check(_pin(true, rng, 0.4, 0.0) == PinState.Outcome.KILLED, "hostile and undecided: killed")
+	check(_pin(false, rng, 0.4, 0.7) == PinState.Outcome.RELEASED, "clueless: she walks on")
+
+	var s := Suspicion.new()
+	for i in 20:
+		s.hear(0.5, Vector3.ZERO)
+		s.tick(0.01)
+	check(s.level == Suspicion.Level.SEARCHING, "noise alone never makes her hunt")
+	for i in 100:
+		s.see(0.5, Vector3.ZERO, 0.02)
+		s.tick(0.02)
+	check(s.level == Suspicion.Level.HUNTING, "seeing the player does")
+
+
+func _pin(hostile: bool, rng: RandomNumberGenerator, speed: float, keep: float) -> int:
+	var p := PinState.new(hostile, rng)
+	p.keep_chance = keep
+	for i in 2000:
+		var o := p.tick(0.01, speed)
+		if o != PinState.Outcome.NONE:
+			return o
+	return -1
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+## New round with the friend parked far away.
+func fresh(mode: int, pos: Vector3) -> void:
+	game.to_menu()
+	await wait(0.1)
+	game.start(mode)
+	game.friend.enabled = false
+	game.friend.stage(Vector3(32, 0, 22), Vector3(40, 0, 22), 0.0)
+	game.player.global_position = pos
+	await wait(0.3)
+
+
+func _run_scene() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.5)
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var open := Vector3(-10, 0.05, 0)
+
+	# Her foot against a standing player.
+	await fresh(Friend.Mode.HUNTER, open)
+	check(pl.is_on_floor(), "player stands on the floor")
+	pl.take_foot(Vector3(open.x - 0.7, 0, open.z), 0.0, Friend.STOMP_FORCE, "slipper")
+	check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL and pl.is_pinned,
+		"caught by the edge of the foot: legs gone, alive, pinned")
+	pl.free_from_pin()
+	await wait(0.2)
+	pl.toggle_prone()
+	check(pl.prone, "crushed legs cannot stand up again")
+	await fresh(Friend.Mode.HUNTER, open)
+	pl.take_foot(open, 0.0, Friend.STOMP_FORCE, "slipper")
+	check(pl.health.dead, "caught under the middle of the foot: dead")
+	await wait(5.0)
+	check(game.phase == game.Phase.CARD and "Slipper" in game._card.text, "death ends on the cause of death card")
+	await fresh(Friend.Mode.HUNTER, open)
+	check(not pl.take_foot(open + Vector3(1.6, 0, 0), 0.0, Friend.STOMP_FORCE, "slipper"), "a near miss does nothing")
+
+	# She reaches every place she likes to stand.
+	for mode: int in [Friend.Mode.CLUELESS]:
+		await fresh(mode, Kitchen.HOME)
+		fr.reset(mode)
+		var visited := {}
+		var stretch := 0.0
+		for i in 72 * 150:
+			await physics_frame
+			if fr._path.is_empty():
+				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos)
+			for f in 2:
+				var far := Vector2(fr.body.feet[f].x - fr.body.ground.x, fr.body.feet[f].z - fr.body.ground.z).length()
+				stretch = maxf(stretch, far)
+		check(visited.size() >= 4 and visited.values().max() < 5.0, "she walks her routine (%s)" % [visited])
+		check(stretch < 8.0, "her feet stay under her (max %.1f m)" % stretch)
+
+	# Hunting a player who stands still in the open.
+	await fresh(Friend.Mode.HUNTER, open)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.suspicion.hear(1.0, open)
+	var t := 0.0
+	while t < 60.0 and not pl.is_pinned and not pl.health.dead:
+		await physics_frame
+		t += 1.0 / 72
+	check(t < 60.0, "she finds and stomps a player in the open (%.1f s, %s)" % [t, "pinned" if pl.is_pinned else pl.health.cause])
+
+	# Pinned while hostile, never pulling free: the jar.
+	await fresh(Friend.Mode.HUNTER, open)
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(open + Vector3(0, 0, 6), 0.0)
+	fr.body.feet[0] = open + Vector3(-0.7, 0, 0)
+	fr._land_foot(0, Friend.STOMP_FORCE, "stomp")
+	check(fr.state == Friend.State.PINNING, "landing on the player starts the pin")
+	fr.pin.keep_chance = 1.0
+	fr.pin.elapsed = 8.0
+	fr.pin.still = -100.0
+	await wait(6.0)
+	check(game.kitchen.jar.visible and pl.global_position.distance_to(Kitchen.JAR) < 1.0, "capture leads to the jar")
+	var face := (fr.body.eye() - pl.head())
+	print("      face offset in jar: ", face)
+	await wait(12.0)
+	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the jar ends on its own card")
+
+	# Hiding.
+	await fresh(Friend.Mode.HUNTER, Vector3(-20, 0.05, -28))
+	fr._place_at(Vector3(-20, 0, -13), 0.0)
+	fr.body.look_at_point = pl.head()
+	await wait(1.0)
+	check(fr.visibility() == 0.0, "she cannot see under the counter while standing")
+	fr._place_at(k.lookout(pl.global_position), 0.0)
+	fr._crouch_goal = 1.0
+	await wait(3.0)
+	check(fr.visibility() > 0.0, "but she can from her hands and knees (eyes at %.1f m)" % fr.body.eye().y)
+	pl.global_position.z = -20.0
+	fr.enabled = true
+	fr.suspicion.see(1.0, pl.global_position, 5.0)
+	await wait(12.0)
+	check(fr.captured_count == 1, "hiding near the front edge gets you grabbed")
+	check(k.is_covered(pl.global_position), "under the counter counts as cover")
+
+	# Climbing: pull hand over hand up the towel and onto the worktop.
+	await fresh(Friend.Mode.CLUELESS, Vector3(4, 0.05, -16.75))
+	pl.flat = false  # drive the hands directly
+	pl.health.stamina = 100.0
+	var hand := 0
+	for step in 80:
+		if pl.global_position.y > 17.9:
+			break
+		await _pull_up(pl, hand)
+		hand = 1 - hand
+	check(pl.global_position.y > 17.9, "climbs the towel onto the worktop (y %.1f, stamina %.0f)" % [pl.global_position.y, pl.health.stamina])
+	pl.hands[0].forced_grip = false
+	pl.hands[1].forced_grip = false
+	await wait(0.5)
+	check(pl.is_on_floor() and pl.global_position.y > 17.9, "and stands there")
+	pl.flat = true
+
+	# Food brought home wins the round.
+	await fresh(Friend.Mode.CLUELESS, Vector3(-30, 0.05, 15))
+	var put := 0
+	for i: Item in game._items:
+		if i.is_food() and put < 3:
+			i.global_position = Kitchen.HOME + Vector3(-1, 0.5, put - 1.0)
+			i.linear_velocity = Vector3.ZERO
+			put += 1
+	await wait(3.0)
+	check(game.phase == game.Phase.CARD and "SURVIVED" in game._card.text, "three pieces of food win the day")
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+## One reach and pull with one hand, moving it the way a controller would.
+func _pull_up(pl: Player, i: int) -> void:
+	var h := pl.hands[i]
+	var x := -0.15 + 0.3 * i
+	h.position = pl.camera.position + Vector3(x, 0.25, -0.6)
+	h.position = pl.origin.to_local(Vector3(pl.global_position.x + x, pl.head().y + 0.25, -17.5))
+	await physics_frame
+	h.forced_grip = true
+	pl.hands[1 - i].forced_grip = false
+	await physics_frame
+	await physics_frame
+	for n in 50:
+		if h.climbing == null:
+			return
+		h.position.y -= 0.02
+		await physics_frame

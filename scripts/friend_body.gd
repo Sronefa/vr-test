@@ -1,0 +1,232 @@
+class_name FriendBody
+extends Node3D
+## Placeholder look for the friend, posed by code. A real anime model can
+## replace this file: Friend only sets the pose variables below.
+
+const HIP := 16.6
+const TORSO := 8.6
+const THIGH := 8.4
+const SHIN := 8.2
+const ANKLE := 1.4
+const ARM := 6.2
+
+const SKIN := Color("ffdcc5")
+const SWEATER := Color("ff8fab")
+const JEANS := Color("4a5a94")
+const HAIR := Color("6b3fa0")
+const SLIPPER := Color("fff1a8")
+
+var ground := Vector3.ZERO
+var yaw := 0.0
+var crouch := 0.0  # 0 standing, 1 down on the floor looking under things
+var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var foot_yaw: Array[float] = [0.0, 0.0]
+var look_at_point := Vector3.ZERO
+var reach_point = null  # Vector3 while her right hand is reaching
+var angry := 0.0
+
+var _thighs: Array[MeshInstance3D] = []
+var _shins: Array[MeshInstance3D] = []
+var _uppers: Array[MeshInstance3D] = []
+var _lowers: Array[MeshInstance3D] = []
+var _hands: Array[MeshInstance3D] = []
+var _slippers: Array[Node3D] = []
+var _torso: MeshInstance3D
+var _hips: MeshInstance3D
+var _head := Node3D.new()
+var _brows: Array[MeshInstance3D] = []
+var _pupils: Array[MeshInstance3D] = []
+var _swing := 0.0
+
+
+func _ready() -> void:
+	for i in 2:
+		_thighs.append(_limb(1.75, THIGH, JEANS))
+		_shins.append(_limb(1.3, SHIN, JEANS))
+		_uppers.append(_limb(0.95, ARM, SWEATER))
+		_lowers.append(_limb(0.8, ARM, SWEATER))
+		var hand := Toon.ball(1.05, Toon.mat(SKIN, 0.1))
+		add_child(hand)
+		_hands.append(hand)
+		var slipper := Node3D.new()
+		var sole := Toon.box(Vector3(2.0, 0.5, 5.0), Toon.mat(Color("d98c5f"), 0.06))
+		sole.position.y = 0.25
+		slipper.add_child(sole)
+		var upper := Toon.ball(1.0, Toon.mat(SLIPPER, 0.06))
+		upper.scale = Vector3(1.0, 1.0, 1.55)
+		upper.position = Vector3(0, 0.6, -0.95)
+		slipper.add_child(upper)
+		var heel := Toon.ball(0.95, Toon.mat(SKIN, 0.06))
+		heel.position = Vector3(0, 0.95, 1.1)
+		slipper.add_child(heel)
+		add_child(slipper)
+		_slippers.append(slipper)
+	_torso = _limb(2.5, TORSO, SWEATER)
+	_hips = Toon.ball(3.1, Toon.mat(JEANS, 0.1))
+	add_child(_hips)
+	_build_head()
+
+
+func eye() -> Vector3:
+	return _head.global_position
+
+
+func gaze() -> Vector3:
+	return -_head.global_basis.z
+
+
+func right_shoulder() -> Vector3:
+	return _shoulder(1)
+
+
+func hand_rest() -> Vector3:
+	return _shoulder(1) + Vector3(0, -11, 0) + _side() * 1.5
+
+
+func pose(dt: float, moving: bool) -> void:
+	_swing = lerpf(_swing, 1.0 if moving else 0.0, minf(1.0, dt * 3.0))
+	var hip := _hip()
+	var neck := _neck()
+	_hips.position = hip
+	_place(_torso, hip + (neck - hip) * 0.08, neck, TORSO)
+	var fwd := _forward()
+	for i in 2:
+		var side := _side() * (1.7 if i == 1 else -1.7)
+		var toe := Basis(Vector3.UP, foot_yaw[i])
+		_slippers[i].transform = Transform3D(toe, feet[i])
+		var ankle := feet[i] + Vector3(0, ANKLE, 0) + toe * Vector3(0, 0, 1.1)
+		var knee := _bend(hip + side, ankle, THIGH, SHIN, fwd)
+		_place(_thighs[i], hip + side, knee, THIGH)
+		_place(_shins[i], knee, ankle, SHIN)
+		var shoulder := _shoulder(i)
+		# Arms swing against the opposite foot.
+		var phase := (feet[1 - i] - ground).dot(fwd)
+		var target := shoulder + Vector3(0, -11, 0) + side * 0.6 + fwd * phase * 0.5 * _swing
+		if crouch > 0.3:
+			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
+		if i == 1 and reach_point != null:
+			target = reach_point
+		var elbow := _bend(shoulder, target, ARM, ARM, -fwd)
+		_place(_uppers[i], shoulder, elbow, ARM)
+		_place(_lowers[i], elbow, target, ARM)
+		_hands[i].position = target
+	_pose_head(dt, neck, fwd)
+
+
+func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
+	var to := look_at_point - _head.position
+	# Looking down pushes her head forward, so the face shows from below.
+	var stoop := clampf(-to.normalized().y, 0.0, 1.0) * 2.2
+	var up_pos := neck + Vector3(0, 3.0 - stoop * 0.3, 0) + fwd * (0.5 + stoop)
+	# On hands and knees her cheek is almost on the floor.
+	var low_pos := Vector3(neck.x, 3.3, neck.z) + fwd * 3.2
+	_head.position = up_pos.lerp(low_pos, smoothstep(0.55, 1.0, crouch))
+	# Keep the head within what a neck can do.
+	var local := to.rotated(Vector3.UP, -yaw)
+	var turn := clampf(atan2(-local.x, -local.z), -1.2, 1.2)
+	var tilt := clampf(atan2(to.y, Vector2(to.x, to.z).length()), -1.15, 0.5)
+	var want := Quaternion.from_euler(Vector3(tilt, yaw + turn, 0))
+	_head.quaternion = _head.quaternion.slerp(want, minf(1.0, dt * 5.0))
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		_brows[i].rotation.z = s * lerpf(-0.12, 0.5, angry)
+		_brows[i].position.y = lerpf(1.45, 1.1, angry)
+		_pupils[i].scale = Vector3(1, 1, 0.3) * lerpf(1.0, 0.55, angry)
+
+
+func _forward() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, yaw)
+
+
+func _side() -> Vector3:
+	return Vector3.RIGHT.rotated(Vector3.UP, yaw)
+
+
+func _hip() -> Vector3:
+	return ground + Vector3(0, lerpf(HIP, 6.0, crouch), 0) - _forward() * crouch * 6.0
+
+
+func _neck() -> Vector3:
+	var lean := crouch * 1.75 + 0.05
+	return _hip() + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8)
+
+
+func _shoulder(i: int) -> Vector3:
+	return _neck() + (_hip() - _neck()).normalized() * 1.2 + _side() * (3.0 if i == 1 else -3.0)
+
+
+func _limb(radius: float, length: float, color: Color) -> MeshInstance3D:
+	var c := CapsuleMesh.new()
+	c.radius = radius
+	c.height = length + radius * 2.0
+	c.radial_segments = 20
+	c.rings = 4
+	var m := Toon.mesh(c, Toon.mat(color, 0.1))
+	add_child(m)
+	return m
+
+
+func _place(m: MeshInstance3D, a: Vector3, b: Vector3, length: float) -> void:
+	var d := b - a
+	var up := d.normalized() if d.length() > 0.01 else Vector3.UP
+	var ref := _forward() if absf(up.dot(_forward())) < 0.95 else Vector3.UP
+	var x := up.cross(ref).normalized()
+	m.transform = Transform3D(Basis(x, up * (d.length() / length), x.cross(up)), (a + b) / 2.0)
+
+
+func _bend(a: Vector3, b: Vector3, la: float, lb: float, hint: Vector3) -> Vector3:
+	var d := b - a
+	var dist := clampf(d.length(), 0.1, (la + lb) * 0.999)
+	var dir := d.normalized()
+	var along := (la * la - lb * lb + dist * dist) / (2.0 * dist)
+	var out := sqrt(maxf(0.0, la * la - along * along))
+	var side := (hint - dir * hint.dot(dir))
+	side = side.normalized() if side.length() > 0.01 else Vector3.UP
+	return a + dir * along + side * out
+
+
+func _build_head() -> void:
+	add_child(_head)
+	var skin := Toon.mat(SKIN, 0.1)
+	var hair := Toon.mat(HAIR, 0.1)
+	var face := Toon.ball(3.0, skin)
+	face.scale = Vector3(0.95, 1.05, 0.95)
+	_head.add_child(face)
+	var neck := Toon.cylinder(1.1, 3.0, skin)
+	neck.position.y = -3.2
+	_head.add_child(neck)
+	var cap := Toon.ball(3.3, hair)
+	cap.position = Vector3(0, 0.75, 0.7)
+	_head.add_child(cap)
+	for i in 5:
+		var bang := Toon.ball(0.95, hair)
+		bang.scale = Vector3(0.8, 1.5, 0.55)
+		bang.position = Vector3(-2.0 + i, 2.0 - 0.18 * absf(i - 2.0), -2.35 + 0.22 * absf(i - 2.0))
+		_head.add_child(bang)
+	for s: float in [-1.0, 1.0]:
+		var lock := Toon.ball(1.0, hair)
+		lock.scale = Vector3(0.8, 3.4, 0.9)
+		lock.position = Vector3(s * 2.9, -1.4, -0.2)
+		_head.add_child(lock)
+		var white := Toon.ball(0.85, Toon.mat(Color.WHITE))
+		white.scale = Vector3(0.85, 1.15, 0.3)
+		white.position = Vector3(s * 1.15, 0.05, -2.62)
+		_head.add_child(white)
+		var pupil := Toon.ball(0.55, Toon.mat(Color("3bb2a0")))
+		pupil.position = Vector3(s * 1.12, 0.0, -2.86)
+		_head.add_child(pupil)
+		_pupils.append(pupil)
+		var dot := Toon.ball(0.27, Toon.mat(Color("141020")))
+		dot.position.z = -0.42
+		pupil.add_child(dot)
+		var brow := Toon.box(Vector3(1.2, 0.16, 0.2), hair)
+		brow.position = Vector3(s * 1.15, 1.45, -2.75)
+		_head.add_child(brow)
+		_brows.append(brow)
+	var tail := Toon.ball(1.5, hair)
+	tail.scale = Vector3(1, 3.4, 1)
+	tail.position = Vector3(0, -2.4, 3.1)
+	_head.add_child(tail)
+	var mouth := Toon.box(Vector3(0.9, 0.14, 0.2), Toon.mat(Color("b8405a")))
+	mouth.position = Vector3(0, -1.5, -2.5)
+	_head.add_child(mouth)

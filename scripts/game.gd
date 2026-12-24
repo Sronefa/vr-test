@@ -1,0 +1,348 @@
+extends Node3D
+## Starts the headset, builds the world and runs one round after another.
+
+enum Phase { MENU, PLAYING, ENDING, CARD }
+
+const FOOD_NEEDED := 3
+const START_YAW := -PI / 2.0  # facing out of the mouse hole
+const MODES := [
+	{mode = Friend.Mode.CLUELESS, name = "CLUELESS", note = "She has no idea\nyou exist", color = Color("55c9a0")},
+	{mode = Friend.Mode.HUNTER, name = "HUNTER", note = "She wants\nto catch you", color = Color("ff5470")},
+	{mode = Friend.Mode.UNPREDICTABLE, name = "MOODY", note = "Listen for\nher humming", color = Color("a77bff")},
+]
+
+var phase := Phase.MENU
+var sfx := Sfx.new()
+var kitchen := Kitchen.new()
+var player := Player.new()
+var friend := Friend.new()
+var survived := 0.0
+var food := 0
+
+var _items: Array[Item] = []
+var _menu := Node3D.new()
+var _buttons: Array[Node3D] = []
+var _card := Label3D.new()
+var _hint := Label3D.new()
+var _hint_time := 0.0
+var _ending := 0.0
+var _ending_kind := ""
+var _light := DirectionalLight3D.new()
+
+
+func _ready() -> void:
+	var xr := XRServer.find_interface("OpenXR")
+	var in_headset := xr != null and xr.is_initialized()
+	if in_headset:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		get_viewport().use_xr = true
+		xr.session_begun.connect(_match_refresh_rate.bind(xr))
+		xr.session_focussed.connect(func() -> void: get_tree().paused = false)
+		xr.session_visible.connect(func() -> void: get_tree().paused = true)
+	_build_light()
+	add_child(sfx)
+	add_child(kitchen)
+	add_child(player)
+	player.setup(not in_headset, sfx)
+	add_child(friend)
+	friend.setup(kitchen, player, sfx)
+	player.noise.connect(friend.hear)
+	player.pinned.connect(_on_pinned)
+	player.treated.connect(func(kind: String, part: int) -> void:
+		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
+	friend.captured.connect(_on_captured)
+	friend.stepped.connect(_on_step)
+	_build_menu()
+	_build_labels()
+	to_menu()
+
+
+func _match_refresh_rate(xr: XRInterface) -> void:
+	var rate: float = xr.get_display_refresh_rate()
+	if rate > 0.0:
+		Engine.physics_ticks_per_second = roundi(rate)
+
+
+func to_menu() -> void:
+	phase = Phase.MENU
+	_card.visible = false
+	kitchen.jar.visible = false
+	_menu.visible = true
+	player.active = false
+	player.reset(Kitchen.HOME, START_YAW)
+	sfx.muffle(0.0)
+	friend.enabled = false
+	friend.stage(Vector3(2, 0, -11), Vector3(2, 14, -30), 0.0)
+	_spawn_items()
+
+
+func start(mode: Friend.Mode) -> void:
+	phase = Phase.PLAYING
+	survived = 0.0
+	food = 0
+	_menu.visible = false
+	player.active = true
+	player.health.died.connect(_on_died)
+	friend.reset(mode)
+	hint("Bring %d pieces of food back to this hole" % FOOD_NEEDED, 6.0)
+
+
+func hint(text: String, time := 3.0) -> void:
+	_hint.text = text
+	_hint_time = time
+
+
+func _physics_process(dt: float) -> void:
+	match phase:
+		Phase.MENU:
+			_check_menu()
+		Phase.PLAYING:
+			survived += dt
+			player.health.tick(dt)
+			_check_food()
+		Phase.ENDING:
+			_run_ending(dt)
+		Phase.CARD:
+			if _confirm_pressed():
+				to_menu()
+
+
+func _process(dt: float) -> void:
+	player.update_wrist()
+	_hint_time -= dt
+	_hint.visible = _hint_time > 0.0
+	if _hint.visible:
+		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
+		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
+			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
+	if phase == Phase.PLAYING:
+		var shade := friend.foot_over_player()
+		player.fx.set_layer("shadow", shade * 0.45)
+		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
+
+
+func _confirm_pressed() -> bool:
+	return Input.is_key_pressed(KEY_R) or player.hands[1].is_button_pressed("ax_button")
+
+
+# --- Rules ----------------------------------------------------------------
+
+func _spawn_items() -> void:
+	for i in _items:
+		if is_instance_valid(i):
+			i.queue_free()
+	_items.clear()
+	for spawn: Array in kitchen.item_spawns():
+		var item := Item.create(spawn[0])
+		item.position = spawn[1]
+		add_child(item)
+		item.bumped.connect(friend.hear)
+		_items.append(item)
+
+
+func _check_food() -> void:
+	var n := 0
+	for i in _items:
+		if is_instance_valid(i) and i.is_food() and i.holder == null and i.global_position.x < -Kitchen.HALF_X - 0.8:
+			n += 1
+	if n > food:
+		hint("%d of %d pieces safe" % [n, FOOD_NEEDED])
+		sfx.play("pop", player.head())
+	food = n
+	if food >= FOOD_NEEDED:
+		player.active = false
+		friend.enabled = false
+		_begin_ending("won")
+
+
+func _on_step(pos: Vector3, weight: float) -> void:
+	var d := pos.distance_to(player.global_position)
+	var shake := weight * clampf(1.0 - d / 45.0, 0.0, 1.0)
+	for h in player.hands:
+		h.buzz(shake * shake, 0.12)
+	# Loose things hop when she walks past.
+	for i in _items:
+		if is_instance_valid(i) and i.holder == null and i.global_position.y < 2.0:
+			var near := clampf(1.0 - pos.distance_to(i.global_position) / 14.0, 0.0, 1.0)
+			if near > 0.0 and not kitchen.is_covered(i.global_position):
+				i.apply_central_impulse(Vector3(0, 2.4 * near * weight * i.mass, 0))
+
+
+func _on_pinned() -> void:
+	var tip := "PINNED! Yank your hands to pull free"
+	if friend.hostile:
+		tip += "\nor lie completely still"
+	hint(tip, 5.0)
+
+
+func _on_died(_cause: String) -> void:
+	player.active = false
+	_begin_ending("died")
+
+
+func _on_captured() -> void:
+	player.active = false
+	_begin_ending("captured")
+
+
+func _begin_ending(kind: String) -> void:
+	phase = Phase.ENDING
+	_ending = 0.0
+	_ending_kind = kind
+	_hint_time = 0.0
+	sfx.set_loop(sfx.hum, false)
+	if kind == "died":
+		sfx.play("crack", player.head(), 6.0, 0.8)
+		for h in player.hands:
+			h.buzz(1.0, 1.2)
+
+
+func _run_ending(dt: float) -> void:
+	var before := _ending
+	_ending += dt
+	var fx := player.fx
+	match _ending_kind:
+		"died":
+			# Red, then a shrinking tunnel, a last crack, then nothing.
+			fx.set_layer("dying", clampf(0.45 + _ending * 0.2, 0.0, 1.0), Color(0.4, 0.0, 0.02).lerp(Color.BLACK, _ending / 3.0))
+			sfx.muffle(1.0)
+			sfx.set_loop(sfx.heart, _ending < 3.0, 4.0, maxf(0.35, 1.0 - _ending * 0.22))
+			sfx.set_loop(sfx.breath, false)
+			if before < 1.1 and _ending >= 1.1:
+				sfx.play("crack", player.head(), 2.0, 0.65)
+			fx.blackout = clampf((_ending - 2.4) / 0.6, 0.0, 1.0)
+			if _ending > 4.0:
+				_show_card("CAUSE OF DEATH\n\n%s\n\nyou lasted %s" % [player.health.cause.capitalize(), _clock()])
+		"captured":
+			_run_capture(before)
+		"won":
+			fx.blackout = clampf(_ending / 1.5, 0.0, 1.0)
+			if _ending > 1.8:
+				_show_card("DAY 1 SURVIVED\n\nYou eat like royalty.\nTomorrow she cleans the kitchen.\n\n%s" % _clock())
+
+
+## Darkness, then waking up in a jar with her face filling the glass.
+func _run_capture(before: float) -> void:
+	var fx := player.fx
+	if _ending < 2.0:
+		fx.blackout = clampf(_ending / 0.8, 0.0, 1.0)
+		sfx.muffle(1.0)
+		return
+	if before < 2.0:
+		var hurt := player.health
+		player.reset(Kitchen.JAR + Vector3(0, 0.05, 0), PI)
+		player.health = hurt
+		kitchen.jar.visible = true
+		friend.stage(Vector3(Kitchen.JAR.x, 0, -12.5), Kitchen.JAR + Vector3(0, 1.6, 0), 0.5)
+		sfx.play("glass", player.head(), 2.0)
+	sfx.muffle(0.5)
+	fx.blackout = clampf(1.0 - (_ending - 2.0) / 1.5, 0.0, 1.0)
+	for line: Array in [[3.5, "Good morning, little one."], [7.0, "I poked some air holes. Probably."],
+			[10.5, "You live here now~"]]:
+		if before < line[0] and _ending >= line[0]:
+			friend.say(line[1], 3.2)
+			if line[0] > 7.0:
+				sfx.play("glass", player.head(), 4.0, 0.8)
+	if _ending > 13.0:
+		fx.blackout = clampf((_ending - 13.0) / 1.0, 0.0, 1.0)
+	if _ending > 14.5:
+		_show_card("KEPT\n\nDay 1 as a pet.\nNobody is looking for you.\n\nyou were free for %s" % _clock())
+
+
+func _clock() -> String:
+	return "%d min %02d s" % [int(survived) / 60, int(survived) % 60]
+
+
+func _show_card(text: String) -> void:
+	phase = Phase.CARD
+	player.fx.clear()
+	player.fx.blackout = 1.0
+	sfx.set_loop(sfx.heart, false)
+	sfx.set_loop(sfx.breath, false)
+	sfx.muffle(0.0)
+	_card.text = text + "\n\n[%s to try again]" % ("R" if player.flat else "A")
+	_card.visible = true
+	_card.global_position = player.head() + player.facing() * 2.2
+	_card.look_at(_card.global_position + player.facing())
+
+
+# --- Building -------------------------------------------------------------
+
+func _build_light() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("ffe9d2")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("c9b8e8")
+	env.ambient_light_energy = 0.4
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	_light.rotation_degrees = Vector3(-55, 35, 0)
+	_light.light_color = Color("fff0d8")
+	_light.light_energy = 0.62
+	add_child(_light)
+
+
+func _build_menu() -> void:
+	add_child(_menu)
+	for i in MODES.size():
+		var b := Node3D.new()
+		b.position = Kitchen.HOME + Vector3(0.62, 1.2, -0.42 + 0.42 * i)
+		b.rotation.y = START_YAW
+		b.add_child(Toon.box(Vector3(0.34, 0.24, 0.03), Toon.mat(MODES[i].color, 0.008)))
+		b.add_child(_label(MODES[i].name, 0.0011, Vector3(0, 0.06, 0.02)))
+		b.add_child(_label(MODES[i].note, 0.0007, Vector3(0, -0.04, 0.02)))
+		_menu.add_child(b)
+		_buttons.append(b)
+	var help := "Touch a card to choose how she behaves"
+	if player.flat:
+		help = "Press 1, 2 or 3 to choose how she behaves"
+	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
+	title.rotation.y = START_YAW
+	_menu.add_child(title)
+	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nFirst aid: hold it to your chest and let go"
+	if player.flat:
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE while letting go: use first aid"
+	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
+	controls.rotation.y = START_YAW
+	_menu.add_child(controls)
+
+
+func _label(text: String, size: float, pos: Vector3) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 48
+	l.pixel_size = size
+	l.outline_size = 14
+	l.outline_modulate = Color("2a1530")
+	l.position = pos
+	return l
+
+
+func _build_labels() -> void:
+	for l: Label3D in [_card, _hint]:
+		l.font_size = 64
+		l.outline_size = 20
+		l.no_depth_test = true
+		l.render_priority = 120
+		l.outline_render_priority = 119
+		l.visible = false
+		add_child(l)
+	_card.pixel_size = 0.0022
+	_card.modulate = Color("ffe3ea")
+	_card.outline_modulate = Color("8c1030")
+	_hint.pixel_size = 0.0008
+	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+
+
+func _check_menu() -> void:
+	for i in _buttons.size():
+		var chosen := Input.is_key_pressed(KEY_1 + i)
+		if not player.flat:
+			for h in player.hands:
+				chosen = chosen or h.global_position.distance_to(_buttons[i].global_position) < 0.13
+		if chosen:
+			sfx.play("pop", _buttons[i].global_position)
+			start(MODES[i].mode)
+			return

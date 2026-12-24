@@ -1,0 +1,670 @@
+class_name Player
+extends CharacterBody3D
+## The shrunken player: joystick movement, climbing, grabbing, crawling.
+## Without a headset it falls back to mouse and keyboard for quick checks.
+
+signal noise(pos: Vector3, loudness: float)
+signal pinned
+signal treated(kind: String, part: int)
+
+const EYE_PRONE := 0.35
+const WALK := 2.2
+const SPRINT := 4.2
+const GRAVITY := 9.8
+const JUMP := 4.4
+
+var health := BodyHealth.new()
+var flat := true
+var active := false
+var prone := false
+var prone_dir := Vector3.FORWARD  # from the feet towards the head
+var is_pinned := false
+var pinned_parts: Array[int] = []
+var hands: Array[Hand] = []
+var origin := XROrigin3D.new()
+var camera := XRCamera3D.new()
+var fx := VisionFx.new()
+var sfx: Sfx
+var stabbed := false
+
+var _shape := CollisionShape3D.new()
+var _stand := CapsuleShape3D.new()
+var _low := SphereShape3D.new()
+var _fall_speed := 0.0
+var _step_distance := 0.0
+var _blink := 0.0
+var _snap_ready := true
+var _wheeze_timer := 0.0
+var _body_parts: Array[MeshInstance3D] = []
+var _wrist: Array[MeshInstance3D] = []
+var _blood: Array[MeshInstance3D] = []
+var _pitch := 0.0
+var _flat_pull := [0.0, 0.0]
+var _head_last := Vector3.ZERO
+var _head_speed := 0.0
+
+
+func setup(use_flat: bool, sounds: Sfx) -> void:
+	flat = use_flat
+	sfx = sounds
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD | Layers.FOOT
+	floor_snap_length = 0.15
+	_stand.radius = 0.22
+	_stand.height = 1.6
+	_low.radius = 0.22
+	add_child(_shape)
+	add_child(origin)
+	origin.add_child(camera)
+	origin.current = true
+	camera.near = 0.04
+	camera.far = 160.0
+	camera.current = true
+	camera.add_child(fx)
+	if flat:
+		camera.position.y = 1.6
+		camera.fov = 85.0
+	for i in 2:
+		var h := Hand.new()
+		h.setup(i, flat)
+		origin.add_child(h)
+		hands.append(h)
+		if flat:
+			h.position = Vector3(-0.25 + 0.5 * i, 1.3, -0.4)
+		else:
+			h.button_pressed.connect(_on_button.bind(i))
+	_build_body()
+	_build_wrist()
+	_apply_shape()
+
+
+func reset(pos: Vector3, yaw: float) -> void:
+	health = BodyHealth.new()
+	global_position = pos
+	velocity = Vector3.ZERO
+	_fall_speed = 0.0
+	for h in hands:
+		h.let_go()
+		h.drop(Vector3.ZERO)
+	free_from_pin()
+	prone = false
+	_apply_shape()
+	if flat:
+		_pitch = 0.0
+		camera.rotation = Vector3.ZERO
+	origin.rotation.y = yaw - (0.0 if flat else camera.rotation.y)
+	origin.position = Vector3.ZERO
+	_recentre()
+	fx.clear()
+
+
+func head() -> Vector3:
+	return camera.global_position
+
+
+func facing() -> Vector3:
+	var f := -camera.global_basis.z
+	# Looking straight up or down leaves no flat direction, so use the top of the head.
+	if Vector2(f.x, f.z).length() < 0.2:
+		f = camera.global_basis.y * signf(-f.y)
+	return Vector3(f.x, 0, f.z).normalized()
+
+
+## 0 when frozen, about 1 when running or waving about.
+func motion() -> float:
+	var hand_speed := maxf(hands[0].velocity.length(), hands[1].velocity.length())
+	return clampf(velocity.length() / SPRINT + hand_speed * 0.15, 0.0, 1.0)
+
+
+func hand_speed() -> float:
+	return maxf(maxf(hands[0].velocity.length(), hands[1].velocity.length()), _head_speed)
+
+
+## Sample points for each body part, in BodyHealth.Part order.
+func body_points() -> Array:
+	var up := Vector3.UP
+	var h := head()
+	var down := -up
+	if prone:
+		down = -prone_dir
+		h.y = global_position.y + 0.2
+	var side := down.cross(up) if prone else facing().cross(up)
+	var length := 1.7 if prone else maxf(0.6, h.y - global_position.y)
+	var s := length / 1.7
+	var out := []
+	out.append(PackedVector3Array([h, h - down * 0.1 * s, h + down * 0.08 * s]))
+	out.append(PackedVector3Array([h + down * 0.25 * s, h + down * 0.35 * s, h + down * 0.45 * s]))
+	out.append(PackedVector3Array([h + down * 0.55 * s, h + down * 0.65 * s, h + down * 0.75 * s]))
+	for i in 2:
+		var shoulder := h + down * 0.25 * s + side * (0.2 if i == 1 else -0.2)
+		var hand := hands[i].global_position
+		out.append(PackedVector3Array([shoulder, shoulder.lerp(hand, 0.35), shoulder.lerp(hand, 0.7), hand]))
+	for i in 2:
+		var hip := h + down * 0.85 * s + side * (0.1 if i == 1 else -0.1)
+		out.append(PackedVector3Array([hip, hip + down * 0.28 * s, hip + down * 0.55 * s, hip + down * 0.82 * s]))
+	return out
+
+
+## Her foot landed. Returns true if it touched the player.
+func take_foot(centre: Vector3, yaw: float, force: float, source: String) -> bool:
+	if not active or health.dead or is_pinned:
+		return false
+	if absf(global_position.y - centre.y) > 1.5:
+		return false
+	var cover := Footprint.coverage(body_points(), centre, yaw)
+	var touched: float = cover.max()
+	if not prone:
+		# An outstretched hand is brushed aside, not trapped.
+		touched = maxf(maxf(cover[0], cover[1]), maxf(cover[2], maxf(cover[5], cover[6])))
+	if touched <= 0.0:
+		return false
+	for h in hands:
+		h.let_go()
+	if not prone:
+		# Thrown clear as it lands: near the edge only the legs are caught.
+		var out := Footprint.way_out(global_position, centre, yaw)
+		_blink = 1.0
+		_set_prone(true, out)
+		collision_mask = Layers.WORLD
+		move_and_collide(out * Footprint.DIVE)
+		cover = Footprint.coverage(body_points(), centre, yaw)
+	sfx.play("crack", head(), 4.0)
+	for h in hands:
+		h.buzz(1.0, 0.5)
+	health.crush(cover, force, source)
+	if health.dead:
+		return true
+	pinned_parts.clear()
+	for i in cover.size():
+		if cover[i] > 0.0:
+			pinned_parts.append(i)
+			health.compressed[i] = true
+	if not pinned_parts.is_empty():
+		is_pinned = true
+		stabbed = false
+		velocity = Vector3.ZERO
+		collision_mask = Layers.WORLD
+		pinned.emit()
+	return true
+
+
+func free_from_pin() -> void:
+	is_pinned = false
+	pinned_parts.clear()
+	health.compressed.fill(false)
+	collision_mask = Layers.WORLD | Layers.FOOT
+
+
+func _physics_process(dt: float) -> void:
+	_read_flat_input(dt)
+	for h in hands:
+		h.track(dt)
+	_head_speed = (camera.position - _head_last).length() / dt
+	_head_last = camera.position
+	if not active:
+		return
+	_update_grips()
+	if is_pinned:
+		_check_stab()
+		return
+	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
+		_set_prone(true, facing())
+	if prone:
+		prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
+			if prone_dir.dot(facing()) > -0.95 else facing()
+	_recentre()
+	_turn()
+	if _climb(dt):
+		return
+	_walk(dt)
+
+
+func _process(dt: float) -> void:
+	_blink = maxf(0.0, _blink - dt * 4.0)
+	_update_height(dt)
+	_update_body()
+	_update_effects(dt)
+	for h in hands:
+		h.show_state(health.can_grip(h.index))
+
+
+# --- Movement -------------------------------------------------------------
+
+## Keep the body under the head when the player steps around their real room.
+func _recentre() -> void:
+	var d := camera.global_position - global_position
+	d.y = 0.0
+	if d.length() < 0.001:
+		return
+	var start := global_position
+	move_and_collide(d)
+	global_position.y = start.y
+	var moved := global_position - start
+	origin.global_position -= moved
+	# Leaning into furniture pushes the view back out of it.
+	var left := d - moved
+	if left.length() > 0.25:
+		origin.global_position -= left.normalized() * (left.length() - 0.25)
+
+
+func _update_height(dt: float) -> void:
+	var target := 0.0
+	if prone or is_pinned:
+		target = EYE_PRONE - camera.position.y
+	origin.position.y = lerpf(origin.position.y, target, minf(1.0, dt * 14.0))
+
+
+func _stick() -> Vector2:
+	if flat:
+		return Vector2(
+			float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
+			float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S))).limit_length()
+	var v := hands[0].get_vector2("primary")
+	return v if v.length() > 0.15 else Vector2.ZERO
+
+
+func _wants_sprint() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT) if flat else hands[0].is_button_pressed("primary_click")
+
+
+func _turn() -> void:
+	if flat:
+		return
+	var x := hands[1].get_vector2("primary").x
+	if absf(x) < 0.4:
+		_snap_ready = true
+	elif absf(x) > 0.7 and _snap_ready:
+		_snap_ready = false
+		var pivot := camera.global_position
+		origin.rotate_y(-signf(x) * deg_to_rad(30.0))
+		var shift := pivot - camera.global_position
+		origin.global_position += Vector3(shift.x, 0, shift.z)
+
+
+func _walk(dt: float) -> void:
+	var stick := _stick()
+	var f := facing()
+	var dir := f * stick.y + f.cross(Vector3.UP) * stick.x
+	var speed := WALK
+	var step_noise := 0.12
+	if prone:
+		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
+		step_noise = 0.03
+	elif health.locomotion() == BodyHealth.Move.LIMP:
+		speed = 0.95
+		step_noise = 0.16
+	elif _wants_sprint() and health.can_sprint() and stick != Vector2.ZERO:
+		speed = SPRINT
+		step_noise = 0.5
+		health.use_stamina(12.0 * dt)
+	if speed < SPRINT:
+		health.rest(dt)
+	var grounded := is_on_floor()
+	if grounded:
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+	else:
+		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
+		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)
+	velocity.y -= GRAVITY * dt
+	_fall_speed = -velocity.y
+	move_and_slide()
+	if is_on_floor() and not grounded and _fall_speed > 2.5:
+		_land(_fall_speed)
+	if is_on_floor():
+		_step_distance += Vector2(velocity.x, velocity.z).length() * dt
+		if _step_distance > 0.8:
+			_step_distance = 0.0
+			noise.emit(global_position, step_noise)
+
+
+func _land(speed: float) -> void:
+	noise.emit(global_position, clampf(speed / 14.0, 0.1, 0.8))
+	sfx.play("slap", global_position, -6.0)
+	var before := health.hp[BodyHealth.Part.L_LEG]
+	health.fall(speed)
+	if health.hp[BodyHealth.Part.L_LEG] < before:
+		sfx.play("crack", head())
+		_blink = 0.8
+		for h in hands:
+			h.buzz(0.9, 0.3)
+
+
+func jump() -> void:
+	if active and is_on_floor() and not prone and not is_pinned \
+			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
+		health.use_stamina(8.0)
+		velocity.y = JUMP
+
+
+func toggle_prone() -> void:
+	if not active or is_pinned:
+		return
+	if prone:
+		if health.locomotion() == BodyHealth.Move.CRAWL or not _room_to_stand():
+			return
+		_set_prone(false, prone_dir)
+	else:
+		_set_prone(true, facing())
+
+
+func _set_prone(on: bool, dir: Vector3) -> void:
+	prone = on
+	prone_dir = dir
+	_apply_shape()
+
+
+func _apply_shape() -> void:
+	_shape.shape = _low if prone else _stand
+	_shape.position.y = 0.24 if prone else 0.82
+
+
+func _room_to_stand() -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _stand
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.87, 0))
+	q.collision_mask = Layers.WORLD
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+# --- Hands ----------------------------------------------------------------
+
+func _update_grips() -> void:
+	for h in hands:
+		var want := _wants_grip(h.index)
+		if not health.can_grip(h.index):
+			want = false
+		if want and not h.gripping:
+			h.gripping = true
+			_try_grab(h)
+		elif not want and h.gripping:
+			h.gripping = false
+			_release(h)
+
+
+func _wants_grip(i: int) -> bool:
+	if hands[i].forced_grip:
+		return true
+	if flat:
+		return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT)
+	var v := hands[i].get_float("grip")
+	return v > (0.35 if hands[i].gripping else 0.6)
+
+
+func _touching(pos: Vector3, radius: float, mask: int) -> Array[Dictionary]:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = radius
+	q.shape = s
+	q.transform.origin = pos
+	q.collision_mask = mask
+	return get_world_3d().direct_space_state.intersect_shape(q, 4)
+
+
+func _try_grab(h: Hand) -> void:
+	var pos := h.global_position
+	for hit in _touching(pos, 0.3, Layers.ITEM):
+		var item := hit.collider as Item
+		if item != null:
+			item.grab(h)
+			h.item = item
+			h.buzz(0.4, 0.05)
+			sfx.play("pop", pos, -8.0)
+			return
+	if is_pinned:
+		return
+	var mask := Layers.CLIMB
+	if prone:
+		mask |= Layers.WORLD  # drag yourself along the floor
+	var best: Node3D = null
+	for hit in _touching(pos, 0.2, mask):
+		if best == null or hit.collider.has_meta("mantle"):
+			best = hit.collider
+	if best != null:
+		h.climbing = best
+		h.anchor = pos
+		h.buzz(0.5, 0.06)
+
+
+func _release(h: Hand) -> void:
+	var was_climbing := h.climbing != null
+	h.let_go()
+	if was_climbing and hands[1 - h.index].climbing == null:
+		velocity = velocity.limit_length(3.5)
+	if h.item != null:
+		if _near_body(h) and not h.item.is_food() and h.item.kind != "toothpick":
+			var kind := h.item.kind
+			var part := health.treat(kind)
+			if part >= 0:
+				h.drop(Vector3.ZERO).queue_free()
+				h.buzz(0.7, 0.2)
+				treated.emit(kind, part)
+				return
+		h.drop(origin.global_basis * h.velocity + velocity)
+
+
+## Pressing first aid against your own torso uses it.
+func _near_body(h: Hand) -> bool:
+	if flat:
+		return Input.is_key_pressed(KEY_E)
+	var chest := head() + Vector3(0, -0.4, 0)
+	if prone:
+		chest = head() - prone_dir * 0.3 - Vector3(0, 0.15, 0)
+	return h.global_position.distance_to(chest) < 0.33
+
+
+func _check_stab() -> void:
+	for h in hands:
+		if h.item != null and h.item.kind == "toothpick" and h.velocity.length() > 1.2:
+			stabbed = true
+			h.drop(Vector3.ZERO).queue_free()
+			sfx.play("slap", h.global_position)
+			return
+
+
+func _climb(dt: float) -> bool:
+	var count := 0
+	var pull := Vector3.ZERO
+	var ground := false
+	for h in hands:
+		if h.climbing == null:
+			continue
+		count += 1
+		pull += h.anchor - h.global_position
+		if h.climbing.collision_layer & Layers.CLIMB == 0:
+			ground = true
+	if count == 0:
+		return false
+	pull /= count
+	if ground:
+		pull.y = 0.0
+		health.use_stamina(1.0 * dt)
+	else:
+		health.use_stamina((3.0 if count == 2 else 5.5) * dt)
+	velocity = (pull / dt).limit_length(1.6 if ground else 5.0)
+	if ground:
+		velocity.y = -1.0
+	move_and_slide()
+	_fall_speed = 0.0
+	if not ground:
+		for h in hands:
+			if h.climbing != null and h.climbing.has_meta("mantle"):
+				if _try_mantle(h):
+					return true
+	if health.stamina <= 0.0:
+		for h in hands:
+			h.let_go()
+			h.buzz(0.8, 0.3)
+	return true
+
+
+## Hop onto the surface once your head is well above the edge.
+func _try_mantle(h: Hand) -> bool:
+	var top: float = h.climbing.get_meta("mantle")
+	if head().y < top + 0.3:
+		return false
+	var inward: Vector3 = h.climbing.get_meta("inward")
+	var p := h.anchor + inward
+	p.y = top + 0.05
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _stand
+	q.transform.origin = p + Vector3(0, 0.87, 0)
+	q.collision_mask = Layers.WORLD
+	if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+		return false
+	for other in hands:
+		other.let_go()
+	_blink = 0.9
+	velocity = Vector3.ZERO
+	global_position = p
+	origin.global_position += Vector3(p.x - head().x, 0, p.z - head().z)
+	return true
+
+
+func _on_button(button: String, hand: int) -> void:
+	if hand == 1 and button == "ax_button":
+		jump()
+	elif hand == 1 and button == "by_button":
+		toggle_prone()
+
+
+# --- Feedback -------------------------------------------------------------
+
+func _update_effects(dt: float) -> void:
+	if not active:
+		return
+	fx.blackout = _blink
+	var blood_loss := clampf((3.9 - health.blood) / 1.9, 0.0, 1.0)
+	fx.set_layer("blood", blood_loss * 0.75)
+	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
+	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
+	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
+	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
+	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned, 0.0,
+		1.0 + health.adrenaline * 0.05)
+	var wheeze := health.wheeze()
+	var puffed := clampf(1.0 - health.stamina / 60.0, 0.0, 1.0)
+	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
+		1.0 + wheeze * 0.4)
+	_wheeze_timer += dt
+	if wheeze > 0.1 and _wheeze_timer > 1.5:
+		_wheeze_timer = 0.0
+		noise.emit(global_position, wheeze * 0.35)
+
+
+func _build_body() -> void:
+	var shirt := Toon.mat(Color("4d7cff"), 0.01)
+	var trousers := Toon.mat(Color("39406b"), 0.01)
+	for i in 4:
+		var m := Toon.box(Vector3.ONE, shirt if i < 2 else trousers)
+		m.top_level = true
+		add_child(m)
+		_body_parts.append(m)
+	for i in 2:
+		var pool := Toon.cylinder(0.5, 0.02, Toon.mat(Color("9c1023")))
+		pool.top_level = true
+		pool.visible = false
+		add_child(pool)
+		_blood.append(pool)
+
+
+## What you see when you look down at yourself.
+func _update_body() -> void:
+	var points := body_points()
+	for i in 4:
+		var part: int = [1, 2, 5, 6][i]
+		var p: PackedVector3Array = points[part]
+		var a := p[0]
+		var b := p[p.size() - 1]
+		if not prone:
+			var back := facing() * 0.12
+			a -= back
+			b -= back
+		var dir := (b - a).normalized()
+		var ref := Vector3.UP if absf(dir.y) < 0.9 else facing()
+		var crushed := health.is_crushed(part)
+		var width := 0.34 if i < 2 else 0.14
+		var thick := 0.2 if i < 2 else 0.14
+		if crushed:
+			width *= 1.35
+			thick *= 0.4
+		var m := _body_parts[i]
+		var basis_ := Basis.looking_at(dir, ref)
+		var centre := (a + b) / 2.0
+		if crushed and prone:
+			centre.y = global_position.y + 0.05
+		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
+		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
+		m.visible = not (i < 2 and prone)
+	for i in 2:
+		var part := BodyHealth.Part.L_LEG + i
+		var leg: PackedVector3Array = points[part]
+		_blood[i].visible = health.is_crushed(part) and is_on_floor()
+		_blood[i].global_position = Vector3(leg[2].x, global_position.y + 0.015, leg[2].z)
+
+
+func _build_wrist() -> void:
+	var board := Node3D.new()
+	board.position = Vector3(0, 0.05, 0.12)
+	board.rotation_degrees.x = -90
+	hands[0].add_child(board)
+	var spots := [Vector2(0, 5), Vector2(0, 3), Vector2(0, 1.2), Vector2(-1.9, 2.6), Vector2(1.9, 2.6),
+		Vector2(-0.8, -1.4), Vector2(0.8, -1.4)]
+	var sizes := [Vector2(1.5, 1.5), Vector2(2.2, 1.8), Vector2(2.0, 1.4), Vector2(1.0, 3.2), Vector2(1.0, 3.2),
+		Vector2(1.1, 3.4), Vector2(1.1, 3.4)]
+	for i in spots.size():
+		var q := QuadMesh.new()
+		q.size = sizes[i] * 0.01
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var m := Toon.mesh(q, mat)
+		m.position = Vector3(spots[i].x, spots[i].y, 0) * 0.01
+		board.add_child(m)
+		_wrist.append(m)
+
+
+func update_wrist() -> void:
+	for i in _wrist.size():
+		var share: float = health.hp[i] / BodyHealth.MAX_HP[i]
+		var c := Color("d02040").lerp(Color("55e08a"), share) if share > 0.0 else Color("241018")
+		if health.bleed[i] > 0 and Time.get_ticks_msec() % 600 < 300:
+			c = Color("ff1030")
+		elif health.fractured[i] and Time.get_ticks_msec() % 1200 < 400:
+			c = Color("ffd23f")
+		(_wrist[i].material_override as StandardMaterial3D).albedo_color = c
+
+
+# --- Mouse and keyboard ---------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not flat:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		origin.rotate_y(-event.relative.x * 0.003)
+		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.5, 1.5)
+		camera.rotation.x = _pitch
+	elif event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_C:
+				toggle_prone()
+			KEY_SPACE:
+				if hands[0].climbing == null and hands[1].climbing == null:
+					jump()
+
+
+## Hands follow the view. Hold Space while gripping to pull yourself up.
+func _read_flat_input(dt: float) -> void:
+	if not flat:
+		return
+	for i in 2:
+		var h := hands[i]
+		var pulling := h.gripping and h.climbing != null and Input.is_key_pressed(KEY_SPACE)
+		_flat_pull[i] = move_toward(_flat_pull[i], 1.1 if pulling else 0.0, dt * (1.3 if pulling else 6.0))
+		var reach := Vector3(-0.2 + 0.4 * i, -0.15, -0.65)
+		h.transform = camera.transform * Transform3D(Basis.IDENTITY, reach)
+		h.position.y -= _flat_pull[i]
