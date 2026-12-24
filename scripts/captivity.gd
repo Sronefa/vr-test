@@ -11,6 +11,7 @@ const ACTS := {
 	Mood.BORED: ["squeeze", "taste", "tease"],
 	Mood.ANGRY: ["crush", "jar", "lick", "shoe"],
 }
+const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
 const WARNING := {
 	"order": ["Let's see what you've learned.", "Show me a trick~"],
@@ -57,6 +58,7 @@ var _fate := ""
 var _marks: Array[Node3D] = []
 var _coming := false  # her steps are coming back
 var _gone := false
+var _stepped := 0.0  # how far she has backed away from the counter with you
 var _reek := 0.6  # how bad it is in there this time
 
 
@@ -275,6 +277,7 @@ func start(what: String) -> void:
 	time = 0.0
 	_done = 0.0
 	_struggle = 0.0
+	_stepped = 0.0
 	_coming = false
 	_fate = ""
 	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste"]:
@@ -358,6 +361,18 @@ func _hold() -> void:
 	_p.is_pinned = true
 
 
+## Her face is level with the dollhouse, down behind the edge of the counter. She
+## stands up and backs away with you, or the counter would be in between.
+func _stand_up_with_you(dt: float) -> void:
+	_f.rise()
+	var step := minf(dt * 7.0, STEP_BACK - _stepped)
+	_stepped += step
+	var back := Vector3.BACK.rotated(Vector3.UP, _f.body.yaw) * step * Kitchen.K
+	_f.body.ground += back
+	for i in 2:
+		_f.body.feet[i] += back
+
+
 func _let_go() -> void:
 	_p.free_from_pin()
 	_p.limp = false
@@ -409,6 +424,7 @@ func _run_squeeze(dt: float) -> void:
 		_hold()
 		_game.kitchen.dollhouse.visible = false
 		_weak.visible = false
+	_stand_up_with_you(dt)
 	# Out through the window, up to her face.
 	var held := _before_her(3.6, 0.7)
 	_p.global_position = _p.global_position.lerp(held, minf(1.0, dt * 3.0))
@@ -442,6 +458,8 @@ func _run_taste(dt: float) -> void:
 		var luck := randf()
 		var deadly := 0.12 + 0.3 * anger
 		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly else "spat")
+	if _fate != "finished" or time < 12.0:
+		_stand_up_with_you(dt)
 	var fx := _p.fx
 	var face := _before_her(1.0, -0.8)
 	_f.body.talk = 0.5

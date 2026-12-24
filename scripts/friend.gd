@@ -233,6 +233,11 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	_set_state(State.IDLE)
 
 
+## Up from a crouch, at her own pace.
+func rise() -> void:
+	_crouch_goal = 0.0
+
+
 func say(text: String, time := 3.0) -> void:
 	_bubble.text = text
 	_bubble_time = time

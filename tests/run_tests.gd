@@ -721,7 +721,9 @@ func _kept() -> void:
 	pl.mind.level = 20.0
 	var before: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
 	c.start("squeeze")
-	await wait(9.5)
+	await wait(6.0)
+	check(_face_to_face(), "she holds you up in the open, clear of the counter")
+	await wait(3.5)
 	check(pl.mind.level > 25.0 and not pl.health.dead, "a squeeze hurts and clears your head (%.0f)" % pl.mind.level)
 	check(pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b) < before, "and costs you health")
 	check(c.act == "" and pl.active and not pl.is_pinned, "then she lets go")
@@ -733,7 +735,9 @@ func _kept() -> void:
 		await wait(4.0)
 		check(pl.limp and not pl.active, "nothing you do matters in her hand")
 		c._fate = fate
-		await wait(15.0)
+		await wait(2.0)
+		check(_face_to_face(), "you see her face up close")
+		await wait(13.0)
 		if fate == "spat":
 			check(not pl.health.dead and c.act == "" and pl.active, "she spits you out")
 		else:
@@ -840,6 +844,12 @@ func _kept() -> void:
 
 
 ## Straight to being kept.
+## Neither of you is over or inside the counter.
+func _face_to_face() -> bool:
+	var front := Kitchen.COUNTER_FRONT * Kitchen.K
+	return game.player.head().z > front + 1.0 and game.friend.body.eye().z > front + 1.0 and game.friend.body.crouch < 0.05
+
+
 func _capture() -> Captivity:
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
 	game._on_captured()
