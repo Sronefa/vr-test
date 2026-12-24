@@ -1,0 +1,121 @@
+shader_type spatial;
+render_mode specular_disabled, cull_disabled;
+
+// The look of recent anime games in one cheap pass: three flat tones with coloured
+// shadows, a clean face, a ring of light on the hair, painted metal and a bright rim.
+// KIND: 0 cloth, 1 skin, 2 face, 3 hair, 4 metal, 5 eyes.
+uniform int kind = 0;
+uniform sampler2D albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform vec3 half_shadow : source_color = vec3(0.8, 0.78, 0.88);
+uniform vec3 deep_shadow : source_color = vec3(0.62, 0.58, 0.74);
+uniform vec3 edge_glow : source_color = vec3(0.0);
+uniform float rim = 0.35;
+// Fine creases on the feet, on the second UV map. Vertex alpha says where:
+// 1 nowhere, 0.5 on a foot, 0 on a sole.
+uniform sampler2D detail : hint_normal, filter_linear_mipmap_anisotropic;
+uniform float detail_strength = 0.0;
+// Skin ridges are about 0.5 mm apart, which is 3 cm to someone 3 cm tall.
+uniform float ridge_count = 0.0;  // across the whole second UV map
+uniform float dust = 0.0;
+// In world space, set every frame by AnimeLook.
+uniform vec3 head_centre;
+uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
+uniform vec3 head_up = vec3(0.0, 1.0, 0.0);
+uniform float head_size = 1.0;
+
+varying vec3 world_pos;
+varying vec3 ball;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	ball = (world_pos - head_centre) / head_size;
+}
+
+float hash(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x);
+}
+
+
+float noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = p - cell;
+	f *= f * (3.0 - 2.0 * f);
+	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x),
+			mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+
+void fragment() {
+	vec4 tex = texture(albedo, UV);
+	vec3 c = tex.rgb * tint * COLOR.rgb;
+	vec3 n = normalize(NORMAL);
+	vec3 up_view = normalize((VIEW_MATRIX * vec4(head_up, 0.0)).xyz);
+	if (kind == 2) {
+		// Shade the face as a smooth egg, so the nose and lips cast no blotches.
+		vec3 egg = ball - head_up * dot(ball, head_up) * 0.75;
+		vec3 smooth_n = normalize((VIEW_MATRIX * vec4(egg, 0.0)).xyz);
+		n = normalize(mix(n, smooth_n, 0.92));
+	} else if (kind == 3) {
+		vec3 round_n = normalize((VIEW_MATRIX * vec4(ball, 0.0)).xyz);
+		n = normalize(mix(n, round_n, 0.45));
+		// The ring of light follows the head and breaks up along the strands.
+		float height = dot(normalize(ball), head_up);
+		float strand = (sin(UV.x * 190.0) + sin(UV.x * 433.0) + sin(UV.x * 1010.0)) * 0.012;
+		float facing = max(0.0, dot(n, VIEW));
+		float ring = smoothstep(0.05, 0.035, abs(height - 0.5 - strand + 0.12 * facing));
+		c += c * ring * smoothstep(0.35, 0.75, facing) * 0.4;
+	} else if (kind == 4) {
+		vec3 r = reflect(-VIEW, n);
+		float sheen = smoothstep(0.1, 0.16, r.y) * smoothstep(0.62, 0.56, r.y) + smoothstep(0.8, 0.84, r.y);
+		c *= mix(0.62, 1.55, clamp(sheen, 0.0, 1.0));
+	} else if (kind == 1 && detail_strength > 0.0) {
+		vec3 dp1 = dFdx(VERTEX);
+		vec3 dp2 = dFdy(VERTEX);
+		vec2 du1 = dFdx(UV2);
+		vec2 du2 = dFdy(UV2);
+		vec3 a = cross(dp2, n);
+		vec3 b = cross(n, dp1);
+		vec3 t = a * du1.x + b * du2.x;
+		vec3 s = a * du1.y + b * du2.y;
+		float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
+		vec3 m = texture(detail, UV2).xyz * 2.0 - 1.0;
+		float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
+		float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
+		m.xy *= detail_strength * foot;
+		n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
+		c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
+		vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
+		float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
+		float seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
+		float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
+		c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+		if (dust > 0.0) {
+			float spots = 0.6 * noise(UV2 * 38.0) + 0.4 * noise(UV2 * 210.0);
+			c = mix(c, c * vec3(0.55, 0.48, 0.45), dust * sole * smoothstep(0.42, 0.72, spots));
+		}
+	}
+	NORMAL = n;
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	float wrap = dot(NORMAL, LIGHT) * 0.5 + 0.5;
+	vec3 band;
+	if (kind == 5) {
+		band = vec3(1.0);
+	} else {
+		float soft = kind == 2 ? 0.012 : 0.02;
+		float lit = smoothstep(0.52 - soft, 0.52 + soft, wrap);
+		float mid = smoothstep(0.34 - soft, 0.34 + soft, wrap);
+		band = mix(mix(deep_shadow, half_shadow, mid), vec3(1.0), lit);
+		// A thin warm line where light turns to shadow.
+		band += edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit);
+		float edge = 1.0 - max(0.0, dot(NORMAL, VIEW));
+		band += rim * smoothstep(0.68, 0.74, edge) * smoothstep(0.45, 0.65, wrap);
+	}
+	DIFFUSE_LIGHT += band * LIGHT_COLOR * ATTENUATION / PI;
+}

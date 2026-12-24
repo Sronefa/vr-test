@@ -1,0 +1,89 @@
+class_name AnimeLook
+extends RefCounted
+## Dresses a loaded character in the anime shader. Material names say what each part
+## is; anything unknown is treated as cloth, so other models still work.
+
+const SHADER := preload("res://shaders/anime.gdshader")
+const OUTLINE := preload("res://shaders/anime_outline.gdshader")
+## Skin ridges across the second UV map: one every 0.5 mm on a map 55 cm wide.
+const FOOT_RIDGES := 1103.0
+enum Kind { CLOTH, SKIN, FACE, HAIR, METAL, EYES }
+const WORDS := {
+	Kind.EYES: ["iris", "eye", "teeth", "tongue", "mouth"],
+	Kind.FACE: ["face"],
+	Kind.HAIR: ["hair"],
+	Kind.SKIN: ["skin", "body", "nail"],
+	Kind.METAL: ["metal", "gold", "silver", "jewel"],
+}
+
+var _head_materials: Array[ShaderMaterial] = []
+var _outlines: Array[ShaderMaterial] = []
+var _size := 0.0
+
+
+static func kind_of(material_name: String) -> Kind:
+	var low := material_name.to_lower()
+	for kind: Kind in WORDS:
+		for word: String in WORDS[kind]:
+			if word in low:
+				return kind
+	return Kind.CLOTH
+
+
+## The anime version of an imported material, or the same one if it is see-through.
+func convert(from: BaseMaterial3D) -> Material:
+	if from.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return from
+	var kind := kind_of(from.resource_name)
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.resource_name = from.resource_name
+	m.set_shader_parameter("kind", kind)
+	m.set_shader_parameter("albedo", from.albedo_texture)
+	m.set_shader_parameter("tint", from.albedo_color)
+	match kind:
+		Kind.SKIN, Kind.FACE:
+			m.set_shader_parameter("half_shadow", Color("f2c4bd"))
+			m.set_shader_parameter("deep_shadow", Color("d99c9f"))
+			m.set_shader_parameter("edge_glow", Color(0.1, 0.0, 0.0))
+			m.set_shader_parameter("rim", 0.2)
+			if from.normal_texture != null:
+				m.set_shader_parameter("detail", from.normal_texture)
+				m.set_shader_parameter("detail_strength", 1.0)
+				m.set_shader_parameter("ridge_count", FOOT_RIDGES)
+		Kind.HAIR:
+			m.set_shader_parameter("half_shadow", Color("dcc3bd"))
+			m.set_shader_parameter("deep_shadow", Color("b596a6"))
+		Kind.METAL:
+			m.set_shader_parameter("rim", 0.6)
+	if kind in [Kind.FACE, Kind.HAIR]:
+		_head_materials.append(m)
+	if kind != Kind.EYES:
+		var o := ShaderMaterial.new()
+		o.shader = OUTLINE
+		o.set_shader_parameter("albedo", from.albedo_texture)
+		if kind in [Kind.SKIN, Kind.FACE]:
+			o.set_shader_parameter("ink", Color(0.5, 0.26, 0.24))
+		m.next_pass = o
+		_outlines.append(o)
+	return m
+
+
+## Takes over the materials of another version of the same character.
+func absorb(other: AnimeLook) -> void:
+	_head_materials.append_array(other._head_materials)
+	_outlines.append_array(other._outlines)
+	_size = 0.0
+
+
+## Keeps the face shadow and the hair highlight fixed to the head.
+func follow(centre: Vector3, turn: Basis, size: float) -> void:
+	for m in _head_materials:
+		m.set_shader_parameter("head_centre", centre)
+		m.set_shader_parameter("head_forward", -turn.z.normalized())
+		m.set_shader_parameter("head_up", turn.y.normalized())
+		m.set_shader_parameter("head_size", size)
+	if size != _size:
+		_size = size
+		for o in _outlines:
+			o.set_shader_parameter("full_at", size * 20.0)
