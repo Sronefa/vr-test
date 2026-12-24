@@ -15,7 +15,11 @@ const GIVES := {
 	"biscuit": {"food": 25.0, "water": -5.0},
 	"sweat": {"water": 25.0},
 	"grime": {"food": 15.0},
+	"leftover": {"food": 20.0},
+	"solecrumb": {"food": 18.0},
+	"saliva": {"water": 30.0},
 }
+const RISK := {"stale": 0.5, "solecrumb": 0.3}  # chance of food poisoning
 
 var level := {"food": 80.0, "water": 70.0, "energy": 100.0}
 var sick := 0.0  # seconds of food poisoning left
@@ -42,9 +46,9 @@ func consume(kind: String) -> void:
 		level[k] = clampf(level[k] + GIVES[kind][k], 0.0, 100.0)
 
 
-## Old food fills you a little and poisons you half of the time.
+## Old or dirty food fills you a little, and sometimes poisons you.
 func risk(kind: String, luck: float) -> bool:
-	if kind == "stale" and luck < 0.5:
+	if luck < RISK.get(kind, 0.0):
 		sick = 75.0
 		return true
 	return false

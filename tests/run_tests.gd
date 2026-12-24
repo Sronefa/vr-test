@@ -833,13 +833,60 @@ func _kept() -> void:
 	pl.origin.look_at(pl.origin.global_position + Vector3.LEFT)
 	calm = pl.mind.level
 	await wait(3.0)
-	check(calm - pl.mind.level > away + 8.0, "looking at her feet eats your mind (%.0f, away %.0f)" % [calm - pl.mind.level, away])
-	pl.mind.level = 0.0
+	check(calm - pl.mind.level > away + 15.0, "looking at her feet eats your mind (%.0f, away %.0f)" % [calm - pl.mind.level, away])
+	check(pl.fx.narrowness() > 0.2, "and you see it happening")
+	pl.origin.look_at(pl.origin.global_position + Vector3.RIGHT)
+	await wait(1.2)
+	calm = pl.mind.level
+	await wait(1.0)
+	check(calm - pl.mind.level < 0.5 and not pl.fx._narrow.has("tease"), "looking away stops it (%.1f, %s)" % [calm - pl.mind.level, pl.fx._narrow])
+	pl.origin.look_at(pl.origin.global_position + Vector3.LEFT)
+	pl.mind.hurt(100.0)
 	pl.global_position += Vector3(0, 0, -6)
 	await wait(0.3)
 	var from := pl.global_position.z
 	await wait(3.0)
 	check(pl.global_position.z > from + 1.0, "once it breaks, you walk to her toes (%.1f)" % (pl.global_position.z - from))
+
+	# How often you meet her feet, whatever her mood.
+	c = await _capture()
+	for mood: Vector2 in [Vector2(0.2, 0.0), Vector2(0.8, 0.0), Vector2(0.2, 0.8)]:
+		c.boredom = mood.x
+		c.anger = mood.y
+		var gap := 0
+		var worst := 0
+		for i in 60:
+			c.last_act = c.choose()
+			gap = 0 if c.last_act == "tease" else gap + 1
+			worst = maxi(worst, gap)
+			c._since.tease = gap
+		check(worst <= Captivity.TEASE_EVERY, "her feet come back at least every %d visits (%d)" % [Captivity.TEASE_EVERY + 1, worst])
+	c._since = {tease = 0, food = 9}
+	pl.needs.level.water = 20.0
+	check(c.choose() == "slop", "in a bad mood, what she feeds you is disgusting")
+	c.anger = 0.0
+	check(c.choose() == "gift", "in a good mood it isn't")
+
+	# What she feeds you in a bad mood.
+	for meal: String in Owning.SLOP:
+		for obey: bool in [true, false]:
+			c = await _capture()
+			c.anger = 0.6
+			pl.needs.level = {"food": 30.0, "water": 30.0, "energy": 100.0}
+			pl.mind.level = 90.0
+			c.start("slop")
+			c.owning._meal = meal
+			await wait(8.2)
+			for kind: String in [meal, "saliva"]:
+				check(game._items.any(func(i: Item) -> bool: return is_instance_valid(i) and i.kind == kind and i.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0), "%s is served" % kind)
+				if obey:
+					game._on_consumed(kind)
+			await wait(0.3 if obey else 28.0)
+			check(c.act == "" and pl.needs.level.water > 45.0 and pl.mind.level < 88.0, "%s: you drink, and it costs you some of your mind (%s, %.0f, %.0f)" % ["obeying" if obey else "refusing", c.act, pl.needs.level.water, pl.mind.level])
+			check((c.anger < 0.6 and pl.needs.level.food > 40.0) if obey else (c.anger > 0.6 and pl.needs.level.food < 31.0), "eating calms her, refusing doesn't (%.2f)" % c.anger)
+			for i in game._items:
+				if is_instance_valid(i) and i.kind in [meal, "saliva"]:
+					i.queue_free()
 
 	# Marked as hers.
 	c = await _capture()
