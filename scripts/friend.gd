@@ -202,6 +202,8 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 func say(text: String, time := 3.0) -> void:
 	_bubble.text = text
 	_bubble_time = time
+	if text.lstrip(".") != "":
+		body.talk = minf(time, 0.4 + text.length() * 0.06)
 
 
 func hear(pos: Vector3, loudness: float) -> void:
@@ -275,6 +277,12 @@ func _physics_process(dt: float) -> void:
 	body.crouch = move_toward(body.crouch, _crouch_goal, dt * 0.8)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
 	body.stare = move_toward(body.stare, 1.0 if state == State.NOTICED else 0.0, dt * 1.5)
+	body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
+	body.lunge = move_toward(body.lunge, 1.0 if state == State.REACH else 0.0, dt * 1.2)
+	body.drowsy = 1.0 if state == State.SNACK else 0.0
+	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0
+	for i in 2:
+		body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
 	body.pose(dt, _speed > 0.5)
 	_update_feet_nodes()
@@ -960,6 +968,7 @@ func _place_at(pos: Vector3, yaw: float) -> void:
 		body.foot_yaw[i] = yaw
 	_swing_foot = -1
 	_speed = 0.0
+	body.settle.call_deferred()
 
 
 func _forward() -> Vector3:

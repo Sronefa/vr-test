@@ -19,6 +19,18 @@ const NAMES := {
 	"Hand": ["hand", "wrist"],
 }
 const MAX_TEXTURE := 1024
+## Words in the names of bones that hang loose, for files without VRM information.
+const LOOSE := ["hair", "bang", "ponytail", "coat", "cape", "skirt", "ribbon", "necktie", "earring", "j_sec",
+	"发", "刘海", "外套", "领带", "耳坠"]
+## Names that face shapes go by, in lower case. A role can use several at once.
+const FACE := {
+	"blink": ["blink 1", "blink", "fcl_eye_close", "eyes closed", "まばたき"],
+	"wide": ["eyes wide l", "eyes wide r", "fcl_eye_surprised", "eyes wide", "びっくり"],
+	"tired": ["eyes tired", "fcl_eye_sorrow", "じと目"],
+	"angry": ["eyes angry", "fcl_brw_angry", "angry", "怒り"],
+	"smile": ["mouth smile", "fcl_mth_fun", "smile", "にやり"],
+	"open": ["a", "aa", "fcl_mth_a", "あ"],
+}
 
 static var last_error := ""
 
@@ -28,6 +40,17 @@ var leg := [0.0, 0.0]  # thigh and shin length
 var arm := [0.0, 0.0]
 var torso := 0.0  # hip joints to head joint
 var ankle_height := 0.0
+var has_bare := false  # a second file shows her without shoes
+var _bare := false
+var _bare_drop := 0.0  # height of the heels, in this node's space at scale 1
+var _height := 0.0
+var _shod_meshes: Array[MeshInstance3D] = []
+var _bare_meshes: Array[MeshInstance3D] = []
+var _curls := {}  # bones that curl, by the hand or foot they belong to
+var _curled := {}
+var _faces := {}  # role: [[mesh, shape index]]
+var _sway: SpringBoneSimulator3D
+var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
 var _model: Node3D
 var _to_rig := Transform3D.IDENTITY  # from skeleton space to this node
 var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such as sleeves
@@ -52,7 +75,11 @@ static func find(who: String) -> Rig:
 		for ending: String in ["vrm", "glb"]:
 			var path: String = folder.path_join("%s.%s" % [who, ending])
 			if FileAccess.file_exists(path):
-				return open(path)
+				var rig := open(path)
+				var bare: String = folder.path_join("%s_barefoot.%s" % [who, ending])
+				if rig != null and FileAccess.file_exists(bare):
+					rig._add_barefoot(bare)
+				return rig
 	return null
 
 
@@ -87,12 +114,77 @@ static func open(path: String) -> Rig:
 		p.free()
 	rig.add_child(scene)
 	rig._stand_straight()
-	rig._simplify_materials()
+	rig._simplify_materials(scene, {})
+	rig._find_curls()
+	rig._find_faces()
+	rig._add_sway()
 	return rig
+
+
+## A copy of the same model without shoes. Only what differs is kept, on the same bones.
+func _add_barefoot(path: String) -> void:
+	var other := open(path)
+	if other == null:
+		return
+	for i in other.skeleton.get_bone_count():
+		if skeleton.find_bone(other.skeleton.get_bone_name(i)) < 0:
+			last_error = "%s has other bones than the version with shoes." % path.get_file()
+			other.free()
+			return
+	var mine := {}
+	var materials := {}
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mine[m.name] = m
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_active_material(i)
+			if mat != null and mat.resource_name != "":
+				materials[mat.resource_name] = mat
+	for m: MeshInstance3D in other._model.find_children("*", "MeshInstance3D", true, false):
+		var twin: MeshInstance3D = mine.get(m.name)
+		if twin != null and _same_shape(twin.mesh, m.mesh):
+			continue
+		if twin != null:
+			_shod_meshes.append(twin)
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_active_material(i)
+			if mat != null and materials.has(mat.resource_name):
+				m.mesh.surface_set_material(i, materials[mat.resource_name])
+		m.get_parent().remove_child(m)
+		m.owner = null
+		m.visible = false
+		skeleton.add_child(m)
+		m.skeleton = m.get_path_to(skeleton)
+		_bare_meshes.append(m)
+	_bare_drop = _hip_height() - other._hip_height()
+	has_bare = not _bare_meshes.is_empty()
+	other.free()
+
+
+static func _same_shape(a: Mesh, b: Mesh) -> bool:
+	if a.get_surface_count() != b.get_surface_count():
+		return false
+	for i in a.get_surface_count():
+		if a.surface_get_array_len(i) != b.surface_get_array_len(i):
+			return false
+	return true
+
+
+func barefoot(on: bool) -> void:
+	if not has_bare or on == _bare:
+		return
+	_bare = on
+	for m in _shod_meshes:
+		m.visible = not on
+	for m in _bare_meshes:
+		m.visible = on
+	_model.position.y += (-_bare_drop if on else _bare_drop) * _model.transform.basis.get_scale().y
+	_measure()
+	fit(_height)
 
 
 ## Resizes the model so that its hip joints are `height` above its soles.
 func fit(height: float) -> void:
+	_height = height
 	_model.transform = Transform3D(Basis.from_scale(Vector3.ONE * height / _hip_height())) * _model.transform
 	_measure()
 
@@ -112,6 +204,8 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Arra
 	var mid: Vector3 = (_rest.leftUpperLeg.origin + _rest.rightUpperLeg.origin) / 2.0
 	_turn("hips", torso)
 	var origin: Vector3 = hips + torso * (_rest.hips.origin - mid)
+	_center.position = origin
+	_center.rotation.y = lerp_angle(_center.rotation.y, atan2(-forward.x, -forward.z), 0.25)
 	var parent := skeleton.get_bone_parent(bones.hips)
 	var at := _to_rig.affine_inverse() * origin
 	if parent >= 0:
@@ -143,6 +237,28 @@ func _reach(upper: String, lower: String, end: String, target: Vector3, length: 
 	var reached := a + (target - a).limit_length((length[0] + length[1]) * 0.999)
 	_aim(upper, lower, middle - a, pole, rest_pole)
 	_aim(lower, end, reached - middle, pole, rest_pole)
+
+
+## Bends the fingers or toes of "leftHand", "rightHand", "leftFoot" or "rightFoot", in radians per joint.
+func curl(group: String, amount: float) -> void:
+	if not _curls.has(group) or absf(_curled.get(group, 0.0) - amount) < 0.004:
+		return
+	_curled[group] = amount
+	for c: Array in _curls[group]:
+		skeleton.set_bone_pose_rotation(c[0], Quaternion(c[1], amount) * (c[2] as Quaternion))
+
+
+func curled(group: String) -> float:
+	return _curled.get(group, 0.0)
+
+
+func face(role: String, amount: float) -> void:
+	for shape: Array in _faces.get(role, []):
+		shape[0].set_blend_shape_value(shape[1], amount)
+
+
+func has_face(role: String) -> bool:
+	return _faces.has(role)
 
 
 static func bend(a: Vector3, b: Vector3, la: float, lb: float, hint: Vector3) -> Vector3:
@@ -298,10 +414,103 @@ func _apart(a: String, b: String) -> float:
 	return (_rest[a].origin as Vector3).distance_to(_rest[b].origin)
 
 
+## Every joint below a hand, or below the toes, closes toward the palm or the sole.
+func _find_curls() -> void:
+	for i in skeleton.get_bone_count():
+		var bone_name := skeleton.get_bone_name(i).to_lower()
+		if "thumb" in bone_name or "palm" in bone_name or skeleton.get_bone_children(i).is_empty() and "end" in bone_name:
+			continue
+		for group: String in ["leftHand", "rightHand", "leftFoot", "rightFoot"]:
+			var up := skeleton.get_bone_parent(i)
+			var depth := 1
+			while up >= 0 and up != bones[group]:
+				up = skeleton.get_bone_parent(up)
+				depth += 1
+			# The first joint of a foot is the ball of the foot, which stays flat.
+			if up < 0 or (depth < 2 and "Foot" in group):
+				continue
+			var ahead := Vector3.FORWARD if "Foot" in group else (Vector3.LEFT if group == "leftHand" else Vector3.RIGHT)
+			var above := _to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_parent(i))
+			var axis := (above.basis.orthonormalized().inverse() * ahead.cross(Vector3.DOWN)).normalized()
+			if not _curls.has(group):
+				_curls[group] = []
+			_curls[group].append([i, axis, skeleton.get_bone_rest(i).basis.get_rotation_quaternion()])
+
+
+func _find_faces() -> void:
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		for i in m.get_blend_shape_count():
+			var shape := String((m.mesh as ArrayMesh).get_blend_shape_name(i)).to_lower()
+			for role: String in FACE:
+				if shape in FACE[role]:
+					if not _faces.has(role):
+						_faces[role] = []
+					_faces[role].append([m, i])
+
+
+## Hair and loose clothes swing on springs that the engine runs.
+func _add_sway() -> void:
+	var chains := []
+	for i in skeleton.get_bone_count():
+		if not _is_loose(i) or _is_loose(skeleton.get_bone_parent(i)):
+			continue
+		_collect_chains(i, i, chains)
+	if chains.is_empty():
+		return
+	_sway = SpringBoneSimulator3D.new()
+	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
+	skeleton.add_child(_sway)
+	add_child(_center)
+	_sway.setting_count = chains.size()
+	for c in chains.size():
+		_sway.set_root_bone(c, chains[c][0])
+		_sway.set_end_bone(c, chains[c][1])
+		# Measured from her hips, or every step would whip it around.
+		_sway.set_center_from(c, SpringBoneSimulator3D.CENTER_FROM_NODE)
+		_sway.set_center_node(c, _sway.get_path_to(_center))
+		var on_head := _is_under(chains[c][0], bones.head)
+		_sway.set_stiffness(c, 6.0 if on_head else 4.0)
+		_sway.set_drag(c, 0.5)
+		_sway.set_gravity(c, 0.7)
+		_sway.set_radius(c, 0.0)
+
+
+## After a jump to another place, so that hair and clothes do not whip after her.
+func settle() -> void:
+	if _sway != null:
+		_sway.reset()
+
+
+func _is_loose(bone: int) -> bool:
+	if bone < 0 or bone in bones.values():
+		return false
+	var bone_name := skeleton.get_bone_name(bone).to_lower()
+	return LOOSE.any(func(w: String) -> bool: return w in bone_name)
+
+
+func _is_under(bone: int, ancestor: int) -> bool:
+	while bone >= 0 and bone != ancestor:
+		bone = skeleton.get_bone_parent(bone)
+	return bone == ancestor
+
+
+## Follows the first child down; every other branch becomes a chain of its own.
+func _collect_chains(from: int, bone: int, chains: Array) -> void:
+	var at := bone
+	while true:
+		var next := Array(skeleton.get_bone_children(at)).filter(_is_loose)
+		if next.is_empty():
+			break
+		for i in range(1, next.size()):
+			_collect_chains(next[i], next[i], chains)
+		at = next[0]
+	if at != from:
+		chains.append([from, at])
+
+
 ## Flat cel-shaded materials and smaller textures, to suit a standalone headset.
-func _simplify_materials() -> void:
-	var done := {}
-	for node: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+static func _simplify_materials(model: Node3D, done: Dictionary) -> void:
+	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.extra_cull_margin = 4.0
 		for i in node.mesh.get_surface_count():

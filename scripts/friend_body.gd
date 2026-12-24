@@ -31,6 +31,12 @@ var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
 var stare := 0.0  # pinprick pupils on a blank face
 var neck_speed := 5.0
+var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
+var talk := 0.0  # seconds left of moving her mouth
+var chewing := false
+var drowsy := 0.0
+var smug := 0.0  # enjoying the hunt
+var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
 var rig: Rig
 var model_error := ""
@@ -52,6 +58,9 @@ var _head := Node3D.new()
 var _brows: Array[MeshInstance3D] = []
 var _pupils: Array[MeshInstance3D] = []
 var _swing := 0.0
+var _mood := {}
+var _clock := 0.0
+var _blink := 3.0
 
 
 func _ready() -> void:
@@ -99,6 +108,9 @@ func arm_length() -> float:
 
 ## "slipper", "sock" or "bare". Only slippers can be heard from afar.
 func wear(kind: String) -> void:
+	if rig != null:
+		rig.barefoot(kind != "slipper")
+		settle.call_deferred()
 	var colors: Array = {
 		"slipper": [Color("d98c5f"), SLIPPER, SKIN],
 		"sock": [Color("f4f4fb"), Color("f4f4fb"), Color("ff9eb5")],
@@ -165,8 +177,53 @@ func pose(dt: float, moving: bool) -> void:
 	_pose_head(dt, neck, fwd)
 	if rig != null:
 		_pose_rig(hip, neck, fwd, hands, ankles)
+		_show_face(dt)
+		_move_digits(dt)
 		# Her eyes are where the model has them.
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
+
+
+## Call after moving her somewhere else at once.
+func settle() -> void:
+	if rig != null:
+		pose(1.0, false)
+		rig.settle()
+
+
+func _show_face(dt: float) -> void:
+	_clock += dt
+	talk = maxf(0.0, talk - dt)
+	# She doesn't blink while she stares at you.
+	_blink -= dt
+	if _blink < -0.16:
+		_blink = randf_range(2.0, 6.0)
+	var closed := 1.0 - absf(_blink + 0.08) / 0.08 if _blink < 0.0 and stare < 0.3 else 0.0
+	var mouth := 0.0
+	if talk > 0.0:
+		mouth = 0.55 * absf(sin(_clock * 9.0) * sin(_clock * 5.3 + 1.0))
+	elif chewing:
+		mouth = 0.18 * maxf(0.0, sin(_clock * 7.0))
+	var want := {
+		"wide": stare,
+		"angry": angry * (1.0 - stare),
+		"tired": drowsy,
+		"smile": maxf(smug, 0.0 if talk > 0.0 else stare * 0.35),
+	}
+	for role: String in want:
+		_mood[role] = lerpf(_mood.get(role, 0.0), want[role], minf(1.0, dt * 2.5))
+		rig.face(role, _mood[role])
+	rig.face("blink", clampf(closed, 0.0, 1.0) * (1.0 - _mood.wide))
+	rig.face("open", mouth)
+
+
+## Relaxed fingers that close around what she reaches for, and toes that are never quite still.
+func _move_digits(dt: float) -> void:
+	for i in 2:
+		var side: String = ["left", "right"][i]
+		var grip := 0.55 if i == 1 and reach_point != null else 0.28
+		rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), grip * (1.0 - crouch * 0.8), minf(1.0, dt * 4.0)))
+		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3))
+		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22, minf(1.0, dt * 6.0)))
 
 
 ## A model kneels properly: knees under her hips, shins flat, face near the floor.
@@ -174,6 +231,9 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 	var kneel := smoothstep(0.55, 1.0, crouch)
 	var toes := []
 	hip = hip.lerp(_g - fwd * 3.5 + Vector3(0, rig.leg[0] + 0.6, 0), kneel)
+	var lean := fwd * maxf(0.0, ARM * 2.0 - rig.arm_length()) * smoothstep(0.0, 1.0, lunge)
+	hip += lean * lerpf(0.4, 1.0, kneel)
+	neck += lean
 	for i in 2:
 		var side := _side() * (1.7 if i == 1 else -1.7)
 		var foot := Quaternion(Vector3.UP, foot_yaw[i])

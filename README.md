@@ -23,7 +23,11 @@ The game uses any rigged humanoid in `.vrm` or `.glb` format. Without files, it 
 2. Start the game once, so that its folder exists, then close it.
 3. Copy the files to `Android/data/com.sronefa.shrunk/files/models` in the headset's internal storage and start the game again. On a PC, use a `models` folder next to `project.godot`.
 
-If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset. Hair and clothes that swing are not simulated yet, and she always wears the shoes her model comes with.
+If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset.
+
+She can take her shoes off if you add the same model without them as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ.
+
+These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.
 
 Git ignores the `models` folder. Keep downloaded models out of this repository, because most licences don't allow sharing them again.
 
