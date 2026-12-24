@@ -189,6 +189,7 @@ func reset(new_mode: Mode) -> void:
 	crumbs.clear()
 	body.sit = 0.0
 	body.reach_point = null
+	body.lounge = 0.0
 	body.crouch = 0.0
 	_crouch_goal = 0.0
 	_place_at(Kitchen.SPOTS[0].pos * K, 0.0)
@@ -215,11 +216,13 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	bubble_at = Vector3.INF
 	pin = null
 	var d := look - pos
+	away = false
 	_place_at(pos, atan2(-d.x, -d.z))
 	body.crouch = crouch
 	_crouch_goal = crouch
 	body.look_at_point = look
 	body.reach_point = null
+	body.lounge = 0.0
 	body.angry = 0.0
 	body.sit = 0.0
 	_appear(pos)

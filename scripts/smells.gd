@@ -75,11 +75,12 @@ func at(pos: Vector3) -> Dictionary:
 	return best
 
 
-func deepest(place: String) -> Vector3:
+## From the opening to the deepest point.
+func line(place: String) -> PackedVector3Array:
 	for p in places:
 		if p.name == place:
-			return p.line[p.line.size() - 1]
-	return Vector3.INF
+			return p.line
+	return PackedVector3Array()
 
 
 ## Where sweat still beads in the sock.

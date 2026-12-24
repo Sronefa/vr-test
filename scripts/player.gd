@@ -111,6 +111,12 @@ func reset(pos: Vector3, yaw: float) -> void:
 	health = BodyHealth.new()
 	needs = Needs.new()
 	mind = Mind.new()
+	carry.clear()
+	put(pos, yaw)
+
+
+## Somewhere else at once, just as you are.
+func put(pos: Vector3, yaw: float) -> void:
 	smell_from = Vector3.INF
 	still_time = 0.0
 	air = AIR
@@ -119,7 +125,6 @@ func reset(pos: Vector3, yaw: float) -> void:
 	_aid = [0.0, 0.0]
 	slick = 0.0
 	push = Vector3.ZERO
-	carry.clear()
 	global_position = pos
 	velocity = Vector3.ZERO
 	_fall_speed = 0.0

@@ -71,19 +71,12 @@ func _open() -> void:
 	if not in_sock:
 		_game.wake_in_dollhouse()
 	else:
-		var line: PackedVector3Array
-		for p: Dictionary in _game.kitchen.smells.places:
-			if p.name == "sock":
-				line = p.line
+		var line: PackedVector3Array = _game.kitchen.smells.line("sock")
 		_mouth = line[0] * Vector3(1, 0, 1)
 		_way = ((line[line.size() - 1] - _mouth) * Vector3(1, 0, 1)).normalized()
 		# Down where her toes go, facing the way she comes in.
 		var spot: Vector3 = line[line.size() - 3] * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
-		var hurt := player.health
-		var mind := player.mind
-		player.reset(spot, atan2(_way.x, _way.z))
-		player.health = hurt
-		player.mind = mind
+		player.put(spot, atan2(_way.x, _way.z))
 		friend.stage(_mouth - _way * 6.0 * Kitchen.K, _mouth + Vector3(0, 4, 0), 0.0)
 		friend.body.yaw = atan2(-_way.x, -_way.z)
 		friend.bubble_at = spot - _way * 2.6 + Vector3(0, 0.9, 0)

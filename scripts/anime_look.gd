@@ -105,6 +105,14 @@ func soil(amount: float) -> void:
 		m.set_shader_parameter("detail_strength", 1.0 + 0.6 * amount)
 
 
+## Where the dirt has been rubbed off, for as long as the foot stays where it is.
+func wash(patches: Array) -> void:
+	var all := PackedVector4Array(patches.slice(0, 12))
+	all.resize(12)
+	for m in _sole_materials:
+		m.set_shader_parameter("washed", all)
+
+
 ## Keeps the face shadow and the hair highlight fixed to the head.
 func follow(centre: Vector3, turn: Basis, size: float) -> void:
 	for m in _head_materials:

@@ -1,7 +1,7 @@
 extends Node3D
 ## Starts the headset, builds the world and runs one round after another.
 
-enum Phase { MENU, PLAYING, ENDING, CARD }
+enum Phase { MENU, PLAYING, KEPT, ENDING, CARD }
 
 const SETTINGS := "user://settings.cfg"
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
@@ -37,6 +37,7 @@ var _items: Array[Item] = []
 var _size_button: Node3D
 var _friend_button: Node3D
 var _enthralled: Enthralled
+var captivity: Captivity  # while she keeps you
 var _lost_in := ""  # which of her things you blacked out in
 var _health_before := -1.0
 var _phantom := 0.0  # seconds until you hear steps that aren't there
@@ -140,7 +141,7 @@ func to_menu() -> void:
 	day = 1
 	clock = 0.0
 	_card.visible = false
-	kitchen.dollhouse.visible = false
+	_end_captivity()
 	_menu.visible = true
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
 	player.active = false
@@ -204,6 +205,8 @@ func _physics_process(dt: float) -> void:
 			clock += dt
 			_set_daylight()
 			_check_sleep()
+		Phase.KEPT:
+			_be_kept(dt)
 		Phase.ENDING:
 			_run_ending(dt)
 		Phase.CARD:
@@ -293,7 +296,7 @@ func at_home() -> bool:
 
 
 func can_sleep() -> bool:
-	return at_home() and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
+	return (at_home() or captivity != null) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
 func _reaches(share: float, dt: float) -> bool:
@@ -306,7 +309,9 @@ func _smell(dt: float) -> void:
 	var was_broken := mind.broken
 	var strongest := friend.foot_smell(player.head())
 	player.smell_from = friend.nearest_foot(player.head())
-	var things := kitchen.smells.at(player.head())
+	if captivity != null:
+		strongest = 0.0
+	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smells.at(player.head())
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
@@ -385,7 +390,7 @@ func _check_sleep() -> void:
 		player.collapse()
 		_begin_ending("passed out")
 		return
-	if at_home() and player.still_time > 3.0:
+	if (at_home() or captivity != null) and player.still_time > 3.0:
 		if can_sleep():
 			_begin_ending("slept")
 			player.active = false
@@ -395,7 +400,7 @@ func _check_sleep() -> void:
 
 ## Sleeping in the open is asking for it.
 func _found_asleep() -> bool:
-	if at_home() or friend.mode == Friend.Mode.CLUELESS:
+	if captivity != null or at_home() or friend.mode == Friend.Mode.CLUELESS:
 		return false
 	return randf() < (0.15 if kitchen.is_covered(player.global_position) else 0.6)
 
@@ -412,6 +417,12 @@ func _wake_up() -> void:
 	player.active = true
 	_lay_out_food()
 	_set_daylight()
+	if captivity != null:
+		friend.pass_night()
+		captivity.wake()
+		phase = Phase.KEPT
+		hint("DAY %d. Still hers." % day, 4.0)
+		return
 	var knows := friend.knows
 	friend.reset(friend.mode)
 	friend.pass_night()
@@ -562,6 +573,7 @@ func _run_ending(dt: float) -> void:
 				fx.set_layer("smell", 0.0)
 				# After the last blackout you only wake because she has you.
 				if player.mind.black_out():
+					_end_captivity()
 					_enthralled = Enthralled.new(self, _lost_in)
 					_begin_ending("enthralled")
 				elif _found_asleep():
@@ -624,17 +636,71 @@ func _run_capture(before: float) -> void:
 			if line[0] > 7.0:
 				sfx.play("thud", player.head(), 2.0, 2.2)
 	if _ending > 13.0:
-		fx.blackout = clampf((_ending - 13.0) / 1.0, 0.0, 1.0)
-	if _ending > 14.5:
-		_show_card("KEPT\n\nNobody is looking for you.\n\n%s" % _score())
+		captivity = Captivity.new(self)
+		add_child(captivity)
+		captivity.begin()
+		phase = Phase.KEPT
+		hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
+
+
+func _be_kept(dt: float) -> void:
+	survived += dt
+	player.health.tick(dt)
+	player.needs.tick(dt)
+	player.health.stamina_modifiers["needs"] = player.needs.strength()
+	_smell(dt)
+	if player.health.dead:
+		return
+	if player.needs.dying():
+		player.health.die_of(player.needs.failing_from)
+		return
+	captivity.tick(dt)
+	if player.health.dead:
+		return
+	if captivity.free:
+		_get_away()
+		return
+	clock += dt
+	_set_daylight()
+	if captivity.act == "":
+		_check_sleep()
+
+
+## Out, but she knows you now, and she will notice.
+func _get_away() -> void:
+	var place := captivity.place
+	_end_captivity()
+	var dirt := friend.dirt
+	friend.reset(friend.mode)
+	friend.hostile = true
+	friend.knows = true
+	friend.dirt = dirt
+	friend.alertness = 1.0 + 0.12 * day
+	if place in ["dollhouse", "jar"]:
+		player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2), PI)
+	else:
+		var line := kitchen.smells.line(place)
+		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), PI / 2.0)
+	phase = Phase.PLAYING
+	hint("OUT. Before she notices, run.", 5.0)
+
+
+func _end_captivity() -> void:
+	if captivity != null:
+		captivity.queue_free()
+		captivity = null
+	kitchen.dollhouse.visible = false
+	friend.body.lounge = 0.0
 
 
 ## Her face fills the window.
 func wake_in_dollhouse() -> void:
-	var hurt := player.health
-	player.reset(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
-	player.health = hurt
+	player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
 	kitchen.dollhouse.visible = true
+	stage_at_window()
+
+
+func stage_at_window() -> void:
 	# One eye is as big as the window.
 	var aside := 1.12 * Kitchen.K  # half the distance between her eyes
 	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0

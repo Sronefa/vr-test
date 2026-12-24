@@ -188,6 +188,11 @@ func soil(amount: float) -> void:
 	_look.soil(amount)
 
 
+## Clean patches on her sole: position in the world and radius.
+func wash(patches: Array) -> void:
+	_look.wash(patches)
+
+
 func barefoot(on: bool) -> void:
 	if not has_bare or on == _bare:
 		return
