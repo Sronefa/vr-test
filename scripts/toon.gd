@@ -5,7 +5,11 @@ extends RefCounted
 const SHADER := preload("res://shaders/toon.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 
+const ROOM := preload("res://shaders/room.gdshader")
+enum Kind { PAINT, WOOD, TILES, METAL, CLOTH, PAPER }
+
 static var _cache := {}
+static var _noise: ImageTexture
 
 
 static func mat(color: Color, outline := 0.0, stripe := Color.WHITE, stripe_size := 0.0) -> ShaderMaterial:
@@ -24,6 +28,84 @@ static func mat(color: Color, outline := 0.0, stripe := Color.WHITE, stripe_size
 		m.next_pass = o
 	_cache[key] = m
 	return m
+
+
+## A surface of the house. `size` is that of a tile or stripe, in layout units.
+static func room(kind: Kind, color: Color, second := Color.WHITE, size := 0.0) -> ShaderMaterial:
+	var key := ["room", Kitchen.K, kind, color, second, size]
+	if _cache.has(key):
+		return _cache[key]
+	if _noise == null:
+		var source := FastNoiseLite.new()
+		source.seed = 3
+		source.frequency = 0.03
+		source.fractal_octaves = 4
+		var image := source.get_seamless_image(256, 256)
+		image.generate_mipmaps()
+		_noise = ImageTexture.create_from_image(image)
+	var m := ShaderMaterial.new()
+	m.shader = ROOM
+	m.set_shader_parameter("kind", kind)
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("second", second)
+	m.set_shader_parameter("size", size)
+	m.set_shader_parameter("unit", Kitchen.K)
+	m.set_shader_parameter("noise", _noise)
+	_cache[key] = m
+	return m
+
+
+## A box with narrow slanted edges, which catch the light.
+static func bevel(size: Vector3, material: Material, cut := 0.12) -> MeshInstance3D:
+	cut = minf(cut, minf(size.x, minf(size.y, size.z)) * 0.2)
+	var h := size / 2.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for a in 3:
+		var b := (a + 1) % 3
+		var c := (a + 2) % 3
+		for s: float in [-1.0, 1.0]:
+			var face := PackedVector3Array()
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var p := Vector3.ZERO
+				p[a] = s * h[a]
+				p[b] = corner.x * (h[b] - cut)
+				p[c] = corner.y * (h[c] - cut)
+				face.append(p)
+			_facet(st, face, 0.0)
+			for t: float in [-1.0, 1.0]:
+				var strip := PackedVector3Array()
+				for step: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 1), Vector2(1, -1)]:
+					var p := Vector3.ZERO
+					p[a] = s * (h[a] - cut * step.x)
+					p[b] = t * (h[b] - cut * (1.0 - step.x))
+					p[c] = step.y * (h[c] - cut)
+					strip.append(p)
+				_facet(st, strip, 1.0)
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				var tip := PackedVector3Array()
+				for a in 3:
+					var p := h - Vector3.ONE * cut
+					p[a] = h[a]
+					tip.append(p * Vector3(x, y, z))
+				_facet(st, tip, 1.0)
+	return mesh(st.commit(), material)
+
+
+## A flat, convex piece of a shape around the origin, facing outward.
+static func _facet(st: SurfaceTool, points: PackedVector3Array, corner: float) -> void:
+	var normal := (points[1] - points[0]).cross(points[2] - points[0]).normalized()
+	if normal.dot(points[0]) > 0.0:
+		points.reverse()  # the front of a triangle runs clockwise
+	else:
+		normal = -normal
+	for i in range(1, points.size() - 1):
+		for p: Vector3 in [points[0], points[i], points[i + 1]]:
+			st.set_normal(normal)
+			st.set_uv2(Vector2(corner, 0))
+			st.add_vertex(p)
 
 
 static func mesh(m: Mesh, material: Material) -> MeshInstance3D:

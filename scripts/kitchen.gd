@@ -45,17 +45,27 @@ const SPOTS := [
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
+var _motes: CPUParticles3D
+var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
 var _blocked: Array[Rect2] = []
+var _floor: ShaderMaterial
+var _shades := []  # what throws shade on the floor: rectangle and clearance, in layout units
 
 
 func _ready() -> void:
+	_floor = Toon.room(Toon.Kind.TILES, Color("f6e0c4"), Color("e2ab88"), 8.0)
+	_floor.set_shader_parameter("grounded", 1.0)
 	_build_room()
 	_build_counter()
 	_build_fridge()
 	_build_table()
 	_build_clutter()
 	_build_home()
+	_build_details()
+	_scatter_specks()
+	_merge_meshes()
+	_paint_floor()
 	_build_dollhouse()
 	_build_grid()
 
@@ -191,13 +201,15 @@ func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -
 	b.size = size
 	shape.shape = b
 	body.add_child(shape)
-	body.add_child(Toon.box(size, mat))
+	body.add_child(Toon.bevel(size, mat, 0.1 * K))
 	add_child(body)
 	return body
 
 
 ## The same in layout units, for furniture.
 func big(base: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
+	if base.y >= 0.0 and base.y < 20.0 and size.x < 80.0 and size.z < 60.0:
+		_shades.append([Rect2(base.x - size.x / 2.0, base.z - size.z / 2.0, size.x, size.z), base.y])
 	return block(base * K, size * K, mat)
 
 
@@ -227,8 +239,8 @@ func _cover(rect: Rect2, height: float, front: Vector3) -> void:
 
 func _build_room() -> void:
 	const WALL := 50.0
-	big(Vector3(0, -2, 0), Vector3(82, 2, 62), Toon.mat(Color("f7e3c8"), 0.0, Color("e8bfa0"), 8.0 * K))
-	var wall := Toon.mat(Color("ffe9d2"))
+	big(Vector3(0, -2, 0), Vector3(82, 2, 62), _floor)
+	var wall := Toon.room(Toon.Kind.PAINT, Color("f3d9bd"))
 	big(Vector3(0, 0, -31), Vector3(82, WALL, 2), wall)
 	big(Vector3(0, 0, 31), Vector3(82, WALL, 2), wall)
 	big(Vector3(41, 0, 0), Vector3(2, WALL, 60), wall)
@@ -239,11 +251,11 @@ func _build_room() -> void:
 	block(Vector3(x, 0, -HALF_Z + north / 2.0), Vector3(1, WALL * K, north), wall)
 	block(Vector3(x, 0, HALF_Z - south / 2.0), Vector3(1, WALL * K, south), wall)
 	block(Vector3(x, 2.4, HOME.z), Vector3(1, WALL * K - 2.4, 2.6), wall)
-	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.mat(Color("fffaf0")))
-	big(Vector3(24, 1.2, 29.8), Vector3(18, 41, 0.6), Toon.mat(WOOD))
-	deco(Toon.box(Vector3(24, 15, 0.3), Toon.mat(Color("a8e0ff"))), Vector3(-20, 33, -29.9))
+	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.room(Toon.Kind.PAINT, Color("fff6e6")))
+	big(Vector3(24, 1.2, 29.8), Vector3(18, 41, 0.6), Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a")))
+	deco(Toon.box(Vector3(24, 15, 0.3), _sky()), Vector3(-20, 33, -29.9))
 	for bar: float in [-32.0, -20.0, -8.0]:
-		deco(Toon.box(Vector3(0.8, 16, 0.6), Toon.mat(Color.WHITE)), Vector3(bar, 33, -29.7))
+		deco(Toon.bevel(Vector3(0.8, 16, 0.6), Toon.room(Toon.Kind.PAINT, Color.WHITE)), Vector3(bar, 33, -29.7))
 	_build_skirting()
 
 
@@ -252,7 +264,7 @@ func _build_room() -> void:
 func _build_skirting() -> void:
 	var depth := 1.4 * K
 	var tall := 4.6 * K
-	var board := Toon.mat(Color("fff8ee"))
+	var board := Toon.room(Toon.Kind.PAINT, Color("fff8ee"))
 	block(Vector3(-HALF_X + depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 48.0 * K), board)
 	_cover(Rect2(-HALF_X, -18.0 * K, depth, 48.0 * K), GAP, Vector3(1, 0, 0))
 	block(Vector3(-10.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(48.0 * K, tall, depth), board)
@@ -263,33 +275,33 @@ func _build_skirting() -> void:
 
 func _build_counter() -> void:
 	# Cabinets stand on legs, so there is a dark space beneath, too deep to reach.
-	var front := Toon.mat(TEAL)
+	var front := Toon.room(Toon.Kind.PAINT, TEAL)
 	big(Vector3(-20, 2.2, -24), Vector3(40, 14.8, 12), front)
 	big(Vector3(14, 2.2, -24), Vector3(12, 14.8, 12), front)
-	big(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.mat(Color("4b4f63")))
-	big(Vector3(-10, 17, -24), Vector3(60, 1, 12), Toon.mat(CREAM))
+	big(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.room(Toon.Kind.METAL, Color("4b4f63")))
+	big(Vector3(-10, 17, -24), Vector3(60, 1, 12), Toon.room(Toon.Kind.PAINT, CREAM))
 	for x: float in [-39.0, -26.0, -13.0, 0.5, 7.5, 19.0]:
-		big(Vector3(x, 0, -28), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
-		big(Vector3(x, 0, -19.5), Vector3(1, 2.2, 1), Toon.mat(Color("7b5b45")))
+		big(Vector3(x, 0, -28), Vector3(1, 2.2, 1), Toon.room(Toon.Kind.WOOD, Color("7b5b45"), Color("543a2c")))
+		big(Vector3(x, 0, -19.5), Vector3(1, 2.2, 1), Toon.room(Toon.Kind.WOOD, Color("7b5b45"), Color("543a2c")))
 	_cover(Rect2(-40.0 * K, -30.0 * K, 60.0 * K, 12.0 * K), 2.2 * K, Vector3(0, 0, 1))
 	_keep_off(-40, -30, 60, 12)
 	for x: float in [-33.0, -20.0, -7.0, 14.0]:
-		deco(Toon.box(Vector3(11, 14, 0.15), Toon.mat(Color("6fcab9"))), Vector3(x, 9.6, COUNTER_FRONT + 0.05))
-		deco(Toon.box(Vector3(4, 0.35, 0.35), Toon.mat(STEEL)), Vector3(x, 13.6, COUNTER_FRONT + 0.4))
+		deco(Toon.bevel(Vector3(11, 14, 0.15), Toon.room(Toon.Kind.PAINT, Color("6fcab9"))), Vector3(x, 9.6, COUNTER_FRONT + 0.05))
+		deco(Toon.bevel(Vector3(4, 0.35, 0.35), Toon.room(Toon.Kind.METAL, STEEL)), Vector3(x, 13.6, COUNTER_FRONT + 0.4))
 	# A towel over the oven door handle: the way up.
 	var face := COUNTER_FRONT * K
-	deco(Toon.box(Vector3(7, 0.4, 0.4), Toon.mat(STEEL)), Vector3(4, 14.8, COUNTER_FRONT + 0.3))
+	deco(Toon.bevel(Vector3(7, 0.4, 0.4), Toon.room(Toon.Kind.METAL, STEEL)), Vector3(4, 14.8, COUNTER_FRONT + 0.3))
 	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25),
-		Toon.mat(PINK, 0.0, Color("fff0f3"), 0.85 * K))
+		Toon.room(Toon.Kind.CLOTH, PINK, Color("fff0f3"), 0.85))
 	# The edge of the worktop, all the way along.
-	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.mat(Color("e8d3ae")),
+	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.room(Toon.Kind.WOOD, Color("e8d3ae"), Color("c79f6c")),
 		COUNTER_TOP, Vector3(0, 0, -1.2))
 	# On the worktop.
-	big(Vector3(-20, 18, -28), Vector3(7, 2.4, 1), Toon.mat(STEEL))
-	big(Vector3(12, 18, -26), Vector3(8, 6, 5), Toon.mat(Color("ff7f6e")))
-	big(Vector3(-10, 18, -27), Vector3(3, 6, 3), Toon.mat(Color("ffd166")))
+	big(Vector3(-20, 18, -28), Vector3(7, 2.4, 1), Toon.room(Toon.Kind.METAL, STEEL))
+	big(Vector3(12, 18, -26), Vector3(8, 6, 5), Toon.room(Toon.Kind.METAL, Color("ff7f6e")))
+	big(Vector3(-10, 18, -27), Vector3(3, 6, 3), Toon.room(Toon.Kind.PAINT, Color("ffd166")))
 	for x: float in [2.0, 6.0]:
-		deco(Toon.cylinder(1.6, 0.15, Toon.mat(Color("2f3140"))), Vector3(x, 18.05, -24))
+		deco(Toon.cylinder(1.6, 0.15, Toon.room(Toon.Kind.METAL, Color("2f3140"))), Vector3(x, 18.05, -24))
 	# The puddle under the sink.
 	var water := Toon.cylinder(9.0, 0.03, Toon.mat(Color("9fdcff")))
 	water.position = Vector3(-24.2, 0, -20.4) * K + Vector3(0, 0.015, 0)
@@ -297,19 +309,19 @@ func _build_counter() -> void:
 
 
 func _build_fridge() -> void:
-	big(Vector3(31, 1.0, -23.5), Vector3(14, 36, 13), Toon.mat(Color("eef4ff")))
-	deco(Toon.box(Vector3(14.1, 0.3, 0.2), Toon.mat(Color("9fb0c8"))), Vector3(31, 24, -17))
+	big(Vector3(31, 1.0, -23.5), Vector3(14, 36, 13), Toon.room(Toon.Kind.METAL, Color("e6edf8")))
+	deco(Toon.bevel(Vector3(14.1, 0.3, 0.2), Toon.room(Toon.Kind.PAINT, Color("9fb0c8"))), Vector3(31, 24, -17))
 	for y: float in [16.0, 30.0]:
-		deco(Toon.box(Vector3(0.5, 8, 0.5), Toon.mat(STEEL)), Vector3(25.5, y, -16.6))
+		deco(Toon.bevel(Vector3(0.5, 8, 0.5), Toon.room(Toon.Kind.METAL, STEEL)), Vector3(25.5, y, -16.6))
 	for x: float in [25.0, 37.0]:
 		for z: float in [-29.0, -18.0]:
-			big(Vector3(x, 0, z), Vector3(1, 1, 1), Toon.mat(Color("5a6272")))
+			big(Vector3(x, 0, z), Vector3(1, 1, 1), Toon.room(Toon.Kind.METAL, Color("5a6272")))
 	_cover(Rect2(24.0 * K, -30.0 * K, 14.0 * K, 13.0 * K), K, Vector3(0, 0, 1))
 	_keep_off(20, -30, 20, 13)
 
 
 func _build_table() -> void:
-	var wood := Toon.mat(WOOD)
+	var wood := Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a"))
 	big(Vector3(12, 14, 10), Vector3(28, 1, 16), wood)
 	for x: float in [0.0, 24.0]:
 		for z: float in [4.0, 16.0]:
@@ -317,13 +329,13 @@ func _build_table() -> void:
 	_cover(Rect2(-2.0 * K, 2.0 * K, 28.0 * K, 16.0 * K), 14.0 * K, Vector3(0, 0, 1))
 	_keep_off(-2, 2, 28, 16)
 	# Tablecloth corner you can climb, then hop onto the table.
-	var cloth := Toon.mat(Color("ff6f91"), 0.0, Color("fff5f7"), 1.6 * K)
+	var cloth := Toon.room(Toon.Kind.CLOTH, Color("ff6f91"), Color("fff5f7"), 1.6)
 	var side := 18.0 * K
 	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), cloth)
 	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5), cloth, 15.0 * K, Vector3(0, 0, -1.4))
-	deco(Toon.cylinder(3.0, 0.3, Toon.mat(Color.WHITE), 3.6), Vector3(18, 15.15, 10))
+	deco(Toon.cylinder(3.0, 0.3, Toon.room(Toon.Kind.PAINT, Color.WHITE), 3.6), Vector3(18, 15.15, 10))
 	# A chair pushed in on the south side.
-	var chair := Toon.mat(Color("b5713c"))
+	var chair := Toon.room(Toon.Kind.WOOD, Color("b5713c"), Color("7d4722"))
 	big(Vector3(18, 8.4, 20), Vector3(9, 0.8, 9), chair)
 	big(Vector3(18, 9.2, 24.1), Vector3(9, 11, 0.8), chair)
 	for x: float in [14.2, 21.8]:
@@ -334,7 +346,7 @@ func _build_table() -> void:
 
 
 func _build_clutter() -> void:
-	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.mat(Color("8d9bb5")))
+	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.room(Toon.Kind.METAL, Color("8d9bb5")))
 	_keep_off(-34.5, 20.5, 7, 7)
 	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
 	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true)   # cereal box
@@ -350,7 +362,7 @@ func _build_clutter() -> void:
 func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
 	var c := at * K
 	size *= K / 2.85
-	var mat := Toon.mat(color, 0.03)
+	var mat := Toon.room(Toon.Kind.PAPER, color, color.lerp(Color.WHITE, 0.45), 3.0)
 	block(c + Vector3(0, GAP, 0), Vector3(size.x, 0.2, size.y), mat)
 	for s: float in [-1.0, 1.0]:
 		if along_x:
@@ -358,6 +370,7 @@ func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
 		else:
 			block(c + Vector3(s * (size.x / 2.0 - 0.1), 0, 0), Vector3(0.2, GAP, size.y), mat)
 	var rect := Rect2(Vector2(c.x, c.z) - size / 2.0, size)
+	_shades.append([Rect2(rect.position / K, rect.size / K), GAP / K])
 	_cover(rect, GAP, Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1))
 	_blocked.append(rect)
 
@@ -427,3 +440,245 @@ func _prop(pos: Vector3, size: Vector3, mat: Material) -> void:
 	var m := Toon.box(size, mat)
 	m.position = pos
 	dollhouse.add_child(m)
+
+
+# --- Looks ----------------------------------------------------------------
+
+## 1 in the morning, 0 once the sun is gone.
+func set_sun(amount: float) -> void:
+	_floor.set_shader_parameter("sun", amount)
+	_motes.visible = amount > 0.2
+	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
+
+
+func _sky() -> Material:
+	var gradient := GradientTexture2D.new()
+	gradient.width = 8
+	gradient.height = 64
+	gradient.fill_to = Vector2(0, 1)
+	gradient.gradient = Gradient.new()
+	gradient.gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.64, 1.0])
+	gradient.gradient.colors = PackedColorArray([Color("6fb7f2"), Color("d8f2ff"), Color("8fcf9a"), Color("5fa878")])
+	_window = StandardMaterial3D.new()
+	_window.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_window.albedo_texture = gradient
+	# Each side of a box uses a third of the width and half of the height.
+	_window.uv1_scale = Vector3(3, 2, 1)
+	return _window
+
+
+## Everything here is only for show, so nothing sticks out where you can stand.
+func _build_details() -> void:
+	var steel := Toon.room(Toon.Kind.METAL, STEEL)
+	var dark := Toon.room(Toon.Kind.METAL, Color("3a3d4e"))
+	var white := Toon.room(Toon.Kind.PAINT, Color("fffaf2"))
+	var teal := Toon.room(Toon.Kind.PAINT, Color("6fcab9"))
+	var brass := Toon.room(Toon.Kind.METAL, Color("e8b45a"))
+	# Tiles behind the worktop, and cupboards and a hood above it.
+	deco(Toon.bevel(Vector3(60, 7, 0.2), Toon.room(Toon.Kind.TILES, Color("fdf6ec"), Color("d6eee8"), 2.5)), Vector3(-10, 21.5, -29.9))
+	deco(Toon.bevel(Vector3(12, 14, 7), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(15, 38, -26.5))
+	for x: float in [12.0, 18.0]:
+		deco(Toon.bevel(Vector3(5.6, 13.4, 0.3), teal), Vector3(x, 38, -22.9))
+		deco(Toon.bevel(Vector3(0.3, 3, 0.3), brass), Vector3(x + (2.0 if x < 15.0 else -2.0), 33.5, -22.6))
+	deco(Toon.bevel(Vector3(12, 1.6, 9), steel), Vector3(2.5, 33, -25.5))
+	deco(Toon.bevel(Vector3(5, 16, 4), steel), Vector3(2.5, 41.8, -28))
+	# Frames set into the cupboard doors.
+	for x: float in [-33.0, -20.0, -7.0, 14.0]:
+		for side: float in [-1.0, 1.0]:
+			deco(Toon.bevel(Vector3(0.7, 11, 0.15), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(x + side * 4.3, 8.6, COUNTER_FRONT + 0.15))
+			deco(Toon.bevel(Vector3(9.3, 0.7, 0.15), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(x, 8.6 + side * 5.2, COUNTER_FRONT + 0.15))
+	# Oven window and knobs.
+	deco(Toon.bevel(Vector3(6, 6, 0.15), Toon.room(Toon.Kind.METAL, Color("23253a"))), Vector3(4, 8, COUNTER_FRONT + 0.05))
+	for i in 4:
+		var knob := Toon.cylinder(0.35, 0.4, steel)
+		knob.rotation.x = PI / 2.0
+		deco(knob, Vector3(1.6 + 1.6 * i, 16.0, COUNTER_FRONT + 0.2))
+	# Rings on the hob, and a kettle.
+	for x: float in [2.0, 6.0]:
+		deco(Toon.cylinder(1.0, 0.1, Toon.room(Toon.Kind.METAL, Color("7d4a4a"))), Vector3(x, 18.13, -24))
+	# Tap over the sink.
+	deco(Toon.cylinder(0.35, 5, steel), Vector3(-20, 22.5, -28))
+	deco(Toon.bevel(Vector3(0.6, 0.6, 4), steel), Vector3(-20, 25, -26.3))
+	deco(Toon.cylinder(0.3, 0.9, steel), Vector3(-20, 24.4, -24.6))
+	# Toaster slots and lever, and the lid of the jar.
+	for z: float in [-27.0, -25.2]:
+		deco(Toon.bevel(Vector3(6, 0.1, 0.7), dark), Vector3(12, 24.02, z))
+	deco(Toon.bevel(Vector3(0.4, 0.5, 1), dark), Vector3(7.9, 22, -26))
+	deco(Toon.bevel(Vector3(3.4, 0.6, 3.4), Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a"))), Vector3(-10, 24.2, -27))
+	# Window frame and curtains.
+	for y: float in [25.2, 41.0]:
+		deco(Toon.bevel(Vector3(26, 0.9, 1.2), white), Vector3(-20, y, -29.5))
+	deco(Toon.bevel(Vector3(24, 0.5, 0.5), white), Vector3(-20, 34, -29.6))
+	var cloth := Toon.room(Toon.Kind.CLOTH, Color("ffd9a0"), Color("fff2d8"), 1.2)
+	for side: float in [-1.0, 1.0]:
+		for i in 4:
+			deco(Toon.cylinder(0.75, 18, cloth), Vector3(-20 + side * (10.2 + 1.2 * i), 33.5, -28.9 + 0.25 * (i % 2)))
+	deco(Toon.bevel(Vector3(32, 0.5, 0.5), brass), Vector3(-20, 42.8, -28.8))
+	# Notes and magnets on the fridge.
+	var notes := [Color("fff07a"), Color("ff9eb5"), Color("9fe0ff")]
+	for i in 3:
+		var note := Toon.bevel(Vector3(2.2, 2.4, 0.06), Toon.room(Toon.Kind.PAPER, notes[i]))
+		note.rotation.z = [-0.08, 0.1, -0.03][i]
+		deco(note, Vector3(30.0 + 2.9 * i, 29.0 - 1.6 * (i % 2), -16.95))
+		var magnet := Toon.cylinder(0.3, 0.3, Toon.room(Toon.Kind.PAINT, Color("e0405a")))
+		magnet.rotation.x = PI / 2.0
+		deco(magnet, Vector3(30.0 + 2.9 * i, 30.0 - 1.6 * (i % 2), -16.85))
+	# A lamp over the table.
+	deco(Toon.cylinder(0.08, 14, dark), Vector3(12, 43, 10))
+	deco(Toon.cylinder(4.5, 4, Toon.room(Toon.Kind.PAINT, Color("ff8a5c")), 1.0), Vector3(12, 34, 10))
+	var bulb := StandardMaterial3D.new()
+	bulb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bulb.albedo_color = Color("fff1c4")
+	deco(Toon.ball(1.3, bulb), Vector3(12, 32.4, 10))
+	# Rails under the table, panels on the door, a clock, and the lid of the bin.
+	var rail := Toon.room(Toon.Kind.WOOD, Color("c98d52"), Color("8f5a30"))
+	for z: float in [3.6, 16.4]:
+		deco(Toon.bevel(Vector3(23, 1.6, 0.6), rail), Vector3(12, 13.2, z))
+	for y: float in [11.0, 30.0]:
+		deco(Toon.bevel(Vector3(12, 14, 0.3), Toon.room(Toon.Kind.WOOD, Color("e2ad75"), Color("b97a45"))), Vector3(24, y, 29.4))
+	deco(Toon.ball(0.8, brass), Vector3(17, 20, 28.8))
+	for part: Array in [[4.2, 0.6, dark, 39.8], [3.8, 0.7, white, 39.7]]:
+		var dial := Toon.cylinder(part[0], part[1], part[2])
+		dial.rotation.z = PI / 2.0
+		deco(dial, Vector3(part[3], 36, 10))
+	deco(Toon.bevel(Vector3(0.1, 2.8, 0.3), dark), Vector3(39.2, 37.2, 10))
+	deco(Toon.bevel(Vector3(0.1, 0.3, 2.0), dark), Vector3(39.2, 36, 10.9))
+	deco(Toon.bevel(Vector3(7.6, 1.0, 7.6), dark), Vector3(-31, 13.4, 24))
+	_motes = _dust()
+	add_child(_motes)
+
+
+## Dust drifting in the sunlight.
+func _dust() -> CPUParticles3D:
+	var dust := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.05
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.albedo_color = Color("fff0c0")
+	quad.material = mat
+	dust.mesh = quad
+	dust.amount = 70
+	dust.lifetime = 14.0
+	dust.preprocess = 14.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(12, 3, 9) * K
+	dust.position = Vector3(-10, 3.2, 7) * K
+	dust.gravity = Vector3.ZERO
+	dust.direction = Vector3(1, 0.3, 0.4)
+	dust.spread = 180.0
+	dust.initial_velocity_min = 0.05
+	dust.initial_velocity_max = 0.25
+	dust.scale_amount_min = 0.4
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return dust
+
+
+## Grit and fluff, which are pebbles and tumbleweeds at this size.
+func _scatter_specks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var pebble := SphereMesh.new()
+	pebble.radius = 0.05
+	pebble.height = 0.08
+	pebble.radial_segments = 5
+	pebble.rings = 2
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.mesh = pebble
+	many.instance_count = 420
+	var shades := [Color("b98a63"), Color("8a6a55"), Color("e8d3ae"), Color("7f7a86")]
+	for i in many.instance_count:
+		# Grit gathers along walls and under furniture.
+		var x := rng.randf_range(-1.0, 1.0)
+		var z := rng.randf_range(-1.0, 1.0)
+		if i % 2 == 0:
+			x = signf(x) * pow(absf(x), 0.25)
+		var at := Vector3(x * (HALF_X - 0.3), 0.02, z * (HALF_Z - 0.3))
+		var turn := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, 0))
+		many.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * rng.randf_range(0.4, 1.9) * K / 2.85), at))
+		many.set_instance_color(i, shades[rng.randi() % shades.size()])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+## One mesh for each material keeps the headset's work per frame small.
+func _merge_meshes() -> void:
+	var tools := {}
+	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var mat := node.material_override
+		if not tools.has(mat):
+			tools[mat] = SurfaceTool.new()
+		var at := node.transform
+		if node.get_parent() != self:
+			at = (node.get_parent() as Node3D).transform * at
+		tools[mat].append_from(node.mesh, 0, at)
+		node.get_parent().remove_child(node)
+		node.queue_free()
+	for mat: Material in tools:
+		add_child(Toon.mesh(tools[mat].commit(), mat))
+
+
+## Shadows (red) and sunlight (green) for the floor, drawn once from the furniture's outlines.
+func _paint_floor() -> void:
+	const PX := 4.0  # per layout unit
+	var area := Vector2i(int(80 * PX), int(60 * PX))
+	var soft := Image.create(area.x, area.y, false, Image.FORMAT_L8)
+	soft.fill(Color.WHITE)
+	var close := soft.duplicate() as Image
+	var light := Image.create(area.x, area.y, false, Image.FORMAT_L8)
+	for shade: Array in _shades:
+		var rect: Rect2 = shade[0]
+		var gap: float = shade[1]
+		var on_map := Rect2((rect.position + Vector2(40, 30)) * PX, rect.size * PX)
+		# The higher something is, the paler and wider its shadow.
+		var tone := clampf(0.25 + gap * 0.035, 0.25, 0.8)
+		var cast := Rect2i(on_map.grow(PX * (0.6 + gap * 0.05)))
+		cast.position += Vector2i(Vector2(0.5, 1.6) * PX * clampf(gap * 0.15 + 0.6, 0.0, 2.0))
+		_darken(soft, cast, tone)
+		if gap < 3.0:
+			_darken(close, Rect2i(on_map.grow(PX * 0.15)), 0.4)
+	# Sunlight falls through the panes of the window.
+	for column in 2:
+		for row in 2:
+			for y in int(7 * PX):
+				var z := -3.0 + row * 8.0 + y / PX
+				light.fill_rect(Rect2i(int((40.0 - 24.0 + column * 12.5 + z * 0.35) * PX), int((z + 30.0) * PX), int(11.5 * PX), 1), Color.WHITE)
+	_blur(soft, 12)
+	_blur(close, 3)
+	_blur(light, 2)
+	var out := PackedByteArray()
+	out.resize(area.x * area.y * 3)
+	var a := soft.get_data()
+	var b := close.get_data()
+	var c := light.get_data()
+	for i in a.size():
+		@warning_ignore("integer_division")
+		out[i * 3] = a[i] * b[i] / 255
+		@warning_ignore("integer_division")
+		out[i * 3 + 1] = c[i] * a[i] / 255
+	_floor.set_shader_parameter("ground", ImageTexture.create_from_image(
+		Image.create_from_data(area.x, area.y, false, Image.FORMAT_RGB8, out)))
+
+
+static func _darken(image: Image, rect: Rect2i, tone: float) -> void:
+	rect = rect.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	if rect.has_area() and image.get_pixelv(rect.get_center()).r > tone:
+		image.fill_rect(rect, Color(tone, tone, tone))
+
+
+static func _blur(image: Image, by: int) -> void:
+	var full := image.get_size()
+	@warning_ignore("integer_division")
+	image.resize(full.x / by, full.y / by, Image.INTERPOLATE_BILINEAR)
+	image.resize(full.x, full.y, Image.INTERPOLATE_CUBIC)

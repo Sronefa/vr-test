@@ -343,6 +343,8 @@ func _set_daylight() -> void:
 	_light.light_energy = lerpf(0.62, 0.16, t)
 	_light.light_color = Color("fff0d8").lerp(Color("9fb4ff"), t)
 	_env.ambient_light_energy = lerpf(0.4, 0.24, t)
+	_env.fog_light_color = Color("ffe3c4").lerp(Color("3a3560"), t)
+	kitchen.set_sun(1.0 - t)
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
@@ -521,6 +523,11 @@ func _build_light() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color("c9b8e8")
 	_env.ambient_light_energy = 0.4
+	# A light haze makes the far side of the room look as far as it feels.
+	_env.fog_enabled = true
+	_env.fog_light_color = Color("ffe3c4")
+	_env.fog_density = 0.0014 / Kitchen.K
+	_env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
