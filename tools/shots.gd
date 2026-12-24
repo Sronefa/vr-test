@@ -97,6 +97,17 @@ func _run() -> void:
 	fr.stage(Vector3(-22, 0, 8) * K, Vector3(-40, 0, 15) * K, 0.0)
 	await wait(0.5)
 	await shot("8_from_home")
+	game.to_menu()
+	game.start(Friend.Mode.HUNTER)
+	fr._place_at(Vector3(30, 0, 22) * K, 0.0)
+	fr.hungry = true
+	pl.global_position = Friend.UNDER_TABLE + Vector3(-26, 0.05, -14)
+	await wait(22.0)
+	look(Friend.UNDER_TABLE + Vector3(0, 7, 0))
+	await shot("a_meal")
+	await shot("b_meal_side", Vector3(-6, 24, 34) * K, Vector3(16, 12, 14) * K)
+	fr.enabled = false
+	fr.body.sit = 0.0
 	game.clock = 890.0
 	game._set_daylight()
 	pl.global_position = Vector3(-105, 0.05, 60)

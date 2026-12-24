@@ -4,6 +4,7 @@ extends Node3D
 enum Phase { MENU, PLAYING, ENDING, CARD }
 
 const RECORD := "user://record.cfg"
+const MEALS := [0.06, 0.55]  # when she eats, as a share of the day
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
 	{mode = Friend.Mode.HUNTER, name = "MEAN", note = "If she sees you,\nrun", color = Color("ff5470")},
@@ -57,6 +58,7 @@ func _ready() -> void:
 	player.consumed.connect(_on_consumed)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
+	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("crumb", pos)))
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
 		best = record.get_value("best", "days", 0)
@@ -129,6 +131,9 @@ func _physics_process(dt: float) -> void:
 			if player.needs.dying():
 				player.health.die_of(player.needs.failing_from)
 				return
+			for meal: float in MEALS:
+				if clock < meal * Needs.DAY and clock + dt >= meal * Needs.DAY:
+					friend.hungry = true
 			clock += dt
 			_set_daylight()
 			_check_sleep()
@@ -168,11 +173,12 @@ func _clear_items() -> void:
 	_items.clear()
 
 
-func _add_item(kind: String, pos: Vector3) -> void:
+func _add_item(kind: String, pos: Vector3) -> Item:
 	var item := Item.create(kind)
 	item.position = pos
 	add_child(item)
 	_items.append(item)
+	return item
 
 
 ## Each day brings new crumbs and drips. Whatever you stored at home stays.
@@ -190,17 +196,21 @@ func _lay_out_food() -> void:
 	var rich := spots.slice(-2)
 	var poor := spots.slice(0, -2)
 	poor.shuffle()
-	for i in 5:
-		_add_item(["cookie", "sugar", "berry"][randi() % 3], poor[i])
-	for p: Vector3 in rich:
-		_add_item("cheese", p)
+	# Little to find on the floor, and most of it is old. Fresh crumbs fall
+	# when she eats.
+	for i in 3:
+		_add_item("stale" if i < 2 else "sugar", poor[i])
+	_add_item("cheese", rich[randi() % rich.size()])
 	for p: Vector3 in kitchen.water_spots():
 		_add_item("water", p)
 
 
 func _on_consumed(kind: String) -> void:
 	player.needs.consume(kind)
-	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good."}.get(kind, "Crunchy."), 2.0)
+	if player.needs.risk(kind, randf()):
+		hint("That was rotten. Your stomach turns.", 4.0)
+		return
+	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky."}.get(kind, "Crunchy."), 2.0)
 
 
 func at_home() -> bool:
@@ -230,8 +240,9 @@ func _wake_up() -> void:
 	player.active = true
 	_lay_out_food()
 	_set_daylight()
-	var mode := friend.mode
-	friend.reset(mode)
+	var knows := friend.knows
+	friend.reset(friend.mode)
+	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	phase = Phase.PLAYING
 	hint("DAY %d" % day, 4.0)

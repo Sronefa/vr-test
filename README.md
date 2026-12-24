@@ -2,6 +2,8 @@
 
 A personal VR survival game for the Pico 4. You are 3 cm tall in your friend's kitchen. Survive as many days as you can: find food and water, sleep in the mouse hole, and don't let her see you. If she does, run for a gap.
 
+Food is scarce. Old crumbs on the floor can make you sick; the good ones fall next to her feet when she sits down to eat, twice a day. Leave too many and she cleans. Until she gets a close look, she thinks you are an insect.
+
 Made with Godot 4.8. It runs on the headset alone.
 
 ## Get it on the headset

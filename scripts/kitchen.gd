@@ -61,7 +61,7 @@ func supply_spawns() -> Array:
 	]
 
 
-## Places where crumbs turn up. The last few are the rich, dangerous ones.
+## Places where old crumbs turn up. The last two are fresh food, high up.
 func food_spots() -> Array:
 	var out := []
 	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-22, 0, -3),

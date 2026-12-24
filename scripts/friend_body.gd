@@ -25,6 +25,7 @@ var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var foot_yaw: Array[float] = [0.0, 0.0]
 var look_at_point := Vector3.ZERO
 var reach_point = null  # Vector3 while her right hand is reaching
+var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
 var stare := 0.0  # pinprick pupils on a blank face
 var neck_speed := 5.0
@@ -116,6 +117,7 @@ func pose(dt: float, moving: bool) -> void:
 		var target := shoulder + Vector3(0, -11, 0) + side * 0.6 + fwd * phase * 0.5 * _swing
 		if crouch > 0.3:
 			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
+		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1 and reach_point != null:
 			target = reach_point / K
 		var elbow := _bend(shoulder, target, ARM, ARM, -fwd)
@@ -155,7 +157,7 @@ func _side() -> Vector3:
 
 
 func _hip() -> Vector3:
-	return _g + Vector3(0, lerpf(HIP, 6.0, crouch), 0) - _forward() * crouch * 6.0
+	return _g + Vector3(0, lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 0) - _forward() * crouch * 6.0
 
 
 func _neck() -> Vector3:

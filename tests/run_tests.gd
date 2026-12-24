@@ -104,9 +104,20 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
+	# Give "a" or "b" after -- to run one half, so both can run side by side.
+	var part := "".join(OS.get_cmdline_user_args())
+	if part != "b":
+		await _harm()
+	if part != "a":
+		await _life()
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+## Feet, deaths, being seen, hunting and capture.
+func _harm() -> void:
 	var pl: Player = game.player
 	var fr: Friend = game.friend
-	var k: Kitchen = game.kitchen
 	var open := Vector3(-28, 0.05, 0)
 
 	# Her foot against a standing player.
@@ -145,6 +156,7 @@ func _run_scene() -> void:
 		await fresh(Friend.Mode.HUNTER, open)
 		fr.reset(Friend.Mode.HUNTER)
 		fr.pretend_chance = pretend
+		fr.knows = true
 		fr.suspicion.see(1.0, open, 5.0)
 		await wait(1.0)
 		check(fr.state == Friend.State.NOTICED and not game.sfx.room.playing and pl.dread > 0.5,
@@ -167,6 +179,7 @@ func _run_scene() -> void:
 		var visited := {}
 		var stretch := 0.0
 		for i in 72 * 150:
+			fr.hungry = false  # meals are tested on their own
 			await physics_frame
 			if fr._path.is_empty():
 				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos * Kitchen.K)
@@ -203,6 +216,66 @@ func _run_scene() -> void:
 	await wait(12.0)
 	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the dollhouse ends on its own card")
 
+
+## Being mistaken for a bug, meals, hiding, climbing and staying alive.
+func _life() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var open := Vector3(-28, 0.05, 0)
+
+	# At first she takes the player for an insect.
+	await fresh(Friend.Mode.HUNTER, open)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.suspicion.see(1.0, open, 5.0)
+	await wait(0.2)
+	check(fr.state == Friend.State.HUNT and not fr.knows and "BUG" in fr._bubble.text, "a first glimpse is just a bug to stomp")
+	fr._place_at(open + Vector3(0, 0, 15), 0.0)
+	fr.body.feet[0] = open + Vector3(0.35 - Footprint.HALF.x, -0.05, 0)
+	fr._set_state(Friend.State.STUNNED)
+	fr._land_foot(0, Friend.STOMP_FORCE, "stomp")
+	fr.pin.still = -100.0
+	await wait(3.0)
+	check(fr.knows, "with the player under her foot she finds out who it is")
+
+	# Dinner.
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr.hungry = true
+	var spent := 0.0
+	while spent < 40.0 and not (fr.state == Friend.State.MEAL and fr._meal > 2.1):
+		await physics_frame
+		spent += 1.0 / 72
+	check(fr.body.sit == 1.0 and fr.body.ground.distance_to(Friend.SEAT) < 1.0, "she sits down to eat (after %.0f s)" % spent)
+	await wait(40.0)
+	check(fr._crumbs_left().size() >= 4, "crumbs land by her feet (%d)" % fr._crumbs_left().size())
+	var landed := 0
+	var nearest := INF
+	for c: Item in fr._crumbs_left():
+		if c.global_position.y < 1.0 and k.is_covered(c.global_position):
+			landed += 1
+			nearest = minf(nearest, c.global_position.distance_to(Friend.UNDER_TABLE))
+	# One may still be falling.
+	check(landed >= 3 and landed >= fr._crumbs_left().size() - 1 and nearest < 20.0,
+		"on the floor under the table (closest %.0f m from her feet)" % nearest)
+	pl.global_position = Friend.UNDER_TABLE + Vector3(0, 0.05, -14)
+	fr.suspicion.hear(1.0, pl.global_position)
+	fr.suspicion.value = 80.0
+	var hits := 0.0
+	while hits < 6.0 and not pl.is_pinned and not pl.health.dead:
+		await physics_frame
+		hits += 1.0 / 72
+	check(hits < 6.0, "a noisy player under the table gets stamped on (%.1f s)" % hits)
+	await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(Vector3(30, 0, 22) * Kitchen.K, 0.0)
+	for n in 8:
+		fr.dropped_crumb.emit(Friend.UNDER_TABLE + Vector3(n * 3.0 - 10.0, 1.0, n - 4.0))
+	fr._sweep = 0
+	fr._set_state(Friend.State.CLEAN)
+	await wait(32.0)
+	check(fr._crumbs_left().is_empty() and fr.state != Friend.State.CLEAN, "too many crumbs and she wipes them all up")
+
 	# Hiding.
 	await fresh(Friend.Mode.HUNTER, Vector3(-57, 0.05, -80))
 	fr._place_at(Vector3(-57, 0, -37), 0.0)
@@ -215,9 +288,14 @@ func _run_scene() -> void:
 	check(fr.visibility() > 0.0, "but she can from her hands and knees (eyes at %.1f m)" % fr.body.eye().y)
 	pl.global_position.z = -55.0
 	fr.enabled = true
+	fr.knows = true
+	fr._since_hunt = 0.0
 	fr.suspicion.see(1.0, pl.global_position, 5.0)
-	await wait(12.0)
-	check(fr.captured_count == 1, "hiding near the front edge gets you grabbed")
+	var grab := 0.0
+	while grab < 25.0 and fr.captured_count == 0:
+		await physics_frame
+		grab += 1.0 / 72
+	check(fr.captured_count == 1, "hiding near the front edge gets you grabbed (%.0f s)" % grab)
 	check(k.is_covered(pl.global_position), "under the counter counts as cover")
 
 	# Climbing: pull hand over hand up the towel and onto the worktop.
@@ -240,8 +318,8 @@ func _run_scene() -> void:
 	# Eating, sleeping and the day count.
 	await fresh(Friend.Mode.CLUELESS, Kitchen.HOME)
 	pl.needs.level.food = 20.0
-	pl.consumed.emit("cookie")
-	check(pl.needs.level.food == 55.0, "a crumb fills the stomach")
+	pl.consumed.emit("crumb")
+	check(pl.needs.level.food == 45.0, "a crumb fills the stomach")
 	pl.health.damage(P.L_LEG, 999.0, "stomp")
 	pl.needs.level.energy = 30.0
 	pl._set_prone(true, Vector3.RIGHT)
@@ -273,8 +351,6 @@ func _run_scene() -> void:
 			stuck += 1
 	check(stuck == 0, "she can walk to any open spot")
 	pl.flat = true
-	print("%d checks, %d failed" % [_count, _failed])
-	quit(1 if _failed > 0 else 0)
 
 
 ## One reach and pull with one hand, moving it the way a controller would.

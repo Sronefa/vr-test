@@ -581,6 +581,7 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
 	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
 	fx.set_layer("thirst", clampf(1.0 - needs.level.water / 25.0, 0.0, 1.0) * 0.35, Color(0.35, 0.25, 0.1))
+	fx.set_layer("sick", 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.002) if needs.sick > 0.0 else 0.0, Color(0.2, 0.3, 0.05))
 	fx.set_layer("failing", clampf(needs.failing / Needs.DESPERATE, 0.0, 1.0) * 0.7)
 	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
 		_blink = 1.6  # nodding off
