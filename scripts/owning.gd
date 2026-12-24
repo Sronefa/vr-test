@@ -105,6 +105,8 @@ func clear() -> void:
 			n.queue_free()
 	_rope = null
 	_tool = null
+	for foot in _f._foot_bodies:
+		_p.remove_collision_exception_with(foot)
 	_game.sfx.set_loop(_game.sfx.hum, false)
 	_p.fx.set_layer("goo", 0.0)
 
@@ -332,6 +334,9 @@ func _begin_walk() -> void:
 	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
 	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
 	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
+	for foot in _f._foot_bodies:
+		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
+		_p.add_collision_exception_with(foot)
 	_rope = Toon.mesh(null, Toon.mat(Color("e0405a"), 0.002))
 	_c.add_child(_rope)
 	_game.hint("Tied to her %s. Run along, or be dragged." % tied_to, 5.0)

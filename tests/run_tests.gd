@@ -920,6 +920,7 @@ func _kept() -> void:
 		check(c.act == "leash" and c.owning.dragged > 1.0, "tied to her %s, you are dragged along (%.1f)" % [knot, c.owning.dragged])
 		var apart := (c.owning.anchor() - pl.global_position) * Vector3(1, 0, 1)
 		check(apart.length() < Owning.ROPE[knot] + 2.5, "the thread doesn't stretch (%.1f)" % apart.length())
+		check(pl.global_position.y > -0.1, "and you stay above the floor (%.2f)" % pl.global_position.y)
 		await wait(14.0)
 		check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
 	pl.health = BodyHealth.new()
