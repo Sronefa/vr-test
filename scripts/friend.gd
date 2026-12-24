@@ -712,7 +712,7 @@ func _pinning(dt: float) -> void:
 	if hostile and not knows and pin.elapsed > 2.5:
 		knows = true
 		say("...that's not a bug. That's YOU?!", 4.0)
-	var out := pin.tick(dt, player.hand_speed())
+	var out := pin.tick(dt, player.struggle_speed())
 	if player.health.dead:
 		return
 	match out:

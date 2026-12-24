@@ -38,6 +38,16 @@ func _rules() -> void:
 		h.tick(1.0 / 72)
 	check(not h.dead and h.blood < 3.5, "crushed legs bleed badly but clot in time (%.2f L)" % h.blood)
 	check(h.treat("match") >= P.L_LEG and h.locomotion() == BodyHealth.Move.LIMP, "a splint turns crawling into limping")
+	check(h.splinted.has(true) and h.bruised[P.L_LEG] > 0.0, "the splint and the bruises show")
+	h.crooked[P.L_LEG] = true
+	h.scarred[P.L_ARM] = 0.7
+	for day in 20:
+		h.sleep()
+	var again := BodyHealth.new()
+	again.from_dict(h.to_dict())
+	check(again.bruised[P.L_LEG] < 0.01 and again.scarred[P.L_ARM] == 0.7, "bruises fade, scars stay for good")
+	check(again.locomotion() == BodyHealth.Move.LIMP, "a bone that was set wrong limps for the rest of the run")
+	h.crooked[P.L_LEG] = false
 
 	h = BodyHealth.new()
 	h.crush(cover({P.L_ARM: 1.0}), 300.0, "stomp")
@@ -973,12 +983,41 @@ func _own_body() -> void:
 	pl.health.damage(P.L_LEG, 500.0, "a test")
 	await wait(0.5)
 	check(own._crushed[2] > 0.9 and own._crushed[3] == 0.0, "a crushed leg shows as one")
+	pl.health.damage(P.R_ARM, 8.0, "a test")
+	pl.health.splinted[P.R_LEG] = true
+	await wait(0.1)
+	var painted: PackedFloat32Array = own._painted.bruise
+	check(painted.size() == P.size() and painted[P.R_ARM] > 0.1 and painted[P.STOMACH] == 0.0, "a bruise shows where you were hit")
+	check(own._splints[3].visible and not own._splints[2].visible, "a splint is on the leg that has one")
+	check(own._splints[3].global_position.distance_to(rig.joint("rightLowerLeg")) < 0.4, "and sits on the shin")
+	pl.health.splinted[P.R_LEG] = false
 	var at: Vector3 = own._feet[0].at
 	pl.global_position += way * 0.6
 	await wait(0.3)
 	var foot := own._feet[0].at
 	check((foot - at).length() > 0.1 and foot.distance_to(rig.joint("leftUpperLeg")) < (rig.leg[0] + rig.leg[1]) * 1.02, "and is dragged along")
 
+	# In front of the spoon.
+	pl.health = BodyHealth.new()
+	pl.set_physics_process(false)
+	if pl.prone:
+		pl.toggle_prone()
+	place.call(0.0, Vector3(0.25, -0.4, -0.3))
+	pl.origin.rotation.y = 0.0
+	pl.global_position = Vector3(28.0, 0.02, -15.4) * Kitchen.K
+	await wait(0.3)
+	check(pl.glass.showing != null, "you can see yourself in the spoon")
+	if pl.glass.showing != null:
+		var part := pl.glass.showing.window(pl.head())
+		check(part.size.x <= Mirror.WINDOW and part.size.y <= Mirror.WINDOW, "only a small part of a mirror is drawn")
+	pl.mind.level = 5.0
+	await wait(6.0)
+	check(pl._smile > 0.9, "with a broken mind your reflection smiles (%.2f, watched for %.1f s, mind at %.0f)" % [pl._smile, pl.glass.watched, pl.mind.level])
+	pl.camera.rotation.y = PI
+	await wait(0.2)
+	check(pl.glass.showing == null and pl._smile == 0.0, "nothing is drawn behind your back (%s, %.2f)" % [pl.glass.showing, pl._smile])
+	pl.camera.rotation.y = 0.0
+	pl.set_physics_process(true)
 	pl.flat = true
 	pl.own = had
 	if had == null:

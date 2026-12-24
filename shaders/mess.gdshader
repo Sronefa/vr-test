@@ -5,8 +5,16 @@ render_mode specular_disabled, cull_back, depth_draw_never;
 // The model says where every point sits when standing at rest, in metres:
 // UV2 is across and up, CUSTOM0.x is front to back. CUSTOM0.y is -1 on the left arm
 // and 1 on the right one, CUSTOM0.z the same for the legs.
-uniform vec4 blood_limbs = vec4(0.0);  // left arm, right arm, left leg, right leg
-uniform float blood_trunk = 0.0;
+// The lists hold chest, stomach, left arm, right arm, left leg, right leg.
+uniform float on_skin = 0.0;
+uniform float blood[6];
+uniform float old_blood[6];  // dried, and there for good
+uniform float bruise[6];
+uniform float sick[6];  // infected
+uniform float scars[6];
+uniform float wrapped[6];  // 1 bandaged, 2 tied off with thread, 3 both
+uniform float wear = 0.0;  // days on the clothes
+uniform float pale = 0.0;
 uniform float saliva = 0.0;
 uniform float snot = 0.0;
 uniform float dirt = 0.0;
@@ -37,28 +45,91 @@ float cloud(vec3 p) {
 	return noise(p) * 0.6 + noise(p * 2.3 + 7.0) * 0.28 + noise(p * 5.1 + 3.0) * 0.12;
 }
 
+// How much of a list applies here.
+float here(float list[6]) {
+	float trunk = 1.0 - clamp(abs(limb.x) + abs(limb.y), 0.0, 1.0);
+	float chest = smoothstep(1.03, 1.09, rest.y);
+	return trunk * mix(list[1], list[0], chest)
+		+ list[2] * max(-limb.x, 0.0) + list[3] * max(limb.x, 0.0)
+		+ list[4] * max(-limb.y, 0.0) + list[5] * max(limb.y, 0.0);
+}
+
+// Lays one more colour over what is already there.
+void lay(inout vec3 ground, inout float cover, vec3 color, float amount) {
+	ground = mix(ground, color, cover > 0.001 ? amount / max(amount + cover * (1.0 - amount), 0.001) : 1.0);
+	cover = amount + cover * (1.0 - amount);
+}
+
 void fragment() {
 	vec3 ground = vec3(0.0);
 	float cover = 0.0;
 	float shine = 0.0;
 	vec3 n = normalize(NORMAL);
+	float coarse = cloud(rest * vec3(9.0, 6.0, 9.0) + 11.0);
+	float fine = cloud(rest * vec3(34.0, 34.0, 34.0) + 5.0);
 
-	if (dirt > 0.0) {
-		float grime = cloud(rest * vec3(9.0, 6.0, 9.0) + 11.0);
-		float a = smoothstep(0.75 - 0.6 * dirt, 1.05 - 0.6 * dirt, grime) * 0.75;
-		a = max(a, 0.22 * dirt * smoothstep(0.35, 0.6, grime));
-		ground = vec3(0.2, 0.155, 0.12);
-		cover = a;
+	if (on_skin > 0.5) {
+		if (pale > 0.0) {
+			lay(ground, cover, vec3(0.62, 0.68, 0.78), 0.4 * pale);
+		}
+		float hurt = here(bruise);
+		if (hurt > 0.02) {
+			float a = smoothstep(0.8 - 0.5 * hurt, 1.0 - 0.45 * hurt, coarse);
+			lay(ground, cover, mix(vec3(0.55, 0.5, 0.16), vec3(0.24, 0.1, 0.33), smoothstep(0.1, 0.55, a)), a * 0.62);
+		}
+		float ill = here(sick);
+		if (ill > 0.02) {
+			float a = smoothstep(0.72 - 0.35 * ill, 0.8 - 0.3 * ill, cloud(rest * 14.0));
+			float vein = smoothstep(0.045, 0.01, abs(noise(rest * 30.0) - 0.5)) * smoothstep(0.75 - 0.6 * ill, 0.9 - 0.4 * ill, coarse);
+			lay(ground, cover, vec3(0.3, 0.07, 0.09), a * 0.55);
+			lay(ground, cover, vec3(0.12, 0.1, 0.05), max(a * smoothstep(0.55, 0.7, fine), vein * 0.8) * 0.8);
+		}
+		float marks = here(scars);
+		if (marks > 0.02) {
+			float line_ = abs(noise(rest * vec3(11.0, 23.0, 11.0) + 40.0) - 0.5);
+			float a = smoothstep(0.022, 0.008, line_) * smoothstep(0.7 - 0.4 * marks, 0.78 - 0.4 * marks, coarse);
+			lay(ground, cover, vec3(0.62, 0.27, 0.26), a * 0.75);
+		}
+	} else if (wear > 0.0) {
+		// Greyer and stained from below, with threads coming loose.
+		lay(ground, cover, vec3(0.34, 0.3, 0.27), wear * (0.12 + 0.4 * smoothstep(0.62, 0.42, coarse) + 0.25 * smoothstep(0.6, 0.1, rest.y)));
+		float tear = smoothstep(0.03, 0.01, abs(noise(rest * vec3(26.0, 9.0, 26.0) + 9.0) - 0.5)) * smoothstep(0.86 - 0.45 * wear, 0.9 - 0.45 * wear, cloud(rest * 7.0 + 31.0));
+		lay(ground, cover, vec3(0.09, 0.07, 0.09), tear * 0.85);
 	}
-	float wound = blood_trunk * (1.0 - clamp(abs(limb.x) + abs(limb.y), 0.0, 1.0));
-	wound += blood_limbs.x * max(-limb.x, 0.0) + blood_limbs.y * max(limb.x, 0.0);
-	wound += blood_limbs.z * max(-limb.y, 0.0) + blood_limbs.w * max(limb.y, 0.0);
+	if (dirt > 0.0) {
+		float a = smoothstep(0.75 - 0.6 * dirt, 1.05 - 0.6 * dirt, coarse) * 0.75;
+		lay(ground, cover, vec3(0.2, 0.155, 0.12), max(a, 0.22 * dirt * smoothstep(0.35, 0.6, coarse)));
+	}
+	float dried = here(old_blood) * (1.0 - 0.7 * on_skin);
+	if (dried > 0.02) {
+		float a = smoothstep(0.8 - 0.4 * dried, 0.9 - 0.4 * dried, cloud(rest * vec3(12.0, 8.0, 12.0) + 60.0));
+		lay(ground, cover, vec3(0.2, 0.06, 0.045), a * 0.6);
+	}
+	float wound = here(blood);
+	float soak = cloud(rest * vec3(14.0, 9.0, 14.0));
 	if (wound > 0.0) {
-		float soak = cloud(rest * vec3(14.0, 9.0, 14.0));
 		float a = smoothstep(0.78 - 0.55 * wound, 0.86 - 0.52 * wound, soak);
-		ground = mix(ground, mix(vec3(0.42, 0.012, 0.03), vec3(0.24, 0.0, 0.02), smoothstep(0.45, 0.7, soak)), a);
-		cover = max(cover, a * 0.92);
-		shine = max(shine, a * 0.5);
+		lay(ground, cover, mix(vec3(0.42, 0.012, 0.03), vec3(0.24, 0.0, 0.02), smoothstep(0.45, 0.7, soak)), a * 0.92);
+		shine = a * 0.5;
+	}
+	float cloth = here(wrapped);
+	if (cloth > 0.5) {
+		// Above the elbow, above the knee, around the waist.
+		float arm = abs(limb.x);
+		float leg = abs(limb.y);
+		float along = arm > 0.5 ? (abs(rest.x) - 0.185) / 0.04 : (leg > 0.5 ? (rest.y - 0.64) / 0.07 : (rest.y - 1.0) / 0.06);
+		float has = arm > 0.5 ? wrapped[limb.x < 0.0 ? 2 : 3] : (leg > 0.5 ? wrapped[limb.y < 0.0 ? 4 : 5] : wrapped[1]);
+		if (mod(has, 2.0) > 0.5 && abs(along) < 1.0) {
+			float turns = along * 2.6 + (rest.x + rest.z) * 6.0;
+			float fold = smoothstep(0.0, 0.12, abs(fract(turns) - 0.5));
+			vec3 gauze = mix(vec3(0.5, 0.45, 0.42), vec3(0.88, 0.85, 0.79), fold) * (0.93 + 0.07 * sin(rest.y * 900.0));
+			gauze = mix(gauze, vec3(0.45, 0.04, 0.05), smoothstep(0.5, 0.68, soak) * 0.7);
+			lay(ground, cover, gauze, 0.97);
+			shine = 0.0;
+		}
+		if (has > 1.5 && abs(along - 1.35) < 0.13) {
+			lay(ground, cover, vec3(0.75, 0.06, 0.13) * (0.75 + 0.25 * sin((rest.x + rest.z + rest.y) * 700.0)), 1.0);
+		}
 	}
 	// Wet things run down, so their pattern is stretched along the body.
 	float slime = max(saliva, snot);
@@ -78,13 +149,11 @@ void fragment() {
 		vec3 goo = mix(vec3(0.86, 0.92, 0.96), vec3(0.72, 0.8, 0.32), thick);
 		float body = mix(0.34, 0.5, thick) + 0.25 * smoothstep(edge + 0.12, edge, h);
 		float over = a * body;
-		ground = mix(ground, goo, cover > 0.0 ? over : 1.0);
-		cover = max(cover, over);
+		lay(ground, cover, goo, over);
 		// Painted highlights, because the game's look has no reflections.
 		vec3 r = reflect(-VIEW, n);
 		float glint = smoothstep(0.82, 0.9, dot(r, normalize(up + vec3(0.35, 0.0, 0.7))));
-		ground = mix(ground, vec3(1.0), glint * a);
-		cover = max(cover, glint * a * 0.9);
+		lay(ground, cover, vec3(1.0), glint * a * 0.9);
 	}
 	if (shine > 0.0) {
 		vec3 r = reflect(-VIEW, n);

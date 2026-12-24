@@ -233,6 +233,8 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	player.update_wrist()
+	if player.own != null:
+		player.own.wear = clampf((day - 1) / 14.0, 0.0, 1.0)
 	_hint_time -= dt
 	_hint.visible = _hint_time > 0.0
 	if _hint.visible:
@@ -615,7 +617,7 @@ func _on_step(pos: Vector3, weight: float) -> void:
 
 
 func _on_pinned() -> void:
-	var tip := "PINNED! Yank your hands to pull free"
+	var tip := "PINNED! Push her toes away with your hands"
 	if friend.hostile:
 		tip += "\nor lie completely still"
 	hint(tip, 5.0)
@@ -933,6 +935,7 @@ func _build_labels() -> void:
 	_card.modulate = Color("ffe3ea")
 	_card.outline_modulate = Color("8c1030")
 	_hint.pixel_size = 0.0008
+	_hint.layers = Layers.SEEN_BY_YOU
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 
 

@@ -415,9 +415,39 @@ func _build_counter() -> void:
 	var water := Toon.cylinder(9.0, 0.03, Toon.mat(Color("9fdcff")))
 	water.position = Vector3(-24.2, 0, -20.4) * K + Vector3(0, 0.015, 0)
 	add_child(water)
+	var glint := mirror(Mirror.create(Vector2(17.4, 17.4), 0.55, Color("d3efff")).water(), Vector3(-24.2, 0, -20.4), 0.04)
+	glint.rotation.x = -PI / 2.0
+	glint.position = water.position + Vector3(0, 0.03, 0)
+
+
+## A shiny patch that stands `off` in front of a spot.
+func mirror(m: Mirror, at: Vector3, off: float) -> Mirror:
+	m.position = at * K + Vector3(0, 0, off)
+	add_child(m)
+	return m
+
+
+## A teaspoon she dropped, leaning against the fridge with the bowl on the floor.
+func _build_spoon() -> void:
+	var steel := Toon.room(Toon.Kind.METAL, Color("dfe6f2"))
+	var spoon := Node3D.new()
+	spoon.position = Vector3(28.0, 0.0, -16.0) * K
+	spoon.rotation.x = -0.2
+	add_child(spoon)
+	var bowl := Toon.ball(1.0, steel)
+	bowl.scale = Vector3(0.62, 0.95, 0.12) * K * 0.55
+	bowl.position.y = 0.95 * K * 0.55
+	spoon.add_child(bowl)
+	var stem := Toon.bevel(Vector3(0.13, 2.4, 0.05) * K, steel)
+	stem.position.y = 2.1 * K
+	spoon.add_child(stem)
+	var shine := Mirror.create(Vector2(1.1, 1.72) * K * 0.55, 0.85, Color("f2f5ff")).spoon()
+	shine.position = Vector3(0, 0.95 * K * 0.55, 0.13 * K * 0.55)
+	spoon.add_child(shine)
 
 
 func _build_fridge() -> void:
+	_build_spoon()
 	big(Vector3(31, 1.0, -23.5), Vector3(14, 36, 13), Toon.room(Toon.Kind.METAL, Color("e6edf8")))
 	deco(Toon.bevel(Vector3(14.1, 0.3, 0.2), Toon.room(Toon.Kind.PAINT, Color("9fb0c8"))), Vector3(31, 24, -17))
 	for y: float in [16.0, 30.0]:
@@ -682,6 +712,7 @@ func _build_details() -> void:
 			deco(Toon.bevel(Vector3(9.3, 0.7, 0.15), Toon.room(Toon.Kind.PAINT, TEAL)), Vector3(x, 8.6 + side * 5.2, COUNTER_FRONT + 0.15))
 	# Oven window and knobs.
 	deco(Toon.bevel(Vector3(6, 6, 0.15), _oven), Vector3(4, 8, COUNTER_FRONT + 0.05))
+	mirror(Mirror.create(Vector2(5.6, 5.6) * K, 0.6, Color("c9d2f0")), Vector3(4, 8, COUNTER_FRONT + 0.05), 0.16 * K)
 	for i in 4:
 		var knob := Toon.cylinder(0.35, 0.4, steel)
 		knob.rotation.x = PI / 2.0
@@ -809,6 +840,8 @@ func _scatter_specks() -> void:
 func _merge_meshes() -> void:
 	var tools := {}
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if node is Mirror:
+			continue
 		var mat := node.material_override
 		if not tools.has(mat):
 			tools[mat] = SurfaceTool.new()

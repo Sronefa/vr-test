@@ -44,6 +44,10 @@ var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
 var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
+var tremor := 0.0  # how much your hands shake
+var weak := 0.0  # 1 just before you pass out
+var glass := Mirror.Glass.new()  # what you see of yourself in shiny things
+var _smile := 0.0
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -87,6 +91,9 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
+	camera.cull_mask = 0xFFFFF & ~Layers.FACE
+	fx.layers = Layers.SEEN_BY_YOU
+	add_child(glass)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -181,6 +188,20 @@ func motion() -> float:
 
 func hand_speed() -> float:
 	return maxf(maxf(hands[0].velocity.length(), hands[1].velocity.length()), _head_speed)
+
+
+## How hard you fight a foot that holds you down: flailing helps a little, shoving at
+## her toes with your hands, back past your own hips, helps twice as much.
+func struggle_speed() -> float:
+	var best := hand_speed()
+	var away := -prone_dir
+	for h in hands:
+		var back := away.dot(h.global_position - head())
+		var shove := h.velocity.dot(away) + maxf(0.0, h.velocity.y) * 0.5
+		if is_pinned and back > 0.15 and shove > 0.5 and health.can_grip(h.index):
+			best = maxf(best, shove * 2.0)
+			h.buzz(0.5, 0.05)
+	return best
 
 
 ## Sample points for each body part, in BodyHealth.Part order.
@@ -296,12 +317,29 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_mirror(dt)
 	_blink = maxf(0.0, _blink - dt * 4.0)
 	_update_height(dt)
+	var fear := clampf((dread - 0.35) * 1.4, 0.0, 1.0)
+	tremor = move_toward(tremor, maxf(fear, 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
+	weak = move_toward(weak, maxf(clampf(mind.broken_for / Mind.BLACKOUT * 4.0 - 3.0, 0.0, 1.0),
+		clampf(1.0 - needs.level.energy / 6.0, 0.0, 1.0)), dt * 0.5)
 	_update_body(dt)
 	_update_effects(dt)
 	for h in hands:
 		h.show_state(health.can_grip(h.index))
+
+
+## Your face, for the oven door, the spoon and the puddle.
+func _mirror(dt: float) -> void:
+	glass.look(camera, dt)
+	if glass.showing == null or own == null:
+		_smile = 0.0
+		return
+	# Look long enough with a broken mind, and it starts to smile.
+	var wrong := mind.broken or mind.level < 25.0
+	_smile = move_toward(_smile, 1.0 if wrong and glass.watched > 2.5 else 0.0, dt * 0.35)
+	own.wear_face(maxf(1.0 - needs.level.energy / 60.0, 1.0 - health.blood / 4.0), _smile, dt)
 
 
 # --- Movement -------------------------------------------------------------
@@ -931,6 +969,9 @@ func _build_wrist() -> void:
 
 
 func update_wrist() -> void:
+	# Your body tells you how it is. Only the needs are left on your wrist.
+	for m in _wrist:
+		m.visible = own == null or not own.shows_wounds()
 	for i in 3:
 		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
 	_bars[3].scale.x = maxf(0.02, mind.level / 100.0)

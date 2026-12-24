@@ -15,6 +15,7 @@ const TURN_AT := 0.6  # radians the head turns before the body follows
 const STEP_TIME := 0.26
 const LIMBS := [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]
 const SIDES := ["left", "right"]
+const HEAD_PARTS := ["head", "face", "eyes", "hair", "collar"]
 const MESS := preload("res://shaders/mess.gdshader")
 
 var rig: Rig
@@ -30,8 +31,15 @@ var _crawl := 0.0
 var _low_time := 0.0
 var _crushed: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _shapes := {}  # limb index: [[mesh, shape index]]
-var _mess: ShaderMaterial
-var _dressed: Array[MeshInstance3D] = []
+var wear := 0.0  # 0 to 1, how many days the clothes have been through
+var pale := 0.0
+var _coats: Array[ShaderMaterial] = []  # the second coat of paint: for clothes, for skin, for the face
+var _dressed := {}  # mesh: its coat
+var _painted := {}  # what was last sent to the shader
+var _splints: Array[Node3D] = []
+var _has_face := false  # a face of its own, for mirrors
+var _looks := {}  # "tired", "smile", "blink": [[mesh, shape index]]
+var _blink_in := 3.0
 var _started := false
 
 
@@ -137,8 +145,15 @@ func _fold_head() -> void:
 	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		if m.skin == null:
 			continue
-		if String(m.name).to_lower() in ["head", "face", "hair", "collar"]:
-			m.visible = false
+		if String(m.name).to_lower() in HEAD_PARTS:
+			# Mirrors still show these.
+			m.layers = Layers.FACE
+			_has_face = true
+			for i in m.get_blend_shape_count():
+				var shape := String((m.mesh as ArrayMesh).get_blend_shape_name(i)).to_lower()
+				if not _looks.has(shape):
+					_looks[shape] = []
+				_looks[shape].append([m, i])
 			continue
 		var on_head := {}
 		for i in m.skin.get_bind_count():
@@ -177,13 +192,33 @@ func _find_shapes() -> void:
 ## Blood and other filth is painted over skin and clothes, but only on models that
 ## say where each point sits on the body (a second and third UV map).
 func _find_clothes() -> void:
+	for on_skin: float in [0.0, 1.0, 1.0]:
+		var coat := ShaderMaterial.new()
+		coat.shader = MESS
+		coat.set_shader_parameter("on_skin", on_skin)
+		_coats.append(coat)
 	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		if m.visible and m.mesh.get_surface_count() > 0:
 			var a := m.mesh.surface_get_arrays(0)
 			if a[Mesh.ARRAY_TEX_UV2] != null and a[Mesh.ARRAY_CUSTOM0] != null:
-				_dressed.append(m)
-	_mess = ShaderMaterial.new()
-	_mess.shader = MESS
+				var kind := AnimeLook.kind_of(m.mesh.surface_get_material(0).resource_name)
+				_dressed[m] = _coats[1 if kind == AnimeLook.Kind.SKIN else (2 if kind == AnimeLook.Kind.FACE else 0)]
+	for k in 4:
+		var splint := Node3D.new()
+		var wide := 0.047 if k < 2 else 0.058
+		for x: float in [-1.0, 1.0]:
+			var stick := Toon.box(Vector3(0.012, 0.21, 0.018), Toon.mat(Color("d9b27c"), 0.002))
+			stick.position.x = x * wide
+			splint.add_child(stick)
+		for y: float in [-0.085, -0.073, 0.0, 0.012, 0.073, 0.085]:
+			var ring := PackedVector3Array()
+			for n in 21:
+				var a := TAU * n / 20.0
+				ring.append(Vector3(cos(a) * (wide + 0.009), y + 0.004 * sin(a), sin(a) * (wide + 0.002)))
+			splint.add_child(Toon.mesh(Carry.tube(ring, 0.0045), Toon.mat(Color("e0405a"), 0.0015)))
+		splint.visible = false
+		add_child(splint)
+		_splints.append(splint)
 
 
 func _fit() -> void:
@@ -251,7 +286,8 @@ func follow(player: Player, dt: float) -> void:
 		_walk_legs(player, floor_y, dt)
 	else:
 		_dangle_legs(player, dt)
-	rig.hide_head()
+	if not _has_face:
+		rig.hide_head()
 	rig._follow()
 	rig._center.position = rig.joint("hips")
 	rig._center.rotation.y = lerp_angle(rig._center.rotation.y, atan2(-heading.x, -heading.z), minf(1.0, dt * 12.0))
@@ -259,6 +295,22 @@ func follow(player: Player, dt: float) -> void:
 		rig.settle(atan2(-heading.x, -heading.z))
 	_started = true
 	_show_wounds(player.health, dt)
+
+
+## What a mirror shows on your face. It may smile when you don't.
+func wear_face(tired: float, smile: float, dt: float) -> void:
+	_blink_in -= dt
+	if _blink_in < -0.14:
+		_blink_in = randf_range(1.5, 5.0)
+	_look("tired", tired)
+	_look("smile", smile)
+	# It forgets to blink once it smiles.
+	_look("blink", 1.0 if _blink_in < 0.0 and smile < 0.3 else 0.0)
+
+
+func _look(shape: String, amount: float) -> void:
+	for l: Array in _looks.get(shape, []):
+		l[0].set_blend_shape_value(l[1], clampf(amount, 0.0, 1.0))
 
 
 # --- Trunk ----------------------------------------------------------------
@@ -345,9 +397,16 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	var side: String = SIDES[k]
 	var hand := player.hands[k]
 	var usable := player.health.can_grip(k)
+	var broken := player.health.fractured[BodyHealth.Part.L_ARM + k]
 	var grip := hand.fingers()  # columns: along the fingers, to the thumb, their cross product
 	var palm := grip.z * (1.0 if k == 0 else -1.0)
 	var wrist := hand.global_position - grip.x * _palm[k] - palm * _palm[k] * 0.22
+	if player.tremor > 0.0:
+		var t := Time.get_ticks_msec() * 0.001 + k * 7.0
+		wrist += Vector3(sin(t * 61.0), sin(t * 53.0 + 1.0), sin(t * 47.0 + 2.0)) * 0.006 * player.tremor
+	if player.weak > 0.0 or not usable:
+		# No strength left to hold the hand up: it hangs toward the palm.
+		grip = Basis(grip.y, 0.9 * (player.weak if usable else 1.0) * (-1.0 if k == 0 else 1.0)) * grip
 	var sk := rig.skeleton
 	var reach: float = rig.arm[0] + rig.arm[1]
 	var outward := heading.cross(Vector3.UP) * (1.0 if k == 1 else -1.0)
@@ -380,9 +439,13 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	rig._turn(side + "Hand", turn)
 	if rig.bones.has(side + "Roll"):
 		_roll_forearm(side, turn)
+		if broken:
+			# Between elbow and wrist, where nothing should bend.
+			rig.skeleton.set_bone_pose_rotation(rig.bones[side + "Roll"], rig.skeleton.get_bone_pose_rotation(rig.bones[side + "Roll"]) * Quaternion(Vector3.RIGHT, 0.5))
 	var closed := hand.closed()
 	if not usable:
 		closed = 0.12
+	closed *= 1.0 - 0.8 * player.weak
 	rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), lerpf(0.18, 1.15, closed), minf(1.0, dt * 18.0)))
 
 
@@ -482,6 +545,10 @@ func _walk_legs(player: Player, floor_y: float, dt: float) -> void:
 			ankle = ankle.move_toward(hip, far)
 			turn = turn * Basis(Vector3.RIGHT, -minf(far * 4.0, 0.7))
 		var knees := Vector3.FORWARD.rotated(Vector3.UP, foot.yaw) + side * (0.15 if k == 1 else -0.15) * (1.0 + 2.0 * clampf(1.0 - hip.distance_to(ankle) / length, 0.0, 1.0))
+		if player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.crooked[BodyHealth.Part.L_LEG + k]:
+			# The shin gave way: the knee falls in and the foot points out.
+			knees -= side * (0.7 if k == 1 else -0.7)
+			turn = Basis(Vector3.UP, -0.75 if k == 1 else 0.75) * turn
 		_leg(k, ankle, turn, knees)
 
 
@@ -557,8 +624,6 @@ func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
 # --- Wounds and filth -----------------------------------------------------
 
 func _show_wounds(health: BodyHealth, dt: float) -> void:
-	var blood := Vector4.ZERO
-	var trunk := 0.0
 	for k in 4:
 		var part: int = LIMBS[k]
 		var want := 1.0 if health.is_crushed(part) else 0.0
@@ -566,12 +631,40 @@ func _show_wounds(health: BodyHealth, dt: float) -> void:
 			_crushed[k] = move_toward(_crushed[k], want, dt * 6.0)
 			for shape: Array in _shapes.get(k, []):
 				shape[0].set_blend_shape_value(shape[1], _crushed[k])
-		blood[k] = _bloodied(health, part)
-	for part: int in [BodyHealth.Part.THORAX, BodyHealth.Part.STOMACH]:
-		trunk = maxf(trunk, _bloodied(health, part))
-	stain("blood_limbs", blood)
-	stain("blood_trunk", trunk)
-	_wear_mess()
+		_show_splint(k, health.splinted[part] and _crushed[k] < 0.5)
+	# In the order of BodyHealth.Part.
+	var blood := PackedFloat32Array()
+	var sick := PackedFloat32Array()
+	var cloth := PackedFloat32Array()
+	for part in BodyHealth.Part.size():
+		blood.append(_bloodied(health, part))
+		sick.append(clampf(health.infection[part] * 2.0, 0.0, 1.0) if health.infection[part] > 0.05 else 0.0)
+		cloth.append((1.0 if health.covered[part] else 0.0) + (2.0 if health.tied[part] else 0.0))
+	stain("blood", blood)
+	stain("sick", sick)
+	stain("wrapped", cloth)
+	stain("bruise", PackedFloat32Array(health.bruised))
+	stain("scars", PackedFloat32Array(health.scarred))
+	stain("old_blood", PackedFloat32Array(health.stained))
+	stain("wear", wear)
+	pale = move_toward(pale, clampf((4.2 - health.blood) / 1.6, 0.0, 1.0), dt * 0.3)
+	stain("pale", pale)
+
+
+## Can this model show how you are? Then nothing else needs to.
+func shows_wounds() -> bool:
+	return not _dressed.is_empty()
+
+
+func _show_splint(k: int, on: bool) -> void:
+	_splints[k].visible = on
+	if not on:
+		return
+	var bones := ["LowerArm", "Hand"] if k < 2 else ["LowerLeg", "Foot"]
+	var from := rig.joint(SIDES[k % 2] + bones[0])
+	var to := rig.joint(SIDES[k % 2] + bones[1])
+	var by := tall / 1.6 * (1.0 if k < 2 else 1.2)
+	_splints[k].transform = Transform3D(Rig._frame(to - from, heading).scaled(Vector3.ONE * by), from.lerp(to, 0.45))
 
 
 func _bloodied(health: BodyHealth, part: int) -> float:
@@ -583,18 +676,23 @@ func _bloodied(health: BodyHealth, part: int) -> float:
 	return out
 
 
-## One of the uniforms of shaders/mess.gdshader.
+## One of the uniforms of shaders/mess.gdshader, or a list with a value per body part. The coat is only worn when there is
+## something on it.
 func stain(what: String, amount: Variant) -> void:
-	_mess.set_shader_parameter(what, amount)
-
-
-## The filth is a second coat of paint, so it is only there when there is any.
-func _wear_mess() -> void:
+	if _painted.get(what) == amount:
+		return
+	_painted[what] = amount
+	for coat in _coats:
+		var here: Variant = amount
+		if amount is PackedFloat32Array:
+			# The shader's lists leave the head out; the face has a coat to itself.
+			var list := (amount as PackedFloat32Array).slice(1)
+			if coat == _coats[2]:
+				list.fill(amount[0])
+			here = list
+		coat.set_shader_parameter(what, here)
 	var any := false
-	for what: String in ["blood_trunk", "saliva", "snot", "dirt"]:
-		var amount = _mess.get_shader_parameter(what)
-		any = any or amount != null and amount > 0.01
-	var limbs = _mess.get_shader_parameter("blood_limbs")
-	any = any or limbs != null and limbs != Vector4.ZERO
-	for m in _dressed:
-		m.material_overlay = _mess if any else null
+	for a in _painted.values():
+		any = any or (a > 0.01 if a is float else Array(a).max() > 0.01)
+	for m: MeshInstance3D in _dressed:
+		m.material_overlay = _dressed[m] if any else null
