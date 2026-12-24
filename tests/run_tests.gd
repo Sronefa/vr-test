@@ -336,10 +336,21 @@ func _life() -> void:
 	check(pl.health.is_crushed(P.L_LEG) and pl.health.bleed[P.L_LEG] == 0, "sleep closes wounds but does not mend a crushed leg")
 	check(game._items.any(func(i: Item) -> bool: return i.kind == "water"), "a new day brings water")
 	check(FileAccess.file_exists(game.SAVE), "sleeping saves the run")
+	fr = game.friend
+	check(fr.dirt > 0.0, "her soles get dirtier overnight")
+	var grime: float = fr.dirt
 	game.to_menu()
 	check(game._buttons[3].visible, "and the menu offers to continue")
 	game.resume()
 	check(game.day == 2 and pl.health.is_crushed(P.L_LEG), "with the same day and the same wounds")
+	fr = game.friend
+	check(is_equal_approx(fr.dirt, grime), "and the same dirt on her soles")
+	fr.dirt = 1.0
+	for i in 100:
+		fr.pass_night()
+		if fr.dirt == 0.0:
+			break
+	check(fr.dirt == 0.0, "until she washes them")
 	pl.needs.level.water = 0.0
 	pl.needs.failing = Needs.DESPERATE - 0.5
 	await wait(10.0)
@@ -385,9 +396,11 @@ func _life() -> void:
 		await physics_frame
 		gone += 1.0 / 72
 	check(fr.away and not fr.visible, "she goes to bed")
+	fr.dirt = 0.0
 	fr.peckish = true
 	await wait(30.0)
 	check(fr.state == Friend.State.SNACK and fr.quiet_feet and fr._crumbs_left().size() > 2, "and comes down barefoot, dropping food (%d)" % fr._crumbs_left().size())
+	check(fr.barefoot and fr.dirt > 0.0 and fr.dirt < 0.5, "picking up dirt as she walks (%.2f)" % fr.dirt)
 	fr._sneak_in = 0.5
 	fr._lost_at = Vector3(-57, 0, -60)
 	fr.knows = true

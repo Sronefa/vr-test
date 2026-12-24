@@ -36,6 +36,9 @@ static var DOOR: Vector3:
 static var FRIDGE: Vector3:
 	get: return Vector3(28, 0, -9) * K
 const SNACK_TIME := 45.0
+const DIRT_PER_STEP := 0.004
+const DIRT_PER_DAY := 0.15
+const WASH_CHANCE := 0.35
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
@@ -91,6 +94,7 @@ var peckish := false  # she comes down for a midnight snack
 var away := false
 var sneak_chance := 0.4  # to fake giving up, then come back in socks
 var quiet_feet := false
+var barefoot := false
 var _sneak_in := -1.0  # seconds until she creeps back, or -1
 var _lost_at := Vector3.ZERO
 var crumbs: Array = []
@@ -104,6 +108,10 @@ var _foot_hard := false
 var _seat_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _sweep := 0
 var _shadows: Array[MeshInstance3D] = []
+var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
+	set(value):
+		dirt = clampf(value, 0.0, 1.0)
+		body.soil(dirt)
 var _foot_bodies: Array[StaticBody3D] = []
 var _bubble := Label3D.new()
 var _bubble_time := 0.0
@@ -735,12 +743,18 @@ func _stay_away(dt: float) -> void:
 		_path = kitchen.path(body.ground, FRIDGE)
 
 
+## A night of walking around the house barefoot. The dirtier she is, the likelier she washes.
+func pass_night() -> void:
+	dirt = 0.0 if rng.randf() < dirt * WASH_CHANCE else dirt + DIRT_PER_DAY
+
+
 func _appear(pos: Vector3, footwear: String) -> void:
 	if away:
 		_place_at(pos, 0.0)
 	away = false
 	visible = true
 	quiet_feet = footwear != "slipper"
+	barefoot = footwear == "bare"
 	body.wear(footwear)
 
 
@@ -1054,6 +1068,8 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	body.feet[i] = pos
 	var heavy := kind == "stomp"
 	var hush := quiet_feet and not heavy
+	if barefoot:
+		dirt += DIRT_PER_STEP
 	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0:

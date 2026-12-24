@@ -25,7 +25,7 @@ The game uses any rigged humanoid in `.vrm` or `.glb` format. Without files, it 
 
 If a file can't be used, the menu says why, for example which bones are missing. The game sizes the models itself. Models below about 50,000 triangles are a sensible start for the headset.
 
-She can take her shoes off if you add the same model without them as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ.
+She can take her shoes off if you add the same model without them as `friend_barefoot.vrm` or `friend_barefoot.glb`. Nothing else about her outfit changes. It must have the same bones; the game keeps only the parts that differ. Her soles get dirtier with every barefoot night until she washes them.
 
 These work when the model has them: face shapes (blink, wide or tired or angry eyes, smile, open mouth; the names are in `FACE` in `scripts/rig.gd`), finger and toe bones, and loose hair or coat bones (`LOOSE` in the same file), which sway.
 

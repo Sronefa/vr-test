@@ -294,6 +294,7 @@ func _wake_up() -> void:
 	_set_daylight()
 	var knows := friend.knows
 	friend.reset(friend.mode)
+	friend.pass_night()
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	phase = Phase.PLAYING
@@ -308,6 +309,7 @@ func _save_run() -> void:
 	f.set_value("run", "mode", friend.mode)
 	f.set_value("run", "size_cm", Kitchen.size_cm)
 	f.set_value("run", "knows", friend.knows)
+	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "health", player.health.to_dict())
 	f.save(SAVE)
@@ -331,6 +333,7 @@ func resume() -> void:
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
 	day = f.get_value("run", "day", 1)
 	friend.knows = f.get_value("run", "knows", false)
+	friend.dirt = f.get_value("run", "dirt", 0.0)
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))

@@ -17,7 +17,9 @@ uniform sampler2D detail : hint_normal, filter_linear_mipmap_anisotropic;
 uniform float detail_strength = 0.0;
 // Skin ridges are about 0.5 mm apart, which is 3 cm to someone 3 cm tall.
 uniform float ridge_count = 0.0;  // across the whole second UV map
-uniform float dust = 0.0;
+uniform sampler2D dirt : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 dirt_area = vec4(0.0, 0.0, 1.0, 1.0);  // corner and size on the second UV map
+uniform float dust = 0.0;  // 0 clean, 1 filthy; the patches spread as it grows
 // In world space, set every frame by AnimeLook.
 uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
@@ -31,22 +33,6 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ball = (world_pos - head_centre) / head_size;
 }
-
-float hash(vec2 p) {
-	p = fract(p * vec2(0.1031, 0.1030));
-	p += dot(p, p.yx + 33.33);
-	return fract((p.x + p.y) * p.x);
-}
-
-
-float noise(vec2 p) {
-	vec2 cell = floor(p);
-	vec2 f = p - cell;
-	f *= f * (3.0 - 2.0 * f);
-	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x),
-			mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
-}
-
 
 void fragment() {
 	vec4 tex = texture(albedo, UV);
@@ -93,8 +79,11 @@ void fragment() {
 		float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
 		c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
 		if (dust > 0.0) {
-			float spots = 0.6 * noise(UV2 * 38.0) + 0.4 * noise(UV2 * 210.0);
-			c = mix(c, c * vec3(0.55, 0.48, 0.45), dust * sole * smoothstep(0.42, 0.72, spots));
+			// The dirt map says how soon each spot gets dirty. Grime sits deepest in the grooves.
+			float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
+			float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
+			cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
+			c = mix(c, c * vec3(0.38, 0.35, 0.34), cover);
 		}
 	}
 	NORMAL = n;
