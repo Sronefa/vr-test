@@ -2,6 +2,7 @@ name: Test and build for Pico 4
 
 on:
   push:
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,11 @@ env:
   GODOT: 4.8-stable
   GODOT_DIR: 4.8.stable
   VENDORS: 5.2.1-stable
+
+# A private repository has a monthly limit on minutes, so a newer push replaces a running build.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -39,6 +45,7 @@ jobs:
       - name: Import and test
         run: |
           godot --headless --import
+          timeout 120 godot --headless --path . -s tools/pack_check.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 
       - name: Install the OpenXR vendors plugin
@@ -76,8 +83,14 @@ jobs:
           "$tools/aapt2" dump badging build/shrunk.apk | head -20
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml build/shrunk.apk | grep -iE 'pico|pvr|openxr|vr' || true
           unzip -l build/shrunk.apk | grep -E '\.so$'
+          # Every packed character has to be in there.
+          unzip -l build/shrunk.apk > /tmp/inside.txt
+          grep -E 'assets/characters/' /tmp/inside.txt
+          find characters -name '*.glb' -o -name '*.cfg' | while read -r f; do grep -q "assets/$f" /tmp/inside.txt || { echo "missing: $f"; exit 1; }; done
 
       - uses: actions/upload-artifact@v5
         with:
           name: shrunk-pico4
           path: build/shrunk.apk
+          retention-days: 5  # storage is limited too
+          compression-level: 0  # an app is already packed

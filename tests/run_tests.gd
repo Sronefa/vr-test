@@ -11,6 +11,7 @@ var game: Node3D
 
 
 func _initialize() -> void:
+	Rig.use_packed = false  # tools/pack_check.gd looks at those
 	_rules()
 	_run_scene()
 
