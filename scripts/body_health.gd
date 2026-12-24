@@ -19,6 +19,8 @@ const BLOOD_MAX := 5.0
 const BLOOD_DEATH := 2.0
 const BLEED_RATE := [0.0, 0.006, 0.025]  # litres per second
 const CLOT_TIME := [0.0, 60.0, 45.0]  # heavy clots down to light, light to none
+## A full-speed stomp is over at once. Anything weaker leaves a few seconds.
+const INSTANT_FORCE := 300.0
 const ADRENALINE_TIME := 12.0
 
 var hp: Array[float] = []
@@ -34,6 +36,7 @@ var adrenaline := 0.0
 var stamina_modifiers := {}
 var dead := false
 var cause := ""
+var instant := false  # died without time to notice
 var last_source := "bad luck"
 
 
@@ -50,7 +53,7 @@ func is_crushed(part: int) -> bool:
 	return hp[part] <= 0.0
 
 
-func damage(part: int, amount: float, source: String) -> void:
+func damage(part: int, amount: float, source: String, full_speed := false) -> void:
 	if dead or amount <= 0.0:
 		return
 	last_source = source
@@ -59,6 +62,7 @@ func damage(part: int, amount: float, source: String) -> void:
 	hp[part] = maxf(0.0, hp[part] - amount)
 	if hp[part] <= 0.0:
 		if part == Part.HEAD or part == Part.THORAX:
+			instant = full_speed or part == Part.HEAD
 			_die(source)
 			return
 		if was_alive:
@@ -74,7 +78,7 @@ func damage(part: int, amount: float, source: String) -> void:
 ## coverage: how much of each part is under the weight, 0 to 1.
 func crush(coverage: Array[float], force: float, source: String) -> void:
 	for i in coverage.size():
-		damage(i, coverage[i] * force, source)
+		damage(i, coverage[i] * force, source, force >= INSTANT_FORCE)
 
 
 func fall(speed: float) -> void:

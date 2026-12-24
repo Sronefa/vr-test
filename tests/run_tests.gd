@@ -121,11 +121,44 @@ func _run_scene() -> void:
 	check(pl.prone, "crushed legs cannot stand up again")
 	await fresh(Friend.Mode.HUNTER, open)
 	pl.take_foot(open, 0.0, Friend.STOMP_FORCE, "slipper")
-	check(pl.health.dead, "caught under the middle of the foot: dead")
-	await wait(5.0)
+	check(pl.health.dead and pl.health.instant, "caught under the middle of a stomp: dead at once")
+	await wait(0.1)
+	check(pl.fx.blackout == 1.0, "a full stomp goes dark straight away")
+	await wait(4.0)
 	check(game.phase == game.Phase.CARD and "Slipper" in game._card.text, "death ends on the cause of death card")
 	await fresh(Friend.Mode.HUNTER, open)
 	check(not pl.take_foot(open + Vector3(1.6, 0, 0), 0.0, Friend.STOMP_FORCE, "slipper"), "a near miss does nothing")
+
+	# Any other death leaves a few aware seconds.
+	await fresh(Friend.Mode.HUNTER, open)
+	pl.health.damage(P.L_LEG, 30.0, "stepped on")
+	pl.health.blood = BodyHealth.BLOOD_DEATH + 0.001
+	pl.health.bleed[P.L_LEG] = BodyHealth.Bleed.HEAVY
+	pl.health.clot[P.L_LEG] = 45.0
+	await wait(3.0)
+	check(pl.health.dead and pl.limp and pl.prone and pl.fx.blackout < 0.1, "bleeding out: no control, still seeing")
+	await wait(7.0)
+	check(game.phase == game.Phase.CARD and "Blood" in game._card.text, "then the card")
+
+	# Being seen.
+	for pretend: float in [0.0, 1.0]:
+		await fresh(Friend.Mode.HUNTER, open)
+		fr.reset(Friend.Mode.HUNTER)
+		fr.pretend_chance = pretend
+		fr.suspicion.see(1.0, open, 5.0)
+		await wait(1.0)
+		check(fr.state == Friend.State.NOTICED and not game.sfx.room.playing and pl.dread > 0.5,
+			"when she sees you she goes still and the room falls silent")
+		await wait(Friend.NOTICE_TIME)
+		var expected := Friend.State.HUNT if pretend == 0.0 else Friend.State.PRETEND
+		check(fr.state == expected, "then she hunts" if pretend == 0.0 else "or pretends she saw nothing")
+	pl.global_position = Kitchen.HOME  # out of reach, to see her drop the act
+	var acting := 0.0
+	while fr.state == Friend.State.PRETEND and acting < 12.0:
+		await physics_frame
+		acting += 1.0 / 72
+	check(fr.state == Friend.State.HUNT and acting > 4.0, "and comes for you later (%.1f s)" % acting)
+	fr.pretend_chance = 0.35
 
 	# She reaches every place she likes to stand.
 	for mode: int in [Friend.Mode.CLUELESS]:
@@ -148,10 +181,10 @@ func _run_scene() -> void:
 	fr.reset(Friend.Mode.HUNTER)
 	fr.suspicion.hear(1.0, open)
 	var t := 0.0
-	while t < 60.0 and not pl.is_pinned and not pl.health.dead:
+	while t < 80.0 and not pl.is_pinned and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
-	check(t < 60.0, "she finds and stomps a player in the open (%.1f s, %s)" % [t, "pinned" if pl.is_pinned else pl.health.cause])
+	check(t < 80.0, "she finds and stomps a player in the open (%.1f s, %s)" % [t, "pinned" if pl.is_pinned else pl.health.cause])
 
 	# Pinned while hostile, never pulling free: the dollhouse.
 	await fresh(Friend.Mode.HUNTER, open)

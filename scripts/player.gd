@@ -26,6 +26,8 @@ var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var sfx: Sfx
 var stabbed := false
+var dread := 0.0  # set by the game from what she is doing
+var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
 var _stand := CapsuleShape3D.new()
@@ -87,6 +89,8 @@ func reset(pos: Vector3, yaw: float) -> void:
 		h.let_go()
 		h.drop(Vector3.ZERO)
 	free_from_pin()
+	limp = false
+	dread = 0.0
 	prone = false
 	_apply_shape()
 	if flat:
@@ -201,6 +205,9 @@ func _physics_process(dt: float) -> void:
 		h.track(dt)
 	_head_speed = (camera.position - _head_last).length() / dt
 	_head_last = camera.position
+	if limp and not is_pinned:
+		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
+		move_and_slide()
 	if not active:
 		return
 	_update_grips()
@@ -328,6 +335,18 @@ func _land(speed: float) -> void:
 		_blink = 0.8
 		for h in hands:
 			h.buzz(0.9, 0.3)
+
+
+## The body gives out while the player is still aware.
+func collapse() -> void:
+	limp = true
+	velocity = Vector3.ZERO
+	for h in hands:
+		h.let_go()
+		h.drop(Vector3.ZERO)
+	if not prone:
+		_blink = 1.0
+		_set_prone(true, facing())
 
 
 func jump() -> void:
@@ -539,9 +558,10 @@ func _update_effects(dt: float) -> void:
 	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
 	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
+	fx.set_layer("dread", dread * 0.3)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
-	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned, 0.0,
-		1.0 + health.adrenaline * 0.05)
+	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
+		dread * 5.0, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
 	var wheeze := health.wheeze()
 	var puffed := clampf(1.0 - health.stamina / 60.0, 0.0, 1.0)
 	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,

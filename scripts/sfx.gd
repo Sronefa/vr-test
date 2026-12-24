@@ -12,6 +12,7 @@ var _filter := AudioEffectLowPassFilter.new()
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
+var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it stops
 
 
 func _ready() -> void:
@@ -30,6 +31,9 @@ func _ready() -> void:
 		"breath": _synth(2.4, func(t: float) -> float:
 			return rng.randf_range(-0.5, 0.5) * pow(absf(sin(PI * t / 1.2)), 2.0) * (1.0 if t < 1.2 else 0.6), true),
 		"hum": _synth(4.0, _hum, true),
+		"room": _synth(2.0, func(t: float) -> float:
+			var tick := exp(-90.0 * fmod(t, 1.0)) * sin(TAU * (2100.0 if t < 1.0 else 1700.0) * t) * 0.35
+			return sin(TAU * 50.0 * t) * 0.22 + sin(TAU * 100.0 * t) * 0.12 + tick, true),
 	}
 	AudioServer.add_bus_effect(0, _filter)
 	_filter.cutoff_hz = 20500.0
@@ -42,9 +46,10 @@ func _ready() -> void:
 	heart.stream = sounds.heart
 	breath.stream = sounds.breath
 	hum.stream = sounds.hum
+	room.stream = sounds.room
 	hum.unit_size = 14.0
 	hum.volume_db = -8.0
-	for p: Node in [heart, breath, hum]:
+	for p: Node in [heart, breath, hum, room]:
 		add_child(p)
 
 

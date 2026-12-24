@@ -24,6 +24,8 @@ var foot_yaw: Array[float] = [0.0, 0.0]
 var look_at_point := Vector3.ZERO
 var reach_point = null  # Vector3 while her right hand is reaching
 var angry := 0.0
+var stare := 0.0  # pinprick pupils on a blank face
+var neck_speed := 5.0
 
 var _thighs: Array[MeshInstance3D] = []
 var _shins: Array[MeshInstance3D] = []
@@ -126,12 +128,12 @@ func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
 	var turn := clampf(atan2(-local.x, -local.z), -1.2, 1.2)
 	var tilt := clampf(atan2(to.y, Vector2(to.x, to.z).length()), -1.15, 0.5)
 	var want := Quaternion.from_euler(Vector3(tilt, yaw + turn, 0))
-	_head.quaternion = _head.quaternion.slerp(want, minf(1.0, dt * 5.0))
+	_head.quaternion = _head.quaternion.slerp(want, minf(1.0, dt * neck_speed))
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
 		_brows[i].rotation.z = s * lerpf(-0.12, 0.5, angry)
 		_brows[i].position.y = lerpf(1.45, 1.1, angry)
-		_pupils[i].scale = Vector3(1, 1, 0.3) * lerpf(1.0, 0.55, angry)
+		_pupils[i].scale = Vector3(1, 1, 0.3) * lerpf(1.0, 0.45, maxf(angry * 0.8, stare))
 
 
 func _forward() -> Vector3:

@@ -8,13 +8,15 @@ signal captured
 signal stepped(pos: Vector3, weight: float)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND }
 
 const VIEW_ANGLE := 0.82  # radians either side of where she looks
 const VIEW_RANGE := 80.0
 const STOMP_RANGE := 8.0
 const WALK_FORCE := 220.0
 const STOMP_FORCE := 300.0
+const NOTICE_TIME := 3.2  # she goes still and only her head turns
+const NOTICE_AGAIN := 25.0  # lost sight for this long before it happens again
 
 var mode := Mode.HUNTER
 var hostile := true
@@ -29,6 +31,8 @@ var rng := RandomNumberGenerator.new()
 var enabled := false
 var sees_player := 0.0
 var captured_count := 0
+## Chance that she acts as if she had not seen you, and comes for you later.
+var pretend_chance := 0.35
 ## Where her words appear when her head is out of view, or INF for above her head.
 var bubble_at := Vector3.INF
 
@@ -51,6 +55,8 @@ var _stomp_target := Vector3.ZERO
 var _hand := Vector3.ZERO
 var _crouch_goal := 0.0
 var _grace := 0.0
+var _since_hunt := INF
+var _pretend_time := 0.0
 var _shadows: Array[MeshInstance3D] = []
 var _foot_bodies: Array[StaticBody3D] = []
 var _bubble := Label3D.new()
@@ -107,6 +113,7 @@ func reset(new_mode: Mode) -> void:
 	bubble_at = Vector3.INF
 	pin = null
 	_grace = 0.0
+	_since_hunt = INF
 	body.reach_point = null
 	body.crouch = 0.0
 	_crouch_goal = 0.0
@@ -170,6 +177,23 @@ func visibility() -> float:
 	return seen * near * stance * lerpf(0.4, 1.0, player.motion())
 
 
+## How much the player should fear her right now, 0 to 1.
+func dread() -> float:
+	if not enabled or not hostile:
+		return 0.0
+	match state:
+		State.NOTICED: return 1.0
+		State.HUNT, State.STOMP, State.REACH, State.PINNING, State.GRAB: return 0.7
+		State.PEEK: return 0.6
+		State.INVESTIGATE: return 0.3
+	return 0.0  # PRETEND stays silent on purpose
+
+
+## True while the whole kitchen holds its breath.
+func holds_breath() -> bool:
+	return enabled and state in [State.NOTICED, State.GRAB]
+
+
 func foot_over_player() -> float:
 	var best := 0.0
 	for i in 2:
@@ -184,8 +208,11 @@ func foot_over_player() -> float:
 func _physics_process(dt: float) -> void:
 	if enabled:
 		_think(dt)
+	var calm_face := state in [State.NOTICED, State.PRETEND]
 	body.crouch = move_toward(body.crouch, _crouch_goal, dt * 0.8)
-	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
+	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
+	body.stare = move_toward(body.stare, 1.0 if state == State.NOTICED else 0.0, dt * 1.5)
+	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
 	body.pose(dt, _speed > 0.5)
 	_update_feet_nodes()
 	_bubble_time -= dt
@@ -205,7 +232,7 @@ func _think(dt: float) -> void:
 			hostile = not hostile
 			suspicion.calm()
 			say("..." if hostile else "What a lovely day~")
-	var humming := not hostile and state == State.ROUTINE
+	var humming := (not hostile and state == State.ROUTINE) or state == State.PRETEND
 	sfx.set_loop(sfx.hum, humming, -8.0)
 	sfx.hum.global_position = body.eye()
 
@@ -215,11 +242,14 @@ func _think(dt: float) -> void:
 		suspicion.see(sees_player, player.global_position, dt)
 		suspicion.tick(dt)
 		_react(before)
+	_since_hunt = 0.0 if suspicion.level == Suspicion.Level.HUNTING else _since_hunt + dt
 	match state:
 		State.ROUTINE: _routine(dt)
 		State.INVESTIGATE: _investigate(dt)
 		State.PEEK: _peek()
 		State.HUNT: _hunt(dt)
+		State.NOTICED: _noticed(dt)
+		State.PRETEND: _pretend(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -231,9 +261,16 @@ func _think(dt: float) -> void:
 
 
 func _react(before: int) -> void:
-	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED]:
+	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED,
+			State.NOTICED, State.PRETEND]:
 		return
 	var level := suspicion.level
+	if level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
+		# No shout and no warning: everything just goes quiet.
+		_bubble_time = 0.0
+		_path.clear()
+		_set_state(State.NOTICED)
+		return
 	if level > before:
 		match level:
 			Suspicion.Level.CURIOUS: say("Hm? What was that?")
@@ -322,6 +359,41 @@ func _peek() -> void:
 		suspicion.level = Suspicion.Level.CALM
 		say("Fine. You'll get hungry sooner or later~" if sees_player > 0.0 else "Hmph. I'll get you next time.")
 		_set_state(State.ROUTINE)
+
+
+## She has seen the player. She goes still, then only her head turns.
+func _noticed(dt: float) -> void:
+	_walk(dt, 0.0)
+	suspicion.unseen = 0.0
+	if sees_player > 0.0 or _time < 0.5:
+		suspicion.last_known = player.global_position
+	body.look_at_point = suspicion.last_known + Vector3(0, 0.8, 0)
+	if _time > NOTICE_TIME - 1.0:
+		_face(suspicion.last_known, dt * 0.4)
+	if _time < NOTICE_TIME:
+		return
+	if rng.randf() < pretend_chance:
+		_pretend_time = rng.randf_range(5.0, 9.0)
+		_wait = 0.0
+		say("...")
+		_set_state(State.PRETEND)
+	else:
+		say(["There you are.", "Oh. It's you.", "Don't run. It's more fun if you don't run."][rng.randi() % 3], 3.0)
+		_set_state(State.HUNT)
+
+
+## She hums and turns back to her chores, knowing exactly where the player is.
+func _pretend(dt: float) -> void:
+	suspicion.unseen = 0.0
+	if sees_player > 0.0:
+		suspicion.last_known = player.global_position
+	var spot: Dictionary = Kitchen.SPOTS[_spot]
+	_face(spot.look, dt)
+	body.look_at_point = spot.look + Vector3(0, 14, 0)
+	_walk(dt, 0.0)
+	if _time > _pretend_time:
+		say("Did you think I didn't see you?", 3.0)
+		_set_state(State.HUNT)
 
 
 func _hunt(dt: float) -> void:

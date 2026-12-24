@@ -128,7 +128,9 @@ func _process(dt: float) -> void:
 		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
+	sfx.set_loop(sfx.room, phase in [Phase.MENU, Phase.PLAYING] and not friend.holds_breath(), -14.0)
 	if phase == Phase.PLAYING:
+		player.dread = move_toward(player.dread, friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
@@ -190,6 +192,7 @@ func _on_pinned() -> void:
 
 func _on_died(_cause: String) -> void:
 	player.active = false
+	player.collapse()
 	_begin_ending("died")
 
 
@@ -203,8 +206,9 @@ func _begin_ending(kind: String) -> void:
 	_ending = 0.0
 	_ending_kind = kind
 	_hint_time = 0.0
-	sfx.set_loop(sfx.hum, false)
-	if kind == "died":
+	if kind != "died":
+		sfx.set_loop(sfx.hum, false)
+	else:
 		sfx.play("crack", player.head(), 6.0, 0.8)
 		for h in player.hands:
 			h.buzz(1.0, 1.2)
@@ -216,22 +220,45 @@ func _run_ending(dt: float) -> void:
 	var fx := player.fx
 	match _ending_kind:
 		"died":
-			# Red, then a shrinking tunnel, a last crack, then nothing.
-			fx.set_layer("dying", clampf(0.45 + _ending * 0.2, 0.0, 1.0), Color(0.4, 0.0, 0.02).lerp(Color.BLACK, _ending / 3.0))
-			sfx.muffle(1.0)
-			sfx.set_loop(sfx.heart, _ending < 3.0, 4.0, maxf(0.35, 1.0 - _ending * 0.22))
-			sfx.set_loop(sfx.breath, false)
-			if before < 1.1 and _ending >= 1.1:
-				sfx.play("crack", player.head(), 2.0, 0.65)
-			fx.blackout = clampf((_ending - 2.4) / 0.6, 0.0, 1.0)
-			if _ending > 4.0:
-				_show_card("CAUSE OF DEATH\n\n%s\n\nyou lasted %s" % [player.health.cause.capitalize(), _clock()])
+			if player.health.instant:
+				_run_instant_death()
+			else:
+				_run_slow_death()
 		"captured":
 			_run_capture(before)
 		"won":
 			fx.blackout = clampf(_ending / 1.5, 0.0, 1.0)
 			if _ending > 1.8:
 				_show_card("DAY 1 SURVIVED\n\nYou eat like royalty.\nTomorrow she cleans the kitchen.\n\n%s" % _clock())
+
+
+## A full stomp: the light goes out before you know it.
+func _run_instant_death() -> void:
+	player.fx.blackout = 1.0
+	sfx.muffle(1.0)
+	sfx.set_loop(sfx.heart, false)
+	sfx.set_loop(sfx.breath, false)
+	if _ending > 2.5:
+		_show_death_card()
+
+
+## Everything else: the body stops answering, but you see and hear the end.
+func _run_slow_death() -> void:
+	const AWARE := 7.0
+	var t := clampf(_ending / AWARE, 0.0, 1.0)
+	var fx := player.fx
+	fx.blackout = maxf(clampf(1.0 - _ending * 4.0, 0.0, 1.0) if player.limp and _ending < 0.25 else 0.0,
+		clampf((_ending - AWARE + 1.2) / 1.2, 0.0, 1.0))
+	fx.set_layer("dying", lerpf(0.25, 0.95, t * t), Color(0.35, 0.0, 0.02).lerp(Color.BLACK, t))
+	sfx.muffle(lerpf(0.15, 1.0, t))
+	sfx.set_loop(sfx.heart, t < 0.85, lerpf(5.0, -8.0, t), lerpf(1.1, 0.35, t))
+	sfx.set_loop(sfx.breath, t < 0.7, lerpf(0.0, -14.0, t), lerpf(1.2, 0.6, t))
+	if _ending > AWARE + 1.5:
+		_show_death_card()
+
+
+func _show_death_card() -> void:
+	_show_card("CAUSE OF DEATH\n\n%s\n\nyou lasted %s" % [player.health.cause.capitalize(), _clock()])
 
 
 ## Darkness, then waking up in her dollhouse with her face filling the window.
@@ -269,6 +296,8 @@ func _clock() -> String:
 
 func _show_card(text: String) -> void:
 	phase = Phase.CARD
+	friend.enabled = false
+	sfx.set_loop(sfx.hum, false)
 	player.fx.clear()
 	player.fx.blackout = 1.0
 	sfx.set_loop(sfx.heart, false)
