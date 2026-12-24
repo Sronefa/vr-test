@@ -153,7 +153,7 @@ func _run_scene() -> void:
 		t += 1.0 / 72
 	check(t < 60.0, "she finds and stomps a player in the open (%.1f s, %s)" % [t, "pinned" if pl.is_pinned else pl.health.cause])
 
-	# Pinned while hostile, never pulling free: the jar.
+	# Pinned while hostile, never pulling free: the dollhouse.
 	await fresh(Friend.Mode.HUNTER, open)
 	fr.reset(Friend.Mode.HUNTER)
 	fr._place_at(open + Vector3(0, 0, 6), 0.0)
@@ -164,11 +164,11 @@ func _run_scene() -> void:
 	fr.pin.elapsed = 8.0
 	fr.pin.still = -100.0
 	await wait(6.0)
-	check(game.kitchen.jar.visible and pl.global_position.distance_to(Kitchen.JAR) < 1.0, "capture leads to the jar")
+	check(game.kitchen.dollhouse.visible and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5, "capture leads to the dollhouse")
 	var face := (fr.body.eye() - pl.head())
-	print("      face offset in jar: ", face)
+	print("      face offset in dollhouse: ", face)
 	await wait(12.0)
-	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the jar ends on its own card")
+	check(game.phase == game.Phase.CARD and "KEPT" in game._card.text, "the dollhouse ends on its own card")
 
 	# Hiding.
 	await fresh(Friend.Mode.HUNTER, Vector3(-20, 0.05, -28))

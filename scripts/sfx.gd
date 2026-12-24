@@ -25,8 +25,6 @@ func _ready() -> void:
 			return rng.randf_range(-1.0, 1.0) * snap + sin(TAU * 90.0 * t) * exp(-12.0 * t) * 0.5),
 		"slap": _synth(0.25, func(t: float) -> float: return rng.randf_range(-1.0, 1.0) * exp(-22.0 * t)),
 		"pop": _synth(0.15, func(t: float) -> float: return sin(TAU * (500.0 + 1500.0 * t) * t) * exp(-20.0 * t) * 0.6),
-		"glass": _synth(1.0, func(t: float) -> float:
-			return (sin(TAU * 1870.0 * t) + 0.6 * sin(TAU * 2930.0 * t)) * exp(-5.0 * t) * 0.4),
 		"heart": _synth(0.9, func(t: float) -> float:
 			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
 		"breath": _synth(2.4, func(t: float) -> float:

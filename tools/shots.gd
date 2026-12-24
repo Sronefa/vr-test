@@ -82,7 +82,7 @@ func _run() -> void:
 	await wait(7.0)
 	look(fr.body.eye())
 	await wait(1.0)
-	await shot("8_jar")
+	await shot("8_dollhouse")
 	game.to_menu()
 	game.start(Friend.Mode.HUNTER)
 	fr.enabled = false

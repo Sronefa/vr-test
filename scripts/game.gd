@@ -79,7 +79,7 @@ func _face_menu() -> void:
 func to_menu() -> void:
 	phase = Phase.MENU
 	_card.visible = false
-	kitchen.jar.visible = false
+	kitchen.dollhouse.visible = false
 	_menu.visible = true
 	player.active = false
 	player.reset(Kitchen.HOME, START_YAW)
@@ -234,7 +234,7 @@ func _run_ending(dt: float) -> void:
 				_show_card("DAY 1 SURVIVED\n\nYou eat like royalty.\nTomorrow she cleans the kitchen.\n\n%s" % _clock())
 
 
-## Darkness, then waking up in a jar with her face filling the glass.
+## Darkness, then waking up in her dollhouse with her face filling the window.
 func _run_capture(before: float) -> void:
 	var fx := player.fx
 	if _ending < 2.0:
@@ -243,23 +243,24 @@ func _run_capture(before: float) -> void:
 		return
 	if before < 2.0:
 		var hurt := player.health
-		player.reset(Kitchen.JAR + Vector3(0, 0.05, 0), PI)
+		player.reset(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
 		player.health = hurt
-		kitchen.jar.visible = true
-		friend.stage(Vector3(Kitchen.JAR.x, 0, -12.5), Kitchen.JAR + Vector3(0, 1.6, 0), 0.5)
-		sfx.play("glass", player.head(), 2.0)
+		kitchen.dollhouse.visible = true
+		friend.stage(Vector3(Kitchen.DOLLHOUSE.x, 0, -11.6), Kitchen.DOLLHOUSE + Vector3(0, 1.6, 0), 0.5)
+		friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
+		sfx.play("thud", player.head(), 0.0, 1.6)
 	sfx.muffle(0.5)
 	fx.blackout = clampf(1.0 - (_ending - 2.0) / 1.5, 0.0, 1.0)
-	for line: Array in [[3.5, "Good morning, little one."], [7.0, "I poked some air holes. Probably."],
-			[10.5, "You live here now~"]]:
+	for line: Array in [[3.5, "Good morning, little one."], [7.0, "I painted you a door! Isn't it cute?"],
+			[10.5, "Be good, or it's the jar~"]]:
 		if before < line[0] and _ending >= line[0]:
 			friend.say(line[1], 3.2)
 			if line[0] > 7.0:
-				sfx.play("glass", player.head(), 4.0, 0.8)
+				sfx.play("thud", player.head(), 2.0, 2.2)
 	if _ending > 13.0:
 		fx.blackout = clampf((_ending - 13.0) / 1.0, 0.0, 1.0)
 	if _ending > 14.5:
-		_show_card("KEPT\n\nDay 1 as a pet.\nNobody is looking for you.\n\nyou were free for %s" % _clock())
+		_show_card("KEPT\n\nDay 1 in the dollhouse.\nNobody is looking for you.\n\nyou were free for %s" % _clock())
 
 
 func _clock() -> String:

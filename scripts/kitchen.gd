@@ -11,7 +11,7 @@ const COUNTER_FRONT := -18.0
 const CELL := 2.0
 const HOME := Vector3(-43.5, 0.0, 15.0)
 const HOME_EXIT := Vector3(-37.0, 0.0, 15.0)
-const JAR := Vector3(-30.0, COUNTER_TOP, -23.0)
+const DOLLHOUSE := Vector3(-30.0, COUNTER_TOP, -23.0)
 
 const WOOD := Color("d9a066")
 const CREAM := Color("fff3dc")
@@ -31,7 +31,7 @@ const SPOTS := [
 
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
-var jar: Node3D
+var dollhouse: Node3D
 var _grid := AStarGrid2D.new()
 var _blocked: Array[Rect2] = []
 
@@ -43,7 +43,7 @@ func _ready() -> void:
 	_build_table()
 	_build_clutter()
 	_build_home()
-	_build_jar()
+	_build_dollhouse()
 	_build_grid()
 
 
@@ -305,19 +305,47 @@ func _build_home() -> void:
 	add_child(lamp)
 
 
-func _build_jar() -> void:
-	jar = Node3D.new()
-	jar.position = JAR
-	add_child(jar)
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.albedo_color = Color(0.75, 0.93, 1.0, 0.13)
-	var side := Toon.cylinder(2.0, 5.0, glass)
-	side.position.y = 2.5
-	jar.add_child(side)
-	var lid := Toon.cylinder(2.1, 0.5, Toon.mat(Color("e05068")))
-	lid.position.y = 5.2
-	jar.add_child(lid)
-	jar.visible = false
+## Where she keeps you: one pretty room, a barred window and a door that is
+## only paint. Set dressing for the capture ending, so it has no collision.
+func _build_dollhouse() -> void:
+	dollhouse = Node3D.new()
+	dollhouse.position = DOLLHOUSE
+	add_child(dollhouse)
+	var paper := Toon.mat(Color("ffc2d1"))
+	var trim := Toon.mat(Color("fff6ee"))
+	var wood := Toon.mat(WOOD)
+	_prop(Vector3(0, 0.02, 0), Vector3(6.4, 0.04, 4.4), Toon.mat(Color("e9b98a")))
+	_prop(Vector3(0, 3.25, 0), Vector3(6.6, 0.1, 4.6), trim)
+	_prop(Vector3(0, 1.6, -2.25), Vector3(6.6, 3.2, 0.1), paper)
+	_prop(Vector3(-3.25, 1.6, 0), Vector3(0.1, 3.2, 4.4), paper)
+	_prop(Vector3(3.25, 1.6, 0), Vector3(0.1, 3.2, 4.4), paper)
+	# Window wall: a 2.8 by 1.7 opening from 0.75 up.
+	_prop(Vector3(0, 0.375, 2.25), Vector3(2.8, 0.75, 0.1), paper)
+	_prop(Vector3(0, 2.825, 2.25), Vector3(2.8, 0.75, 0.1), paper)
+	for s: float in [-1.0, 1.0]:
+		_prop(Vector3(s * 2.35, 1.6, 2.25), Vector3(1.9, 3.2, 0.1), paper)
+		_prop(Vector3(s * 1.4, 1.6, 2.18), Vector3(0.1, 1.8, 0.1), trim)
+		_prop(Vector3(0, 1.6 + s * 0.85, 2.18), Vector3(2.9, 0.1, 0.1), trim)
+	for i in 4:
+		_prop(Vector3(-0.84 + 0.56 * i, 1.6, 2.22), Vector3(0.05, 1.7, 0.05), Toon.mat(Color("5a6272")))
+	# The painted door, to the left of the window as you face it.
+	_prop(Vector3(2.35, 1.05, 2.195), Vector3(1.0, 2.1, 0.01), Toon.mat(Color("8c5a3c")))
+	for y: float in [0.6, 1.5]:
+		_prop(Vector3(2.35, y, 2.187), Vector3(0.7, 0.65, 0.01), wood)
+	_prop(Vector3(2.75, 1.05, 2.18), Vector3(0.08, 0.08, 0.01), Toon.mat(Color("ffd166")))
+	# Doll bed and tea table.
+	_prop(Vector3(-2.35, 0.25, 0.6), Vector3(1.2, 0.3, 2.2), wood)
+	_prop(Vector3(-2.35, 0.47, 0.6), Vector3(1.1, 0.16, 2.1), Toon.mat(PINK))
+	_prop(Vector3(-2.35, 0.6, 1.4), Vector3(0.8, 0.14, 0.4), trim)
+	_prop(Vector3(1.3, 0.62, 1.2), Vector3(0.9, 0.06, 0.7), trim)
+	_prop(Vector3(1.3, 0.3, 1.2), Vector3(0.12, 0.6, 0.12), trim)
+	var cup := Toon.cylinder(0.05, 0.08, Toon.mat(PINK), 0.07)
+	cup.position = Vector3(1.2, 0.69, 1.15)
+	dollhouse.add_child(cup)
+	dollhouse.visible = false
+
+
+func _prop(pos: Vector3, size: Vector3, mat: Material) -> void:
+	var m := Toon.box(size, mat)
+	m.position = pos
+	dollhouse.add_child(m)

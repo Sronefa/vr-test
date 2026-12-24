@@ -29,6 +29,8 @@ var rng := RandomNumberGenerator.new()
 var enabled := false
 var sees_player := 0.0
 var captured_count := 0
+## Where her words appear when her head is out of view, or INF for above her head.
+var bubble_at := Vector3.INF
 
 var _time := 0.0  # time spent in the current state
 var _mood_timer := 0.0
@@ -102,6 +104,7 @@ func reset(new_mode: Mode) -> void:
 	hostile = mode == Mode.HUNTER or (mode == Mode.UNPREDICTABLE and rng.randf() < 0.5)
 	_mood_timer = rng.randf_range(90.0, 150.0)
 	suspicion = Suspicion.new()
+	bubble_at = Vector3.INF
 	pin = null
 	_grace = 0.0
 	body.reach_point = null
@@ -116,9 +119,10 @@ func reset(new_mode: Mode) -> void:
 	enabled = true
 
 
-## Put her somewhere at once, for scenes such as the jar.
+## Put her somewhere at once, for scenes such as the dollhouse.
 func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	enabled = false
+	bubble_at = Vector3.INF
 	pin = null
 	var d := look - pos
 	_place_at(pos, atan2(-d.x, -d.z))
@@ -186,7 +190,9 @@ func _physics_process(dt: float) -> void:
 	_update_feet_nodes()
 	_bubble_time -= dt
 	_bubble.visible = _bubble_time > 0.0
-	_bubble.position = body.eye() + Vector3(0, 5.5, 0)
+	var indoors := bubble_at != Vector3.INF
+	_bubble.position = bubble_at if indoors else body.eye() + Vector3(0, 5.5, 0)
+	_bubble.pixel_size = 0.0024 if indoors else 0.022
 
 
 func _think(dt: float) -> void:
