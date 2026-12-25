@@ -104,7 +104,6 @@ func clear() -> void:
 		if n != null:
 			n.queue_free()
 	_rope = null
-	_f.body.palm_way = Vector3.ZERO
 	_tool = null
 	for foot in _f._foot_bodies:
 		_p.remove_collision_exception_with(foot)
@@ -137,23 +136,10 @@ func mock(dt: float) -> void:
 
 # --- In her hand ----------------------------------------------------------
 
-## Out of the window and up to her, `ahead` layout units from her eyes.
-func _held(dt: float, ahead: float, up: float, from := 2.5) -> bool:
-	if _c.time < from:
-		return false
-	if _c.time - dt < from:
-		_c._hold()
-		_c.hide_place()
-	_c._stand_up_with_you(dt)
-	_p.global_position = _p.global_position.lerp(_c._before_her(ahead, up), minf(1.0, dt * 2.5))
+## In her fingers, `ahead` layout units from her eyes and a little below them.
+func _held(dt: float, ahead := 3.2) -> void:
+	_c.fingers().bring(_c._before_her(ahead, -InHand.CHIN), dt)
 	_f.body.look_at_point = _p.head()
-	return true
-
-
-func _in_her_palm() -> void:
-	_f.body.palm_way = Vector3.UP
-	_f.body.reach_point = _p.global_position + _c._before_her(-1.5, -0.35) - _f.body.eye() \
-		- _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
 
 
 func _at(t: float, dt: float) -> bool:
@@ -162,8 +148,7 @@ func _at(t: float, dt: float) -> bool:
 
 ## One long wet drag over all of you.
 func _run_smear(dt: float) -> void:
-	if not _held(dt, lerpf(3.4, 1.1, smoothstep(4.0, 6.0, _c.time)), -0.7):
-		return
+	_held(dt, lerpf(3.4, 2.0, smoothstep(4.0, 6.0, _c.time)))
 	_f.body.talk = 0.4
 	for t: float in [6.2, 7.6, 9.0]:
 		if _at(t, dt):
@@ -181,9 +166,7 @@ func _run_smear(dt: float) -> void:
 
 ## Ah... ah...
 func _run_snot(dt: float) -> void:
-	if not _held(dt, 2.2, -0.5):
-		return
-	_in_her_palm()
+	_held(dt)
 	if _at(4.5, dt):
 		_f.say("Ah...", 1.2)
 	if _at(6.2, dt):
@@ -203,9 +186,7 @@ func _run_snot(dt: float) -> void:
 
 ## Things she puts on you: a bell, a collar, a dress.
 func _run_gift(what: String, dt: float) -> void:
-	if not _held(dt, 3.4, 0.4):
-		return
-	_in_her_palm()
+	_held(dt)
 	if _at(5.0, dt) or _at(6.5, dt):
 		_p.health.damage(BodyHealth.Part.R_LEG if what == "bell" else BodyHealth.Part.THORAX, 1.5, "her fingers")
 		for h in _p.hands:
@@ -304,7 +285,8 @@ func _run_wipe(dt: float) -> void:
 		return
 	if _c.time - dt < 3.0:
 		_c._hold()
-		_c._stand_over()
+		if Captivity.hurry:
+			_c._stand_over()
 	var down := smoothstep(4.0, 6.0, _c.time)
 	var stroke := (_c.time - 6.0) * 2.4
 	_c._foot_down(lerpf(6.0, 0.5, down))
@@ -326,14 +308,14 @@ func _run_wipe(dt: float) -> void:
 
 
 func _begin_walk() -> void:
-	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
 	tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
 	var k := Kitchen.K
-	var from := Vector3(-25, 0, Captivity.LAY.z) * k
-	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
+	if Captivity.hurry:
+		var from := Vector3(-25, 0, Captivity.LAY.z) * k
+		_c._clear_walls()
+		_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
+		_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
 	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
-	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
 	for foot in _f._foot_bodies:
 		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
 		_p.add_collision_exception_with(foot)
@@ -412,9 +394,7 @@ func _worst() -> int:
 
 ## Tweezers as long as you are. She hums. It helps, and it is worse than the wound.
 func _run_nurse(dt: float) -> void:
-	if not _held(dt, 3.2, 0.3):
-		return
-	_in_her_palm()
+	_held(dt)
 	_game.sfx.set_loop(_game.sfx.hum, true, -4.0, 0.9)
 	var part := _worst()
 	if _tool == null:
