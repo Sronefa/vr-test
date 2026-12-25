@@ -144,6 +144,7 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/friend_body.gd` | Her poses and her placeholder shapes |
 | `scripts/character.gd` | One folder per look for her, and its settings |
 | `scripts/rig.gd` | Loads and moves your character models |
+| `scripts/quick_images.gd` | Reads the pictures inside a model file quickly |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/bathroom.gd`, `swing_door.gd` | The bathroom and its door |
 | `scripts/accidents.gd` | Riding her, sticking to her sole, sneezes and burps |

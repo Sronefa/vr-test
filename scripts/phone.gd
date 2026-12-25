@@ -129,6 +129,8 @@ func tick(dt: float, player: Player, friend: Friend, schedule: Callable) -> void
 		var touched := _touched(key.pos, player)
 		if touched and not _down.has(key.key):
 			_press(key.key, player)
+		if touched == _down.has(key.key):
+			continue
 		if touched:
 			_down[key.key] = true
 		else:

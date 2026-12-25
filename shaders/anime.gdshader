@@ -21,6 +21,7 @@ uniform sampler2D dirt : hint_default_black, filter_linear_mipmap_anisotropic, r
 uniform vec4 dirt_area = vec4(0.0, 0.0, 1.0, 1.0);  // corner and size on the second UV map
 uniform float dust = 0.0;  // 0 clean, 1 filthy; the patches spread as it grows
 uniform vec4 washed[12];  // rubbed clean: world position and radius
+uniform int washed_count = 0;
 // In world space, set every frame by AnimeLook.
 uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
@@ -84,7 +85,7 @@ void fragment() {
 			float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
 			float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
 			cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
-			for (int i = 0; i < 12; i++) {
+			for (int i = 0; i < washed_count; i++) {
 				if (washed[i].w > 0.0) {
 					cover *= smoothstep(washed[i].w * 0.7, washed[i].w, distance(world_pos, washed[i].xyz));
 				}

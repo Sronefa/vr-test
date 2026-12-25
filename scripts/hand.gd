@@ -9,7 +9,10 @@ var climbing: Node3D
 var anchor := Vector3.ZERO
 var item: Item
 var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothing
+const SMOOTH := 0.03  # seconds
+const LOST := 15.0  # m/s: faster than that, the headset lost the controller and found it again
 var _last := Vector3.ZERO
+var model := Node3D.new()  # -Z along the fingers and +Y out of the back of the hand, in and out of the headset
 var _glove: MeshInstance3D
 var _thumb: MeshInstance3D
 var _sleeve: MeshInstance3D
@@ -23,14 +26,19 @@ func setup(i: int, flat: bool) -> void:
 		pose = "grip"
 	var skin := Toon.mat(Color("ffd9c0"), 0.006)
 	_glove = Toon.box(Vector3(0.07, 0.035, 0.1), skin)
-	add_child(_glove)
+	add_child(model)
+	if not flat:
+		# A grip pose has the fingers at -Y and the thumb at -Z.
+		model.basis = Basis(Vector3.FORWARD, Vector3.LEFT, Vector3.UP) if i == 0 \
+			else Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
+	model.add_child(_glove)
 	_thumb = Toon.box(Vector3(0.025, 0.025, 0.06), skin)
 	_thumb.position = Vector3(0.045 if i == 0 else -0.045, 0.01, -0.01)
-	add_child(_thumb)
+	model.add_child(_thumb)
 	_sleeve = Toon.cylinder(0.04, 0.14, Toon.mat(Color("4d7cff"), 0.006), 0.045)
 	_sleeve.rotation.x = PI / 2.0
 	_sleeve.position.z = 0.12
-	add_child(_sleeve)
+	model.add_child(_sleeve)
 
 
 ## Hidden when a character model brings its own hands.
@@ -58,11 +66,19 @@ func closed() -> float:
 
 
 func track(dt: float) -> void:
-	velocity = (position - _last) / dt
+	velocity = smooth(velocity, (position - _last) / dt, dt)
 	_last = position
 
 
+## A frame can hold two physics steps or none, and controllers tremble by a millimetre
+## or so. Taken raw, a throw could end at no speed at all and lying still would never count.
+static func smooth(before: Vector3, now: Vector3, dt: float) -> Vector3:
+	return before.lerp(now if now.length() < LOST else Vector3.ZERO, 1.0 - exp(-dt / SMOOTH))
+
+
 func show_state(usable: bool) -> void:
+	if not _glove.visible:
+		return
 	_glove.scale = Vector3(0.85, 1.3, 0.7) if gripping else Vector3.ONE
 	_glove.material_override = Toon.mat(Color("ffd9c0") if usable else Color("8e2435"), 0.006)
 
