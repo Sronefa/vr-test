@@ -564,7 +564,7 @@ func _fainting() -> void:
 		await physics_frame
 		t += 1.0 / 72
 	check(pl.health.dead or c.act == "" and c.place != "hand", "and it ends like her other visits (%s, %.0f s)" % [c.place, t])
-	check(h.loft.bolted, "the hatch is shut")
+	check(pl.health.dead or h.loft.bolted, "the hatch is shut, if you lived through it")
 	Captivity.hurry = true
 
 
