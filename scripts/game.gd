@@ -317,6 +317,9 @@ func start(mode: Friend.Mode) -> void:
 		Kitchen.house_at = where
 		window_pose()
 	kitchen.house_to("kitchen")
+	kitchen.dollhouse.console = Console.HIDDEN
+	kitchen.dollhouse.gamepad = Console.HIDDEN
+	kitchen.dollhouse.computer = Console.HIDDEN
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)

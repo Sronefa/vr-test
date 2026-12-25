@@ -1066,6 +1066,7 @@ func _capture() -> Captivity:
 	game._on_captured()
 	game.captivity.trip.arrive()
 	game.captivity.trip_over()
+	game.captivity.filth.new_home = false  # or she may come for the housewarming instead
 	await wait(0.6)
 	return game.captivity
 
@@ -2029,7 +2030,7 @@ func _mishaps() -> void:
 	await wait(1.0)
 	check(pl.push == Vector3.ZERO, "and is over in a second")
 	ac.burp()
-	check(ac.smell(open) > 0.3 and ac.smell(Kitchen.HOME + Vector3(-300, 0, 0)) == 0.0, "a burp stinks")
+	check(ac.smell(open) > 0.3 and ac.smell(Kitchen.HOME + Vector3(-300, 0, 0)) == 0.0, "a burp stinks (%.2f, she is %.0f m away, doing %d)" % [ac.smell(open), open.distance_to(fr.body.ground), fr.state])
 
 	# Laundry day.
 	for hiding: bool in [true, false]:

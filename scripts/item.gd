@@ -14,6 +14,9 @@ const KINDS := {
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"console": {food = false, label = "game console"},
+	"computer": {food = false, label = "little computer"},
+	"gamepad": {food = false, label = "controller"},
 	"ball": {food = false, label = "ball: throw it at the pans"},
 	"pad": {food = false, label = "used cotton pad: your pillow"},
 	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
@@ -105,6 +108,15 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"nail":
 			visual = Toon.mesh(_crescent(), Toon.mat(Color("f7ead2"), 0.008))
 			size = Vector3(0.6, 0.06, 0.3)
+		"console":
+			visual = console_box()
+			size = Vector3(0.44, 0.14, 0.34)
+		"computer":
+			visual = tower()
+			size = Vector3(0.22, 0.42, 0.38)
+		"gamepad":
+			visual = game_pad()
+			size = Vector3(0.32, 0.08, 0.2)
 		"ball":
 			visual = Toon.ball(0.17, Toon.mat(Color("ff8a5c"), 0.01))
 			for turn: float in [0.0, PI / 2.0]:
@@ -211,6 +223,70 @@ static func _ring(radius: float, thick: float) -> Mesh:
 
 
 ## A curved clipping, thin and pointed at both ends.
+## Grey, with a lid for games as thin as paper, and a lamp that still burns.
+static func console_box() -> MeshInstance3D:
+	var box := Toon.box(Vector3(0.44, 0.11, 0.34), Toon.mat(Color("cfc9d8"), 0.01))
+	var add := func(size: Vector3, at: Vector3, color: String) -> void:
+		var part := Toon.box(size, Toon.mat(Color(color)))
+		part.position = at
+		box.add_child(part)
+	add.call(Vector3(0.26, 0.012, 0.16), Vector3(0, 0.058, -0.03), "8a84a0")
+	add.call(Vector3(0.45, 0.03, 0.345), Vector3(0, -0.035, 0), "5b5570")
+	add.call(Vector3(0.05, 0.02, 0.01), Vector3(-0.06, 0.02, -0.172), "3a2d38")
+	add.call(Vector3(0.05, 0.02, 0.01), Vector3(0.03, 0.02, -0.172), "3a2d38")
+	add.call(Vector3(0.05, 0.015, 0.03), Vector3(-0.17, 0.06, -0.12), "ff5c9a")
+	var red := StandardMaterial3D.new()
+	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	red.albedo_color = Color("ff3a4a")
+	var lamp := Toon.ball(0.013, red)
+	lamp.position = Vector3(0.17, 0.02, -0.17)
+	box.add_child(lamp)
+	return box
+
+
+## A computer the size of a sugar cube, to her. One sticker says it is hers.
+static func tower() -> MeshInstance3D:
+	var box := Toon.box(Vector3(0.2, 0.42, 0.36), Toon.mat(Color("ece4d2"), 0.01))
+	var add := func(size: Vector3, at: Vector3, color: String) -> void:
+		var part := Toon.box(size, Toon.mat(Color(color)))
+		part.position = at
+		box.add_child(part)
+	for y: float in [0.15, 0.1]:
+		add.call(Vector3(0.15, 0.03, 0.01), Vector3(0, y, -0.182), "b8ad98")
+	for i in 5:
+		add.call(Vector3(0.13, 0.008, 0.01), Vector3(0, -0.08 - 0.022 * i, -0.182), "8a8070")
+	add.call(Vector3(0.06, 0.06, 0.01), Vector3(-0.03, 0.02, -0.182), "ff7fae")
+	add.call(Vector3(0.01, 0.12, 0.16), Vector3(0.1, 0.05, 0.02), "7a5cc8")
+	var green := StandardMaterial3D.new()
+	green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	green.albedo_color = Color("5cff8a")
+	var lamp := Toon.ball(0.011, green)
+	lamp.position = Vector3(0.05, 0.03, -0.182)
+	box.add_child(lamp)
+	return box
+
+
+static func game_pad() -> MeshInstance3D:
+	var pad := Toon.box(Vector3(0.24, 0.05, 0.13), Toon.mat(Color("cfc9d8"), 0.008))
+	var add := func(part: MeshInstance3D, at: Vector3) -> void:
+		part.position = at
+		pad.add_child(part)
+	for s: float in [-1.0, 1.0]:
+		var grip := Toon.ball(0.055, Toon.mat(Color("cfc9d8"), 0.008))
+		grip.scale = Vector3(1.0, 0.7, 1.5)
+		add.call(grip, Vector3(s * 0.115, -0.005, 0.03))
+	for size: Vector3 in [Vector3(0.07, 0.014, 0.022), Vector3(0.022, 0.014, 0.07)]:
+		add.call(Toon.box(size, Toon.mat(Color("3a2d38"))), Vector3(-0.09, 0.03, -0.01))
+	for b: Array in [[Vector3(0.07, 0.03, 0.01), "ff5c9a"], [Vector3(0.115, 0.03, -0.02), "ffd166"]]:
+		add.call(Toon.cylinder(0.018, 0.016, Toon.mat(Color(b[1]))), b[0])
+	# What it picked up in there.
+	for m: Array in [[Vector3(-0.03, 0.026, 0.04), 0.03], [Vector3(0.02, 0.026, -0.045), 0.022], [Vector3(0.13, 0.02, 0.07), 0.026]]:
+		var fur := Toon.ball(m[1], Toon.mat(Color("a9b98c")))
+		fur.scale.y = 0.4
+		add.call(fur, m[0])
+	return pad
+
+
 ## She took her make-up off with it, and then she cleaned her ears.
 static func _pad() -> MeshInstance3D:
 	var pad := Toon.cylinder(0.4, 0.1, Toon.mat(Color("e9dfcd"), 0.012), 0.37)

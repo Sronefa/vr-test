@@ -46,6 +46,11 @@ const MOULD := Vector3(3.37, 1.35, 0.3)  # on the paper of the bathroom, next to
 const TV := Vector3(-2.0, 0.0, -2.72)  # it faces the sofa
 const SCREEN := Vector2(0.76, 0.57)
 const KNOB := Vector3(-2.53, 0.62, -3.0)
+const CONSOLE := Vector3(-1.08, 0.1, -2.72)  # on the floor beside it
+const COMPUTER := Vector3(-2.93, 0.26, -2.68)  # on its other side
+const COMPUTER_HIDDEN := Vector3(-1.78, 0.32, -0.42)  # next to the toes of her sock
+const CONSOLE_HIDDEN := Vector3(-1.75, ATTIC + 0.12, 1.12)  # behind her insoles
+const PAD_STUCK := Vector3(0.05, 0.02, 0.0)  # from the middle of the mould
 const PANS := 4
 const BALL := Vector3(-2.75, 0.3, -0.45)
 const PILLOW := Vector3(-2.45, 0.64, 1.72)
@@ -75,6 +80,12 @@ var no_bed := false
 var pans: Array[Node3D] = []
 var screen := ShaderMaterial.new()  # of the television
 var knob := Node3D.new()
+var console := 0  # one of Console.HIDDEN, FOUND and PLUGGED
+var gamepad := 0
+var computer := 0
+var computer_box: MeshInstance3D
+var console_box: MeshInstance3D
+var stuck_pad: MeshInstance3D
 var caption := Label3D.new()
 var coat: Array[Node3D] = []  # one for each of COATED
 var changed := 0  # how often the changing picture has changed
@@ -115,13 +126,15 @@ func _ready() -> void:
 	var apart: Array[Node] = []
 	apart.append_array(_changing)
 	apart.append_array(coat)
-	apart.append_array([knob, _glass])
+	apart.append_array([knob, _glass, console_box, stuck_pad, computer_box])
 	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
 	Toon.fuse(self, apart)
 	Toon.fuse(knob)
-	apart.assign(pans)
+	Toon.fuse(console_box)
+	Toon.fuse(computer_box)
+	apart.assign(pans + [stuck_pad])
 	for part: Node3D in [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
 	for pan in pans:
@@ -824,6 +837,20 @@ func _build_tv() -> void:
 	caption.position = Vector3(0, -0.26, 0.006)
 	caption.modulate = Color("fff6c8")
 	_glass.add_child(caption)
+	# Your console, once you have one.
+	console_box = Item.console_box()
+	console_box.position = CONSOLE
+	add_child(console_box)
+	var plug := PackedVector3Array()
+	for i in 7:
+		var t := i / 6.0
+		plug.append(Vector3(-0.15 - 0.3 * t, -0.02 + 0.28 * t * t, 0.12 + 0.1 * sin(t * PI)))
+	console_box.add_child(Toon.mesh(Carry.tube(plug, 0.013), dark))
+	console_box.visible = false
+	computer_box = Item.tower()
+	computer_box.position = COMPUTER
+	add_child(computer_box)
+	computer_box.visible = false
 	# The knob, with a notch that shows where it stands.
 	knob.position = KNOB
 	add_child(knob)
@@ -922,6 +949,10 @@ func _build_mould() -> void:
 		patch.call(at, Vector2(r, r * luck.randf_range(0.7, 1.2)), black if i % 3 else fur, 0.012)
 		if i % 3 == 0:
 			_put(Toon.ball(r * 0.45, fur), Vector3(at.x, at.y, 0.02), wall)
+	stuck_pad = Item.game_pad()
+	stuck_pad.position = MOULD + PAD_STUCK
+	stuck_pad.rotation = Vector3(0.5, 0.0, 0.35 - PI / 2.0)
+	wings.bathroom.add_child(stuck_pad)
 	# It has wept down the paper.
 	for i in 6:
 		var x := -0.16 + 0.07 * i

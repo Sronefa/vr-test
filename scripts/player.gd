@@ -85,6 +85,8 @@ var _snap_ready := true
 var _look := 0.0  # how far the stick tilts the view, up is positive
 var _look_way := Vector3.FORWARD  # the way it tilts, in your real room
 var _look_wait := 0.0
+var playing := false  # your left stick and the jump button go to the game on the television
+var pressed := false  # you pushed that button
 var _running := false  # one click keeps you running until you let go of the stick
 var _no_run := ""  # why you can't run, once you have been told
 var _clicked := false
@@ -500,6 +502,10 @@ func wake_from_pause(eye: Vector3, way: Vector3) -> void:
 
 
 func _stick() -> Vector2:
+	return Vector2.ZERO if playing else raw_stick()
+
+
+func raw_stick() -> Vector2:
 	if flat:
 		return Vector2(
 			float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
@@ -791,7 +797,7 @@ func collapse() -> void:
 
 
 func jump() -> void:
-	if active and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
+	if active and not playing and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
 			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
 		health.use_stamina(8.0)
 		velocity.y = JUMP
@@ -1206,7 +1212,9 @@ func _hop(p: Vector3) -> bool:
 func _on_button(button: String, hand: int) -> void:
 	if get_tree().paused:
 		return
-	if hand == 1 and button == "ax_button":
+	if playing and button == "ax_button":
+		pressed = true
+	elif hand == 1 and button == "ax_button":
 		jump()
 	elif hand == 1 and button == "by_button":
 		toggle_prone()

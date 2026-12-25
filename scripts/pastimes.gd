@@ -3,12 +3,12 @@ extends RefCounted
 ## What you do in the dollhouse while she is gone: throw a ball at the plastic pans, and
 ## watch the little television. Both are good for your mind. Both make noise.
 
-enum Channel { OFF, CARTOON, NEWS, SHOP, CAMERA, NOISE }
+enum Channel { OFF, CARTOON, NEWS, SHOP, CAMERA, NOISE, GAME, COMPUTER }
 const FRAMES := {Channel.CARTOON: [0, 1, 2, 3], Channel.NEWS: [4, 5], Channel.SHOP: [6, 7, 8, 9]}  # in props/tv_shows.png
 const PACE := {Channel.CARTOON: 0.16, Channel.NEWS: 0.22, Channel.SHOP: 4.5}  # seconds for each frame
-const SOUND := {Channel.CARTOON: "tv_tune", Channel.NEWS: "tv_talk", Channel.SHOP: "tv_talk", Channel.CAMERA: "tv_hiss", Channel.NOISE: "tv_hiss"}
+const SOUND := {Channel.CARTOON: "tv_tune", Channel.NEWS: "tv_talk", Channel.SHOP: "tv_talk", Channel.CAMERA: "tv_hiss", Channel.NOISE: "tv_hiss", Channel.GAME: "tv_tune", Channel.COMPUTER: "fan"}
 const GLOW := {Channel.CARTOON: Vector3(0.5, 1.0, 1.2), Channel.NEWS: Vector3(0.4, 0.5, 1.2), Channel.SHOP: Vector3(1.3, 0.75, 0.7),
-	Channel.CAMERA: Vector3(0.3, 0.75, 0.4), Channel.NOISE: Vector3(0.75, 0.8, 0.95)}
+	Channel.CAMERA: Vector3(0.3, 0.75, 0.4), Channel.NOISE: Vector3(0.75, 0.8, 0.95), Channel.GAME: Vector3(0.6, 0.6, 1.1), Channel.COMPUTER: Vector3(0.9, 0.85, 1.05)}
 const LINES := {
 	Channel.CARTOON: ["Run, Crumb! The broom is coming!", "Will Crumb ever stop running?", "Next week: Crumb meets the vacuum cleaner."],
 	Channel.NEWS: ["Good evening. A person is still missing.", "Last seen on a kitchen floor. About %s cm tall.", "The friend is very worried, she says. She smiled a lot.",
@@ -31,6 +31,7 @@ const CAMERAS := {
 const PITCHES := [1.0, 1.12, 1.26, 1.5]
 const CLANG := 1.6  # seconds sooner, for each pan you hit
 
+var console: Console
 var channel := Channel.OFF
 var no_knob := false  # she has it
 var ball: Item
@@ -68,9 +69,11 @@ func _init(c: Captivity, game: Node3D) -> void:
 	_house.add_child(_voice)
 	_house.knob.visible = true
 	switch_to(Channel.OFF)
+	console = Console.new(self, c, game)
 
 
 func leave() -> void:
+	console.leave()
 	switch_to(Channel.OFF)
 	_house.knob.visible = true
 	_voice.queue_free()
@@ -83,6 +86,7 @@ func leave() -> void:
 
 
 func tick(dt: float) -> void:
+	console.tick(dt)
 	if _c.place != "dollhouse":
 		if channel != Channel.OFF:
 			switch_to(Channel.OFF)
@@ -90,6 +94,10 @@ func tick(dt: float) -> void:
 	_play_ball(dt)
 	_turn_knob()
 	_show(dt)
+
+
+func tell(text: String) -> void:
+	_c.filth.tell(text)
 
 
 ## She comes sooner, but never all of a sudden.
@@ -113,7 +121,7 @@ func switch_to(to: int) -> void:
 	_on_for = 0.0
 	_ghost = 0.0
 	_seen = 0.0
-	_house.screen.set_shader_parameter("mode", {Channel.OFF: 0, Channel.CAMERA: 2, Channel.NOISE: 3}.get(channel, 1))
+	_house.screen.set_shader_parameter("mode", {Channel.OFF: 0, Channel.CAMERA: 2, Channel.NOISE: 3, Channel.GAME: 4, Channel.COMPUTER: 4}.get(channel, 1))
 	_house.screen.set_shader_parameter("ghost", 0.0)
 	_house.knob.rotation.z = channel * TAU / Channel.size()
 	_house.caption.text = ""
@@ -123,10 +131,12 @@ func switch_to(to: int) -> void:
 	else:
 		_voice.stream = _game.sfx.sounds[SOUND[channel]]
 		_voice.volume_db = -9.0
-		_voice.pitch_scale = 1.25 if channel == Channel.SHOP else 1.0
+		_voice.pitch_scale = 1.25 if channel == Channel.SHOP else (0.8 if channel == Channel.GAME else 1.0)
 		_voice.play()
 	if channel == Channel.CAMERA:
 		_hang_camera()
+	elif channel in [Channel.GAME, Channel.COMPUTER]:
+		console.show_channel(channel)
 
 
 ## Hold the knob and turn your hand.
@@ -165,7 +175,12 @@ func _turn_knob() -> void:
 func _click(way: int, h: Hand) -> void:
 	h.buzz(0.6, 0.05)
 	_game.sfx.play("joint", h.global_position, -2.0, 1.6)
-	switch_to(posmod(channel + way, Channel.size()))
+	if console.spiral > 0.0:
+		return  # it doesn't let go that easily
+	var channels: Array[int] = []
+	channels.assign(range(Channel.GAME))
+	channels.append_array(console.channels())
+	switch_to(channels[posmod(channels.find(channel) + way, channels.size())])
 
 
 ## You are in there and look at the screen.
@@ -196,14 +211,12 @@ func _show(dt: float) -> void:
 			line = line % str(Kitchen.size_cm)
 		if t > 0.4 and _house.caption.text != line:
 			_house.caption.text = line
+	if console.spiral > 0.0:
+		return
 	var flicker := 0.85 + 0.15 * sin(t * 6.0) * sin(t * 2.1)
 	HouseLight._tell("doll_tv", GLOW[channel] * flicker * smoothstep(0.0, 0.3, t))
 	if channel == Channel.CAMERA:
-		_next_live -= dt
-		if _next_live <= 0.0:
-			_next_live = LIVE
-			_aim_camera()
-			_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		film(dt)
 	if not watching():
 		_ghost = maxf(0.0, _ghost - dt)
 		_house.screen.set_shader_parameter("ghost", _ghost)
@@ -221,6 +234,16 @@ func _show(dt: float) -> void:
 				h.buzz(1.0, 0.3)
 			switch_to(Channel.OFF)
 			_game.hint("It smiled at you.", 4.0)
+
+
+func film(dt: float) -> void:
+	if _view == null:
+		_hang_camera()
+	_next_live -= dt
+	if _next_live <= 0.0:
+		_next_live = LIVE
+		_aim_camera()
+		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Somebody hung it up there. It shows your house, from outside, and whoever comes for you.
@@ -253,13 +276,15 @@ func caught() -> void:
 	if _c.anger > 0.45:
 		no_knob = true
 		_house.knob.visible = false
-		_c.filth.tell("She switched your television off.\nAnd she took the knob.")
+		var both := console.take_away()
+		tell("She switched your television off and took the knob.\nThe controller is back in the mould." if both else "She switched your television off.\nAnd she took the knob.")
 	else:
 		_c.anger = minf(1.0, _c.anger + 0.05)
 		_c.filth.tell("She heard your television\nand switched it off.")
 
 
 func left() -> void:
+	console.read_history()
 	if no_knob and _c.anger < 0.35:
 		no_knob = false
 		_house.knob.visible = true

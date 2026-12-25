@@ -64,6 +64,9 @@ func _run() -> void:
 		await _filth()
 	if part in ["all", "pastimes"]:
 		await _pastimes()
+	if part in ["all", "console"]:
+		_games()
+		await _console()
 	Captivity.hurry = false
 	if part in ["all", "filth"]:
 		await _housewarming()
@@ -269,6 +272,177 @@ func _filth() -> void:
 			check(pl.mind.level > 79.0 and pl.health.hp[BodyHealth.Part.THORAX] < chest and pl.needs.level.energy < 80.0, "sleeping without it hurts")
 	pl._set_prone(false, Vector3.BACK)
 	await wait(0.5)
+
+
+## Plays all three games, well and badly.
+func _games() -> void:
+	const DT := 1.0 / 72.0
+	for game_: int in [Arcade.Game.RUN, Arcade.Game.RAIN, Arcade.Game.WAKE]:
+		for well: bool in [true, false]:
+			var a := Arcade.new()
+			a._luck.seed = 4
+			var out := [null, 0.0]
+			a.ended.connect(func(won: bool, share: float) -> void:
+				if out[0] == null:
+					out[0] = won
+					out[1] = share)
+			a.open(game_)
+			var t := 0.0
+			while out[0] == null and t < 200.0:
+				t += DT
+				var stick := Vector2.ZERO
+				var press := false
+				match game_:
+					Arcade.Game.RUN:
+						press = well and a.things.any(func(b: Vector3) -> bool: return b.x - a.you.x > 0.0 and b.x - a.you.x < 14.0 + 0.14 * (72.0 + 3.2 * a.score))
+					Arcade.Game.RAIN:
+						if well:
+							# Away from the lowest shoe that would hit.
+							var low := Vector3(0, -99, 0)
+							for s in a.things:
+								if s.y > low.y and absf(s.x - a.you.x) < 24.0:
+									low = s
+							if low.y > -40.0:
+								stick.x = signf(a.you.x - low.x + 0.01)
+								if a.you.x < 25.0 or a.you.x > 167.0:
+									stick.x = signf(96.0 - a.you.x)
+						else:
+							stick.x = 0.0
+					Arcade.Game.WAKE:
+						stick.x = float(not well or a._watching == 0)
+				a.step(DT, stick, press)
+			check(out[0] == well, "%s can be %s (%.0f s, %.0f%%)" % [Arcade.NAMES[game_], "won" if well else "lost", t, out[1] * 100.0])
+			a.free()
+
+
+## Finding the console and the controller, plugging them in, playing and losing.
+func _console() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	var con := c.pastimes.console
+	check(h.console == Console.HIDDEN and h.stuck_pad.visible and not h.console_box.visible, "nothing is plugged in at first")
+	c.go_to("attic")
+	await wait(1.0)
+	check(is_instance_valid(con.box) and h.room_at(con.box.global_position) == "attic", "the console lies in the attic")
+	var hand := pl.hands[0]
+	pl.flat = false
+	pl.global_position = d + Vector3(-1.2, Dollhouse.ATTIC + 0.05, 0.8)
+	hand.global_position = con.box.global_position
+	hand.forced_grip = true
+	await wait(0.5)
+	hand.forced_grip = false
+	check(h.console == Console.FOUND, "you can take it")
+	await wait(0.2)
+	c.go_to("dollhouse")
+	await wait(0.5)
+	check(is_instance_valid(con.box) and h.room_at(con.box.global_position) == "bedroom", "and still have it afterwards")
+	con.box.global_position = d + Dollhouse.CONSOLE + Vector3(0.3, 0.3, -0.4)
+	await wait(0.2)
+	check(h.console == Console.PLUGGED and h.console_box.visible, "next to the television it is plugged in")
+	pl.global_position = d + Vector3(4.2, 0.05, 0.3)
+	hand.forced_grip = true
+	for i in 72 * 10:
+		if h.gamepad != Console.HIDDEN:
+			break
+		hand.global_position = d + Dollhouse.MOULD + Dollhouse.PAD_STUCK + Vector3(0.1, 0.15 * sin(i * 0.2), 0)
+		await physics_frame
+	check(h.gamepad == Console.FOUND and not h.stuck_pad.visible, "the controller comes out of the mould")
+	pl.global_position = d + Vector3(-2.0, 0.05, -4.0)
+	hand.global_position = d + Vector3(-1.9, 1.1, -3.7)
+	con.pad.release(Vector3.ZERO)
+	con.pad.global_position = hand.global_position
+	hand.forced_grip = false
+	await wait(0.1)
+	con.pad.global_position = hand.global_position
+	hand.forced_grip = true
+	await wait(0.4)
+	check(h.gamepad == Console.PLUGGED and c.pastimes.channel == Pastimes.Channel.GAME, "near the console it is plugged in, and the game comes on")
+	check(con.playing and pl.playing, "holding it, you play")
+	pl._on_button("ax_button", 1)
+	await wait(0.6)
+	check(con.arcade.now == Arcade.Game.RUN and pl.is_on_floor(), "the button starts a game, and you don't jump")
+	pl.mind.level = 60.0
+	con.arcade._end(false)
+	check(con.spiral <= 0.0 and con.arcade.now == Arcade.Game.RUN, "you get another chance")
+	con.arcade._end(false)
+	check(con.spiral > 10.0 and not pl.playing, "then comes the spiral (%.0f s)" % con.spiral)
+	pl.flat = true
+	look(d + Dollhouse.TV + Vector3(0, 0.6, 0))
+	await wait(3.0)
+	check(pl.mind.level < 50.0, "it eats your mind while you look (%.0f)" % pl.mind.level)
+	look(d + Vector3(2.0, 0.5, -4.4))
+	await wait(0.3)
+	var left: float = pl.mind.level
+	await wait(1.8)
+	check(con.spiral <= 0.0 and pl.mind.level > left - 1.0, "looking away sets you free")
+	# The computer.
+	pl.flat = true
+	h.take_bed(true)
+	await wait(0.6)
+	check(is_instance_valid(con.tower) and h.room_at(con.tower.global_position) == "bedroom", "a computer is stuck in her sock")
+	var spare := pl.hands[1]
+	con.tower.holder = spare
+	await wait(0.1)
+	con.tower.holder = null
+	check(h.computer == Console.FOUND, "you can take that too")
+	con.tower.global_position = d + Dollhouse.COMPUTER + Vector3(0.3, 0.2, -0.3)
+	await wait(0.2)
+	check(h.computer == Console.PLUGGED and con.channels() == [6, 7], "both are plugged in")
+	c.pastimes.switch_to(Pastimes.Channel.COMPUTER)
+	await wait(0.2)
+	check(con.playing and con.desktop.visible and not con.arcade.visible, "the computer is on")
+	var pc := con.desktop
+	var press := func(what: String) -> void:
+		for spot: Array in pc.spots():
+			if spot[1] == what:
+				pc.arrow = (spot[0] as Rect2).get_center()
+				pc.step(0.01, Vector2.ZERO, true)
+				return
+		check(false, "there is a button for %s" % what)
+	press.call("search")
+	press.call("ask 0")
+	check(pc.page == Desktop.Page.ANSWER and pc.history == ["how to escape a dollhouse"], "you can look things up")
+	press.call("back")
+	press.call("more")
+	press.call("back")
+	press.call("videos")
+	press.call("watch 2")
+	await wait(0.5)
+	check(pc.live != null, "a video shows your own house, live")
+	press.call("back")
+	press.call("back")
+	c.anger = 0.1
+	con.read_history()
+	check(c.anger > 0.15 and pc.unread > 1, "she reads what you looked for, and writes (%d)" % pc.unread)
+	press.call("mail")
+	press.call("read 0")
+	check("escape" in pc._box()[0][1], "about that")
+	for i in 8:
+		con.read_history()
+	pl.mind.level = 60.0
+	press.call("back")
+	press.call("read 5")
+	check(pc._box()[5][1] == "Turn around." and pl.mind.level < 53.0, "her last mail is the worst (%.0f)" % pl.mind.level)
+	for i in Desktop.ANSWERS.size():
+		for line: String in Desktop.ANSWERS[i][1].split("\n"):
+			if ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > 182.0:
+				check(false, "'%s' fits on the screen" % line)
+	h.take_bed(false)
+	con.arcade.now = Arcade.Game.WAKE
+	con.arcade.score = 3
+	pl.mind.level = 40.0
+	con._on_ended(true, 1.0)
+	check(pl.mind.level > 55.0, "winning is good for you (%.0f)" % pl.mind.level)
+	c.anger = 0.9
+	c.pastimes.caught()
+	await wait(0.2)
+	check(h.gamepad == Console.HIDDEN and h.stuck_pad.visible and h.console == Console.PLUGGED and not pl.playing, "angry, she puts the controller back into the mould")
+	hand.forced_grip = false
+	game.to_menu()
+	await wait(0.2)
+	check(not pl.playing, "nothing holds your stick afterwards")
 
 
 ## The television and the ball.

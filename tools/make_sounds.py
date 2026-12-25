@@ -552,6 +552,14 @@ def tv_talk():
     return small(x * 2)
 
 
+def hypno():
+    """Round and round and down."""
+    t = span(5.0)
+    wave_ = 1 + 0.06 * np.sin(TAU * 0.9 * t)
+    x = sum(np.sin(TAU * np.cumsum(f * wave_ * (1 - 0.05 * t)) / RATE) for f in (110, 164.8, 220, 331))
+    return band(x, 60, 2500) * swell(5.0, [(0, 0), (0.4, 1), (3.5, 0.8), (5.0, 0)])
+
+
 def zap():
     t = span(0.7)
     gate = band((rng.random(len(t) // 240 + 1).repeat(240)[:len(t)] < 0.6).astype(float), None, 400, 1)
@@ -605,6 +613,7 @@ SOUNDS = {
     "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
     "clang": (clang, HIT, -4, 1), "tv_tune": (tv_tune, BED, -20, 0), "tv_talk": (tv_talk, BED, -21, 0),
     "tv_hiss": (lambda: air(700, 6000, -1), BED, -25, 0),
+    "hypno": (hypno, HIT, -6, 1),
     "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
     "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
 }
