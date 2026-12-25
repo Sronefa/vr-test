@@ -201,6 +201,17 @@ func _wrapped() -> void:
 		await wait(0.1)
 		check(game.around_you() == "", "and not in front of it")
 	pl.put(at(0, 0, 0.0), 0.0)
+	await wait(0.3)
+	pl.rest.begin(Rest.Kind.CALM)
+	await wait(1.5)
+	check(pl.rest.on, "you sit down")
+	pl.rest.now.harmony = 1.0
+	for h in pl.hands:
+		h.still()
+	game._on_step(at(10, 0, 0.0), 0.6)
+	game.tremor.tick(pl, 0.0)
+	check(pl.rest.now.harmony == 0.0 and pl.hands[0].shaking() > 0.2, "her step reaches your hands and your calm")
+	pl.rest.leave()
 	game.captivity = Captivity.new(game)
 	game.add_child(game.captivity)
 	game.phase = game.Phase.KEPT

@@ -888,7 +888,8 @@ func _set_daylight() -> void:
 func _on_step(pos: Vector3, weight: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead:
 		tremor.step(player, pos, weight)
-	player.rest.shaken(weight * clampf(1.0 - pos.distance_to(player.global_position) / (44.0 * Kitchen.K), 0.0, 1.0))
+	var d := pos.distance_to(player.global_position)
+	player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))
