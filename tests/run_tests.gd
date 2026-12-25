@@ -516,7 +516,7 @@ func _life() -> void:
 	await wait(8.0)
 	check(game.day == 2 and game.phase == game.Phase.PLAYING and pl.needs.level.energy > 95.0, "lying still at home sleeps until day 2")
 	check(pl.health.is_crushed(P.L_LEG) and pl.health.bleed[P.L_LEG] == 0, "sleep closes wounds but does not mend a crushed leg")
-	check(game._items.any(func(i: Item) -> bool: return i.kind == "water"), "a new day brings water")
+	check(game._items.any(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "water"), "a new day brings water")
 	check(FileAccess.file_exists(game.SAVE), "sleeping saves the run")
 	fr = game.friend
 	check(fr.dirt > 0.0, "her soles get dirtier overnight")
@@ -796,7 +796,7 @@ func _kept() -> void:
 			pl.velocity = way * 5.0 + Vector3(0, -1, 0)
 			pl.move_and_slide()
 		var off := pl.global_position - Kitchen.DOLLHOUSE
-		check(absf(off.x) < 3.3 and absf(off.z) < 2.3, "you can't walk out of it (%s)" % off)
+		check(game.kitchen.dollhouse.room_at(pl.global_position) != "" and absf(off.y) < 0.5, "you can't walk out of it (%s)" % off)
 
 	c.boredom = 0.0
 	c.anger = 0.0
@@ -826,7 +826,7 @@ func _kept() -> void:
 	check(c.act == "" and c.anger > 0.35, "ignoring her makes her angry")
 	c.start("gift")
 	await wait(3.5)
-	check(game._items.any(func(i: Item) -> bool: return i.kind == "water" and i.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0), "being good gets you fed")
+	check(game._items.any(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "water" and i.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0), "being good gets you fed")
 
 	# Pain.
 	pl.mind.level = 20.0
