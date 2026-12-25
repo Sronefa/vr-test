@@ -54,6 +54,12 @@ func close() -> void:
 		_android.close()
 
 
+## After a crash the next one who looks at the page opens it anew.
+func forget(by: Object) -> void:
+	if user == by and not is_open(by):
+		user = null
+
+
 func is_open(by: Object) -> bool:
 	return user == by and _android != null and _android.is_open()
 

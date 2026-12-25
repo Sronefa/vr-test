@@ -17,20 +17,20 @@ var failed := 0
 
 
 func _ready() -> void:
-	# The emulator has no room for all that a 3D shader of Godot needs, so here the game's own
-	# shader draws on a flat rectangle.
-	var code: String = (load("res://web.gdshader") as Shader).code
-	for change: Array in [["shader_type spatial;\nrender_mode unshaded, shadows_disabled;", "shader_type canvas_item;"], ["color = linear(", "color = ("], ["ALBEDO = ", "COLOR.rgb = "]]:
-		assert(change[0] in code)
-		code = code.replace(change[0], change[1])
-	glass.shader = Shader.new()
-	glass.shader.code = code
-	var screen := ColorRect.new()
-	screen.material = glass
-	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	layer.add_child(screen)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.size = 3.0
+	camera.position.z = 2.0
+	add_child(camera)
+	glass.shader = load("res://web.gdshader")
+	var quad := MeshInstance3D.new()
+	quad.mesh = QuadMesh.new()
+	# As wide as the window, whatever shape that has.
+	var window := get_viewport().get_visible_rect().size
+	quad.mesh.size = Vector2(3.0 * window.x / window.y, 3)
+	quad.material_override = glass
+	add_child(quad)
 	_run()
 
 
@@ -69,6 +69,17 @@ func pixel(at: Vector2) -> Color:
 	return image.get_pixelv(Vector2i(at * Vector2(image.get_size())))
 
 
+## The emulator is slow, and an old one shows a page seconds after it changed.
+func becomes(at: Vector2, color: Color) -> Color:
+	var seen := await pixel(at)
+	var end := Time.get_ticks_msec() + 30000
+	while not like(seen, color) and Time.get_ticks_msec() < end:
+		await wait(0.5)
+		seen = await pixel(at)
+	print("BROWSER the picture took %.1f s more" % ((Time.get_ticks_msec() - end + 30000) / 1000.0))
+	return seen
+
+
 func like(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.25
 
@@ -99,46 +110,48 @@ func _run() -> void:
 	check(await until(func() -> bool: return pictures > 0 and web.title() == "start", 60.0), "the page is there (%s, %s)" % [web.title(), web.trouble()])
 	await wait(2.0)
 	# 640 by 480 of the page's own pixels.
-	var body := await pixel(Vector2(0.9, 0.6))
-	var box := await pixel(Vector2(0.25, 0.6))
+	var body := await becomes(Vector2(0.9, 0.6), Color(0, 0.75, 0))
+	var box := await becomes(Vector2(0.25, 0.6), Color(0, 0, 1))
 	check(like(body, Color(0, 0.75, 0)), "its background is green: %s" % body)
 	check(like(box, Color(0, 0, 1)), "its box is blue, on the left: %s" % box)
 	check(not web.writable(), "nothing to write in yet")
 	await tap(Vector2(0.25, 0.6))
-	body = await pixel(Vector2(0.9, 0.6))
+	body = await becomes(Vector2(0.9, 0.6), Color(1, 0, 0))
 	check(like(body, Color(1, 0, 0)), "touching the box turns it red: %s" % body)
 	await tap(Vector2(0.3, 0.145))
 	check(await until(web.writable, 5.0), "touching the field asks for text")
 	web.type("Hi, you@")
-	check(await until(func() -> bool: return web.title() == "Hi, you@", 5.0), "typing arrives: " + web.title())
+	check(await until(func() -> bool: return web.title() == "Hi, you@", 30.0), "typing arrives: " + web.title())
+	var typed := Time.get_ticks_msec()
 	web.type("\b")
 	web.type("é")
-	check(await until(func() -> bool: return web.title() == "Hi, youé", 5.0), "so do backspace and accents: " + web.title())
+	check(await until(func() -> bool: return web.title() == "Hi, youé", 30.0), "so do backspace and accents: " + web.title())
+	print("BROWSER that took %d ms" % (Time.get_ticks_msec() - typed))
 	await send("typed")
 	web.scroll(Vector2(0.7, 0.8), -3.0)
 	await wait(1.5)
-	body = await pixel(Vector2(0.25, 0.75))
+	body = await becomes(Vector2(0.25, 0.75), Color(1, 0, 0))
 	check(like(body, Color(1, 0, 0)), "the wheel moves the page: %s" % body)
 	var began := frames
 	await wait(3.0)
 	print("BROWSER frames a second: %.0f" % ((frames - began) / 3.0))
 	web.go("example.com")
-	check(await until(func() -> bool: return web.title() == "Example Domain", 40.0), "a page from the internet: %s, %s" % [web.title(), web.trouble()])
+	check(await until(func() -> bool: return web.title() == "Example Domain", 120.0), "a page from the internet: %s, %s" % [web.title(), web.trouble()])
 	await wait(0.5)
 	check(web.visited == ["example.com"], "and it knows where you were: %s" % [web.visited])
 	check(await until(web.can_back, 5.0), "you can go back")
 	for site: String in ["en.wikipedia.org/wiki/Dollhouse", "how tall is a mouse", "m.youtube.com"]:
 		web.go(site)
 		await wait(1.0)
-		await until(func() -> bool: return web.progress() == 100, 40.0)
+		await until(func() -> bool: return web.progress() == 100, 120.0)
 		await wait(4.0)
 		print("BROWSER %s: %s, %s, %s" % [site, web.title(), web.address(), web.trouble()])
 		await send(site.validate_filename().replace(" ", "_").replace("/", "_"))
 	web.go("nothing.invalid")
-	check(await until(func() -> bool: return web.trouble() != "", 20.0), "a wrong address says so: " + web.trouble())
+	check(await until(func() -> bool: return web.trouble() != "", 120.0), "a wrong address says so: " + web.trouble())
 	# As on the smartphone, and the same thing again.
 	web.open(self, Vector2i(512, 1024), 360, "https://example.com/")
-	check(await until(func() -> bool: return web.title() == "Example Domain", 40.0), "it opens again in another size: " + web.trouble())
+	check(await until(func() -> bool: return web.title() == "Example Domain", 120.0), "it opens again in another size: " + web.trouble())
 	await wait(2.0)
 	await send("phone")
 	web.close()

@@ -67,6 +67,7 @@ func _init(c: Captivity, game: Node3D) -> void:
 	_game = game
 	_p = game.player
 	_house = game.kitchen.dollhouse
+	_voice.bus = Sfx.WALLS[0]
 	_voice.unit_size = 1.2
 	_voice.position = Dollhouse.TV + Vector3(0, 0.6, 0)
 	_house.add_child(_voice)

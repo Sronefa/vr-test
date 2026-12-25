@@ -67,6 +67,7 @@ const COATED := [
 	[Vector3(-1.6, 1.5, -2.16), Vector3.BACK, 0.38], [Vector3(1.75, 1.35, -2.16), Vector3.BACK, 0.34], [Vector3(2.6, 0.62, -1.78), Vector3.BACK, 0.2],
 	[Vector3(-3.16, 1.4, 0.3), Vector3.RIGHT, 0.34],
 ]
+const COAT_WIDE := 1.7  # the picture of a splat is this much wider than what sticks
 const SHELVES := [Vector3(-6.4, 1.05, -1.5), Vector3(-6.4, 1.05, -0.75), Vector3(-6.4, 1.05, 0.0), Vector3(-6.4, 1.05, 0.75), Vector3(-4.7, 0.95, 1.1)]
 const TOYS := ["apple", "cheese", "cake", "egg", "apple"]
 const PEEL := 5.0  # metres of pulling to get the tape off one door
@@ -1031,37 +1032,22 @@ func _build_mould() -> void:
 		_box(Vector3(x, -0.62 - long / 2.0, 0.002), Vector3(0.018, long, 0.006), damp, false, wall)
 
 
-## Thick, and with threads between the lumps. Hidden until she has a cold.
+## Hidden until she has a cold.
 func _build_coat() -> void:
-	var slime := ShaderMaterial.new()
-	slime.shader = preload("res://shaders/slime.gdshader")
-	var luck := RandomNumberGenerator.new()
-	luck.seed = 3
-	for spot: Array in COATED:
-		var blob := Node3D.new()
+	for i in COATED.size():
+		var spot: Array = COATED[i]
+		var steep := absf((spot[1] as Vector3).y) < 0.5
+		var down := Vector3.DOWN if steep else Vector3.BACK.rotated(Vector3.UP, i * 2.1)
+		var blob := Sneeze.splat(spot[1], down, spot[2] * COAT_WIDE, i)
 		add_child(blob)
-		blob.position = spot[0]
-		blob.basis = Basis(Quaternion(Vector3.UP, spot[1]))
-		var big: float = spot[2]
-		for i in 20:
-			var a := luck.randf() * TAU
-			var far := 0.0 if i == 0 else sqrt(luck.randf())
-			var r := big * (0.6 if i == 0 else lerpf(0.42, 0.08, far) * luck.randf_range(0.7, 1.2))
-			var lump := _blot(r, r * 0.3, slime)
-			_put(lump, Vector3(cos(a), 0, sin(a)) * big * 1.05 * far, blob)
-		if absf((spot[1] as Vector3).y) < 0.5:
-			# On a wall it runs down.
-			var down := blob.basis.inverse() * Vector3.DOWN
-			for i in 4:
-				var from := blob.basis.inverse() * Vector3.UP.cross(spot[1]) * big * (i - 1.5) * 0.35
-				var long := big * luck.randf_range(0.7, 1.5)
-				var line := PackedVector3Array()
-				for n in 6:
-					line.append(from + down * long * n / 5.0)
-				_put(Toon.mesh(Carry.tube(line, 0.018), slime), Vector3.ZERO, blob)
-				_put(_blot(0.035, 0.05, slime), from + down * long, blob)
-		Toon.fuse(blob)
+		blob.position = spot[0] + (down * spot[2] * COAT_WIDE * 0.44 if steep else Vector3.ZERO) + spot[1] * 0.012
 		coat.append(blob)
+
+
+## What blob `i` looks like with `left` of it still there.
+func coat_looks(i: int, left: float) -> Vector4:
+	var steep := absf((COATED[i][1] as Vector3).y) < 0.5
+	return Vector4(i % 2 + (2 if steep else 0), 0.0, COATED[i][2] * COAT_WIDE * 0.1, lerpf(0.35, 1.0, left))
 
 
 ## A flat picture facing +Z, showing `part` of the image.

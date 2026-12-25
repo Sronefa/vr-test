@@ -165,6 +165,7 @@ func browse(dt: float, seen: bool, on: bool) -> void:
 	var wanted := on and pc.page == Desktop.Page.WEB and pc.can_browse()
 	if not wanted:
 		_sleep()
+		web.forget(self)
 		_con._house.show_page(null)
 		return
 	if web.user is Smartphone and (web.user as Smartphone).on:

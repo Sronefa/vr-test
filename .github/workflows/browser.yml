@@ -26,6 +26,12 @@ jobs:
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 29, gpu: swangle_indirect}
+          - {api: 34, gpu: swangle_indirect}
     steps:
       - uses: actions/checkout@v5
 
@@ -76,10 +82,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Android 10, like the Pico 4.
+      # An old web engine and a newer one. The other software drivers can't run Godot's 3D shaders.
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_3a
@@ -88,5 +94,5 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot
           script: tests/browser_device/run.sh tests/browser_device/test.apk

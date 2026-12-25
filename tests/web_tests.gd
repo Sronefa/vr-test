@@ -245,6 +245,11 @@ func _phone(page: Page) -> void:
 	pl.camera.look_at(hand.global_position)
 	hand.global_basis = pl.camera.global_basis
 	await wait(0.4)
+	# It crashes: look away and back again, and it starts anew.
+	page.up = false
+	page.opened.clear()
+	s._switch(false)
+	await wait(0.1)
 	check(s.on and page.opened == [[640, 1200, 267]], "in front of your eyes it shows the page %s" % [page.opened])
 	check(h.owns("smartphone"), "it is yours")
 	# The same page is still open on the television.

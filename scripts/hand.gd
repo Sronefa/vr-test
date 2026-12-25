@@ -2,6 +2,10 @@ class_name Hand
 extends XRController3D
 ## One hand: gripping, and the little glove you see.
 
+const LEVELS := [["OFF", 0.0], ["SOFT", 0.5], ["NORMAL", 1.0], ["STRONG", 1.6]]  # of vibration
+
+static var vibration := 2  # one of LEVELS
+
 var index := 0  # 0 left, 1 right
 var gripping := false  # what the player is asking for
 var forced_grip := false  # set by tests, which have no controller
@@ -16,6 +20,8 @@ var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothi
 const SMOOTH := 0.03  # seconds
 const LOST := 15.0  # m/s: faster than that, the headset lost the controller and found it again
 var _last := Vector3.ZERO
+var _shaking := 0.0  # how strongly the controller vibrates now
+var _shakes_until := 0  # physics frame
 var _recent: Array[Vector3] = []
 var model := Node3D.new()  # -Z along the fingers and +Y out of the back of the hand, in and out of the headset
 var _glove: MeshInstance3D
@@ -121,9 +127,26 @@ func tremble(on: bool) -> void:
 	_thumb.position = Vector3(0.045 if index == 0 else -0.045, 0.01, -0.01) + off
 
 
+## A new pulse ends the one before it, so a weaker one has to wait its turn.
 func buzz(strength: float, time: float) -> void:
-	if strength > 0.02 and tracker != "":
-		trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), time, 0.0)
+	var level := clampf(strength * LEVELS[vibration][1], 0.0, 1.0)
+	if level <= 0.02 or level < shaking():
+		return
+	_shaking = level
+	_shakes_until = Engine.get_physics_frames() + ceili(time * Engine.physics_ticks_per_second)
+	if tracker != "":
+		trigger_haptic_pulse("haptic", 0.0, level, time, 0.0)
+
+
+## Stops whatever the controller is doing.
+func still() -> void:
+	_shakes_until = 0
+	if tracker != "":
+		trigger_haptic_pulse("haptic", 0.0, 0.0, 0.0, 0.0)
+
+
+func shaking() -> float:
+	return _shaking if Engine.get_physics_frames() < _shakes_until else 0.0
 
 
 func lose_item() -> void:

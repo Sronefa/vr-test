@@ -190,7 +190,27 @@ func _check_goo() -> void:
 	check(not goo.visible, "that water takes off")
 	goo.soak(0.85)
 	await wait(FaceGoo.DRIES + 5.0)
-	check(not goo.visible, "spit dries on its own")
+	var crust: float = goo._spit_most
+	check(goo.visible and goo.dried() == 1.0 and crust > 0.5, "dry spit is still in the way (%.2f)" % crust)
+	for i in 72 * 16:
+		h.position = pl.camera.position + pl.camera.basis * Vector3(0.24 * sin(i * 0.12), 0.18 * sin(i * 0.017), -0.13)
+		await physics_frame
+	check(goo.covered() < 0.12, "until you wipe it (%.2f left)" % goo.covered())
+	h.position = Vector3(0.3, 1.0, -0.3)
+	goo.clean()
+	await wait(1.5)
+	check(not goo.near(pl.head() - Vector3(0, 1.2, 0), Vector3.UP, 0.5) and not goo.visible, "snot on the floor stays on the floor")
+	check(goo.near(pl.head() - Vector3(0, 0.3, 0), Vector3.UP, 0.5), "but not with your face nearly in it")
+	await wait(0.1)
+	check(goo.visible and goo.covered() > 0.005, "then it is on your view (%.3f)" % goo.covered())
+	var missed := 0
+	for i in 200:
+		goo.clean()
+		goo._again = 0.0
+		goo.near(pl.head() - Vector3(0, 0.3, 0), Vector3.UP, 0.5)
+		missed += int(goo.covered() <= 0.005)
+	check(missed == 0, "every time (%d of 200 missed)" % missed)
+	goo.clean()
 	pl.flat = true
 
 
@@ -210,3 +230,21 @@ func _check_sneeze() -> void:
 	check(stuck > 20, "what misses you sticks to the floor and the walls (%d)" % stuck)
 	await wait(Sneeze.STAYS)
 	check(not is_instance_valid(s), "and is gone after a while")
+	# The same across a room, from high up.
+	pl.goo.clean()
+	fr.stage(Vector3(-10, 0, 26) * Kitchen.K, pl.head(), 0.0)
+	pl.global_position = Vector3(-10, 0.05, 6) * Kitchen.K
+	await wait(0.5)
+	game.accidents._warning = 2.2
+	game.accidents._get_snot()
+	await wait(1.4)
+	s = game.accidents._snot
+	check(s._strands[0].on and s._strands[0].tip.y < s.nose().y - 1.0, "it hangs from her nose before she sneezes")
+	await wait(5.0)
+	var close := 0
+	for i in Sneeze.BIG:
+		close += int(s._rests[i] == 2 or s._at[i].distance_to(pl.global_position) < 12.0 * Kitchen.K)
+	check(s.flew() and close > 8, "and it comes down around you (%d of %d)" % [close, Sneeze.BIG])
+	game.start(Friend.Mode.HUNTER)
+	await wait(0.1)
+	check(not is_instance_valid(s), "a new day begins clean")

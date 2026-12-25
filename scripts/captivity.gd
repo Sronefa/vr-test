@@ -570,6 +570,7 @@ func choose() -> String:
 		mood = Mood.ANGRY
 	elif boredom > 0.55:
 		mood = Mood.BORED
+	_f.body.sullen = mood != Mood.FINE
 	var pool: Array = ACTS[mood].filter(func(a: String) -> bool: return a != last_act and _possible(a))
 	return pool[randi() % pool.size()]
 

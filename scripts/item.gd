@@ -78,6 +78,9 @@ var holder: Node3D
 var helper: Node3D  # the second hand on something heavy
 var bites := 1
 var uses := 1  # of a tool
+var touched := false  # by you
+var found := false  # she has noticed that
+var laid := Vector3.ZERO  # where she put it as bait
 var stowed := false:
 	set(value):
 		stowed = value
@@ -444,6 +447,8 @@ func lifted() -> bool:
 ## Something heavy only leaves the floor once both hands hold it.
 func grab(hand: Node3D) -> void:
 	stowed = false
+	touched = true
+	found = false
 	if is_heavy() and holder != null and holder != hand:
 		helper = hand
 		freeze = true
