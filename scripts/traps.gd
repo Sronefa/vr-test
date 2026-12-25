@@ -168,7 +168,7 @@ func _build_fan() -> void:
 	add_child(stand)
 	for side: float in [-1.0, 1.0]:
 		_put(stand, Toon.bevel(Vector3(0.7, 0.4, 5.0), white), Vector3(side * 5.2, 0.2, 0))
-		_put(stand, Toon.bevel(Vector3(0.4, 5.0, 0.6), white), Vector3(side * 5.2, 2.6, 0))
+		_put(stand, Toon.bevel(Vector3(0.4, 9.4, 0.6), white), Vector3(side * 5.2, 4.9, 0))
 	_put(stand, Toon.bevel(Vector3(10.6, 0.3, 0.4), white), Vector3(0, 9.6, 0))
 	_head = Node3D.new()
 	_head.position.y = FAN_HUB
