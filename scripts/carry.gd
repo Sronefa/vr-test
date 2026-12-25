@@ -143,7 +143,10 @@ func to_dict() -> Dictionary:
 		return item.kind if item != null else ""),
 		"looks": slots.map(func(s: Slot) -> int:
 		var item := _content(s)
-		return item.look if item != null else -1)}
+		return item.look if item != null else -1),
+		"uses": slots.map(func(s: Slot) -> int:
+		var item := _content(s)
+		return item.uses if item != null else 0)}
 
 
 func _content(s: Slot) -> Item:

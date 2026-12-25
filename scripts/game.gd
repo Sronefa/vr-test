@@ -13,6 +13,7 @@ const TINY_FROM := {  # which of the tiny ones come off what
 	"biscuit": [8, 9, 10, 11, 12, 13],
 }
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
+const BEADS := 5  # that she has lost around the kitchen
 const RECORD := "user://record.cfg"
 static var made_up_headset := false  # tests move controllers of their own
 static var SAVE := "user://run.cfg"  # tests that run side by side each use their own
@@ -327,6 +328,9 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.gamepad = Console.HIDDEN
 	kitchen.dollhouse.computer = Console.HIDDEN
 	kitchen.dollhouse.loft.reset()
+	kitchen.dollhouse.workshop.reset()
+	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):
+		_add_item("bead", p + Vector3(0.5, 0.1, 0.4))
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -776,6 +780,9 @@ func _save_run() -> void:
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
 	f.set_value("run", "marks", player.marks.to_dict())
+	f.set_value("run", "gadgets", player.gadgets.to_dict())
+	var house := kitchen.dollhouse
+	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
 	f.save(SAVE)
 
 
@@ -784,7 +791,7 @@ func _lying_about() -> Array:
 	var out := []
 	for i in _items:
 		if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
-			out.append([i.kind, i.global_position, i.bites, i.look])
+			out.append([i.kind, i.global_position, i.bites, i.look, i.uses])
 	return out
 
 
@@ -816,6 +823,12 @@ func resume() -> void:
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	player.marks.from_dict(f.get_value("run", "marks", {}))
+	player.gadgets.from_dict(f.get_value("run", "gadgets", {}))
+	var house: Dictionary = f.get_value("run", "dollhouse", {})
+	kitchen.dollhouse.console = house.get("console", Console.HIDDEN)
+	kitchen.dollhouse.gamepad = house.get("gamepad", Console.HIDDEN)
+	kitchen.dollhouse.computer = house.get("computer", Console.HIDDEN)
+	kitchen.dollhouse.workshop.from_dict(house.get("workshop", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
@@ -828,13 +841,17 @@ func resume() -> void:
 			var item := _add_item(thing[0], thing[1], thing[3] if thing.size() > 3 else -1)
 			while item.bites > thing[2]:
 				item.bite()
+			if thing.size() > 4:
+				item.uses = thing[4]
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
 	var looks: Array = carried.get("looks", [])
 	for i in carried.kinds.size():
 		if carried.kinds[i] != "":
-			player.carry.put(_add_item(carried.kinds[i], player.head(), looks[i] if i < looks.size() else -1), player.carry.slots[i])
+			var item := _add_item(carried.kinds[i], player.head(), looks[i] if i < looks.size() else -1)
+			item.uses = carried.uses[i] if carried.has("uses") else item.uses
+			player.carry.put(item, player.carry.slots[i])
 	hint("DAY %d" % day, 4.0)
 
 
@@ -1196,9 +1213,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
+	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nTrigger: grappling hook and suction gloves\nMenu or Y: pause, and options here"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nEsc: pause"
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nF: grappling hook and suction gloves\nEsc: pause"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)

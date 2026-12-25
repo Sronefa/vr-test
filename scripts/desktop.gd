@@ -7,9 +7,10 @@ extends Node2D
 signal sound(what: String, pitch: float)
 signal scared(points: float)
 
-enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER }
+enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER, MARKET }
 const SHOWS := preload("res://props/tv_shows.png")
 const INK := Color("201828")
+const APPS := ["search", "videos", "mail", "market"]  # on the home page
 const PACE := 78.0  # of the arrow
 const ROWS := 6
 ## What you can look for, what comes up, and how much that costs you.
@@ -42,6 +43,8 @@ var letters := 1  # how many have come
 var unread := 1
 var back_in := 40.0  # seconds until she is back, told by Pastimes
 var live: Texture2D
+var market: Market
+var receipts: Array = []  # mail about what you bought
 var _open := 0
 var _from := 0
 var _time := 0.0
@@ -75,8 +78,8 @@ func spots() -> Array:
 		out.append([Rect2(176, 2, 14, 12), "back"])
 	match page:
 		Page.HOME:
-			for i in 3:
-				out.append([Rect2(14 + 58 * i, 38, 48, 52), ["search", "videos", "mail"][i]])
+			for i in APPS.size():
+				out.append([Rect2(14 + 58 * (i % 3), 28 + 51 * (i / 3), 48, 50), APPS[i]])
 		Page.SEARCH:
 			for i in ROWS - 1:
 				out.append([Rect2(8, 38 + 17 * i, 176, 15), "ask %d" % posmod(_from + i, ANSWERS.size())])
@@ -87,14 +90,16 @@ func spots() -> Array:
 		Page.MAIL:
 			for i in _box().size():
 				out.append([Rect2(8, 24 + 18 * i, 176, 16), "read %d" % i])
+		Page.MARKET:
+			out.append_array(market.spots())
 	return out
 
 
 func _box() -> Array:
-	var out := []
+	var out := receipts.duplicate()
 	if searched != "" and letters > 1:
 		out.append(["I saw that", "You looked for\n'%s'.\nCute.  E." % searched])
-	for i in mini(letters - out.size(), LETTERS.size()):
+	for i in mini(letters - int(searched != "" and letters > 1), LETTERS.size()):
 		out.append(LETTERS[i])
 	return out.slice(0, ROWS)
 
@@ -113,6 +118,10 @@ func _click() -> void:
 			"mail":
 				page = Page.MAIL
 				unread = 0
+			"market":
+				page = Page.MARKET
+				market.said = ""
+			"buy": market.click(which)
 			"more": _from += ROWS - 1
 			"ask":
 				_open = which
@@ -176,6 +185,7 @@ func _draw() -> void:
 		Page.VIDEOS: _window("TinyTube")
 		Page.VIDEO: _draw_video()
 		Page.MAIL: _window("Mail")
+		Page.MARKET: market.draw(self)
 		Page.LETTER:
 			_window("Mail")
 			_text(Vector2(8, 32), "From: Evelyn", 9, Color("8a80a0"))
@@ -233,7 +243,7 @@ func _draw_home() -> void:
 	draw_rect(Rect2(0, 0, 192, 144), Color("7fb8f0"))
 	draw_circle(Vector2(150, 190), 92, Color("8fd07a"))
 	draw_circle(Vector2(30, 200), 88, Color("7cc468"))
-	_text(Vector2(96, 24), "Welcome home, tiny", 13, Color.WHITE, true)
+	_text(Vector2(96, 20), "Welcome home, tiny", 13, Color.WHITE, true)
 	draw_rect(Rect2(0, 130, 192, 14), Color("4a3f78"))
 	_text(Vector2(5, 141), "CrumbOS", 9, Color.WHITE)
 	for spot: Array in spots():
@@ -255,4 +265,10 @@ func _draw_home() -> void:
 				if unread > 0:
 					draw_circle(at + Vector2(17, -11), 7, Color("e0405a"))
 					_text(at + Vector2(17, -7.5), str(unread), 9, Color.WHITE, true)
-		_text(r.position + Vector2(24, 47), {"search": "Peek", "videos": "TinyTube", "mail": "Mail"}[spot[1]], 9, Color.WHITE, true)
+			"market":
+				draw_rect(Rect2(at - Vector2(15, 6), Vector2(30, 18)), Color("fff3dc"))
+				for i in 5:
+					draw_rect(Rect2(at + Vector2(-17 + 7 * i, -12), Vector2(7, 8)), Color("4fb4ff") if i % 2 == 0 else Color.WHITE)
+				draw_circle(at + Vector2(0, 4), 5, Color("4fb4ff"))
+				draw_circle(at + Vector2(0, 4), 2, Color("fff3dc"))
+		_text(r.position + Vector2(24, 47), {"search": "Peek", "videos": "TinyTube", "mail": "Mail", "market": "Market"}[spot[1]], 9, Color.WHITE, true)

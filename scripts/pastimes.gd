@@ -76,6 +76,7 @@ func _init(c: Captivity, game: Node3D) -> void:
 
 
 func leave() -> void:
+	_house.workshop.leave()
 	console.leave()
 	switch_to(Channel.OFF)
 	_house.knob.visible = true
@@ -295,6 +296,9 @@ func _aim_camera() -> void:
 
 ## She is back, and it is still on.
 func caught() -> void:
+	var print_ := _house.workshop.caught(_c)
+	if print_ != "":
+		tell(print_)
 	if channel == Channel.OFF:
 		return
 	switch_to(Channel.OFF)
@@ -309,6 +313,8 @@ func caught() -> void:
 
 
 func left() -> void:
+	if _c.place == "dollhouse":
+		_house.workshop.scatter(_game)
 	console.read_history()
 	if no_knob and _c.anger < 0.35:
 		no_knob = false

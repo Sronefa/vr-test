@@ -51,6 +51,7 @@ func _init(fun: Pastimes, c: Captivity, game: Node3D) -> void:
 	_view.add_child(arcade)
 	_view.add_child(desktop)
 	c.add_child(_view)
+	desktop.market = Market.new(_house.workshop, _house)
 	_house.screen.set_shader_parameter("game", _view.get_texture())
 	arcade.ended.connect(_on_ended)
 	for one: Node2D in [arcade, desktop]:
@@ -302,6 +303,7 @@ func show_channel(channel: int) -> void:
 ## She goes through what you looked for. Some of it she doesn't like, and you get mail.
 func read_history() -> void:
 	desktop.write()
+	_read_orders()
 	if desktop.history.is_empty():
 		return
 	desktop.searched = desktop.history[-1]
@@ -311,6 +313,20 @@ func read_history() -> void:
 			_c.anger = minf(1.0, _c.anger + 0.06)
 	desktop.history.clear()
 	desktop.write()
+
+
+## And what you bought. Things for climbing give her ideas.
+func _read_orders() -> void:
+	const SAYS := {"grapple": "A hook on a string?\nPlanning a trip? Without me?", "gloves": "Suction cups. Will you stick\nto my window? Please do.", "parachute": "A parachute! So I can\ndrop you now? Yay!",
+		"bandage": "Bandages. Did I hurt you?\nI could do that better."}
+	var shop := _house.workshop
+	for kind in shop.orders:
+		if SAYS.has(kind):
+			desktop.receipts = [["Your order", SAYS[kind] + "  E."]]
+			desktop.unread += 1
+		if kind in ["grapple", "gloves"]:
+			_c.anger = minf(1.0, _c.anger + 0.05)
+	shop.orders.clear()
 
 
 # --- Playing --------------------------------------------------------------
@@ -366,9 +382,10 @@ func _on_ended(won: bool, share: float) -> void:
 	if won:
 		lost = 0
 		_fun._calm(WON + (RECORD if record else 0.0))
+		_house.workshop.beads += 1
 		_game.sfx.play("bell", _spot(Dollhouse.TV), 0.0, 1.0)
 		arcade.open(Arcade.Game.MENU)
-		arcade.say("YOU WIN!", 3.0)
+		arcade.say("YOU WIN! +1 BEAD", 3.0)
 		return
 	_game.sfx.play("slap", _spot(Dollhouse.TV), 0.0, 0.8)
 	lost += 1

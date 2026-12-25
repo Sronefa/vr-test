@@ -40,6 +40,19 @@ const KINDS := {
 	"foul_egg": {food = true, label = "egg?"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
+	"bandage": {food = false, label = "roll of bandage: wrap it around a wound", uses = 3},
+	"grapple": {food = false, label = "grappling hook: aim, and hold the trigger", uses = 14},
+	"gloves": {food = false, label = "suction gloves: put your other hand in"},
+	"parachute": {food = false, label = "parachute: hold it to your back", big = true},
+	"bead": {food = false, label = "glass bead: the computer takes them"},
+	"earring": {food = false, label = "her lost earring: worth a lot of beads"},
+	"shard": {food = false, label = "bit of plastic: the printer eats it"},
+	"rattler": {food = false, label = "plastic cake. Something rattles in it", big = true},
+	"printer_frame": {food = false, label = "frame of a tiny machine", big = true},
+	"printer_plate": {food = false, label = "glass plate in a tray", big = true},
+	"printer_motor": {food = false, label = "little motor"},
+	"printer_arm": {food = false, label = "rail with two belts", big = true},
+	"printer_nozzle": {food = false, label = "brass nozzle, sticky"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
 }
 ## What food can look like, the likelier ones more than once, and how large next to the sculpture.
@@ -61,6 +74,7 @@ var kind := ""
 var holder: Node3D
 var helper: Node3D  # the second hand on something heavy
 var bites := 1
+var uses := 1  # of a tool
 var stowed := false:
 	set(value):
 		stowed = value
@@ -87,6 +101,7 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		item.collision_mask = Layers.WORLD
 		item.add_to_group("tiny")
 	item.bites = KINDS[item_kind].get("bites", 1)
+	item.uses = KINDS[item_kind].get("uses", 1)
 	item.mass = 12.0 if item.is_heavy() else (0.3 if item_kind == "tiny" else 2.0)
 	item.continuous_cd = true
 	var size := Vector3(0.35, 0.35, 0.35)
@@ -153,6 +168,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"thread":
 			visual = Toon.cylinder(0.16, 0.16, Toon.mat(Color("e0405a"), 0.012))
 			size = Vector3(0.32, 0.16, 0.32)
+		_ when Prints.SIZES.has(item_kind):
+			visual = Prints.create(item_kind)
+			size = Prints.SIZES[item_kind]
 		"match":
 			visual = Toon.box(Vector3(0.08, 0.08, 0.9), Toon.mat(Color("e8c990"), 0.01))
 			var tip := Toon.ball(0.08, Toon.mat(Color("d03030")))
@@ -380,7 +398,7 @@ func is_heavy() -> bool:
 
 ## Small enough for the belt.
 func is_small() -> bool:
-	return kind not in ["cheese", "match"] and not is_heavy()
+	return kind not in ["cheese", "match"] and not is_heavy() and not KINDS[kind].get("big", false)
 
 
 func lifted() -> bool:
@@ -432,7 +450,10 @@ func _physics_process(_dt: float) -> void:
 		_below.visible = holder == null and linear_velocity.length_squared() < 0.5 and global_basis.y.y > 0.95
 	if holder == null:
 		return
-	if not is_heavy():
+	if kind == "grapple" and holder is Hand:
+		var way := Gadgets.aim(holder)
+		global_transform = Transform3D(way, holder.global_position - way.z * 0.04 + way.y * 0.07)
+	elif not is_heavy():
 		# In a hand it sits in front of the fist, in a slot it stands upright.
 		global_transform = holder.global_transform * (Transform3D(Basis(Vector3.RIGHT, PI / 2.0)) if stowed
 			else Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.12)))
