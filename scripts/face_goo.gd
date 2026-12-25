@@ -2,7 +2,7 @@ class_name FaceGoo
 extends MeshInstance3D
 ## What hits you in the face and stays there: her snot, thick and green, or the spit of her
 ## mouth. You see through it badly until you wipe it off with your own hands. Snot leaves a
-## film that only water takes away.
+## film that only water takes away. Spit is a thick, blurry layer, and dry it is no better.
 ##
 ## The view is a grid of WIDE by HIGH cells around your head that hold how thick it is.
 
@@ -12,8 +12,15 @@ const SPAN := Vector2(1.12, 0.98)  # radians from the middle to the edge
 const REACH := 0.3  # metres between your hand and your eyes
 const WIPE_SPEED := 0.25
 const FILM := 0.17  # what wiping leaves of the snot
-const DRIES := 100.0  # seconds until spit on your face is gone by itself
+const DRIES := 100.0  # seconds until spit on your face is a dull crust; only wiping takes it off
+const CRUST := 0.45  # how well that wipes, next to wet spit
+const BLUR := Vector2i(80, 72)  # of the small picture that spit shows instead of the room
+const BLUR_WIDE := 112.0  # degrees, up and down
+const BLUR_EVERY := 0.09  # seconds; more often costs too much on the headset
+const HIDDEN := 1 << 18  # the layer of what is only on your eyes, not in that picture
 const RUNS := 0.35  # cells a second, down
+const TOO_CLOSE := 0.45  # metres between your eyes and snot that has landed
+const ENOUGH := 0.45  # of your view, by coming too close
 
 static var _speckle: ImageTexture
 
@@ -28,7 +35,12 @@ var _mat := ShaderMaterial.new()
 var _changed := false
 var _age := 0.0
 var _run := 0.0
+var _view: SubViewport  # only there once you have been spat on
+var _eye := Camera3D.new()
+var _look_in := 0.0
+var _spit_most := 0.0
 var _sound := 0.0
+var _again := 0.0  # until it can stick to you once more
 
 
 func _init() -> void:
@@ -46,6 +58,8 @@ func _init() -> void:
 	_mat.set_shader_parameter("thick", _texture)
 	_mat.set_shader_parameter("span", SPAN)
 	material_override = _mat
+	_mat.set_shader_parameter("shapes", preload("res://props/snot.png"))
+	layers = HIDDEN
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 100.0
 	visible = false
@@ -69,7 +83,8 @@ func clean() -> void:
 func splat(what: String, amount: float) -> void:
 	var into := _snot if what == "snot" else _spit
 	wiped = 0.0
-	_age = 0.0
+	if what != "snot":
+		soak(0.4 + 0.35 * amount)
 	for n in int(4 + 14 * amount):
 		var at := Vector2(randf_range(0.05, 0.95) * WIDE, randf_range(0.1, 0.95) * HIGH)
 		var size := randf_range(2.5, 4.5 + 3.5 * amount)
@@ -81,10 +96,46 @@ func splat(what: String, amount: float) -> void:
 	_changed = true
 
 
+## A lump of snot from that way, in the world. `size` is in cells of the view.
+func land(from: Vector3, size: float) -> void:
+	var to := player.camera.global_transform.affine_inverse() * from
+	var way := Vector2(atan2(to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+	if absf(way.x) > SPAN.x + 0.5 or covered() > ENOUGH:
+		return
+	way = way.clamp(-SPAN * 0.85, SPAN * 0.85) + Vector2(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
+	var at := Vector2(_cell(way))
+	wiped = 0.0
+	_blob(_snot, at, size, randf_range(0.75, 1.0))
+	for i in int(size):  # it bursts, and it runs
+		var a := randf() * TAU
+		_blob(_snot, at + Vector2(cos(a), sin(a)) * size * randf_range(0.7, 1.5), randf_range(1.0, 1.0 + size * 0.35), 0.9)
+	if size > 2.0:
+		for d in randi_range(3, 9):
+			_blob(_snot, at + Vector2(sin(d * 0.7) * 0.4, size * 0.6 + d), size * lerpf(0.45, 0.25, d / 9.0), 0.8)
+	_changed = true
+
+
+## Snot has landed at `at`, on something that faces `on`, and reaches `wide` around it. With
+## your face nearly in it, it is on your face, and more of it the longer you stay.
+func near(at: Vector3, on: Vector3, wide: float) -> bool:
+	if _again > 0.0:
+		return false
+	var off := player.head() - at
+	var above := off.dot(on)
+	if above < -0.1 or above > TOO_CLOSE or (off - on * above).length() > wide + 0.12:
+		return false
+	_again = 1.3
+	for i in 3:
+		land(at + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), randf_range(2.0, 4.5))
+	if sfx != null:
+		sfx.play("squelch", at, -4.0, randf_range(1.0, 1.3))
+	return true
+
+
 ## A film over everything, as when your head has been in her mouth.
 func soak(amount: float) -> void:
 	for i in _spit.size():
-		_spit[i] = maxf(_spit[i], amount * (0.75 + 0.25 * sin(i * 1.7)))
+		_spit[i] = maxf(_spit[i], amount * (0.88 + 0.12 * sin(i * 0.31) * sin(i / WIDE * 0.7)))
 	_age = 0.0
 	_changed = true
 
@@ -112,6 +163,7 @@ func _blob(into: PackedFloat32Array, at: Vector2, size: float, thick: float) -> 
 
 func tick(dt: float) -> void:
 	_sound -= dt
+	_again -= dt
 	if visible or _changed:
 		_age += dt
 		_wipe(dt)
@@ -119,9 +171,47 @@ func tick(dt: float) -> void:
 	if _changed:
 		_changed = false
 		_show()
+	_blur(dt)
 
 
-## Slowly down, and spit dries.
+## How dry the spit is. Fresh spit on top makes all of it wet again.
+func dried() -> float:
+	return clampf(_age / DRIES, 0.0, 1.0)
+
+
+## Whatever is behind the spit, out of focus. The headset can't blur its own picture, that
+## costs far too much, so a second, tiny one is taken now and then and stretched.
+func _blur(dt: float) -> void:
+	var smeared := visible and _spit_most > 0.02
+	_mat.set_shader_parameter("dry", dried())
+	if not smeared:
+		_look_in = 0.0
+		return
+	_look_in -= dt
+	if _look_in > 0.0 or player == null:
+		return
+	_look_in = BLUR_EVERY
+	if _view == null:
+		_view = SubViewport.new()
+		_view.size = BLUR
+		_view.positional_shadow_atlas_size = 0
+		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(_view)
+		_view.add_child(_eye)
+		_eye.fov = BLUR_WIDE
+		_eye.near = 0.05
+		_eye.cull_mask = 0xFFFFF & ~HIDDEN
+		_eye.current = true
+		_mat.set_shader_parameter("behind", _view.get_texture())
+		var up := tan(deg_to_rad(BLUR_WIDE / 2.0))
+		_mat.set_shader_parameter("behind_wide", Vector2(up * BLUR.x / BLUR.y, up))
+	_eye.far = player.camera.far
+	_eye.global_transform = player.camera.global_transform
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_mat.set_shader_parameter("behind_turn", _eye.global_basis.inverse())
+
+
+## Slowly down.
 func _drip(dt: float) -> void:
 	_run += dt * RUNS
 	if _run < 1.0:
@@ -133,8 +223,13 @@ func _drip(dt: float) -> void:
 			if _snot[i - WIDE] > 0.55 and _snot[i] < _snot[i - WIDE]:
 				_snot[i] = lerpf(_snot[i], _snot[i - WIDE], 0.35)
 				_snot[i - WIDE] *= 0.97
-	for i in _spit.size():
-		_spit[i] = maxf(0.0, _spit[i] - 1.0 / RUNS / DRIES)
+	if dried() < 0.4:
+		for y in range(HIGH - 1, 0, -1):
+			for x in WIDE:
+				var i := y * WIDE + x
+				if _spit[i - WIDE] > 0.82 and _spit[i] < _spit[i - WIDE]:
+					_spit[i] = lerpf(_spit[i], _spit[i - WIDE], 0.3)
+					_spit[i - WIDE] *= 0.985
 	_changed = true
 
 
@@ -164,6 +259,7 @@ func stroke(at: Vector2, way: Vector2, size: float, strength: float) -> bool:
 	var gone := 0.0
 	var ahead := way.normalized() * size * 1.1
 	var push := [_cell(at + ahead), 0.0]
+	var spit_strength := strength * lerpf(1.0, CRUST, dried())
 	for y in HIGH:
 		for x in WIDE:
 			var here := Vector2((x + 0.5) / WIDE * 2.0 - 1.0, 1.0 - (y + 0.5) / HIGH * 2.0) * SPAN
@@ -176,8 +272,12 @@ func stroke(at: Vector2, way: Vector2, size: float, strength: float) -> bool:
 				var off := (_snot[i] - FILM) * bite
 				_snot[i] -= off
 				gone += off
-			_spit[i] *= 1.0 - bite
-			gone += _spit[i] * bite
+			if _spit[i] > 0.0:
+				var off := _spit[i] * minf(1.0, spit_strength * smoothstep(1.0, 0.4, far))
+				_spit[i] -= off
+				if _spit[i] < 0.08:
+					_spit[i] = 0.0
+				gone += off
 	if gone < 0.02:
 		return false
 	# Some of it is only pushed along.
@@ -198,9 +298,11 @@ func _cell(at: Vector2) -> Vector2i:
 
 func _show() -> void:
 	var most := 0.0
+	_spit_most = 0.0
 	var data := PackedByteArray()
 	data.resize(_snot.size() * 2)
 	for i in _snot.size():
+		_spit_most = maxf(_spit_most, _spit[i])
 		most = maxf(most, maxf(_snot[i], _spit[i]))
 		data[i * 2] = int(clampf(_snot[i], 0.0, 1.0) * 255.0)
 		data[i * 2 + 1] = int(clampf(_spit[i], 0.0, 1.0) * 255.0)
