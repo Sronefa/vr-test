@@ -29,6 +29,7 @@ const AGAIN := ["Wait. I'm not done with you.", "Hmm. One more thing.", "You kno
 const UNDER := ["Let me put you down for a second. Right... there.", "Down you go. I want to see something."]
 const WELCOME := [[1.5, "This is your room now, little one."], [5.0, "I painted you a door! Isn't it cute?"], [8.5, "Be good, or it's the jar~"]]
 const UP := 4.5  # seconds from the floor to her face
+const DRAG := 6.0  # layout units a second, out from under something
 const HOVER := 5.0  # seconds her sole hangs over you
 const RUB := 7.0
 
@@ -43,6 +44,7 @@ var _game: Node3D
 var _done: Array[String] = []
 var _spot := Vector3.ZERO  # where she stands to pick you up, or to put you in
 var _from := Vector3.ZERO
+var _open := Vector3.ZERO  # where nothing is above you any more
 var _crouch_from := 0.0
 var _hand := Vector3.ZERO
 var _way := 0.0  # how far there was to walk
@@ -88,6 +90,8 @@ func begin(woke: bool) -> void:
 	_f._path.clear()
 	_f._set_state(Friend.State.IDLE)
 	_hand = _f.body.hand_rest()
+	# From under the furniture she drags you out first, so she needs room in front of it.
+	at = _game.kitchen.way_out(at)
 	var gap := _f._flat(at).length() / Kitchen.K
 	if at.y >= LOW * Kitchen.K or gap > 5.5 and gap < 13.0:
 		_spot = _f.body.ground
@@ -147,6 +151,7 @@ func arrive() -> void:
 func _go(to: Step) -> void:
 	step = to
 	time = 0.0
+	_open = _game.kitchen.way_out(_p.global_position)
 	_from = _p.global_position
 	_crouch_from = _f.body.crouch
 
@@ -160,7 +165,8 @@ func _beside(at: Vector3) -> Vector3:
 	var best := Vector3.INF
 	for i in 24:
 		var p := at * Vector3(1, 0, 1) + Vector3(0, 0, APART * Kitchen.K).rotated(Vector3.UP, i * TAU / 24.0)
-		if _game.kitchen.can_stand(p) and p.distance_to(_f.body.ground) < best.distance_to(_f.body.ground):
+		if _game.kitchen.can_stand(p) and Kitchen._between_walls(p) == Kitchen._between_walls(at) \
+				and p.distance_to(_f.body.ground) < best.distance_to(_f.body.ground):
 			best = p
 	if best == Vector3.INF:
 		var free: Vector2i = _game.kitchen._nearest_free(at)
@@ -215,21 +221,28 @@ func _close(before: float) -> void:
 
 ## Up along the front of her, first clear of her knees and then in to her face.
 func _lift(dt: float) -> void:
-	var t := smoothstep(0.0, 1.0, time / UP)
+	var drag := minf(3.0, _from.distance_to(_open) / (DRAG * Kitchen.K))
+	if time < drag:
+		_p.global_position = _from.lerp(_open, smoothstep(0.0, 1.0, time / drag))
+		_f.body.look_at_point = _p.head()
+		_hold_hand(0.0)
+		return
+	var since := time - drag
+	var t := smoothstep(0.0, 1.0, since / UP)
 	_f.body.crouch = _crouch_from * (1.0 - t)
 	_f._crouch_goal = _f.body.crouch
 	if t < 1.0:
 		_eyes = _f.body.eye().y
 	var to := _carried()
-	var out := _p_ahead(_from)
+	var out := _p_ahead(_open)
 	var at := _f.body.ground + _forward() * lerpf(out, AHEAD * Kitchen.K, smoothstep(0.45, 1.0, t))
-	var aside := (_from - _f.body.ground).dot(_right()) * (1.0 - t)
+	var aside := (_open - _f.body.ground).dot(_right()) * (1.0 - t)
 	at += _right() * aside
-	at.y = lerpf(_from.y, to.y, t)
+	at.y = lerpf(_open.y, to.y, t)
 	_p.global_position = at
 	_f.body.look_at_point = _p.head()
 	_hold_hand(smoothstep(0.0, 0.35, t))
-	if time > UP and _p.global_position.distance_to(to) < 0.5 * Kitchen.K or time > UP + 1.0:
+	if since > UP and _p.global_position.distance_to(to) < 0.5 * Kitchen.K or since > UP + 1.0:
 		_set_off()
 
 
@@ -547,7 +560,12 @@ func _p_ahead(at: Vector3) -> float:
 
 ## In front of her chin. Follows her smoothly, not step by step.
 func _carried() -> Vector3:
-	return _f.body.ground * Vector3(1, 0, 1) + _forward() * AHEAD * Kitchen.K + Vector3(0, _eyes - 2.4 * Kitchen.K, 0)
+	var chest := _f.body.ground * Vector3(1, 0, 1) + Vector3(0, _eyes - 2.4 * Kitchen.K, 0)
+	# In a corner she holds you closer, or your head would be in the wall.
+	var ray := PhysicsRayQueryParameters3D.create(chest, chest + _forward() * (AHEAD + 1.2) * Kitchen.K, Layers.WORLD)
+	var hit: Dictionary = _game.get_world_3d().direct_space_state.intersect_ray(ray)
+	var ahead := AHEAD if hit.is_empty() else clampf(chest.distance_to(hit.position) / Kitchen.K - 1.2, 2.6, AHEAD)
+	return chest + _forward() * ahead * Kitchen.K
 
 
 ## Her palm under you and her fingers around you. `share` below 1 is on the way there.
