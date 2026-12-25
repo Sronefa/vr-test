@@ -46,6 +46,7 @@ var soundscape := Soundscape.new()
 var kitchen := Kitchen.new()
 var player := Player.new()
 var pause := Pause.new()
+var tremor := Tremor.new()
 var friend := Friend.new()
 var survived := 0.0
 var day := 1
@@ -93,6 +94,7 @@ func _ready() -> void:
 		Character.outfit = settings.get_value("player", "outfit", "")
 		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
 		_frames.visible = settings.get_value("graphics", "frame_counter", false)
+		Hand.vibration = clampi(settings.get_value("player", "vibration", Hand.vibration), 0, Hand.LEVELS.size() - 1)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
@@ -244,6 +246,12 @@ func set_shadows(level: int) -> void:
 	_remember("graphics", "shadows", HouseLight.shadows)
 
 
+## How strongly the controllers shake: one of Hand.LEVELS.
+func set_vibration(level: int) -> void:
+	Hand.vibration = level
+	_remember("player", "vibration", level)
+
+
 func show_frames(yes: bool) -> void:
 	_frames.visible = yes
 	_remember("graphics", "frame_counter", yes)
@@ -342,6 +350,7 @@ func hint(text: String, time := 3.0) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	tremor.tick(player, dt)
 	match phase:
 		Phase.MENU:
 			_check_menu()
@@ -409,12 +418,29 @@ func _process(dt: float) -> void:
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.listen(player.head())
+	sfx.wrap(around_you())
 	soundscape.tick(dt, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 	if phase == Phase.PLAYING:
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
+
+
+## What is between your ears and the rest of the house: one of Sfx.AROUND, or "".
+func around_you() -> String:
+	if phase not in [Phase.PLAYING, Phase.KEPT, Phase.ENDING]:
+		return ""
+	if player.wrapped_in != "":
+		return player.wrapped_in
+	if player.held:
+		return "hand"
+	if captivity != null and captivity.place == "jar":
+		return "jar"
+	if kitchen.laundry.visible and Bathroom.in_basket(player.head()):
+		return "laundry"
+	var inside: String = kitchen.smells.at(player.global_position).inside
+	return inside if inside != "sock" or kitchen.smells.sock_open else ""
 
 
 func _confirm_pressed() -> bool:
@@ -862,11 +888,9 @@ func _set_daylight() -> void:
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
-	var d := pos.distance_to(player.global_position)
-	var shake := weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0)
-	for h in player.hands:
-		h.buzz(shake * shake, 0.12)
-	player.rest.shaken(shake)
+	if phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead:
+		tremor.step(player, pos, weight)
+	player.rest.shaken(weight * clampf(1.0 - pos.distance_to(player.global_position) / (44.0 * Kitchen.K), 0.0, 1.0))
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))
@@ -1137,6 +1161,7 @@ func _keep_record() -> void:
 
 
 func _quieten() -> void:
+	tremor.stop()
 	friend.enabled = false
 	player.fx.clear()
 	player.goo.clean()
@@ -1194,7 +1219,7 @@ func _build_menu() -> void:
 	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var worn := Character.wearing()
 	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
-	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height,\nshadows", 8)
+	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height, shadows,\nvibration", 8)
 	_options_button.position.z = Kitchen.HOME.z + 0.84
 	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"
