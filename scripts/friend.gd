@@ -1263,6 +1263,9 @@ func _clean(dt: float) -> void:
 	body.reach_point = stretched
 	body.look_at_point = stretched
 	if not left.is_empty() and (_hand.distance_to(goal) < 1.0 or stretched.distance_to(_hand) > 3.0):
+		for tiny: Item in get_tree().get_nodes_in_group("tiny"):
+			if tiny.holder == null and tiny.global_position.distance_to(left[0].global_position) < 2.5:
+				tiny.queue_free()
 		left[0].queue_free()
 		crumbs.erase(left[0])
 		sfx.play("slap", stretched, -4.0, 0.7)

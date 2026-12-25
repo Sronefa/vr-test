@@ -1,5 +1,5 @@
 extends "res://tools/shots.gd"
-## Pictures of the food scraps on the kitchen floor: tools/scrap_shots.gd -- FOLDER [close] [scene]
+## Pictures of the food scraps on the kitchen floor: tools/scrap_shots.gd -- FOLDER [close] [family] [scene] [played]
 
 const NAMES := ["bread", "toast", "cornflake", "rice", "cheese", "crisp", "biscuit", "chocolate",
 	"pepperoni", "spaghetti", "lettuce", "grape", "mouldy", "chewed", "trodden", "grime"]
@@ -52,6 +52,8 @@ func _run() -> void:
 			clear()
 	if "family" in args:
 		await family(spot)
+	if "played" in args:
+		await played(spot)
 	if "scene" in args:
 		await scene(spot)
 	quit()
@@ -176,3 +178,20 @@ func wait(seconds: float) -> void:
 	RenderingServer.render_loop_enabled = false
 	await super(seconds)
 	RenderingServer.render_loop_enabled = true
+
+
+## As they lie in the game: real items, that fell and scattered by themselves.
+func played(spot: Vector3) -> void:
+	var pl: Player = game.player
+	pl.global_position = spot + Vector3(2.0, 0, 1.0)
+	var i := 0
+	for kind: String in ["crumb", "stale", "cheese", "biscuit", "chocolate", "leftover", "solecrumb", "grime", "grape", "crumb", "crumb", "biscuit"]:
+		var item: Item = game._add_item(kind, spot + Vector3((i % 4 - 1.5) * 1.3, 0.5, (i / 4 - 1) * 1.2))
+		game._scatter(item, 4)
+		i += 1
+	await wait(3.0)
+	await shot("p1_items", spot + Vector3(0.2, 2.6, 3.6), spot)
+	await shot("p2_close", spot + Vector3(-1.6, 0.9, 0.6), spot + Vector3(-1.2, 0, -0.9))
+	game.clock = 0.85 * Needs.DAY
+	await wait(0.5)
+	await shot("p3_evening", spot + Vector3(0.2, 2.6, 3.6), spot)
