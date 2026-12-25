@@ -254,12 +254,71 @@ def snore():
     return x + wind(3.9, [(0, 0), (2.0, 0), (2.4, 0.7), (3.8, 0), (3.9, 0)], 250, 1700)
 
 
+def bubbles(seconds, per_second, low, high):
+    """Slime: bubbles that close with a small rising chirp, the big ones lower and louder."""
+    x = np.zeros(int((seconds + 0.15) * RATE))
+    for _ in range(int(per_second * seconds)):
+        f = low * (high / low) ** rng.random()
+        t = span(min(0.12, 14 / f))
+        blip = np.sin(TAU * np.cumsum(f * (1 + 0.9 * t / t[-1])) / RATE) * np.exp(-5 * t / t[-1]) * np.clip(t * 900, 0, 1)
+        onto(x, blip, rng.random() * seconds, rng.uniform(0.3, 1) * (low / f) ** 0.4)
+    return x[:int(seconds * RATE)]
+
+
+def smear(seconds, low, high, grip):
+    """Something wet dragged along: it sticks and lets go `grip` times a second."""
+    jerk = band(rng.normal(0, 1, int(seconds * RATE)), None, grip, 1)
+    jerk = np.clip(0.45 + 0.4 * jerk / jerk.std(), 0, 1.5)
+    return band(hiss(seconds), low, high) * jerk
+
+
+def splat():
+    t = span(0.42)
+    x = band(hiss(0.42), 120, 1400) * np.exp(-20 * t) * 3 + glide(0.42, 280, 110, 14) * np.exp(-17 * t) * 0.35
+    onto(x, bubbles(0.32, 70, 260, 1500) * np.exp(-7 * span(0.32)), 0.04, 0.8)
+    return x
+
+
+def wipe():
+    curve = swell(0.36, [(0, 0), (0.07, 1), (0.24, 0.7), (0.36, 0)])
+    return (smear(0.36, 300, 2600, 28) + 0.35 * bubbles(0.36, 60, 400, 1800)) * curve
+
+
+def lick():
+    curve = swell(1.25, [(0, 0), (0.2, 0.8), (0.75, 1), (1.1, 0.5), (1.25, 0)])
+    x = (smear(1.25, 130, 1100, 14) * 1.3 + 0.4 * smear(1.25, 900, 3000, 30) + 0.45 * bubbles(1.25, 45, 180, 1100)) * curve
+    return onto(x, bubbles(0.12, 90, 300, 900), 1.08, 0.7)  # and it comes off you
+
+
+def gulp():
+    x = np.zeros(int(0.95 * RATE))
+    t = span(0.3)
+    onto(x, bubbles(0.3, 40, 150, 600), 0.0, 0.4)
+    onto(x, np.tanh(2.5 * glide(0.3, 110, 260, 7) * np.sin(np.pi * t / 0.3) ** 2), 0.18)
+    t = span(0.5)
+    onto(x, np.tanh(3 * glide(0.5, 210, 70, 11) * np.exp(-8 * t) * np.clip(t * 60, 0, 1)), 0.42)
+    onto(x, smear(0.45, 100, 700, 16) * swell(0.45, [(0, 0), (0.1, 1), (0.45, 0)]), 0.44, 0.9)
+    return band(x, None, 1300)
+
+
+def squelch():
+    curve = swell(0.62, [(0, 0), (0.1, 1), (0.24, 0.35), (0.38, 0.9), (0.62, 0)])
+    return band((smear(0.62, 110, 900, 18) + 0.6 * bubbles(0.62, 65, 170, 900)) * curve, None, 1800)
+
+
 def sneeze():
-    x = wind(1.25, [(0, 0), (0.25, 0.6), (0.3, 0), (1.25, 0)], 700, 4000)
-    t = span(0.85)
-    burst = band(hiss(0.85), 350, 7000) * np.exp(-6 * t) * np.clip(t * 90, 0, 1) * 1.8
-    burst += signal.sawtooth(TAU * np.cumsum(180 + 220 * np.exp(-9 * t)) / RATE) * np.exp(-10 * t) * 0.6
-    return onto(x, burst, 0.36)
+    """Three quick breaths in, the blast, and then it rains."""
+    x = np.zeros(int(1.9 * RATE))
+    onto(x, wind(0.5, [(0, 0), (0.12, 0.4), (0.18, 0.15), (0.42, 1), (0.5, 0)], 500, 3500), 0.0, 0.6)
+    t = span(0.9)
+    burst = band(hiss(0.9), 180, 5500) * np.exp(-5.5 * t) * np.clip(t * 90, 0, 1) * 1.9
+    burst += band(signal.sawtooth(TAU * np.cumsum(120 + 170 * np.exp(-9 * t)) / RATE), None, 1500) * np.exp(-9 * t) * 0.8
+    burst += glide(0.9, 160, 55, 10) * np.exp(-7 * t) * 0.8
+    onto(x, burst * (1 + 0.5 * np.sign(np.sin(TAU * 27 * t)) * np.exp(-6 * t)), 0.52)
+    onto(x, bubbles(1.0, 110, 350, 2800) * np.exp(-2.6 * span(1.0)), 0.72, 0.5)
+    for at in [0.95, 1.12, 1.2, 1.41, 1.6]:
+        onto(x, splat(), at, rng.uniform(0.1, 0.25))
+    return x
 
 
 def burp():
@@ -422,9 +481,14 @@ def heart():
 
 
 def puff():
-    """Your own breath, close to your ears."""
-    x = wind(2.4, [(0, 0), (0.5, 0.8), (1.0, 0), (2.4, 0)], 900, 5000)
-    return x + wind(2.4, [(0, 0), (1.15, 0), (1.45, 1), (2.25, 0), (2.4, 0)], 400, 3000)
+    """Citlali's own breath, close to your ears: light, high and airy, without a voice in it."""
+    def mouth(points, colours):
+        air = hiss(2.1)
+        x = sum(g * band(air, f / w, f * w) for f, w, g in colours)
+        return band(x, 850, 9000, 4) * swell(2.1, points)
+    # A small mouth and throat ring higher, so nothing is left below about 900 Hz.
+    x = mouth([(0, 0), (0.45, 0.6), (0.8, 0), (2.1, 0)], [(2700, 1.35, 1.0), (4800, 1.3, 0.8)])
+    return x + mouth([(0, 0), (0.95, 0), (1.15, 1), (1.45, 0.45), (1.9, 0), (2.1, 0)], [(1250, 1.25, 0.6), (2300, 1.3, 1.0), (3900, 1.3, 0.5)])
 
 
 def crack():
@@ -486,6 +550,8 @@ SOUNDS = {
     "hum_a": (lambda: hum(HUM_A, 0.46), BED, -18, 0), "hum_b": (lambda: hum(HUM_B, 0.52), BED, -18, 0),
     "hum_c": (lambda: hum(HUM_C, 0.5), BED, -18, 0),
     "snore": (snore, HIT, -3, 1), "sneeze": (sneeze, HIT, -1, 1), "burp": (burp, HIT, -3, 1),
+    "splat": (splat, HIT, -3, 2), "wipe": (wipe, HIT, -7, 2), "lick": (lick, HIT, -4, 2),
+    "gulp": (gulp, HIT, -3, 1), "squelch": (squelch, HIT, -5, 2),
     "munch": (munch, HIT, -4, 2), "joint": (joint, HIT, -8, 1), "cloth": (lambda: cloth(0.9, 250, 3000), HIT, -6, 2),
     "rustle": (lambda: cloth(0.45, 700, 6000), HIT, -7, 2),
     "door_open": (hinge, HIT, -3, 1), "door_shut": (door_shut, HIT, -1, 1),
@@ -495,7 +561,7 @@ SOUNDS = {
     "air_bedroom": (lambda: air(50, 260, -5), BED, -32, 0), "air_hall": (lambda: air(70, 380, -5), BED, -30, 0),
     "air_living": (lambda: air(50, 420, -5), BED, -31, 0),
     "motor": (motor, BED, -14, 0), "fan": (fan, BED, -19, 0), "tune": (record, BED, -16, 0),
-    "heart": (heart, HIT, -3, 0), "breath": (puff, HIT, -6, 0),
+    "heart": (heart, HIT, -3, 0), "breath": (puff, BED, -34, 0),
     "thud": (thud, HIT, -1, 2), "crack": (crack, HIT, -1, 2), "slap": (slap, HIT, -2, 3),
     "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
     "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
