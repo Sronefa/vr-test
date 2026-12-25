@@ -153,6 +153,7 @@ func _ready() -> void:
 	_paint_floor(tiles, Rect2(41, -14, 43, 44))
 	_paint_floor(bedroom.floor_paint, Bedroom.AREA, Vector2(-34, 35))
 	add_child(dollhouse)
+	dollhouse.loft.soften(cloth)
 	dollhouse.visible = false
 	house_to("kitchen")
 	_build_grid()
