@@ -246,6 +246,12 @@ func _check_hands() -> void:
 	h.drop(Vector3.ZERO).queue_free()
 	await wait(0.1)
 	check(not h.kept and not h.gripping, "an empty hand opens again")
+	pl.carry.give_bag()
+	var packed: Item = game._add_item("crumb", pl.head())
+	pl.carry.put(packed, pl.carry.slots[Carry.BELT])
+	await wait(1.0)
+	check(not packed.visible, "what is in your bag doesn't stick out of it")
+	pl.carry.clear()
 	pl.in_water = true
 	game._on_captured()
 	game.captivity.trip.arrive()

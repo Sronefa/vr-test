@@ -1058,7 +1058,8 @@ func show_around(p: Vector3) -> void:
 	if changed or _since_items <= 0:
 		_since_items = 20
 		for item: Item in get_tree().get_nodes_in_group("items"):
-			item.visible = item.holder != null or shows(item.global_position)
+			if not item.stowed:  # what is in your bag stays out of sight
+				item.visible = item.holder != null or shows(item.global_position)
 
 
 ## Whether the room around `p` is drawn at the moment.
