@@ -425,7 +425,15 @@ func curl(group: String, amount: float) -> void:
 		return
 	_curled[group] = amount
 	for c: Array in _curls[group]:
-		skeleton.set_bone_pose_rotation(c[0], Quaternion(c[1], amount) * (c[2] as Quaternion))
+		skeleton.set_bone_pose_rotation(c[0], _bent(c, amount))
+
+
+## Toes pull up from where they start. The joints further out only bend down, and hang a
+## little while the first one is up.
+func _bent(c: Array, amount: float) -> Quaternion:
+	if amount < 0.0 and bones.has("leftToes") and skeleton.get_bone_parent(c[0]) not in [bones.leftToes, bones.get("rightToes", -1)]:
+		amount *= -0.3
+	return Quaternion(c[1], amount) * (c[2] as Quaternion)
 
 
 ## How a bare foot gives under weight: a little lower and a little wider. People's feet get about
@@ -458,7 +466,7 @@ func press(i: int, weight: float) -> void:
 		for c: Array in _curls.get(side + "Foot", []):
 			if c[0] == toe:
 				c[2] = fan * rest.basis.get_rotation_quaternion()
-				skeleton.set_bone_pose_rotation(toe, Quaternion(c[1], _curled.get(side + "Foot", 0.0)) * (c[2] as Quaternion))
+				skeleton.set_bone_pose_rotation(toe, _bent(c, _curled.get(side + "Foot", 0.0)))
 
 
 func curled(group: String) -> float:
@@ -642,6 +650,20 @@ func _apart(a: String, b: String) -> float:
 	return (_rest[a].origin as Vector3).distance_to(_rest[b].origin)
 
 
+## Which way a toe points, along the floor. Feet stand turned out a little, and a toe that
+## bends across its own length twists to the side.
+func _toe_way(bone: int) -> Vector3:
+	var at := (_to_rig * skeleton.get_bone_global_rest(bone)).origin
+	var kids := skeleton.get_bone_children(bone)
+	var to := Vector3.ZERO
+	if not kids.is_empty():
+		to = (_to_rig * skeleton.get_bone_global_rest(kids[0])).origin - at
+	else:
+		to = at - (_to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_parent(bone))).origin
+	to.y = 0.0
+	return to.normalized() if to.length() > 0.01 else Vector3.FORWARD
+
+
 ## Every joint below a hand, or below the toes, closes toward the palm or the sole.
 func _find_curls() -> void:
 	for i in skeleton.get_bone_count():
@@ -657,7 +679,7 @@ func _find_curls() -> void:
 			# The first joint of a foot is the ball of the foot, which stays flat.
 			if up < 0 or (depth < 2 and "Foot" in group):
 				continue
-			var ahead := Vector3.FORWARD if "Foot" in group else (Vector3.LEFT if group == "leftHand" else Vector3.RIGHT)
+			var ahead := _toe_way(i) if "Foot" in group else (Vector3.LEFT if group == "leftHand" else Vector3.RIGHT)
 			var above := _to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_parent(i))
 			var axis := (above.basis.orthonormalized().inverse() * ahead.cross(Vector3.DOWN)).normalized()
 			if not _curls.has(group):
