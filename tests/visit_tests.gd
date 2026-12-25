@@ -164,7 +164,7 @@ func _check_goo() -> void:
 	for i in 72 * 9:
 		h.position = pl.camera.position + pl.camera.basis * Vector3(0.2 * sin(i * 0.12), 0.16 * sin(i * 0.017), -0.13)
 		await physics_frame
-	check(goo.covered() < 0.12 and goo.wiped > 0.2, "wiping with your hand clears it (%.2f left)" % goo.covered())
+	check(goo.covered() < 0.12 and goo.wiped > full * 0.6, "wiping with your hand clears it (%.2f left)" % goo.covered())
 	check(goo.visible, "but for a thin film")
 	goo.rinse(1.0)
 	h.position = Vector3(0.3, 1.0, -0.3)

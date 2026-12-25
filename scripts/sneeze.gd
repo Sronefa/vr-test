@@ -11,6 +11,7 @@ const FALL := 9.0  # metres per second squared; slow, because it all is so big
 const STAYS := 14.0
 
 var hits := 0
+var through: Array[RID] = []  # walls that only stop you, like the one in your window
 var _game: Node3D
 var _p: Player
 var _f: Friend
@@ -79,8 +80,8 @@ func hang(length: float) -> void:
 	_long = length
 
 
-## Out with it, toward `at`.
-func burst(at: Vector3) -> void:
+## Out with it, toward `at`. `spread` is how wide it sprays.
+func burst(at: Vector3, spread := 1.0) -> void:
 	_since = 0.0
 	_long = 0.0
 	hits = 0
@@ -102,7 +103,7 @@ func burst(at: Vector3) -> void:
 		var a := randf() * TAU
 		_at.append(from)
 		_on.append(Vector3.UP)
-		_speed.append((_out + (side * cos(a) + up * sin(a)) * wide + Vector3(0, 0.08, 0)).normalized() * randf_range(13.0, 24.0) * (1.0 if big else 1.25))
+		_speed.append((_out + (side * cos(a) + up * sin(a)) * wide * spread + Vector3(0, 0.08, 0)).normalized() * randf_range(13.0, 24.0) * (1.0 if big else 1.25))
 		_size[i] = randf_range(0.09, 0.2) if big else randf_range(0.015, 0.06)
 		_late[i] = randf_range(0.0, 0.18) if big else 0.9 * pow(randf(), 2.0)
 	for i in MIST:
@@ -203,7 +204,7 @@ func _fly(dt: float) -> void:
 			hits += 1
 			_rests[i] = 2
 			continue
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(_at[i], to, Layers.WORLD))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(_at[i], to, Layers.WORLD, through))
 		if not hit.is_empty():
 			_rests[i] = 1
 			_on[i] = hit.normal

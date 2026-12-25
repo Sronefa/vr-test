@@ -8,7 +8,7 @@ const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress"
 const SITTING := ["scrub", "lick", "tease"]
 const ON_THE_FLOOR := ["crush", "wipe", "music", "redlight", "flypaper", "leash"]
 const BOXES := ["ice", "shaker"]
-const MOVES := ["jar", "shoe"]
+const MOVES := ["jar", "shoe", "attic"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
@@ -46,7 +46,7 @@ func begin(act: String) -> void:
 		if what == "leash":
 			steps.append(["close up"])
 	elif what in MOVES:
-		_put_away("jar" if what == "jar" else "boot")
+		_put_away({"jar": "jar", "shoe": "boot", "attic": "attic"}[what])
 		_next()
 		return
 	elif what not in IN_HAND:
@@ -116,6 +116,7 @@ func _out_of(place: String) -> void:
 	match place:
 		"dollhouse": steps.append_array([["window out"]])
 		"jar": steps.append_array([["top out"], ["no jar"]])
+		"attic": steps.append_array([["roof out"], ["roof on"]])
 		_: steps.append_array([["pull out", place], ["close"], ["lift"]])
 
 
@@ -127,6 +128,8 @@ func _put_away(where: String) -> void:
 			steps.append_array([["walk", pose.at, 0.0], ["window in"], ["settle"]])
 		"jar":
 			steps.append_array([["walk", pose.at, 0.0], ["jar"], ["top in"], ["settle"]])
+		"attic":
+			steps.append_array([["walk", pose.at, 0.0], ["roof in"], ["roof on"], ["settle"]])
 		_:
 			var at := _mouth(where)
 			steps.append_array([["walk to", at], ["down", at], ["push in", where], ["settle"]])
@@ -159,7 +162,7 @@ func _next() -> void:
 		"beside":
 			_spot = _f.body.ground if _f._flat(_p.global_position).length() > 5.5 * Kitchen.K and _f._flat(_p.global_position).length() < 10.0 * Kitchen.K \
 				else _beside(_p.global_position)
-		"window out", "top out":
+		"window out", "top out", "roof out":
 			_chest = _chest_now()
 			take_hold()
 		"act":
@@ -190,6 +193,15 @@ func _run_step(now: Array, dt: float) -> bool:
 			return window(dt, true, 3.0, 2.2)
 		"top out": return over_the_top(dt, false)
 		"top in": return over_the_top(dt, true)
+		"roof out", "roof in":
+			if _game.kitchen.dollhouse.roof.visible:
+				_game.kitchen.dollhouse.roof.visible = false
+				_game.sfx.play("creak", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 4.0, 0.8)
+			return over_the_top(dt, now[0] == "roof in", 3.0, 2.2, Dollhouse.ATTIC)
+		"roof on":
+			_game.kitchen.dollhouse.roof.visible = true
+			_game.sfx.play("thud", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 0.0, 1.4)
+			return true
 		"no jar":
 			_c.build("dollhouse")
 			set_bars(1.0)

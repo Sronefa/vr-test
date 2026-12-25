@@ -513,6 +513,53 @@ def bell():
     return struck(1.1, [(2350, 5, 1), (2362, 5.5, 0.7), (3710, 7, 0.6), (5200, 10, 0.35), (6900, 16, 0.2)]) * np.clip(span(1.1) * 900, 0, 1)
 
 
+def clang():
+    """A toy pan."""
+    return struck(0.9, [(610, 7, 1), (1480, 9, 0.7), (2630, 13, 0.5), (4100, 22, 0.3)]) + band(hiss(0.9), 900, 6000) * np.exp(-70 * span(0.9))
+
+
+# What comes out of a loudspeaker as small as a crumb.
+JINGLE = "c5:.5 e5:.5 g5:.5 e5:.5 a5:.5 g5:.5 e5:1 d5:.5 f5:.5 a5:.5 f5:.5 g5:.5 e5:.5 c5:1 c5:.5 e5:.5 g5:.5 c6:.5 b5:.5 g5:.5 e5:.5 g5:.5 f5:.5 d5:.5 b4:.5 d5:.5 c5:1 -:1"
+
+
+def small(x):
+    return band(np.tanh(x * 1.6), 450, 3200)
+
+
+def tv_tune():
+    notes = tune_of(JINGLE)
+    x = np.zeros(int(sum(b for _, b in notes) * 0.3 * RATE))
+    at = 0.0
+    for tone, beats in notes:
+        if tone:
+            t = span(beats * 0.3)
+            onto(x, (signal.square(TAU * tone * t, 0.3) + 0.5 * signal.square(TAU * tone / 2 * t)) * np.exp(-5 * t) * np.clip(t * 200, 0, 1), at)
+        at += beats * 0.3
+    return small(x)
+
+
+def tv_talk():
+    """Somebody talks, and it is no language at all."""
+    x = np.zeros(int(6.0 * RATE))
+    at = 0.1
+    while at < 5.6:
+        long = rng.uniform(0.09, 0.2)
+        t = span(long)
+        tone = signal.sawtooth(TAU * rng.uniform(170, 250) * t * (1 - 0.3 * t))
+        mouth = rng.uniform(400, 1000)
+        onto(x, (band(tone, mouth * 0.8, mouth * 1.25) + 0.6 * band(tone, mouth * 2.2, mouth * 2.9)) * np.sin(np.pi * t / long), at)
+        at += long + (rng.uniform(0.25, 0.45) if rng.random() < 0.16 else 0.02)
+    return small(x * 2)
+
+
+def hypno():
+    """Round and round and down."""
+    t = span(5.0)
+    wave_ = 1 + 0.06 * np.sin(TAU * 0.9 * t)
+    x = sum(np.sin(TAU * np.cumsum(f * wave_ * (1 - 0.05 * t)) / RATE) for f in (110, 164.8, 220, 331))
+    return band(x, 60, 2500) * swell(5.0, [(0, 0), (0.4, 1), (3.5, 0.8), (5.0, 0)])
+
+
 def zap():
     t = span(0.7)
     gate = band((rng.random(len(t) // 240 + 1).repeat(240)[:len(t)] < 0.6).astype(float), None, 400, 1)
@@ -564,6 +611,9 @@ SOUNDS = {
     "heart": (heart, HIT, -3, 0), "breath": (puff, BED, -34, 0),
     "thud": (thud, HIT, -1, 2), "crack": (crack, HIT, -1, 2), "slap": (slap, HIT, -2, 3),
     "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
+    "clang": (clang, HIT, -4, 1), "tv_tune": (tv_tune, BED, -20, 0), "tv_talk": (tv_talk, BED, -21, 0),
+    "tv_hiss": (lambda: air(700, 6000, -1), BED, -25, 0),
+    "hypno": (hypno, HIT, -6, 1),
     "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
     "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
 }

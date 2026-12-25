@@ -19,7 +19,8 @@ void vertex() {
 	int room = k_room(place);
 	if (!as_shadow && room >= 0) {
 		vec4 seen;
-		dim = min(k_soft(room, place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
+		vec3 in_doll;
+		dim = min(k_doll(place, vec3(0.0, 1.0, 0.0), in_doll) ? in_doll : k_soft(room, place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
 	}
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float away = -seen.z;

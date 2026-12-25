@@ -20,8 +20,16 @@ const GIVES := {
 	"leftover": {"food": 20.0},
 	"solecrumb": {"food": 18.0},
 	"saliva": {"water": 30.0},
+	"real_apple": {"food": 28.0, "water": 8.0},
+	"foul_apple": {"food": 20.0, "water": 8.0},
+	"real_cheese": {"food": 40.0},
+	"foul_cheese": {"food": 32.0},
+	"real_cake": {"food": 35.0},
+	"foul_cake": {"food": 27.0},
+	"real_egg": {"food": 30.0},
+	"foul_egg": {"food": 22.0},
 }
-const RISK := {"stale": 0.5, "solecrumb": 0.3}  # chance of food poisoning
+const RISK := {"stale": 0.5, "solecrumb": 0.3, "foul_apple": 0.3, "foul_cheese": 0.3, "foul_cake": 0.3, "foul_egg": 0.3}  # chance of food poisoning
 
 var level := {"food": 80.0, "water": 70.0, "energy": 100.0}
 var sick := 0.0  # seconds of food poisoning left

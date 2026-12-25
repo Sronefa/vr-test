@@ -313,7 +313,13 @@ func start(mode: Friend.Mode) -> void:
 	_groceries = false
 	kitchen.laundry.visible = true
 	kitchen.phone.reset("%04d" % (randi() % 10000))
-	window_pose()
+	for where: String in Kitchen.HOUSE_SPOTS:
+		Kitchen.house_at = where
+		window_pose()
+	kitchen.house_to("kitchen")
+	kitchen.dollhouse.console = Console.HIDDEN
+	kitchen.dollhouse.gamepad = Console.HIDDEN
+	kitchen.dollhouse.computer = Console.HIDDEN
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -480,6 +486,10 @@ func _lay_out_food() -> void:
 
 
 func _on_consumed(kind: String) -> void:
+	if kind.begins_with("toy_"):
+		hint("Plastic. Your teeth hurt.", 2.0)
+		sfx.play("crack", player.head(), -14.0, 1.8)
+		return
 	player.needs.consume(kind)
 	if captivity != null:
 		captivity.owning.swallowed(kind)
@@ -487,12 +497,14 @@ func _on_consumed(kind: String) -> void:
 	if Mind.VILE.has(kind):
 		player.mind.hurt(Mind.VILE[kind])
 		hint("Grit and sweat. Your stomach turns." if sick else {"leftover": "Soft. Warm. Already chewed.", "solecrumb": "It tastes of her foot.",
-			"saliva": "Thick and warm. It goes down slowly.", "sweat": "Salt. Her salt. You drink it anyway.", "grime": "You try not to think about where she walked."}[kind], 4.0)
+			"saliva": "Thick and warm. It goes down slowly.", "foul_apple": "Real! And so is the dirt on it.", "foul_cheese": "Real! And it was under her foot first.",
+			"foul_cake": "Real! With hair in it. Hers.", "foul_egg": "Real! It crunches. It shouldn't.", "sweat": "Salt. Her salt. You drink it anyway.", "grime": "You try not to think about where she walked."}[kind], 4.0)
 		return
 	if sick:
 		hint("That was rotten. Your stomach turns.", 4.0)
 		return
-	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste."}.get(kind, "Crunchy."), 2.0)
+	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste.",
+		"real_apple": "It is real!", "real_cheese": "It is real!", "real_cake": "It is real!", "real_egg": "It is real!"}.get(kind, "Crunchy."), 2.0)
 
 
 func at_home() -> bool:
@@ -997,6 +1009,10 @@ func _be_kept(dt: float) -> void:
 ## Out, but she knows you now, and she will notice.
 func _get_away() -> void:
 	var place := captivity.place
+	# Between the house and the edge of what it stands on.
+	var edge: float = {"kitchen": -18.0, "bedroom": 42.0, "living": 69.0}[Kitchen.house_at] * Kitchen.K
+	var outside := Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2)
+	outside.z = minf(outside.z, edge - 0.5)
 	_end_captivity()
 	var dirt := friend.dirt
 	friend.reset(friend.mode)
@@ -1004,8 +1020,8 @@ func _get_away() -> void:
 	friend.knows = true
 	friend.dirt = dirt
 	friend.alertness = 1.0 + 0.12 * day
-	if place in ["dollhouse", "jar"]:
-		player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2), PI)
+	if place in ["dollhouse", "jar", "attic"]:
+		player.put(outside, PI)
 	else:
 		var line := kitchen.smells.line(place)
 		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), PI / 2.0)
@@ -1036,25 +1052,29 @@ func stage_at_window() -> void:
 ## Where she stands and how far she bends for that. Working it out moves her, so it is done
 ## once, before a run begins.
 func window_pose() -> Dictionary:
-	if not _window.is_empty():
-		return _window
+	if _window.has(Kitchen.house_at):
+		return _window[Kitchen.house_at]
 	# One eye is as big as the window.
 	var aside := 1.12 * Kitchen.K  # half the distance between her eyes
-	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
-	var at := Vector3(Kitchen.DOLLHOUSE.x + aside, 0, Kitchen.DOLLHOUSE.z + 3.55 + 8.32 * Kitchen.K)
-	var look := Kitchen.DOLLHOUSE + Vector3(aside, 1.6, 0)
+	var house := Kitchen.house_stands(Kitchen.house_at)
+	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0 + (18.0 - house.y / Kitchen.K) / 26.0
+	var at := Vector3(house.x + aside, 0, house.z + 3.55 + 8.32 * Kitchen.K)
+	var look := house + Vector3(aside, 1.6, 0)
 	friend.stage(at, look, crouch)
-	if friend.body.rig != null:
-		# A model has its eyes elsewhere: bend her until they are level with the window.
-		var eye := Kitchen.DOLLHOUSE + Vector3(aside, 1.95, 12.3)
-		for i in 5:
-			friend.body.settle()
+	if friend.body.rig != null or Kitchen.house_at != "kitchen":
+		# A model has its eyes elsewhere, and lower down she bends differently: bend her until they are level with the window.
+		var eye := house + Vector3(aside, 1.95, 12.3)
+		for i in 14:
+			if friend.body.rig != null:
+				friend.body.settle()
+			else:
+				friend.body.pose(1.0, false)
 			var off := eye - friend.body.eye()
-			crouch = clampf(crouch - off.y / (30.0 * Kitchen.K), 0.3, 0.9)
+			crouch = clampf(crouch - off.y / (30.0 * Kitchen.K), 0.3, 1.0)
 			at.z += off.z
 			friend.stage(at, look, crouch)
-	_window = {at = at, look = look, crouch = crouch}
-	return _window
+	_window[Kitchen.house_at] = {at = at, look = look, crouch = crouch}
+	return _window[Kitchen.house_at]
 
 
 ## Each size has its own record.
