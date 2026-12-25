@@ -423,28 +423,34 @@ func _hold_rim() -> void:
 	_her.body.grasp_close = 1.0
 
 
-## Hanging from her fingers in front of her face, with the opening toward her eyes.
+## Hanging from her fingers in front of her face, with the opening toward one of her eyes: her fringe hangs between them.
 func _before_her() -> Transform3D:
 	var ahead := _her._forward()
 	var toes := (ahead * 0.72 + Vector3.DOWN * 0.7).normalized()
-	return Sock.held(_her.body.eye() + Vector3(0, 1.2 * Kitchen.K, 0) + toes * 3.0 * Kitchen.K, toes, ahead * 0.7 + Vector3.UP * 0.72, SHORT)
+	return Sock.held(_her.body.eye() + (ahead.cross(Vector3.UP) + Vector3.UP * 1.2) * Kitchen.K + toes * 3.0 * Kitchen.K, toes, ahead * 0.7 + Vector3.UP * 0.72, SHORT)
 
 
 ## The way she has to turn to have room for the sock in front of her.
 func _open_way() -> float:
 	const ENOUGH := 14.0
+	const SIDE := 5.0  # as far out as the sock on her foot
 	var space := _game.get_world_3d().direct_space_state
 	var best := _her.body.yaw
 	var most := -INF
 	for i in 16:
 		var yaw := _her.body.yaw + TAU * i / 16.0
 		var room := ENOUGH
+		var ahead := Vector3.FORWARD.rotated(Vector3.UP, yaw)
 		for high: float in [1.0, 20.0]:
-			var from := _her.body.ground * Vector3(1, 0, 1) + Vector3(0, high * Kitchen.K, 0)
-			var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.FORWARD.rotated(Vector3.UP, yaw) * ENOUGH * Kitchen.K, Layers.WORLD)
-			var hit := space.intersect_ray(ray)
-			if not hit.is_empty():
-				room = minf(room, from.distance_to(hit.position) / Kitchen.K)
+			var middle := _her.body.ground * Vector3(1, 0, 1) + Vector3(0, high * Kitchen.K, 0)
+			for side: float in [-SIDE, 0.0, SIDE]:
+				var from := middle + ahead.cross(Vector3.UP) * side * Kitchen.K
+				if side != 0.0 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(middle, from, Layers.WORLD)).is_empty():
+					room = minf(room, 2.0)
+					continue
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * ENOUGH * Kitchen.K, Layers.WORLD))
+				if not hit.is_empty():
+					room = minf(room, from.distance_to(hit.position) / Kitchen.K)
 		var good := room - 1.2 * absf(angle_difference(yaw, _her.body.yaw))
 		if good > most:
 			most = good
@@ -477,7 +483,8 @@ func _lift_step(dt: float) -> bool:
 	_her._walk(dt, 0.0)
 	var t := minf(1.0, time / UP)
 	var turned := time > UP and _turn_to(_yaw, dt)
-	_her._crouch_goal = 0.0
+	# As fast as the sock comes up, or her hand would lose it.
+	_her._crouch_goal = 1.0 - smoothstep(0.0, 1.0, t)
 	_glide(_before_her(), t)
 	_seat = _seat_from.lerp(toe_seat(), smoothstep(0.1, 0.7, t))
 	sock.props = Sock.opened(lerpf(0.8, 1.7, t))
@@ -549,7 +556,7 @@ func _lower_step(dt: float) -> bool:
 		_from = sock.global_transform
 		time = 0.0
 		return false
-	_her._crouch_goal = 1.0
+	_her._crouch_goal = smoothstep(0.0, 1.0, time / DOWN)
 	_glide(sock.home, time / DOWN)
 	_hold_rim()
 	if time < DOWN:

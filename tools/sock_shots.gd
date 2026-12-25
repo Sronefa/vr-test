@@ -40,7 +40,7 @@ func _run() -> void:
 			print("%6.2f  %s" % [i / 72.0, step])
 		for n in range(3, args.size()):
 			var want := args[n].split(":")
-			if step == want[0] and trick._begun and trick.time >= float(want[1]) and n not in taken:
+			if step == want[0] and trick._begun and (step != "trample" or trick._foot_from != Vector3.INF) and trick.time >= float(want[1]) and n not in taken:
 				taken.append(n)
 				RenderingServer.render_loop_enabled = true
 				await _both("%s_%s" % [want[0], want[1]], sock)
@@ -54,12 +54,20 @@ func _both(file: String, sock: Sock) -> void:
 	var k := Kitchen.K
 	var her := game.friend as Friend
 	var mid := (sock.global_position + her.body.eye()) / 2.0
-	mid.y = clampf(mid.y, 6.0 * k, 22.0 * k)
-	# From the side of the room where there is no wall behind the camera.
-	var middle: Vector3 = [Vector3(0, 0, 2), Vector3(-14, 0, 70), Vector3.ZERO, Vector3(68, 0, 52)][sock.room] * k
-	var side := her._forward().cross(Vector3.UP)
-	side *= 1.0 if side.dot(middle - her.body.ground) > 0.0 else -1.0
-	await shot(file + "_out", mid + side * 24.0 * k + Vector3(0, 5, 0) * k, mid)
+	mid.y = clampf(mid.y, 6.0 * k, 22.0 * k) if trick.steps[0] != "trample" else 5.0 * k
+	# From whichever way has the most room for the camera.
+	var up := Vector3(0, 5, 0) * k
+	var best := Vector3.ZERO
+	var most := 0.0
+	for i in 12:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 12.0) * 24.0 * k + up
+		var hit := game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(mid, mid + way, Layers.WORLD))
+		var room := 1.0 if hit.is_empty() else mid.distance_to(hit.position) / way.length() * 0.9
+		room *= 1.0 + 0.3 * absf(way.normalized().dot(her._forward().cross(Vector3.UP)))
+		if room > most:
+			most = room
+			best = way * minf(1.0, room)
+	await shot(file + "_out", mid + best, mid)
 	var pl: Player = game.player
 	pl.fx.visible = true
 	look(sock.mouth() if game.player.held else pl.head() - sock.way() + Vector3(0, 0.2, 0))

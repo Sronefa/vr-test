@@ -156,7 +156,8 @@ vec3 worn(vec3 q, vec2 extra) {
 	if (press.w > 0.0) {
 		vec2 d = q.xz - press.xz;
 		vec2 l = abs(vec2(dot(d, vec2(-press_way.y, press_way.x)), dot(d, press_way.xy))) / press_way.zw;
-		q.y = min(q.y, max(0.02, press.y) + unit * smoothstep(0.95, 1.6, max(l.x, l.y)));
+		// Flat well past the box: her real sole sticks out of one side of it.
+		q.y = min(q.y, max(0.02, press.y) + unit * smoothstep(1.5, 2.1, max(l.x, l.y)));
 	}
 	if (knot > 0.0) {
 		float k = unit / 2.85;
