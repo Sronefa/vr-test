@@ -1037,7 +1037,7 @@ func _vacuum(dt: float) -> void:
 	_walk(dt, 6.0 * K)
 	var mouth := nozzle_mouth()
 	_nozzle.global_transform = Transform3D(Basis(Vector3.UP, body.yaw), mouth)
-	sfx.motor.global_position = mouth
+	sfx.carry(sfx.motor, mouth, 2.0)
 	body.reach_point = body.right_shoulder() + (_forward() * 5.0 - Vector3(0, 6.5, 0)) * K
 	body.look_at_point = mouth
 	var low := mouth + Vector3(0, 0.9 * K, 0)

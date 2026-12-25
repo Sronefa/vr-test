@@ -149,9 +149,6 @@ func in_blades(p: Vector3, tall: float) -> bool:
 func _run_fan(dt: float, p: Vector3, player: Player, sfx: Sfx) -> void:
 	_head.rotation.y = fan_yaw()
 	_blades.rotate_z(dt * 21.0)
-	var gap := (p - FAN).length()
-	sfx.set_loop(sfx.fan, gap < 40.0, -6.0)
-	sfx.fan.global_position = _head.global_position
 	if in_blades(p, 0.12 if player.prone else 0.56):
 		sfx.play("crack", player.head(), 6.0, 0.7)
 		player.health.damage(BodyHealth.Part.THORAX, 999.0, "the fan")
