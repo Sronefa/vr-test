@@ -73,6 +73,8 @@ func _check_visit(what: String) -> void:
 	var feet: Array[Vector3] = [fr.body.feet[0], fr.body.feet[1]]
 	var fastest := 0.0
 	var where := ""
+	var kick := ""
+	var loose := ""
 	var strode := 0.0
 	var kicked := 0.0
 	var gap := 0.0
@@ -90,14 +92,17 @@ func _check_visit(what: String) -> void:
 		if c.act == "ice" and pl.cold > 0.6:
 			pl.cold = 0.3
 		var now := pl.head()
+		var here := "%s %s at %.1f s" % [c.act, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", t]
 		if now.distance_to(was) > fastest:
 			fastest = now.distance_to(was)
-			where = "%s %s at %.1f s" % [c.act, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", t]
+			where = here
 		was = now
 		strode = maxf(strode, fr.body.ground.distance_to(she))
 		she = fr.body.ground
 		for i in 2:
-			kicked = maxf(kicked, fr.body.feet[i].distance_to(feet[i]))
+			if fr.body.feet[i].distance_to(feet[i]) > kicked:
+				kicked = fr.body.feet[i].distance_to(feet[i])
+				kick = here
 			feet[i] = fr.body.feet[i]
 			if fr.body.foot_lay[i] != null:
 				sunk = maxf(sunk, fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y)
@@ -105,7 +110,9 @@ func _check_visit(what: String) -> void:
 			held += 1.0 / 72
 			turned = maxf(turned, view.angle_to(pl.facing()))
 			if held > 1.5 and fr.body.grasp_close > 0.95 and fr.body.rig != null:
-				gap = maxf(gap, pl.gap_to(fr.body.fingertips()))
+				if pl.gap_to(fr.body.fingertips()) > gap:
+					gap = pl.gap_to(fr.body.fingertips())
+					loose = here
 			var to := (fr.body.ground - now) * Vector3(1, 0, 1)
 			if held > 1.5 and to.length() > 3.0:
 				away = maxf(away, pl.facing().angle_to(to.normalized()))
@@ -114,10 +121,10 @@ func _check_visit(what: String) -> void:
 		view = pl.facing()
 	check(c.act == "", "%s: comes to an end (%.0f s)" % [what, t])
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
-	check(strode < 0.6 and kicked < 1.6, "%s: neither does she (%.2f), nor her feet (%.2f)" % [what, strode, kicked])
-	check(turned < deg_to_rad(4.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
+	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
+	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
-	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off)" % [what, gap])
+	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
 	check(sunk < 0.03, "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
 	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
 	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")

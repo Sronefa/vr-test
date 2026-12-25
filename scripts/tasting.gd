@@ -15,6 +15,7 @@ const IN := 6.2  # seconds until you are in
 const CHEWS := 6.5  # seconds in there
 
 var maw: Maw
+var doom := ""  # set this and it ends that way: "spat", "swallowed" or "finished"
 var legs := false  # which end of you goes in
 var _bites := 0
 var _slap := 0.0
@@ -150,7 +151,9 @@ func _run_licks(dt: float) -> void:
 
 func _run_bite(dt: float) -> void:
 	var t := _c.time
-	if t - dt < 0.5 and t >= 0.5 and _c._fate == "":
+	if t - dt < 0.5 and t >= 0.5 and _c._fate == "" and doom != "":
+		_c._fate = doom
+	elif t - dt < 0.5 and t >= 0.5 and _c._fate == "":
 		var luck := randf()
 		var deadly := 0.12 + 0.3 * _c.anger
 		_c._fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and _c.trip == null else "spat")

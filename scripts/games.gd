@@ -37,6 +37,8 @@ var _limit := 0.0
 var _idle := 0.0
 var _squares := {}
 var _foot_at := Vector3.ZERO
+var _foot_now := Vector3.ZERO  # on its way there
+var _foot_high := 0.0
 var _finish_line := Vector3.ZERO
 var _pushed_from := Vector3.ZERO
 var _start_at := Vector3.ZERO
@@ -239,7 +241,10 @@ func _run_music(dt: float) -> void:
 					_end(missed < MISSES)
 					return
 				_enter("music", randf_range(3.0, 6.5))
-	_c.step_to(Footprint.landing(_foot_at * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, high, 0))
+	_foot_now = _foot_at if Captivity.hurry or not _c._on_you else _foot_now.move_toward(_foot_at, 34.0 * Kitchen.K * dt)
+	# Down it comes as fast as she likes, but it doesn't jump back up.
+	_foot_high = high if Captivity.hurry or not _c._on_you else minf(high, _foot_high + 12.0 * dt)
+	_c.step_to(Footprint.landing(_foot_now * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, _foot_high, 0))
 
 
 func _at_clock(t: float, dt: float) -> bool:

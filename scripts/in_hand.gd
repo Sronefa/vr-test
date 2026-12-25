@@ -27,6 +27,8 @@ var _open := Vector3.ZERO  # where nothing is above you any more
 var _crouch_from := 0.0
 var _hand := Vector3.ZERO  # where her fingers meet
 var _speed := 0.0
+var _far := 0.0
+var _in := 0.0  # how far she has shuffled in under something on her knees
 var _eyes := 0.0  # how high her eyes are when she stands, without the bobbing
 var _rest := Vector3.ZERO  # where your real head was when she took hold of you
 var _her_yaw := 0.0
@@ -170,11 +172,14 @@ func _carried() -> Vector3:
 ## The nearest place to stand from which she can reach down to `at`.
 func _beside(at: Vector3) -> Vector3:
 	var best := Vector3.INF
-	for i in 24:
-		var p := at * Vector3(1, 0, 1) + Vector3(0, 0, APART * Kitchen.K).rotated(Vector3.UP, i * TAU / 24.0)
-		if _game.kitchen.can_stand(p) and Kitchen._between_walls(p) == Kitchen._between_walls(at) \
-				and p.distance_to(_f.body.ground) < best.distance_to(_f.body.ground):
-			best = p
+	for far: float in [APART, 6.4, 8.6]:
+		for i in 24:
+			var p := at * Vector3(1, 0, 1) + Vector3(0, 0, far * Kitchen.K).rotated(Vector3.UP, i * TAU / 24.0)
+			if _game.kitchen.can_stand(p) and Kitchen._between_walls(p) == Kitchen._between_walls(at) \
+					and p.distance_to(_f.body.ground) < best.distance_to(_f.body.ground):
+				best = p
+		if best != Vector3.INF:
+			break
 	if best == Vector3.INF:
 		var free: Vector2i = _game.kitchen._nearest_free(at)
 		best = Vector3(free.x, 0, free.y) * Kitchen.CELL
@@ -250,9 +255,26 @@ func close_fingers(dt: float) -> bool:
 	return time > 0.9
 
 
+## On her knees she shuffles in under a table for what lies too far back to reach.
+func _shuffle(want: float) -> void:
+	var by := _forward() * (want - _in)
+	_f.body.ground += by
+	for i in 2:
+		_f.body.feet[i] += by
+	_in = want
+
+
+func _too_far(to: Vector3) -> float:
+	return maxf(0.0, _p_ahead(to) + _in - APART * Kitchen.K)
+
+
 ## Up along the front of her, first clear of her knees and then in to her face.
 func lift(dt: float) -> bool:
-	var drag := minf(3.0, _from.distance_to(_open) / (DRAG * Kitchen.K))
+	if time <= dt:
+		_far = _in
+	var drag := minf(3.0, maxf(_from.distance_to(_open) / (DRAG * Kitchen.K), _far / (2.5 * Kitchen.K)))
+	if _in > 0.0:
+		_shuffle(_far * (1.0 - smoothstep(0.0, drag, time)))
 	_f.body.look_at_point = _p.head()
 	if time < drag:
 		_p.global_position = _from.lerp(_open, smoothstep(0.0, 1.0, time / drag))
@@ -299,7 +321,11 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var t := smoothstep(0.5, seconds - 0.7, time)
 	_f.body.crouch = t
 	_f._crouch_goal = t
-	var out := lerpf(_p_ahead(_from), _p_ahead(to), smoothstep(0.0, 0.55, t))
+	if time <= dt:
+		_far = _too_far(to)
+	if _far > 0.0:
+		_shuffle(_far * smoothstep(0.45, 1.0, t))
+	var out := lerpf(_p_ahead(_from), _p_ahead(to) if _far == 0.0 else APART * Kitchen.K, smoothstep(0.0, 0.55, t))
 	var aside := lerpf((_from - _f.body.ground).dot(_right()), (to - _f.body.ground).dot(_right()), t)
 	var at := _f.body.ground + _forward() * out + _right() * aside
 	at.y = lerpf(_from.y, to.y, t)
@@ -362,6 +388,6 @@ func over_the_top(dt: float, inward: bool, over := 3.0, drop := 2.2) -> bool:
 	_p.global_position = far.lerp(above, b) if t < over else above.lerp(low, smoothstep(0.0, 1.0, (t - over) / drop))
 	hold(dt)
 	# Her fingers don't go all the way down with you.
-	_hand.y = maxf(_hand.y, Kitchen.DOLLHOUSE.y + 2.6)
+	_hand.y = maxf(_hand.y, Kitchen.DOLLHOUSE.y + 1.2)
 	_f.body.grasp = _hand
 	return time >= all
