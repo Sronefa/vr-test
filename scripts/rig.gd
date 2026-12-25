@@ -101,7 +101,13 @@ static func open(path: String, who := Character.new()) -> Rig:
 	var file := path.get_file()
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	if doc.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state) != OK:
+	var pictures := QuickImages.new()
+	pictures.limit = MAX_TEXTURE
+	pictures.keep_detail = who.ridges > 0.0
+	GLTFDocument.register_gltf_document_extension(pictures, true)
+	var result := doc.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state)
+	GLTFDocument.unregister_gltf_document_extension(pictures)
+	if result != OK:
 		last_error = "%s could not be read. Use a .vrm or .glb file." % file
 		return null
 	var scene := doc.generate_scene(state)

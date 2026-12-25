@@ -65,8 +65,15 @@ void fragment() {
 	float cover = 0.0;
 	float shine = 0.0;
 	vec3 n = normalize(NORMAL);
-	float coarse = cloud(rest * vec3(9.0, 6.0, 9.0) + 11.0);
-	float fine = cloud(rest * vec3(34.0, 34.0, 34.0) + 5.0);
+	// Every pattern costs a lot on the headset, so only what is needed gets worked out.
+	float coarse = 0.0;
+	if (dirt > 0.0 || (on_skin > 0.5 ? here(bruise) + here(sick) + here(scars) > 0.02 : wear > 0.0)) {
+		coarse = cloud(rest * vec3(9.0, 6.0, 9.0) + 11.0);
+	}
+	float fine = 0.0;
+	if (dirt > 0.0 || (on_skin > 0.5 && here(sick) > 0.02)) {
+		fine = cloud(rest * vec3(34.0, 34.0, 34.0) + 5.0);
+	}
 
 	if (on_skin > 0.5) {
 		if (pale > 0.0) {
@@ -106,13 +113,16 @@ void fragment() {
 		lay(ground, cover, vec3(0.2, 0.06, 0.045), a * 0.6);
 	}
 	float wound = here(blood);
-	float soak = cloud(rest * vec3(14.0, 9.0, 14.0));
+	float cloth = here(wrapped);
+	float soak = 0.0;
+	if (wound > 0.0 || cloth > 0.5) {
+		soak = cloud(rest * vec3(14.0, 9.0, 14.0));
+	}
 	if (wound > 0.0) {
 		float a = smoothstep(0.78 - 0.55 * wound, 0.86 - 0.52 * wound, soak);
 		lay(ground, cover, mix(vec3(0.42, 0.012, 0.03), vec3(0.24, 0.0, 0.02), smoothstep(0.45, 0.7, soak)), a * 0.92);
 		shine = a * 0.5;
 	}
-	float cloth = here(wrapped);
 	if (cloth > 0.5) {
 		// Above the elbow, above the knee, around the waist.
 		float arm = abs(limb.x);

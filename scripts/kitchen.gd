@@ -54,6 +54,7 @@ var laundry := Node3D.new()  # what lies in the basket
 var hooks: Array[Dictionary] = []
 var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
+var _hot_shown := -1.0
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
@@ -195,6 +196,9 @@ func dry(dt: float) -> void:
 			s.node.queue_free()
 			_slicks.erase(s)
 	hot = move_toward(hot, 0.0, dt / 90.0)
+	if hot == _hot_shown:
+		return
+	_hot_shown = hot
 	_ring.set_shader_parameter("color", Color("7d4a4a").lerp(Color("ff5a2a"), hot))
 	_oven.set_shader_parameter("color", Color("23253a").lerp(Color("e8722a"), hot))
 
@@ -507,6 +511,9 @@ func _build_home() -> void:
 	lamp.light_color = Color("ffd59a")
 	lamp.omni_range = 6.0
 	lamp.light_energy = 0.35
+	# The house is a few huge meshes, so without this every one of them would work out
+	# the light of this lamp for each pixel, in rooms it never reaches.
+	lamp.light_cull_mask = Layers.LAMP
 	add_child(lamp)
 
 
@@ -814,17 +821,20 @@ func _scatter_specks() -> void:
 func _merge_meshes() -> void:
 	var tools := {}
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		var mat := node.material_override
-		if not tools.has(mat):
-			tools[mat] = SurfaceTool.new()
 		var at := node.transform
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at
-		tools[mat].append_from(node.mesh, 0, at)
+		var key := [node.material_override, at.origin.x < -HALF_X - 1.0]  # apart from the mouse hole
+		if not tools.has(key):
+			tools[key] = SurfaceTool.new()
+		tools[key].append_from(node.mesh, 0, at)
 		node.get_parent().remove_child(node)
 		node.queue_free()
-	for mat: Material in tools:
-		add_child(Toon.mesh(tools[mat].commit(), mat))
+	for key: Array in tools:
+		var merged := Toon.mesh(tools[key].commit(), key[0])
+		if key[1]:
+			merged.layers = Layers.BY_LAMP
+		add_child(merged)
 
 
 ## Shadows (red) and sunlight (green) for the floor, drawn once from the furniture's outlines.

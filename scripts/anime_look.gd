@@ -108,8 +108,10 @@ func soil(amount: float) -> void:
 ## Where the dirt has been rubbed off, for as long as the foot stays where it is.
 func wash(patches: Array) -> void:
 	var all := PackedVector4Array(patches.slice(0, 12))
+	var count := all.size()
 	all.resize(12)
 	for m in _sole_materials:
+		m.set_shader_parameter("washed_count", count)
 		m.set_shader_parameter("washed", all)
 
 

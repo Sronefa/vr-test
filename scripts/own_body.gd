@@ -16,6 +16,8 @@ const STEP_TIME := 0.26
 const LIMBS := [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]
 const SIDES := ["left", "right"]
 const HEAD_PARTS := ["head", "face", "eyes", "hair", "collar"]
+## What the shader paints on clothes alone, and on skin alone.
+const ONLY_ON := [["wear"], ["pale", "bruise", "sick", "scars"]]
 const MESS := preload("res://shaders/mess.gdshader")
 
 var rig: Rig
@@ -43,6 +45,7 @@ var _frills: Node3D
 var _started := false
 var _was_prone := false
 var _was_at := Vector3.ZERO
+var _parts := []  # see parts(), until the body moves again
 
 
 class Foot:
@@ -242,6 +245,7 @@ func settle(facing: Vector3) -> void:
 
 
 func follow(player: Player, dt: float) -> void:
+	_parts = []
 	var eye := player.camera.global_transform
 	var head_turn := eye.basis.orthonormalized()
 	var head := eye.origin - head_turn * _eye
@@ -278,6 +282,7 @@ func follow(player: Player, dt: float) -> void:
 	rig._center.rotation.y = lerp_angle(rig._center.rotation.y, atan2(-heading.x, -heading.z), minf(1.0, dt * 12.0))
 	if not _started:
 		rig.settle(atan2(-heading.x, -heading.z))
+	_parts = []
 	_started = true
 	_was_prone = player.prone
 	_was_at = player.global_position
@@ -458,6 +463,8 @@ func fresh(player: Player) -> bool:
 
 ## Points along each body part, in BodyHealth.Part order, on the joints of the model.
 func parts() -> Array:
+	if not _parts.is_empty():
+		return _parts
 	var chest := rig.joint("neck") if rig.bones.has("neck") else rig.joint("head") - (rig.joint("head") - rig.joint("hips")).normalized() * 0.1
 	var hips := (_hip(0) + _hip(1)) / 2.0
 	var head := rig.joint("head")
@@ -473,6 +480,7 @@ func parts() -> Array:
 		var ankle := rig.joint(SIDES[k] + "Foot")
 		var toe: Vector3 = (_global_turn(SIDES[k] + "Foot") * Vector3.FORWARD) * 0.13 + Vector3(0, -0.02, 0)
 		out.append(PackedVector3Array([_hip(k), rig.joint(SIDES[k] + "LowerLeg"), ankle, ankle + toe * tall / 1.45]))
+	_parts = out
 	return out
 
 
@@ -821,8 +829,11 @@ func stain(what: String, amount: Variant) -> void:
 			# The shader's lists leave the head out, because you never see your own.
 			here = (amount as PackedFloat32Array).slice(1)
 		coat.set_shader_parameter(what, here)
-	var any := false
-	for a in _painted.values():
-		any = any or (a > 0.01 if a is float else Array(a).max() > 0.01)
+	var needed := [false, false]
+	for key: String in _painted:
+		var a: Variant = _painted[key]
+		if a > 0.01 if a is float else Array((a as PackedFloat32Array).slice(1)).max() > 0.01:
+			for i in 2:
+				needed[i] = needed[i] or key not in ONLY_ON[1 - i]
 	for m: MeshInstance3D in _dressed:
-		m.material_overlay = _dressed[m] if any else null
+		m.material_overlay = _dressed[m] if needed[_coats.find(_dressed[m])] else null

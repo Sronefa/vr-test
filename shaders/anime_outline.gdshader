@@ -9,11 +9,13 @@ uniform float width = 0.0016;
 uniform float full_at = 60.0;
 
 void vertex() {
-	float away = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
+	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float away = -seen.z;
 	float w = width * clamp(away / full_at, 0.04, 1.6);
 	// Sit slightly behind the surface, so thin cloth doesn't show its own ink.
-	vec3 eye = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	VERTEX += normalize(NORMAL) * w + normalize(VERTEX - eye) * w * 3.0;
+	// The transpose turns the view direction back into model space. Inverting the matrix for every point is far slower.
+	vec3 outward = normalize(transpose(mat3(MODELVIEW_MATRIX)) * seen);
+	VERTEX += normalize(NORMAL) * w + outward * w * 3.0;
 }
 
 void fragment() {
