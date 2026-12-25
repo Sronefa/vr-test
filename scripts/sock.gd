@@ -102,11 +102,13 @@ func on_floor(yes: bool) -> void:
 
 
 ## Her foot over it: the cloth stays below her sole. `at` is the middle of her foot.
-func press(at: Vector3, yaw: float) -> void:
+func press(at: Vector3, yaw: float, eyes := Vector3.INF) -> void:
 	pressed = true
 	var here := to_local(at)
 	var ahead := global_basis.inverse() * Vector3.FORWARD.rotated(Vector3.UP, yaw)
 	paint.set_shader_parameter("press", Vector4(here.x, here.y, here.z, 1.0))
+	var e := to_local(eyes) if eyes != Vector3.INF else Vector3.ZERO
+	paint.set_shader_parameter("press_eye", Vector4(e.x, e.y, e.z, 0.0 if eyes == Vector3.INF else 1.0))
 	paint.set_shader_parameter("press_way", Vector4(ahead.x, ahead.z, Footprint.HALF.x, Footprint.HALF.y))
 
 

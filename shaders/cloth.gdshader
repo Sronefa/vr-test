@@ -32,6 +32,7 @@ uniform float breeze = 1.0;
 uniform float knot = 0.0;  // 1 with the opening of a tube tied shut
 uniform float ankle = 0.0;  // 1 with the leg of a tube standing up around her leg
 uniform vec4 press = vec4(0.0);  // middle of a foot on a tube, and 1 in w
+uniform vec4 press_eye = vec4(0.0);  // your eyes under that foot, and 1 in w while you are in there
 uniform vec4 press_way = vec4(1.0);  // which way its toes point, then half its width and length
 uniform vec4 bands = vec4(-1.0);  // from and to, twice, along UV.x
 uniform float check = 0.0;  // size of a checked pattern in metres
@@ -157,7 +158,11 @@ vec3 worn(vec3 q, vec2 extra) {
 		vec2 d = q.xz - press.xz;
 		vec2 l = abs(vec2(dot(d, vec2(-press_way.y, press_way.x)), dot(d, press_way.xy))) / press_way.zw;
 		// Flat well past the box: her real sole sticks out of one side of it.
-		q.y = min(q.y, max(0.02, press.y) + unit * smoothstep(1.5, 2.1, max(l.x, l.y)));
+		float down = max(0.02, press.y) + unit * smoothstep(1.5, 2.1, max(l.x, l.y));
+		// Between your eyes and her sole there is always cloth.
+		vec3 e = (q - press_eye.xyz) / 1.4;
+		down = max(down, (press_eye.y + 0.25) * press_eye.w * (1.0 - smoothstep(0.4, 1.0, length(e.xz))));
+		q.y = min(q.y, down);
 	}
 	if (knot > 0.0) {
 		float k = unit / 2.85;

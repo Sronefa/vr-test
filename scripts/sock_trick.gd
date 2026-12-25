@@ -674,7 +674,7 @@ func _trample_step(dt: float) -> bool:
 			_foot_lands(foot)
 	body.feet[_foot] = foot
 	body.foot_yaw[_foot] = lerp_angle(body.foot_yaw[_foot], body.yaw, minf(1.0, dt * 8.0))
-	sock.press(foot, body.foot_yaw[_foot])
+	sock.press(foot, body.foot_yaw[_foot], _p.head() if _inside() else Vector3.INF)
 	if time < RAISE + SLAM + PRESS:
 		return false
 	_foot_from = foot
