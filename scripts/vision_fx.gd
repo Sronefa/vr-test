@@ -33,6 +33,10 @@ func set_layer(key: String, narrow: float, tint := Color.BLACK) -> void:
 		_tint[key] = tint
 
 
+func narrow_of(key: String) -> float:
+	return _narrow.get(key, 0.0)
+
+
 func clear() -> void:
 	_narrow.clear()
 	_tint.clear()
