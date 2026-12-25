@@ -86,13 +86,26 @@ func _check_visit(what: String) -> void:
 	var sunk := 0.0
 	var t := 0.0
 	var held := 0.0
-	while t < 170.0 and c.act != "" and not pl.health.dead:
+	# One loser goes into a box and the other under her foot. PRICE picks something else.
+	c.games.owed = OS.get_environment("PRICE") if OS.has_environment("PRICE") else ("ice" if what == "redlight" else "crush")
+	var short := 0.0
+	var price := ""
+	while t < 260.0 and c.act != "" and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
 		if c._fate in ["swallowed", "finished"]:
 			c._fate = "spat"
 		if c.act == "ice" and pl.cold > 0.6:
 			pl.cold = 0.3
+		if what in ["music", "redlight"]:
+			# You lose, but you live to see what that costs.
+			for i in pl.health.hp.size():
+				pl.health.hp[i] = maxf(pl.health.hp[i], 40.0)
+			if c.act != what and c.act in Games.FORFEITS:
+				price = c.act
+		if fr.body.rig != null and c.act != "visit" and fr.body.feet[1].y < 0.3 and fr.body.foot_lay[1] == null and fr.body.crouch == 0.0:
+			var ankle: Vector3 = fr.body.foot_frame(1) * Vector3(0, fr.body.rig.ankle_height, 1.1)
+			short = maxf(short, (fr.body.rig.joint("rightFoot") - ankle).length() * Kitchen.K)
 		var now := pl.head()
 		var here := "%s %s at %.1f s" % [c.act, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", t]
 		if now.distance_to(was) > fastest:
@@ -127,6 +140,9 @@ func _check_visit(what: String) -> void:
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
 	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
+	check(short < 0.4, "%s: her leg is long enough for where she steps (%.2f m short)" % [what, short])
+	if what in ["music", "redlight"]:
+		check(price != "", "%s: you lost, and pay for it before you go home (%s)" % [what, price])
 	check(sunk < 0.03, "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
 	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
 	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")

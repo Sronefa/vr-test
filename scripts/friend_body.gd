@@ -81,6 +81,8 @@ var _head := Node3D.new()
 var _brows: Array[MeshInstance3D] = []
 var _pupils: Array[MeshInstance3D] = []
 var _swing := 0.0
+var _far := Vector3.ZERO  # her hips on their way to a foot that is far from her
+var _arms_out: Array[float] = [1.0, 1.0]
 var _roll: Array[float] = [0.0, 0.0]  # above 0 the heel is up, below 0 the toes are
 var _weight := 0.0  # -1 all on her left foot, 1 on her right
 var _sway := 0.0  # sideways from the middle, from walking and from standing about
@@ -136,6 +138,8 @@ func _ready() -> void:
 	_build_head()
 	who = Character.current()
 	rig = Rig.load_character(who)
+	if who != null:
+		_arms_out = who.arms_out
 	model_error = Rig.last_error
 	if rig != null:
 		for part in get_children():
@@ -296,6 +300,9 @@ func pose(dt: float, moving: bool) -> void:
 	_move_weight(dt)
 	var hip := _hip()
 	var neck := _neck()
+	var lunge_to := _step_far(dt)
+	hip += lunge_to
+	neck += lunge_to * Vector3(0.7, 1.0, 0.7)
 	_hips.position = hip
 	var hands := []
 	var ankles := []
@@ -313,6 +320,10 @@ func pose(dt: float, moving: bool) -> void:
 		var phase := (_f[1 - i] - _g).dot(fwd)
 		# The elbow bends more on the way forward, and the hand trails a little.
 		var hang := Vector3(0, -11.0 + 0.05 * maxf(0.0, phase) * phase * _swing, 0) + side * 0.6 + fwd * (phase * 0.5 * _swing + 0.4)
+		if rig != null:
+			# Never quite straight, and clear of her hips.
+			hang.y = -0.965 * rig.arm_length() + 0.05 * maxf(0.0, phase) * phase * _swing
+			hang += side.normalized() * (_arms_out[i] - 1.02) + fwd * 0.5
 		_hang[i] = _hang[i].lerp(hang, minf(1.0, dt * 9.0))
 		var target := shoulder + _hang[i]
 		# On the way down her hands pass her knees before they take her weight.
@@ -638,6 +649,9 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 func _turn_palms(hands: Array, kneel: float) -> void:
 	for i in 2:
 		var want := Vector3.DOWN * kneel
+		if kneel == 0.0 and not (i == 1 and reach_point != null) and hands[i].y < _neck().y - 6.0:
+			# Hanging hands turn their palms to her thighs, a little to the back.
+			want = (_side() * (-1.0 if i == 1 else 1.0) - _forward() * 0.35).normalized() * 0.85 * (1.0 - sit) * (1.0 - lounge)
 		if i == 1 and reach_point != null:
 			var to_face: Vector3 = _head.position - Vector3(0, 1.6, 0) - hands[1]
 			if to_face.length() < 6.0 and kneel < 0.1:
@@ -715,6 +729,30 @@ func _flat_forward(up: Vector3) -> Vector3:
 
 func _side() -> Vector3:
 	return Vector3.RIGHT.rotated(Vector3.UP, yaw)
+
+
+## A foot far away from her takes her hips along, and down, or her leg would be too short for
+## it. That is how far they go.
+func _step_far(dt: float) -> Vector3:
+	const EASY := 5.0
+	var upright := (1.0 - smoothstep(0.0, 0.5, crouch)) * (1.0 - sit) * (1.0 - lounge)
+	var want := Vector3.ZERO
+	for i in 2:
+		var to := (_f[i] - _g) * Vector3(1, 0, 1)
+		var over := maxf(0.0, to.length() - EASY) * upright * float(foot_lay[i] == null)
+		want += to.normalized() * over * 0.65
+	_far = want if dt >= 1.0 else _far.lerp(want, minf(1.0, dt * 9.0))
+	if _far.length() < 0.05 or bed > 0.0:
+		return Vector3.ZERO
+	var leg: float = (rig.leg[0] + rig.leg[1] if rig != null else THIGH + SHIN) * 0.985
+	var hip := _hip() + _far
+	var low := 0.0
+	for i in 2:
+		var from := hip + _side() * (1.7 if i == 1 else -1.7)
+		var ankle := foot_frame(i) * Vector3(0, ANKLE, 1.1)
+		var wide := ((ankle - from) * Vector3(1, 0, 1)).length()
+		low = maxf(low, from.y - ankle.y - sqrt(maxf(1.0, leg * leg - wide * wide)))
+	return _far + Vector3.DOWN * low * smoothstep(0.0, 1.0, _far.length())
 
 
 func _hip() -> Vector3:

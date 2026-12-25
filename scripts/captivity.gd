@@ -51,6 +51,8 @@ var visit: Visit  # while she takes you out of your place and back
 var finish: Finish  # when there is nothing left of you to keep
 var pinching := 1.0  # how tight her fingers are
 var next := ""  # what a lost game has earned you
+var forfeit := ""  # the same, but she doesn't wait: it comes before you are put back
+var peace := 1.0  # how much longer than usual she stays away
 var boredom := 0.2
 var anger := 0.0
 var learned := false  # she has seen what the smell does to you
@@ -504,9 +506,7 @@ func start(what: String) -> void:
 	_since.tease = 0 if what == "tease" else _since.tease + 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
-	var part := _part(what)
-	var lines: Array = WARNING[what] if part == null else part.lines(what)
-	_f.say(lines[randi() % lines.size()], 4.0)
+	_f.say(lines_for(what).pick_random(), 4.0)
 	if trip != null:
 		begin_act(what)  # she has you in her hand already
 	elif hurry:
@@ -518,6 +518,11 @@ func start(what: String) -> void:
 		place = "hand"
 	else:
 		begin_act(what)
+
+
+func lines_for(what: String) -> Array:
+	var part := _part(what)
+	return WARNING[what] if part == null else part.lines(what)
 
 
 ## You are where she wants you, and it begins.
@@ -588,6 +593,14 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		act = "trip"
 		trip.act_over()
 		return
+	if forfeit != "" and visit != null:
+		act = "visit"
+		last_act = forfeit
+		visit.go_on(forfeit)
+		forfeit = ""
+		place = "hand"
+		return
+	forfeit = ""
 	var where := "dollhouse"
 	if was == "jar":
 		where = "jar"
@@ -631,7 +644,8 @@ func visit_over() -> void:
 func _leave() -> void:
 	time = 0.0
 	_coming = false
-	alone_for = randf_range(ALONE.x, ALONE.y)
+	alone_for = randf_range(ALONE.x, ALONE.y) * peace
+	peace = 1.0
 	_gone = false
 	housing.close_doors()
 	filth.left()

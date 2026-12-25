@@ -32,6 +32,21 @@ func begin(act: String) -> void:
 	_f.enabled = false
 	_f.pin = null
 	_out_of(_c.place)
+	_set_out()
+
+
+## You lost. She doesn't take you home first: she picks you up and does this to you now.
+func go_on(act: String) -> void:
+	_end_act()
+	what = act
+	steps.append(["say", _c.lines_for(act).pick_random()])
+	if what in BOXES:
+		steps.append(["walk", _game.window_pose().at, 0.0])
+	_set_out()
+
+
+## From her hand to wherever it is going to happen.
+func _set_out() -> void:
 	var k := Kitchen.K
 	var lay := Captivity.LAY * k
 	if what in BOXES:
@@ -73,6 +88,13 @@ func run(dt: float) -> void:
 
 ## What she came for is done, and you are wherever it left you.
 func act_over(where: String) -> void:
+	_end_act()
+	_put_away(where)
+	_next()
+
+
+## You are back in her hand, from wherever it left you.
+func _end_act() -> void:
 	_act_on = false
 	_p.legs_up = 0.0
 	steps.clear()
@@ -84,8 +106,6 @@ func act_over(where: String) -> void:
 		_p.active = false
 		_p.is_pinned = true
 		steps.append_array([["beside"], ["reach"], ["close"], ["lift"]])
-	_put_away(where)
-	_next()
 
 
 func clear() -> void:
@@ -235,6 +255,9 @@ func _run_step(now: Array, dt: float) -> bool:
 		"beside": return step_beside(dt)
 		"reach": return reach_for_you(dt)
 		"close": return close_fingers(dt)
+		"say":
+			_f.say(now[1], 4.0)
+			return true
 		"lift": return lift(dt)
 		"pull out": return _pull_out(now[1], dt)
 		"push in": return _push_in(now[1], dt)
