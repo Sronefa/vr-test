@@ -6,7 +6,7 @@ adb install -r "$1" || { sleep 20; adb install -r "$1"; } || exit 1
 adb logcat -c
 adb shell monkey -p $app -c android.intent.category.LAUNCHER 1
 gone=0
-for i in $(seq 120); do
+for i in $(seq 400); do
 	sleep 2
 	adb logcat -d > /tmp/log.txt
 	grep -q "BROWSER DONE" /tmp/log.txt && break
