@@ -88,6 +88,9 @@ func tick(dt: float) -> void:
 		pillow = _game._add_item("pad", _house().position + Dollhouse.PILLOW)
 	_breathe(dt)
 	_wipe(dt)
+	for i in left_on.size():
+		if left_on[i] > 0.0 and _c.act != "housewarming":
+			_p.goo.near(_house().position + Dollhouse.COATED[i][0], Dollhouse.COATED[i][1], Dollhouse.COATED[i][2] * left_on[i])
 
 
 ## Something you notice once she has finished talking.
@@ -184,7 +187,7 @@ func mess() -> float:
 func _show(i: int) -> void:
 	var blob := _house().coat[i]
 	blob.visible = left_on[i] > 0.0
-	blob.scale = Vector3.ONE * lerpf(0.35, 1.0, left_on[i])
+	(blob.material_override as ShaderMaterial).set_shader_parameter("alone", _house().coat_looks(i, left_on[i]))
 
 
 ## All over your bedroom, and over you unless you got out of its way.
@@ -197,6 +200,7 @@ func run(_what: String, dt: float) -> void:
 	var middle := _house().position + Vector3(0, 1.5, 0)
 	if _sneeze == null:
 		_sneeze = Sneeze.new(_game)
+		_sneeze.face = false
 		_game.add_child(_sneeze)
 		for w: StaticBody3D in _c._walls:
 			var off: Vector3 = w.position - _house().position - Vector3(0, 1.6, 2.25)
