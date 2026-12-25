@@ -816,9 +816,7 @@ func _pinning(dt: float) -> void:
 			_set_state(State.ROUTINE)
 		PinState.Outcome.CAPTURED:
 			say("You're coming with me~")
-			player.active = false
-			_hand = body.hand_rest()
-			_set_state(State.GRAB)
+			_caught()
 		PinState.Outcome.KILLED:
 			say("Bye-bye, little bug.")
 			player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot, slowly")
@@ -829,9 +827,15 @@ func _grab(dt: float) -> void:
 	body.reach_point = _hand
 	body.look_at_point = player.head()
 	if _time > 1.6:
-		enabled = false
-		captured_count += 1
-		captured.emit()
+		_caught()
+
+
+## From here on Trip moves her.
+func _caught() -> void:
+	player.active = false
+	enabled = false
+	captured_count += 1
+	captured.emit()
 
 
 func _lift_off() -> void:

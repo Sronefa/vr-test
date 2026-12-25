@@ -92,28 +92,14 @@ func _build_clock() -> void:
 	_clock.position = CLOCK * k
 	_clock.rotation.y = -0.9
 	add_child(_clock)
-	var red := Toon.room(Toon.Kind.METAL, Color("ff5a6e"))
-	var brass := Toon.room(Toon.Kind.METAL, Color("e8b45a"))
-	var body := Toon.cylinder(1.1 * k, 0.8 * k, red)
-	body.rotation.x = PI / 2.0
-	body.position.y = 1.35 * k
-	_clock.add_child(body)
-	for side: float in [-1.0, 1.0]:
-		var face := Toon.cylinder(0.95 * k, 0.05 * k, Toon.mat(Color("fffdf0")))
-		face.rotation.x = PI / 2.0
-		face.position = Vector3(0, 1.35, side * 0.41) * k
-		_clock.add_child(face)
-		for hand: Vector2 in [Vector2(0.7, 0.5), Vector2(0.45, 2.3)]:
-			var pointer := Toon.box(Vector3(0.08, hand.x, 0.04) * k, Toon.mat(Color("2b1a30")))
-			pointer.position = Vector3(sin(hand.y) * hand.x / 2.0, 1.35 + cos(hand.y) * hand.x / 2.0, side * 0.46) * k
-			pointer.rotation.z = -hand.y
-			_clock.add_child(pointer)
-		var bell := Toon.ball(0.5 * k, brass)
-		bell.position = Vector3(side * 0.65, 2.5, 0) * k
-		_clock.add_child(bell)
-		var leg := Toon.cylinder(0.12 * k, 0.6 * k, brass)
-		leg.position = Vector3(side * 0.6, 0.3, 0) * k
-		_clock.add_child(leg)
+	var looks := Toon.prop("clock")
+	looks.scale *= k
+	_clock.add_child(looks)
+	for hand: Vector2 in [Vector2(0.7, 0.5), Vector2(0.45, 2.3)]:
+		var pointer := Toon.box(Vector3(0.08, hand.x, 0.04) * k, Toon.mat(Color("2b1a30")))
+		pointer.position = Vector3(sin(hand.y) * hand.x / 2.0, 1.33 + cos(hand.y) * hand.x / 2.0, -0.4) * k
+		pointer.rotation.z = -hand.y
+		_clock.add_child(pointer)
 	Toon.fuse(_clock)
 
 

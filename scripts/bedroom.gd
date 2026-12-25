@@ -233,7 +233,10 @@ func _window(k: Kitchen) -> void:
 	# Cactuses and a snow globe on the sill.
 	for i in 3:
 		k.deco(Toon.cylinder(0.8, 1.4, _paint([Color("ff8a5c"), Color("8fd3ff"), ROSE][i]), 1.0), Vector3(-56.6, 22.7, 57 + 2.6 * i))
-		k.deco(Toon.cylinder(0.55, 1.8 + 0.5 * i, _paint(Color("5fae6f")), 0.4), Vector3(-56.6, 24.2 + 0.2 * i, 57 + 2.6 * i))
+		var cactus := Toon.prop("cactus")
+		cactus.rotation.y = 2.1 * i
+		cactus.scale *= 1.7 + 0.2 * i
+		k.deco(cactus, Vector3(-56.6, 23.2, 57 + 2.6 * i))
 	k.deco(Toon.ball(1.3, _metal(Color("bfe4f5"))), Vector3(-56.6, 23.6, 68))
 	k.deco(Toon.cylinder(1.2, 0.8, _wood(), 1.0), Vector3(-56.6, 22.3, 68))
 
@@ -334,32 +337,23 @@ func _vanity(k: Kitchen) -> void:
 		for side: float in [-1.0, 1.0]:
 			k.deco(Toon.ball(0.5, _bulbs), Vector3(12.8, 18.4 + 2.8 * i, 45 + side * 7.0))
 	# Bottles, lipsticks, a brush, a jewellery stand with necklaces, a jar of cotton buds.
-	var tints := [Color("ff7fa8"), Color("9fd8ff"), Color("ffd36a"), Color("b59cff"), Color("9fe0b0"), Color("ff9a6b")]
 	for i in 6:
 		var at := Vector3(11.6 - 0.5 * (i % 2), VANITY, 38 + 1.7 * i)
 		var tall := 1.6 + 0.7 * (i * 7 % 4)
-		k.big(at, Vector3(1.0, tall, 1.0), _metal(tints[i]))
-		k.deco(Toon.cylinder(0.25, 0.7, brass), at + Vector3(0, tall + 0.35, 0))
+		var bottle := Toon.prop("perfume_%d" % i)
+		bottle.rotation.y = PI / 2.0
+		bottle.scale *= tall + 0.7
+		k.deco(bottle, at)
+		k.big(at, Vector3(1.0, tall, 1.0), null)
 	for i in 4:
 		var at := Vector3(8.4 + 0.7 * (i % 2), VANITY + 0.7, 50 + 0.8 * i)
 		k.deco(Toon.cylinder(0.24, 1.4, _metal(Color("2f2a3c"))), at)
 		k.deco(Toon.cylinder(0.18, 0.6, _paint([Color("c81e4a"), Color("ff6f91"), Color("9c2a5a"), Color("ff8a5c")][i]), 0.05), at + Vector3(0, 1.0, 0))
-	k.deco(Toon.cylinder(0.2, 6, brass), Vector3(11.4, VANITY + 3, 49))
-	k.deco(Toon.bevel(Vector3(0.3, 0.3, 4), brass), Vector3(11.4, VANITY + 6, 49))
-	for i in 3:
-		var chain := TorusMesh.new()
-		chain.inner_radius = 0.75 - 0.1 * i
-		chain.outer_radius = 0.85 - 0.1 * i
-		chain.rings = 14
-		chain.ring_segments = 5
-		var necklace := Toon.mesh(chain, [brass, _metal(Color("dfe6f2")), _metal(ROSE)][i])
-		necklace.rotation.z = PI / 2.0
-		necklace.scale = Vector3(1, 1, 0.7)
-		k.deco(necklace, Vector3(11.3, VANITY + 5.1, 47.7 + 1.3 * i))
-	k.big(Vector3(6.6, VANITY, 40.6), Vector3(1.5, 0.35, 3.2), _paint(PLUM))
-	k.deco(Toon.bevel(Vector3(0.5, 0.35, 3), _paint(PLUM)), Vector3(6.6, VANITY + 0.17, 43.4))
-	for i in 24:
-		k.deco(Toon.cylinder(0.05, 0.5, _paint(Color("2f2a3c"))), Vector3(6.1 + 0.33 * (i % 4), VANITY + 0.55, 39.3 + 0.5 * floorf(i / 4.0)))
+	k.deco(Toon.prop("stand"), Vector3(11.2, VANITY, 50.2))
+	k.big(Vector3(6.6, VANITY, 40.6), Vector3(1.5, 0.35, 3.2), null)
+	var brush := Toon.prop("brush")
+	brush.rotation.y = PI
+	k.deco(brush, Vector3(6.6, VANITY, 41.9))
 
 
 func _closet(k: Kitchen) -> void:
@@ -445,12 +439,7 @@ func _shelves(k: Kitchen) -> void:
 		k.deco(Toon.ball(0.62, _paint(tint.darkened(0.25))), at + Vector3(-0.15, 2.65, 0))
 	k.deco(Toon.ball(2.2, _paint(Color("6fa8dc"))), Vector3(-54, 36.8, 38))
 	k.deco(Toon.cylinder(1.4, 0.6, wood), Vector3(-54, 34.2, 38))
-	k.deco(Toon.cylinder(1.4, 2.4, _paint(Color("ff8a5c")), 1.8), Vector3(-54, 35.2, 46))
-	for i in 9:
-		var leaf := Toon.ball(1.0, _paint(Color("5fae6f")))
-		leaf.scale = Vector3(0.5, 2.0, 0.16)
-		leaf.rotation = Vector3(0.7, i * TAU / 9.0, 0)
-		k.deco(leaf, Vector3(-54 + sin(i * TAU / 9.0) * 1.2, 37.6, 46 + cos(i * TAU / 9.0) * 1.2))
+	k.deco(Toon.prop("plant"), Vector3(-54, 34, 46))
 
 
 func _floor_things(k: Kitchen) -> void:

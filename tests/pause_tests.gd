@@ -292,7 +292,8 @@ func _check_leaving() -> void:
 				await step(72 * 5)
 			"kept":
 				game._on_captured()
-				await step(72 * 16)
+				game.captivity.trip.arrive()
+				await step(72 * 14)
 			"enthralled":
 				game._enthralled = Enthralled.new(game, "")
 				game._begin_ending("enthralled")

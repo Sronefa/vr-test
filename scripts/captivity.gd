@@ -36,6 +36,7 @@ const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear flo
 var owning: Owning
 var games: Games
 var punishments: Punishments
+var trip: Trip  # while she carries you here, before any of the rest
 var next := ""  # what a lost game has earned you
 var boredom := 0.2
 var anger := 0.0
@@ -79,11 +80,33 @@ func _init(game: Node3D) -> void:
 	punishments = Punishments.new(self, game)
 
 
-func begin() -> void:
+## She has you. `woke`: you passed out, and come to in her hand.
+func begin(woke := false) -> void:
 	_f.knows = true
+	place = "hand"
+	act = "trip"
+	_game.kitchen.dollhouse.visible = true
+	trip = Trip.new(self, _game)
+	trip.begin(woke)
+
+
+## Pushed in through the window, awake and free to move. She has a few things to say first.
+func settle_in(at: Vector3) -> void:
+	var view := _p.origin.rotation.y
 	go_to("dollhouse")
+	_p.global_position = Kitchen.DOLLHOUSE + at
+	_p.origin.rotation.y = view
+	_p._recentre()
+	act = "trip"
 	_let_go()
+	_at_the_window()
+
+
+func trip_over() -> void:
+	trip = null
+	act = ""
 	_leave()
+	_game.hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
 
 
 ## Which of the three runs this act, or null if it is one of the old ones.
@@ -96,6 +119,8 @@ func _part(what: String) -> Owning:
 
 func _exit_tree() -> void:
 	_p.fx.set_layer("tease", 0.0)
+	if trip != null:
+		trip.clear()
 	for p: Owning in [owning, games, punishments]:
 		p.clear()
 	_f.body.foot_lay[1] = null
@@ -209,7 +234,9 @@ func smell(pos: Vector3) -> Dictionary:
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
-	if place == "dollhouse":
+	if trip != null and trip.at_her_feet():
+		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
+	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
 	here.strength *= _reek
@@ -226,7 +253,14 @@ func tick(dt: float) -> void:
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
 	(_part(act) if _part(act) != null else owning).mock(dt)
-	match act:
+	if trip != null:
+		trip.run(dt)
+	else:
+		perform(act, dt)
+
+
+func perform(what: String, dt: float) -> void:
+	match what:
 		"order": _run_order(dt)
 		"gift": _run_gift()
 		"scrub", "lick": _run_cleaning(dt)
@@ -235,7 +269,7 @@ func tick(dt: float) -> void:
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
-		_: _part(act).run(act, dt)
+		_: _part(what).run(what, dt)
 
 
 ## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
@@ -324,7 +358,9 @@ func start(what: String) -> void:
 	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste", "smear", "snot"]:
 		# She shakes you out first.
 		go_to("dollhouse")
-	if what in ["scrub", "lick", "tease", "crush", "wipe"]:
+	if trip != null:
+		pass  # she has you in her hand already
+	elif what in ["scrub", "lick", "tease", "crush", "wipe"]:
 		_to_the_floor()
 	else:
 		_at_the_window()
@@ -360,6 +396,10 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		m.queue_free()
 	_marks.clear()
 	washed.clear()
+	if trip != null:
+		act = "trip"
+		trip.act_over()
+		return
 	if was == "jar":
 		go_to("jar")
 	elif was == "shoe":
@@ -403,6 +443,13 @@ func wake() -> void:
 	_leave()
 
 
+## Out of the way while she has you in her hand.
+func hide_place() -> void:
+	if trip == null:
+		_game.kitchen.dollhouse.visible = false
+		_weak.visible = false
+
+
 func _hold() -> void:
 	_p.active = false
 	_p.collapse()
@@ -413,6 +460,8 @@ func _hold() -> void:
 ## stands up and backs away with you, or the counter would be in between.
 func _stand_up_with_you(dt: float) -> void:
 	_f.rise()
+	if trip != null:
+		return
 	var step := minf(dt * 7.0, STEP_BACK - _stepped)
 	_stepped += step
 	var back := Vector3.BACK.rotated(Vector3.UP, _f.body.yaw) * step * Kitchen.K
@@ -470,11 +519,10 @@ func _run_squeeze(dt: float) -> void:
 		return
 	if time - dt < 2.5:
 		_hold()
-		_game.kitchen.dollhouse.visible = false
-		_weak.visible = false
+		hide_place()
 	_stand_up_with_you(dt)
 	# Out through the window, up to her face.
-	var held := _before_her(3.6, 0.7)
+	var held := _before_her(3.6, -1.0)  # her arm would hide her face any higher
 	_p.global_position = _p.global_position.lerp(held, minf(1.0, dt * 3.0))
 	_f.body.look_at_point = _p.head()
 	# Her wrist, so that you lie against her palm with her fingers around you.
@@ -505,7 +553,7 @@ func _run_taste(dt: float) -> void:
 		_hold()
 		var luck := randf()
 		var deadly := 0.12 + 0.3 * anger
-		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly else "spat")
+		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and trip == null else "spat")
 	if _fate != "finished" or time < 12.0:
 		_stand_up_with_you(dt)
 	var fx := _p.fx
