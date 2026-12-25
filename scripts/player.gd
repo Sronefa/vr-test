@@ -11,6 +11,8 @@ signal hinted(text: String)
 
 const EYE_PRONE := 0.35
 const PRONE_RANGE := Vector2(0.2, 0.5)  # how low and high your eyes can go while lying down
+const EYES := 1.6  # height of your eyes when you stand
+const LIFTS := Vector2(-0.8, 1.6)  # how far the height option goes down and up
 const WALK := 2.2
 const SPRINT := 5.5
 const GRAVITY := 9.8
@@ -52,6 +54,7 @@ var weak := 0.0  # 1 just before you pass out
 var marks := Marks.new()  # what she has put on you
 var in_water := false  # set by the game
 var _rinsed: Array[float] = [0.0, 0.0]
+var lift := 0.0  # added to your real height, for playing seated or lying down
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -168,7 +171,7 @@ func put(pos: Vector3, yaw: float) -> void:
 		_pitch = 0.0
 		camera.rotation = Vector3.ZERO
 	origin.rotation.y = yaw - (0.0 if flat else camera.rotation.y)
-	origin.position = Vector3.ZERO
+	origin.position = Vector3(0, lift, 0)
 	_recentre()
 	fx.clear()
 	if own != null:
@@ -400,8 +403,8 @@ func _keep_place() -> void:
 ## Lying down lowers the view once. From there your own head still moves it, because
 ## a view that doesn't follow the head makes people sick.
 func _update_height(dt: float) -> void:
-	var target := 0.0
-	var low := prone or is_pinned
+	var target := lift
+	var low := is_low()
 	if low:
 		if not _was_low:
 			_sunk = EYE_PRONE - camera.position.y
@@ -410,6 +413,27 @@ func _update_height(dt: float) -> void:
 		target = _sunk
 	_was_low = low
 	origin.position.y = lerpf(origin.position.y, target, minf(1.0, dt * 14.0))
+
+
+func is_low() -> bool:
+	return prone or is_pinned
+
+
+## The game stood still while you moved in your real room. Your view goes back to where it
+## was, and your hands keep what they held.
+func wake_from_pause(eye: Vector3, way: Vector3) -> void:
+	origin.rotate_y(facing().signed_angle_to(way, Vector3.UP))
+	var off := eye - camera.global_position
+	origin.global_position += Vector3(off.x, 0, off.z)
+	if not is_low():
+		origin.position.y = lift
+	_head_last = camera.position
+	_head_moving = Vector3.ZERO
+	_head_speed = 0.0
+	for h in hands:
+		h.wake_from_pause()
+	if not flat and hands.any(func(h: Hand) -> bool: return h.kept):
+		hinted.emit("Your hands still hold on.\nSqueeze the grips to take over.")
 
 
 func _stick() -> Vector2:
@@ -652,6 +676,14 @@ func _update_grips(dt := 0.0) -> void:
 func _wants_grip(i: int) -> bool:
 	if hands[i].forced_grip:
 		return true
+	if hands[i].kept:
+		if _squeezes(i):
+			hands[i].kept = false
+		return true
+	return _squeezes(i)
+
+
+func _squeezes(i: int) -> bool:
 	if flat:
 		return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT)
 	var v := hands[i].get_float("grip")
@@ -695,6 +727,7 @@ func _try_grab(h: Hand) -> void:
 
 func _release(h: Hand) -> void:
 	var was_climbing := h.climbing != null
+	h.kept = false
 	h.let_go()
 	if was_climbing and hands[1 - h.index].climbing == null:
 		velocity = velocity.limit_length(3.5)
@@ -899,7 +932,7 @@ func _climb(dt: float) -> bool:
 		if h.climbing == null:
 			continue
 		count += 1
-		pull += h.anchor - h.global_position
+		pull += h.anchor - h.global_position - h.slack
 		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0):
 			ground = true
 	if count == 0:
@@ -961,6 +994,8 @@ func _hop(p: Vector3) -> bool:
 
 
 func _on_button(button: String, hand: int) -> void:
+	if get_tree().paused:
+		return
 	if hand == 1 and button == "ax_button":
 		jump()
 	elif hand == 1 and button == "by_button":

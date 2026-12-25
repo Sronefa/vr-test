@@ -3,9 +3,10 @@ extends Node3D
 
 enum Phase { MENU, PLAYING, KEPT, ENDING, CARD }
 
-const SETTINGS := "user://settings.cfg"
+static var SETTINGS := "user://settings.cfg"  # tests keep their own
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
 const RECORD := "user://record.cfg"
+static var made_up_headset := false  # tests move controllers of their own
 static var SAVE := "user://run.cfg"  # tests that run side by side each use their own
 # Her day, as shares of it.
 const MEALS := [0.04, 0.3, 0.6]
@@ -30,6 +31,7 @@ var phase := Phase.MENU
 var sfx := Sfx.new()
 var kitchen := Kitchen.new()
 var player := Player.new()
+var pause := Pause.new()
 var friend := Friend.new()
 var survived := 0.0
 var day := 1
@@ -42,6 +44,7 @@ var _items: Array[Item] = []
 var _size_button: Node3D
 var _friend_button: Node3D
 var _outfit_button: Node3D
+var _options_button: Node3D
 var _enthralled: Enthralled
 var captivity: Captivity  # while she keeps you
 var _lost_in := ""  # which of her things you blacked out in
@@ -68,6 +71,7 @@ func _ready() -> void:
 		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
 		Character.chosen = settings.get_value("friend", "character", "")
 		Character.outfit = settings.get_value("player", "outfit", "")
+		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
 	if in_headset:
@@ -84,7 +88,9 @@ func _ready() -> void:
 	add_child(sfx)
 	add_child(kitchen)
 	add_child(player)
-	player.setup(not in_headset, sfx)
+	player.setup(not (in_headset or made_up_headset), sfx)
+	add_child(pause)
+	pause.setup(self, player)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
 	player.noise.connect(friend.hear)
@@ -130,14 +136,16 @@ func _match_refresh_rate(xr: XRInterface) -> void:
 
 
 func _on_headset_ready() -> void:
-	get_tree().paused = false
+	get_tree().paused = pause.is_open()
 	# The headset only reports where you are looking once it is being worn.
 	await get_tree().create_timer(0.3).timeout
 	_face_menu()
 
 
 func _on_recentred() -> void:
-	if phase == Phase.MENU:
+	if pause.is_open():
+		pause.recentre()
+	elif phase == Phase.MENU:
 		_face_menu()
 	else:
 		player.hold_view()
@@ -167,6 +175,33 @@ func set_outfit(id: String) -> void:
 	Character.outfit = id
 	_remember("player", "outfit", id)
 	get_tree().reload_current_scene()
+
+
+func remember_lift(metres: float) -> void:
+	_remember("player", "lift", metres)
+
+
+func can_pause() -> bool:
+	return phase != Phase.CARD and not get_tree().paused
+
+
+func what_leaving_costs() -> String:
+	return "Your last saved morning\nis kept" if FileAccess.file_exists(SAVE) else "This run isn't saved.\nIt will be gone"
+
+
+## Out of a run from the pause menu, at any moment.
+func leave() -> void:
+	_enthralled = null
+	friend.body.toe_grip[1] = 0.0
+	_quieten()
+	_hands_clear = false
+	to_menu()
+
+
+## The pause has cards of its own.
+func hide_signs(on: bool) -> void:
+	_hint.visible = _hint_time > 0.0 and not on
+	_menu.visible = phase == Phase.MENU and not on
 
 
 func _remember(section: String, key: String, value: Variant) -> void:
@@ -902,16 +937,19 @@ func _score() -> String:
 	return days + "\nBest: day %d" % best
 
 
+func _quieten() -> void:
+	friend.enabled = false
+	player.fx.clear()
+	for loop: Node in [sfx.hum, sfx.heart, sfx.breath]:
+		sfx.set_loop(loop, false)
+	sfx.muffle(0.0)
+
+
 func _show_card(text: String) -> void:
 	phase = Phase.CARD
 	_card_read = false
-	friend.enabled = false
-	sfx.set_loop(sfx.hum, false)
-	player.fx.clear()
+	_quieten()
 	player.fx.blackout = 1.0
-	sfx.set_loop(sfx.heart, false)
-	sfx.set_loop(sfx.breath, false)
-	sfx.muffle(0.0)
 	_card.text = text + "\n\n[%s to try again]" % ("R" if player.flat else "A")
 	_card.visible = true
 	_card.global_position = player.head() + player.facing() * 2.2
@@ -956,6 +994,8 @@ func _build_menu() -> void:
 	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var worn := Character.wearing()
 	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
+	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "set\nyour height", 8)
+	_options_button.position.z = Kitchen.HOME.z + 0.84
 	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
@@ -963,9 +1003,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together"
+	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread"
+		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nEsc: pause"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
@@ -1013,7 +1053,7 @@ func _build_labels() -> void:
 func _check_menu() -> void:
 	var touched := -1
 	var cards: Array[Node3D] = _buttons.duplicate()
-	cards.append_array([_size_button, _friend_button, _outfit_button])
+	cards.append_array([_size_button, _friend_button, _outfit_button, _options_button])
 	for i in cards.size():
 		if not cards[i].visible:
 			continue
@@ -1036,6 +1076,8 @@ func _check_menu() -> void:
 		set_character(Character.after(friend.body.who.id).id)
 	elif touched == _buttons.size() + 2:
 		set_outfit(Character.outfit_after(Character.wearing().id))
+	elif touched == _buttons.size() + 3:
+		pause.open()
 	elif MODES[touched].mode < 0:
 		resume()
 	else:

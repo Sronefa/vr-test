@@ -8,6 +8,8 @@ var forced_grip := false  # set by tests, which have no controller
 var climbing: Node3D
 var anchor := Vector3.ZERO
 var item: Item
+var kept := false  # still holding on after a pause, until you squeeze again
+var slack := Vector3.ZERO  # how far the real hand moved from its hold during a pause
 var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothing
 const SMOOTH := 0.03  # seconds
 const LOST := 15.0  # m/s: faster than that, the headset lost the controller and found it again
@@ -89,6 +91,15 @@ static func smooth(before: Vector3, now: Vector3, dt: float) -> Vector3:
 	return before.lerp(now if now.length() < LOST else Vector3.ZERO, 1.0 - exp(-dt / SMOOTH))
 
 
+## After a pause: whatever this hand held, it still holds, and no movement counts.
+func wake_from_pause() -> void:
+	_last = position
+	velocity = Vector3.ZERO
+	_recent.clear()
+	kept = gripping and (item != null or climbing != null)
+	slack = anchor - global_position if climbing != null else Vector3.ZERO
+
+
 func show_state(usable: bool) -> void:
 	if not _glove.visible:
 		return
@@ -121,3 +132,4 @@ func drop(throw_velocity: Vector3) -> Item:
 
 func let_go() -> void:
 	climbing = null
+	slack = Vector3.ZERO
