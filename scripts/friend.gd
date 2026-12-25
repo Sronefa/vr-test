@@ -9,7 +9,7 @@ signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED }
 
 static var K: float:
 	get: return Kitchen.K
@@ -99,7 +99,8 @@ var alertness := 1.0  # grows by the day
 var knows := false
 var _just_recognised := false
 var hungry := false
-var sleepy := false  # bedtime: she leaves the kitchen
+var sleepy := false  # bedtime: she goes to her room
+var come_back_to_bed := false  # something woke her, and she will lie down again
 signal took_laundry
 var accidents: Accidents
 var washing := false  # laundry day: she is about to fetch the basket
@@ -197,6 +198,7 @@ func reset(new_mode: Mode) -> void:
 	knows = false
 	hungry = false
 	sleepy = false
+	come_back_to_bed = false
 	peckish = false
 	dusty = false
 	washing = false
@@ -274,6 +276,9 @@ func talking() -> bool:
 
 
 func hear(pos: Vector3, loudness: float) -> void:
+	if enabled and state == State.BED:
+		kitchen.bedroom.bed.hear(pos, loudness)
+		return
 	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB, State.VACUUM]:
 		return
 	var reach := 110.0 * loudness * float(traits.hearing)
@@ -284,7 +289,7 @@ func hear(pos: Vector3, loudness: float) -> void:
 
 ## How exposed the player is to her eyes right now, 0 to 1.
 func visibility() -> float:
-	if away:
+	if away or in_bed():
 		return 0.0
 	var eye := body.eye()
 	var gaze := body.gaze()
@@ -308,7 +313,12 @@ func visibility() -> float:
 
 ## How much the player should fear her right now, 0 to 1.
 func dread() -> float:
-	if not enabled or not hostile:
+	if not enabled:
+		return 0.0
+	if in_bed():
+		var bed := kitchen.bedroom.bed
+		return 0.7 if bed.warning >= 0.0 or bed.turning >= 0.0 else clampf(bed.stir, 0.0, 1.0) * 0.6
+	if not hostile:
 		return 0.0
 	match state:
 		State.NOTICED: return 1.0
@@ -339,7 +349,7 @@ func _physics_process(dt: float) -> void:
 	if enabled:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
-	if state not in [State.MEAL, State.PINNING, State.GRAB]:
+	if state not in [State.MEAL, State.PINNING, State.GRAB, State.BED]:
 		body.sit = move_toward(body.sit, 0.0, dt * 0.8)
 	_kneel(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
@@ -405,6 +415,7 @@ func _think(dt: float) -> void:
 		State.SNACK: _snack(dt)
 		State.VACUUM: _vacuum(dt)
 		State.LAUNDRY: _laundry(dt)
+		State.BED: _in_bed(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -418,7 +429,7 @@ func _think(dt: float) -> void:
 func _react(before: int) -> void:
 	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED,
 			State.NOTICED, State.PRETEND, State.MEAL, State.CLEAN,
-			State.LEAVING, State.AWAY]:
+			State.LEAVING, State.AWAY, State.BED]:
 		return
 	var level := suspicion.level
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
@@ -443,6 +454,8 @@ func _react(before: int) -> void:
 
 
 func _set_state(s: State) -> void:
+	if state == State.BED and s != State.BED:
+		kitchen.bedroom.bed.leave()
 	state = s
 	_time = 0.0
 	_repath = 0.0
@@ -466,7 +479,12 @@ func _routine(dt: float) -> void:
 	if sleepy and _swing_foot < 0:
 		sleepy = false
 		say("*yawn* ...Bed.")
-		_go_away()
+		_go_to_bed()
+		return
+	if come_back_to_bed and _swing_foot < 0:
+		come_back_to_bed = false
+		say("...I'm going back to bed.")
+		_go_to_bed()
 		return
 	if hungry and _swing_foot < 0:
 		hungry = false
@@ -506,6 +524,7 @@ func _routine(dt: float) -> void:
 		_walk(dt, 8.0 * K)
 		if _path.is_empty():
 			say(Kitchen.SPOTS[_spot].text)
+			kitchen.bedroom.visited(_spot)
 
 
 func _investigate(dt: float) -> void:
@@ -707,7 +726,7 @@ func _stomp(dt: float) -> void:
 
 func _can_reach() -> bool:
 	# The mouse hole is too small for her hand.
-	return player.global_position.x > -Kitchen.HALF_X + 0.5 \
+	return not Kitchen.in_hole(player.global_position, 0.5) \
 		and body.right_shoulder().distance_to(player.global_position) < 14.0 * K
 
 
@@ -791,6 +810,35 @@ func _go_away() -> void:
 	_path = kitchen.path(body.ground, DOOR)
 
 
+func _go_to_bed() -> void:
+	quiet_feet = false
+	_set_state(State.BED)
+	kitchen.bedroom.bed.go(self)
+
+
+## Lying in it, or about to.
+func in_bed() -> bool:
+	return state == State.BED and kitchen.bedroom.bed.in_it()
+
+
+func _in_bed(dt: float) -> void:
+	var bed := kitchen.bedroom.bed
+	if peckish and bed.asleep():
+		peckish = false
+		sleepy = false
+		bed.after = "snack"
+	bed.tick(dt)
+
+
+## Half asleep on her way to the fridge.
+func start_snack() -> void:
+	quiet_feet = true
+	_bite = 6.0
+	_meal = 0.0
+	_set_state(State.SNACK)
+	_path = kitchen.path(body.ground, FRIDGE)
+
+
 func _leave(dt: float) -> void:
 	body.look_at_point = DOOR + Vector3(0, 15.0 * K, 10.0 * K)
 	_walk(dt, 7.0 * K)
@@ -818,10 +866,7 @@ func _stay_away(dt: float) -> void:
 		peckish = false
 		sleepy = false
 		_appear(DOOR, true)
-		_bite = 6.0
-		_meal = 0.0
-		_set_state(State.SNACK)
-		_path = kitchen.path(body.ground, FRIDGE)
+		start_snack()
 
 
 ## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.
@@ -871,7 +916,7 @@ func _snack(dt: float) -> void:
 	if _meal > SNACK_TIME:
 		body.reach_point = null
 		say("...bed...")
-		_go_away()
+		_go_to_bed()
 
 
 # --- Laundry --------------------------------------------------------------
@@ -938,7 +983,7 @@ func nozzle_mouth() -> Vector3:
 
 ## Which way the air drags something at `pos`, in metres a second.
 func suction(pos: Vector3) -> Vector3:
-	if state != State.VACUUM or away or pos.x < -Kitchen.HALF_X or pos.y > 3.0 * K:
+	if state != State.VACUUM or away or Kitchen.in_hole(pos, 0.0) or pos.y > 3.0 * K:
 		return Vector3.ZERO
 	var d := (nozzle_mouth() - pos) * Vector3(1, 0, 1)
 	var power := clampf(1.0 - d.length() / (9.0 * K), 0.0, 1.0)
@@ -1104,7 +1149,7 @@ func _seen_under_table() -> float:
 
 func _crumbs_left() -> Array:
 	return crumbs.filter(func(c: Variant) -> bool:
-		return is_instance_valid(c) and c.holder == null and c.global_position.x > -Kitchen.HALF_X)
+		return is_instance_valid(c) and c.holder == null and not Kitchen.in_hole(c.global_position, 0.0))
 
 
 ## On her knees beside the table, wiping up everything that looks like a crumb.
@@ -1281,6 +1326,7 @@ func _update_feet_nodes() -> void:
 		var f := body.feet[i]
 		var toe := Basis(Vector3.UP, body.foot_yaw[i])
 		_shadows[i].transform = Transform3D(toe, Vector3(f.x, 0.03 + 0.01 * i, f.z))
+		_shadows[i].visible = body.bed == 0.0
 		(_shadows[i].material_override as StandardMaterial3D).albedo_color.a = clampf(1.0 - f.y / (9.0 * K), 0.15, 1.0)
 		var frame := Transform3D(toe, Vector3(f.x, 0, f.z))
 		if body.foot_lay[i] == null:
@@ -1288,4 +1334,4 @@ func _update_feet_nodes() -> void:
 			var tilted := body.foot_frame(i)
 			frame = Transform3D(tilted.basis, tilted.origin * K - Vector3(0, f.y, 0))
 		_foot_bodies[i].transform = frame
-		_foot_bodies[i].collision_layer = Layers.FOOT if f.y < 0.05 and not away else 0
+		_foot_bodies[i].collision_layer = Layers.FOOT if f.y < 0.05 and not away and body.bed == 0.0 else 0

@@ -98,6 +98,19 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 - Every third day is laundry day. The basket in the bathroom is a fine hiding place until then.
 - Her patience, hearing, sight and favourite trick are rolled for every run (`Friend.roll_traits()`).
 
+## Her bedroom
+
+Its door is in the kitchen's south wall. You can crawl under it; she opens it. The best food in the house stands on her nightstand, but only while she sleeps: chocolates and clean water, next to her face.
+
+- She goes to bed in the evening, gets up once for a snack and lies down again. She turns over every 14 to 30 seconds. "Mmh..." and a shaking mattress come first, then whoever is in the way is crushed.
+- Her breath drags you to the edge of the nightstand and blows you across it. Lie flat to hold on. Right in front of her mouth you get inhaled.
+- The alarm clock goes off now and then. Three seconds later her hand lands on it.
+- Noise near the bed adds up. When her snoring stops, freeze. Wake her in a mean mood and both feet come down beside the bed.
+- Ways up: the duvet hanging down on both sides and at the foot, or the charger cable behind the glue board. The cable's bare stretch sparks every 5.5 seconds. A bookmark bridges the gap between bed and nightstand.
+- The fan on the floor throws you across the room, straight at the traps. Its blades are open at the bottom, and behind it you are drawn in.
+- Drawing pins are spilled between vanity and wardrobe: walk slowly. Mouse traps snap under your weight, or a moment after you take the cheese. Throw something at the plate first.
+- The tower of comics sways, then falls along the aisle. Her perfume burns until you cover your mouth, and the straighteners stay hot for two minutes. The wardrobe door slams.
+
 ## Controls
 
 | | Headset | Keyboard and mouse (quick checks on a PC) |
@@ -147,6 +160,9 @@ Touch the blue card in the menu (or press 5) to go through 1.5, 2, 3, 4.5, 6 and
 | `scripts/quick_images.gd` | Reads the pictures inside a model file quickly |
 | `scripts/kitchen.gd` | The room, items and hiding places |
 | `scripts/bathroom.gd`, `swing_door.gd` | The bathroom and its door |
+| `scripts/bedroom.gd` | Her bedroom: the room, its furniture and what lies in it |
+| `scripts/bed.gd` | Her nights: getting in and out, turning over, breath, the alarm, the duvet |
+| `scripts/traps.gd` | The fan, tacks, mouse traps, glue, cable, comics and perfume |
 | `scripts/accidents.gd` | Riding her, sticking to her sole, sneezes and burps |
 | `scripts/phone.gd` | Her phone and its code |
 | `scripts/vision_fx.gd`, `sfx.gd` | Vision effects and generated sounds |

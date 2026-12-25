@@ -72,7 +72,8 @@ func reset() -> void:
 func tick(dt: float) -> void:
 	for i in 2:
 		_was[i] = _cuffs[i].global_transform
-		_cuffs[i].visible = not friend.away
+		_cuffs[i].visible = not friend.away and not friend.in_bed()
+		_cuffs[i].collision_layer = Layers.CLIMB if _cuffs[i].visible else 0
 		_cuffs[i].global_transform = Transform3D(Basis(Vector3.UP, friend.body.foot_yaw[i]), friend.body.feet[i])
 	_ride(dt)
 	_stay_glued()
@@ -95,7 +96,7 @@ func _ride(dt: float) -> void:
 		player.riding = true
 		player.hinted.emit("Hold on tight!")
 	riding = foot
-	if friend.away:
+	if friend.away or friend.in_bed():
 		_let_go(Vector3.ZERO)
 		return
 	# Carried along: the body and both grips move with the cloth.

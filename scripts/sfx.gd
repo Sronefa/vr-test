@@ -15,6 +15,7 @@ var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
 var motor := AudioStreamPlayer3D.new()  # the vacuum cleaner
+var fan := AudioStreamPlayer3D.new()  # on the bedroom floor
 var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it stops
 
 
@@ -36,9 +37,11 @@ func _ready() -> void:
 	room.stream = sounds.room
 	motor.stream = sounds.motor
 	motor.unit_size = 16.0 * Kitchen.K
+	fan.stream = sounds.fan
+	fan.unit_size = 7.0 * Kitchen.K
 	hum.unit_size = 14.0 * Kitchen.K
 	hum.volume_db = -8.0
-	for p: Node in [heart, breath, hum, room, motor]:
+	for p: Node in [heart, breath, hum, room, motor, fan]:
 		add_child(p)
 
 
@@ -61,6 +64,14 @@ func _make() -> Dictionary:
 		"buzz": _synth(1.2, func(t: float) -> float: return signf(sin(TAU * 150.0 * t)) * 0.4 * float(fmod(t, 0.4) < 0.28)),
 		"bell": _synth(0.9, func(t: float) -> float:
 			return (sin(TAU * 2350.0 * t) + 0.6 * sin(TAU * 3710.0 * t) + 0.3 * sin(TAU * 5200.0 * t)) * exp(-7.0 * t) * 0.35),
+		"zap": _synth(0.7, func(t: float) -> float:
+			return signf(sin(TAU * 100.0 * t)) * rng.randf_range(0.0, 0.7) * exp(-3.0 * t) * float(fmod(t * 7.0, 1.0) < 0.6)),
+		"snore": _synth(3.9, func(t: float) -> float:
+			var inward := 0.55 * sin(PI * clampf(t / 1.7, 0.0, 1.0)) * (0.55 + 0.45 * sin(TAU * 24.0 * t))
+			var outward := 0.3 * sin(PI * clampf((t - 2.0) / 1.8, 0.0, 1.0))
+			return rng.randf_range(-0.5, 0.5) * (inward + outward) + inward * 0.5 * sin(TAU * 62.0 * t)),
+		"fan": _synth(1.0, func(t: float) -> float:
+			return rng.randf_range(-0.16, 0.16) * (0.8 + 0.2 * sin(TAU * 13.0 * t)) + 0.12 * sin(TAU * 90.0 * t), true),
 		"heart": _synth(0.9, func(t: float) -> float:
 			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
 		"breath": _synth(2.4, func(t: float) -> float:

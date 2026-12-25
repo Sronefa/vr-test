@@ -7,6 +7,7 @@ const KINDS := {
 	"stale": {food = true, label = "old crumb, smells off"},
 	"sugar": {food = true, label = "sugar cube"},
 	"cheese": {food = true, label = "cheese"},
+	"chocolate": {food = true, label = "chocolate from her nightstand"},
 	"water": {food = true, label = "bead of water"},
 	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
 	"biscuit": {food = true, label = "piece of biscuit, needs both arms", bites = 3, heavy = true},
@@ -59,6 +60,12 @@ static func create(item_kind: String) -> Item:
 			prism.size = Vector3(0.45, 0.3, 0.35)
 			visual = Toon.mesh(prism, Toon.mat(Color("ffc93c"), 0.015))
 			size = Vector3(0.45, 0.3, 0.35)
+		"chocolate":
+			visual = Toon.box(Vector3(0.36, 0.16, 0.36), Toon.mat(Color("5a2f22"), 0.015))
+			var swirl := Toon.ball(0.13, Toon.mat(Color("8a4a32")))
+			swirl.position.y = 0.08
+			visual.add_child(swirl)
+			size = Vector3(0.36, 0.2, 0.36)
 		"water":
 			visual = Toon.ball(0.19, Toon.mat(Color("8fdcff"), 0.01))
 		"grape":

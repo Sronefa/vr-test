@@ -40,6 +40,15 @@ var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
+## Lying in bed: 1 all the way down, how far across it, and which way her front points
+## (0 is up, positive is toward the nightstand). Places in here are in layout units.
+var bed := 0.0
+var bed_x := -23.5
+var bed_turn := PI / 2.0
+var slap = null  # Vector3 while her left hand goes for the alarm
+var edge_feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # in metres, on the floor beside it
+var lumps: Array[Array] = []  # her body as capsules: from, to, radius. Torso, head, legs.
+
 var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a walk
 var stride := 0.0  # how far the last step went
 var who: Character
@@ -209,6 +218,11 @@ func hand_rest() -> Vector3:
 
 
 func pose(dt: float, moving: bool) -> void:
+	if rig != null:
+		rig.lie_down(bed > 0.2)
+	if bed > 0.0:
+		_pose_in_bed(dt)
+		return
 	_step_dt = minf(1.0, dt * 6.0)
 	_g = ground / K
 	_look = look_at_point / K
@@ -256,6 +270,131 @@ func pose(dt: float, moving: bool) -> void:
 		_move_digits(dt)
 		# Her eyes are where the model has them.
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
+
+
+# --- In bed ---------------------------------------------------------------
+
+const BED_HIP := 71.4  # along the bed; her head is at the far end
+
+
+func lying_front() -> Vector3:
+	return Vector3(sin(bed_turn), cos(bed_turn), 0)
+
+
+func lying_up() -> Vector3:
+	return Vector3(0, 0.07, 1).normalized()
+
+
+## 0 on her back, 1 on her side.
+func _on_side() -> float:
+	return absf(sin(bed_turn))
+
+
+func _bed_hip() -> Vector3:
+	return Vector3(bed_x, Bed.TOP + lerpf(2.1, 3.3, _on_side()), BED_HIP)
+
+
+## How far a part on her left (0) or right (1) lies on top, from -1 to 1.
+func _uppermost(i: int) -> float:
+	return (lying_front().cross(lying_up()) * (1.0 if i == 1 else -1.0)).y
+
+
+func _bed_ankle(i: int) -> Vector3:
+	var front := lying_front()
+	var side := front.cross(lying_up()) * (1.0 if i == 1 else -1.0)
+	var s := _on_side()
+	var over := maxf(0.0, _uppermost(i)) * s
+	var flat := _bed_hip() + side * 2.2 - Vector3(0, 0, 15.2)
+	flat.y = Bed.TOP + 1.4
+	var curled := _bed_hip() + side * 1.4 - Vector3(0, 0, 15.0 - 1.6 * over) + front * (0.2 + 1.8 * over)
+	curled.y = Bed.TOP + 1.3 + 1.7 * over
+	return flat.lerp(curled, s)
+
+
+## Where her hand lies when it isn't doing anything.
+func sleeping_hand(i: int) -> Vector3:
+	var front := lying_front()
+	var up := lying_up()
+	var side := front.cross(up) * (1.0 if i == 1 else -1.0)
+	var neck := _bed_hip() + up * (TORSO + 0.8)
+	var flat := _bed_hip() + up * 4.5 + front * 2.4 - side * 0.6 if i == 0 else neck + side * 6.0 + up * 2.6
+	if i == 1:
+		flat.y = Bed.TOP + 1.6
+	var curled := neck - up * (0.6 + 2.0 * maxf(0.0, _uppermost(i))) + front * 5.4
+	curled.y = Bed.TOP + 1.3 + 1.2 * maxf(0.0, _uppermost(i))
+	return flat.lerp(curled, _on_side())
+
+
+## The middle of a sole, in metres: on the floor at first, then under the duvet.
+func bed_foot(i: int) -> Vector3:
+	return edge_feet[i].lerp(_bed_ankle(i) * K, bed)
+
+
+## From sitting on the edge to lying down, and everything while she sleeps.
+func _pose_in_bed(dt: float) -> void:
+	_g = ground / K
+	var t := bed
+	var front := lying_front()
+	var up := lying_up()
+	var seat := _g + Vector3(0, 10.8, 0)
+	var hip := seat.lerp(_bed_hip(), t)
+	var spine := Vector3.UP.slerp(up, t).normalized()
+	var chest := _forward().slerp(front, t) if _forward().angle_to(front) < 3.0 else front
+	chest = (chest - spine * chest.dot(spine)).normalized()
+	var neck := hip + spine * (TORSO + 0.8)
+	var across := chest.cross(spine)
+	var hands := []
+	var ankles := []
+	var toes := []
+	var knees := []
+	_hips.position = hip
+	_place(_torso, hip + (neck - hip) * 0.08, neck, TORSO)
+	var lying := Basis(front.cross(up), up, -front)
+	for i in 2:
+		var side := across * (1.7 if i == 1 else -1.7)
+		var floor_foot := Transform3D(Basis(Vector3.UP, foot_yaw[i]), edge_feet[i] / K)
+		var ankle := (floor_foot * Vector3(0, ANKLE, 1.1)).lerp(_bed_ankle(i) + Vector3(0, 4.0 * sin(PI * t), 0), t)
+		var sole := Basis(floor_foot.basis.get_rotation_quaternion().slerp((lying * Basis(Vector3.RIGHT, -0.7)).get_rotation_quaternion(), t))
+		var bend := chest.lerp(front + Vector3(0, 0.3, 0), t).normalized()
+		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, bend)
+		_place(_thighs[i], hip + side, knee, THIGH)
+		_place(_shins[i], knee, ankle, SHIN)
+		_feet[i].transform = Transform3D(sole, ankle - sole * Vector3(0, ANKLE, 1.1))
+		var shoulder := neck - spine * 1.2 + across * (3.0 if i == 1 else -3.0)
+		var target: Vector3 = (shoulder + Vector3(0, -7.5, 0) + chest * 5.0).lerp(sleeping_hand(i), t)
+		if i == 0 and slap != null:
+			target = slap
+		var elbow := Rig.bend(shoulder, target, ARM, ARM, -chest)
+		_place(_uppers[i], shoulder, elbow, ARM)
+		_place(_lowers[i], elbow, target, ARM)
+		_hands[i].position = target
+		hands.append(target)
+		ankles.append(ankle)
+		toes.append(sole)
+		knees.append(knee)
+	# Her cheek sinks into the pillow.
+	var nod := Basis(across, spine, -chest) * Basis(Vector3.RIGHT, -0.18 * t)
+	_head.quaternion = _head.quaternion.slerp(nod.get_rotation_quaternion(), minf(1.0, dt * 6.0))
+	_head.position = neck + spine * 3.0 + chest * 0.5
+	if rig != null:
+		rig.neck = 0.4
+		rig.pelvis = Quaternion.IDENTITY
+		rig.chest = Quaternion.from_euler(Vector3(0.02 * sin(_clock * 1.366), 0, 0))
+		rig.shrug = 0.0
+		for i in 2:
+			rig.press(i, 0.0)
+			rig.curl(["leftFoot", "rightFoot"][i], 0.1)
+		rig.curl("leftHand", 0.05 if slap != null else 0.35)
+		rig.curl("rightHand", 0.35)
+		rig.pose(hip, spine, chest, Basis(_head.quaternion), hands, ankles, toes, toes, chest.lerp(front, t).normalized(), -chest)
+		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
+		drowsy = t
+		_show_face(dt)
+		rig.face("blink", smoothstep(0.7, 1.0, t))
+	var full := chest * 0.9  # she is thicker in front
+	lumps = [[hip + full * 0.3, neck - spine * 1.5 + full, 3.3], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
+		[hip + across * 1.7, knees[1], 1.8], [hip - across * 1.7, knees[0], 1.8],
+		[knees[1], ankles[1], 1.4], [knees[0], ankles[0], 1.4]]
 
 
 ## Where a foot is and how it is tilted, before scaling. It rolls over the ball or the heel.

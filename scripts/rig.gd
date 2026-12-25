@@ -52,6 +52,7 @@ var _curled := {}
 var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
 var _sway: SpringBoneSimulator3D
+var _lying := false
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
 var _look := AnimeLook.new()
 var _who: Character
@@ -694,6 +695,18 @@ func _add_sway() -> void:
 		_sway.set_drag(c, 0.5)
 		_sway.set_gravity(c, 0.7)
 		_sway.set_radius(c, 0.0)
+
+
+## In bed, coats and hair fall straight down into the mattress instead of keeping the
+## shape they have on someone who stands.
+func lie_down(on: bool) -> void:
+	if _sway == null or on == _lying:
+		return
+	_lying = on
+	for c in _sway.setting_count:
+		var on_head := _is_under(_sway.get_root_bone(c), bones.head)
+		_sway.set_stiffness(c, (3.0 if on_head else 0.6) if on else (6.0 if on_head else 9.0))
+		_sway.set_gravity(c, (4.0 if on_head else 12.0) if on else 0.7)
 
 
 ## After a jump to another place, so that hair and clothes do not whip after her.

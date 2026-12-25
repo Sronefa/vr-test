@@ -96,6 +96,10 @@ func _ready() -> void:
 	add_child(accidents)
 	accidents.setup(friend, player, kitchen, sfx)
 	friend.took_laundry.connect(_on_laundry)
+	kitchen.bedroom.bed.tucked_in.connect(func() -> void:
+		if phase == Phase.PLAYING:
+			for f: Array in Bedroom.night_food():
+				_add_item(f[0], f[1]))
 	kitchen.phone.ordered.connect(func() -> void: _groceries = true)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
@@ -263,6 +267,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	player.update_wrist()
+	kitchen.show_around(player.head())
 	if player.own != null:
 		player.own.wear = clampf((day - 1) / 14.0, 0.0, 1.0)
 	_hint_time -= dt
@@ -306,7 +311,7 @@ func _lay_out_food() -> void:
 	for i in _items:
 		if not is_instance_valid(i) or i.is_queued_for_deletion():
 			continue
-		if i.is_food() and i.holder == null and i.global_position.x > -Kitchen.HALF_X:
+		if i.is_food() and i.holder == null and not Kitchen.in_hole(i.global_position, 0.0):
 			i.queue_free()
 		else:
 			kept.append(i)
@@ -324,6 +329,10 @@ func _lay_out_food() -> void:
 	_add_item("grape", rich[1])
 	for p: Vector3 in kitchen.water_spots():
 		_add_item("water", p)
+	for f: Array in Bedroom.food():
+		_add_item(f[0], f[1])
+	kitchen.bedroom.settle()
+	kitchen.bedroom.traps.bait(_add_item)
 	for p: Vector3 in kitchen.smells.sweat_spots():
 		_add_item("sweat", p)
 	kitchen.laundry.visible = true
@@ -351,7 +360,7 @@ func _on_consumed(kind: String) -> void:
 
 
 func at_home() -> bool:
-	return player.global_position.x < -Kitchen.HALF_X - 1.0
+	return Kitchen.in_hole(player.global_position, -1.0)
 
 
 func can_sleep() -> bool:
@@ -405,7 +414,9 @@ func _hazards(dt: float) -> void:
 		for i in _items:
 			if is_instance_valid(i) and i.holder == null:
 				i.apply_central_force(accidents.wind(i.global_position) * i.mass * 2.0)
-	player.push = friend.suction(player.global_position) + wind
+	kitchen.bedroom.tick(dt, player, friend, _items, sfx)
+	player.push = friend.suction(player.global_position) + wind \
+		+ kitchen.bedroom.wind(player.global_position) * (0.3 if player.prone else 1.0)
 	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:
 		var gap := (friend.nozzle_mouth() - player.global_position) * Vector3(1, 0, 1)
 		if gap.length() < 1.3 * Kitchen.K and not kitchen.is_covered(player.global_position):
@@ -416,6 +427,7 @@ func _hazards(dt: float) -> void:
 				i.apply_central_force(friend.suction(i.global_position) * i.mass * 4.0)
 	if friend.enabled:
 		kitchen.door.watch(friend)
+		kitchen.bedroom.door.watch(friend)
 	kitchen.door.swing(dt, player, sfx)
 	_sticky_and_sharp(dt)
 	for h in player.hands:
@@ -460,7 +472,7 @@ func _sticky_and_sharp(dt: float) -> void:
 	_cut_wait -= dt
 	if player.is_on_floor():
 		var gum := kitchen.gum_at(player.global_position)
-		if gum.is_empty() and not player.glued:
+		if gum.is_empty() and not player.glued and not kitchen.bedroom.traps.on_glue(player.global_position):
 			player.in_gum = false
 			player.stuck = 0.0
 		elif not gum.is_empty():

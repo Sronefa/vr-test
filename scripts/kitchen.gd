@@ -42,12 +42,16 @@ const SPOTS := [
 	{pos = Vector3(32, 0, 22), look = Vector3(0, 0, 10), text = "La la la~"},
 	{pos = Vector3(51, 0, 2), look = Vector3(51, 0, -14), text = "Do I look tired?"},
 	{pos = Vector3(63, 0, 15), look = Vector3(76, 0, -4), text = "That drain is full of hair again. Gross."},
+	{pos = Vector3(-9, 0, 68), look = Vector3(-30, 0, 68), text = "I should really make this bed."},
+	{pos = Vector3(-3, 0, 45), look = Vector3(8, 0, 45), text = "A little perfume~"},
+	{pos = Vector3(-5, 0, 67), look = Vector3(8, 0, 67), text = "I have NOTHING to wear."},
 ]
 
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
 var door: SwingDoor
+var bedroom := Bedroom.new()  # behind the south wall
 var phone: Phone
 var laundry := Node3D.new()  # what lies in the basket
 ## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
@@ -64,6 +68,8 @@ var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
 var _blocked: Array[Rect2] = []
 var _floor: ShaderMaterial
+## Merged furniture of the kitchen side and of the bedroom, so that one can be left out.
+var _halves: Array[Node3D] = [Node3D.new(), Node3D.new()]
 var _shades := []  # what throws shade on the floor: rectangle and clearance, in layout units
 
 
@@ -79,8 +85,11 @@ func _ready() -> void:
 	_build_home()
 	_build_details()
 	var tiles := Bathroom.build(self)
+	bedroom.build(self)
 	_build_hooks()
 	_scatter_specks()
+	for half in _halves:
+		add_child(half)
 	_merge_meshes()
 	door = SwingDoor.new()
 	add_child(door)
@@ -92,8 +101,10 @@ func _ready() -> void:
 	# Under the sink it is always wet, and there is a smear of oil beside the hob.
 	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
 	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))
-	_paint_floor(_floor, Rect2(-40, -30, 80, 60), true)
-	_paint_floor(tiles, Rect2(41, -14, 43, 44), false)
+	add_child(bedroom)
+	_paint_floor(_floor, Rect2(-40, -30, 80, 60), Vector2(-24, -3))
+	_paint_floor(tiles, Rect2(41, -14, 43, 44))
+	_paint_floor(bedroom.floor_paint, Bedroom.AREA, Vector2(-34, 35))
 	_build_dollhouse()
 	_build_grid()
 
@@ -109,7 +120,7 @@ func supply_spawns() -> Array:
 		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 		["hair", Vector3(-6, 0, -19) * K + Vector3(0, 0.4, 0)],
-	] + Bathroom.supplies()
+	] + Bathroom.supplies() + Bedroom.supplies()
 
 
 ## Places where old crumbs turn up. The last two are fresh food, high up.
@@ -177,6 +188,7 @@ func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Colo
 func settle() -> void:
 	hot = 0.0
 	door.goal = 0.0
+	bedroom.settle()
 	for h: Dictionary in hooks:
 		if h.rope != null:
 			h.rope.queue_free()
@@ -205,6 +217,8 @@ func dry(dt: float) -> void:
 
 ## 0 to 1: rings on the hob, and the oven door behind the towel.
 func heat_at(p: Vector3) -> float:
+	if Bedroom.holds(p):
+		return bedroom.traps.heat_at(p)
 	if hot <= 0.1:
 		return 0.0
 	for x: float in [2.0, 6.0]:
@@ -217,7 +231,12 @@ func heat_at(p: Vector3) -> float:
 
 ## True when furniture protects this spot from her feet.
 func is_covered(p: Vector3) -> bool:
-	return cover_at(p) >= 0 or p.x < -HALF_X + 0.2
+	return cover_at(p) >= 0 or in_hole(p)
+
+
+## Past the west wall of the kitchen, where only you fit.
+static func in_hole(p: Vector3, margin := 0.2) -> bool:
+	return p.x < -HALF_X + margin and p.z < 31.0 * K
 
 
 func cover_at(p: Vector3) -> int:
@@ -288,7 +307,7 @@ func _nearest_free(p: Vector3) -> Vector2i:
 
 
 func _build_grid() -> void:
-	_grid.region = Rect2i(-18, -13, 60, 27)
+	_grid.region = Rect2i(-28, -13, 70, 59)
 	_grid.cell_size = Vector2(CELL, CELL)
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
@@ -296,8 +315,13 @@ func _build_grid() -> void:
 	_keep_off(39.5, -30, 3, 45)
 	_keep_off(39.5, 28, 3, 2)
 	_keep_off(39.5, -30, 45, 15)
-	for x in range(-18, 42):
-		for y in range(-13, 14):
+	# The same around the bedroom.
+	_keep_off(-60, -30, 19.5, 61)
+	_keep_off(-42, 29.5, 15, 3)
+	_keep_off(-14, 29.5, 100, 3)
+	_keep_off(15, 31, 72, 62)
+	for x in range(-28, 42):
+		for y in range(-13, 46):
 			var p := Vector2(x, y) * CELL
 			for r in _blocked:
 				if r.grow(2.6 * K).has_point(p):
@@ -357,7 +381,10 @@ func _build_room() -> void:
 	big(Vector3(0, -2, 0), Vector3(82, 2, 62), _floor)
 	var wall := Toon.room(Toon.Kind.PAINT, Color("f3d9bd"))
 	big(Vector3(0, 0, -31), Vector3(82, WALL, 2), wall)
-	big(Vector3(0, 0, 31), Vector3(82, WALL, 2), wall)
+	# With the doorway to her bedroom.
+	big(Vector3(-34, 0, 31), Vector3(14, WALL, 2), wall)
+	big(Vector3(13.5, 0, 31), Vector3(55, WALL, 2), wall)
+	big(Vector3(-20.5, 40, 31), Vector3(13, WALL - 40.0, 2), wall)
 	# The doorway to the bathroom.
 	big(Vector3(41, 0, -7.5), Vector3(2, WALL, 45), wall)
 	big(Vector3(41, 0, 29), Vector3(2, WALL, 2), wall)
@@ -385,8 +412,10 @@ func _build_skirting() -> void:
 	var board := Toon.room(Toon.Kind.PAINT, Color("fff8ee"))
 	block(Vector3(-HALF_X + depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 48.0 * K), board)
 	_cover(Rect2(-HALF_X, -18.0 * K, depth, 48.0 * K), GAP, Vector3(1, 0, 0))
-	block(Vector3(-10.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(48.0 * K, tall, depth), board)
-	_cover(Rect2(-34.0 * K, HALF_Z - depth, 48.0 * K, depth), GAP, Vector3(0, 0, -1))
+	for run: Vector2 in [Vector2(-34, -28), Vector2(-13, 14)]:
+		var long := (run.y - run.x) * K
+		block(Vector3((run.x + run.y) / 2.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(long, tall, depth), board)
+		_cover(Rect2(run.x * K, HALF_Z - depth, long, depth), GAP, Vector3(0, 0, -1))
 	block(Vector3(HALF_X - depth / 2.0, GAP, -1.5 * K), Vector3(depth, tall, 31.0 * K), board)
 	_cover(Rect2(HALF_X - depth, -17.0 * K, depth, 31.0 * K), GAP, Vector3(-1, 0, 0))
 
@@ -652,6 +681,7 @@ func take_gum(g: Dictionary) -> void:
 ## 1 in the morning, 0 once the sun is gone.
 func set_sun(amount: float) -> void:
 	_floor.set_shader_parameter("sun", amount)
+	bedroom.set_sun(amount)
 	_motes.visible = amount > 0.2
 	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
 
@@ -824,7 +854,9 @@ func _merge_meshes() -> void:
 		var at := node.transform
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at
-		var key := [node.material_override, at.origin.x < -HALF_X - 1.0]  # apart from the mouse hole
+		# The mouse hole has its own lamp, and the bedroom is only drawn when you can see it.
+		var where := 1 if in_hole(at.origin, -1.0) else (2 if at.origin.z > 31.5 * K else 0)
+		var key := [node.material_override, where]
 		if not tools.has(key):
 			tools[key] = SurfaceTool.new()
 		tools[key].append_from(node.mesh, 0, at)
@@ -832,13 +864,23 @@ func _merge_meshes() -> void:
 		node.queue_free()
 	for key: Array in tools:
 		var merged := Toon.mesh(tools[key].commit(), key[0])
-		if key[1]:
+		if key[1] == 1:
 			merged.layers = Layers.BY_LAMP
-		add_child(merged)
+		_halves[1 if key[1] == 2 else 0].add_child(merged)
+
+
+## Leaves out the furniture behind a closed door. In the frame of the door you see both.
+func show_around(p: Vector3) -> void:
+	var inside := p.z > 31.0 * K
+	var near := p.distance_to(Vector3(-20.5, 0, 31) * K) < 18.0 * K
+	var both := near or bedroom.door.angle > 0.0
+	_halves[0].visible = both or not inside
+	_halves[1].visible = both or inside
+	bedroom.visible = _halves[1].visible
 
 
 ## Shadows (red) and sunlight (green) for the floor, drawn once from the furniture's outlines.
-func _paint_floor(floor_: ShaderMaterial, room: Rect2, window: bool) -> void:
+func _paint_floor(floor_: ShaderMaterial, room: Rect2, window := Vector2.INF) -> void:
 	const PX := 4.0  # per layout unit
 	var area := Vector2i(room.size * PX)
 	var soft := Image.create(area.x, area.y, false, Image.FORMAT_L8)
@@ -857,11 +899,11 @@ func _paint_floor(floor_: ShaderMaterial, room: Rect2, window: bool) -> void:
 		if gap < 3.0:
 			_darken(close, Rect2i(on_map.grow(PX * 0.15)), 0.4)
 	# Sunlight falls through the panes of the window.
-	for column in 2 if window else 0:
+	for column in 2 if window != Vector2.INF else 0:
 		for row in 2:
 			for y in int(7 * PX):
-				var z := -3.0 + row * 8.0 + y / PX
-				light.fill_rect(Rect2i(int((40.0 - 24.0 + column * 12.5 + z * 0.35) * PX), int((z + 30.0) * PX), int(11.5 * PX), 1), Color.WHITE)
+				var z := row * 8.0 + y / PX
+				light.fill_rect(Rect2i(int((window.x - room.position.x - 1.05 + column * 12.5 + z * 0.35) * PX), int((window.y + z - room.position.y) * PX), int(11.5 * PX), 1), Color.WHITE)
 	_blur(soft, 12)
 	_blur(close, 3)
 	_blur(light, 2)

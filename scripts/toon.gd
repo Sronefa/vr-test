@@ -109,6 +109,29 @@ static func _facet(st: SurfaceTool, points: PackedVector3Array, corner: float) -
 			st.add_vertex(p)
 
 
+## One mesh for each material, from everything below `root` that moves as one with it.
+## Nodes in `apart` keep their own meshes, because they move by themselves.
+static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
+	var tools := {}
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if apart.any(func(n: Node) -> bool: return n == m or n.is_ancestor_of(m)):
+			continue
+		var at := Transform3D.IDENTITY
+		var n: Node = m
+		while n != root:
+			at = (n as Node3D).transform * at
+			n = n.get_parent()
+		if not tools.has(m.material_override):
+			tools[m.material_override] = SurfaceTool.new()
+		tools[m.material_override].append_from(m.mesh, 0, at)
+		m.set_meta("fused", true)
+	for material: Material in tools:
+		root.add_child(mesh(tools[material].commit(), material))
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.has_meta("fused") and not m.is_queued_for_deletion():
+			m.queue_free()
+
+
 ## Everything below `node` also gets the light of the lamp in the mouse hole.
 static func by_lamp(node: Node) -> void:
 	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
