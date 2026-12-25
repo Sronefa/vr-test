@@ -289,7 +289,7 @@ func follow(player: Player, dt: float) -> void:
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
 	# Picked up from the floor, your legs swing down under you.
-	_hang_lean = move_toward(_hang_lean, 0.12, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
+	_hang_lean = move_toward(_hang_lean, lerpf(0.12, 1.5, player.dive) - 0.75 * player.legs_up, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
 	if grounded and not player.prone and not player.is_pinned:
 		_measure(eye.origin.y - floor_y, dt)
@@ -546,7 +546,7 @@ func _global_turn(bone: String) -> Basis:
 
 ## Height of the floor under a point, or INF if it is further down than `reach`.
 func _floor_under(at: Vector3, reach: float) -> float:
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.35, 0), at - Vector3(0, reach, 0), Layers.WORLD)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.35, 0), at - Vector3(0, reach, 0), Layers.WORLD | Layers.LEDGE)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.position.y if not hit.is_empty() else INF
 

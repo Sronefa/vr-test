@@ -50,7 +50,11 @@ jobs:
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/headset_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/pause_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
+<<<<<<< HEAD
+          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+=======
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
+>>>>>>> a572a9c0db68f635649addc8f93f9789ce7d384e
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
 

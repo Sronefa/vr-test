@@ -721,6 +721,7 @@ func _wake_up() -> void:
 	player.mind.sleep()
 	player.health.sleep()
 	player.marks.sleep()
+	player.goo.clean()
 	player.still_time = 0.0
 	player.limp = false
 	player.stuck = 0.0
@@ -1102,6 +1103,7 @@ func _keep_record() -> void:
 func _quieten() -> void:
 	friend.enabled = false
 	player.fx.clear()
+	player.goo.clean()
 	for loop: Node in [sfx.hum, sfx.heart, sfx.breath]:
 		sfx.set_loop(loop, false)
 	sfx.muffle(0.0)

@@ -29,6 +29,7 @@ var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
+var dive := 0.0  # 1 while she holds you flat, head first
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
@@ -37,6 +38,7 @@ var neck := Node3D.new()  # tilts your room around your eyes when you look up or
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
+var goo := FaceGoo.new()
 var sfx: Sfx
 var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
@@ -70,7 +72,7 @@ var limp := false  # dying: no control, but you can still look around
 var ground_layer := Layers.WORLD:
 	set(value):
 		ground_layer = value
-		collision_mask = value | Layers.FOOT
+		collision_mask = _stops()
 
 var _shape := CollisionShape3D.new()
 var _stand := CapsuleShape3D.new()
@@ -112,11 +114,15 @@ var _hold_view := 0.0  # seconds left of keeping your place after the headset wa
 var _hold_yaw := 0.0
 
 
+func _stops() -> int:
+	return ground_layer | Layers.FOOT | (Layers.LEDGE if ground_layer == Layers.WORLD else 0)
+
+
 func setup(use_flat: bool, sounds: Sfx) -> void:
 	flat = use_flat
 	sfx = sounds
 	collision_layer = Layers.PLAYER
-	collision_mask = ground_layer | Layers.FOOT
+	collision_mask = _stops()
 	floor_snap_length = 0.15
 	_stand.radius = 0.22
 	_stand.height = 1.6
@@ -130,6 +136,9 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
+	goo.player = self
+	goo.sfx = sfx
+	camera.add_child(goo)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -261,9 +270,9 @@ func body_points() -> Array:
 
 ## Where her fingers take hold of you.
 func middle() -> Vector3:
-	var chest: PackedVector3Array = body_points()[BodyHealth.Part.THORAX]
-	var at := chest[chest.size() - 1]
-	return at if at.distance_to(head()) < 1.2 else head() - Vector3(0, 0.45, 0)
+	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
+	var at := waist[0].lerp(waist[waist.size() - 1], 0.3 + 0.7 * dive)
+	return at if at.distance_to(head()) < 1.4 else head() - Vector3(0, 0.6, 0)
 
 
 ## Nearest gap between your body and any of `points`, which lie on something's skin.
@@ -349,9 +358,10 @@ func free_from_pin() -> void:
 	is_pinned = false
 	held = false
 	legs_up = 0.0
+	dive = 0.0
 	pinned_parts.clear()
 	health.compressed.fill(false)
-	collision_mask = ground_layer | Layers.FOOT
+	collision_mask = _stops()
 
 
 func _physics_process(dt: float) -> void:
@@ -359,6 +369,7 @@ func _physics_process(dt: float) -> void:
 	_tilt()
 	for h in hands:
 		h.track(dt)
+	goo.tick(dt)
 	_head_moving = Hand.smooth(_head_moving, (camera.position - _head_last) / dt, dt)
 	_head_speed = _head_moving.length()
 	_head_last = camera.position
@@ -895,6 +906,11 @@ func _try_grab(h: Hand) -> void:
 
 func _release(h: Hand) -> void:
 	var was_climbing := h.climbing != null
+	# Letting go at the very top means that you want over the edge, not down.
+	if was_climbing and hands[1 - h.index].climbing == null and h.climbing.has_meta("mantle"):
+		var top: float = h.climbing.get_meta("mantle")
+		if head().y > top - 0.2 and _step_over(h, top):
+			return
 	h.kept = false
 	h.let_go()
 	if was_climbing and hands[1 - h.index].climbing == null:
@@ -968,6 +984,7 @@ func _clean_up(dt: float) -> void:
 			var near := flat or at.distance_to(head()) > 0.28 and spots.any(func(points: PackedVector3Array) -> bool:
 				return points[1].distance_to(at) < 0.38)
 			if near:
+				goo.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				_rinsed[h.index] += work
 				h.buzz(0.15, 0.03)
@@ -1104,7 +1121,10 @@ func _climb(dt: float) -> bool:
 		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0):
 			ground = true
 	if count == 0:
+		if collision_mask & Layers.FOOT and ground_layer == Layers.WORLD:
+			collision_mask |= Layers.LEDGE
 		return false
+	collision_mask &= ~Layers.LEDGE
 	pull = _held_back(pull / count, Vector3(1, 0, 1) if ground else Vector3.ONE)
 	if ground:
 		pull.y = 0.0
@@ -1139,10 +1159,30 @@ func _try_mantle(h: Hand) -> bool:
 	var top: float = h.climbing.get_meta("mantle")
 	if head().y < top + 0.3:
 		return false
+	return _step_over(h, top)
+
+
+## Onto the nearest firm ground behind the edge: never into the crack in front of it, nor
+## onto its brink.
+func _step_over(h: Hand, top: float) -> bool:
 	var inward: Vector3 = h.climbing.get_meta("inward")
-	var p := h.anchor + inward
-	p.y = top + 0.05
-	return _hop(p)
+	var into := inward.normalized()
+	var side := into.cross(Vector3.UP)
+	var far := inward.length() + 1.5 * Kitchen.K
+	var space := get_world_3d().direct_space_state
+	var ground := func(p: Vector3) -> float:
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, top + 0.7, p.z), Vector3(p.x, top - 0.7 * Kitchen.K, p.z), Layers.WORLD)
+		var hit := space.intersect_ray(ray)
+		return hit.position.y if not hit.is_empty() and hit.normal.y > 0.7 else -INF
+	var ahead := 0.3
+	while ahead < far:
+		for aside: float in [0.0, 0.4, -0.4, 0.8, -0.8]:
+			var p := h.anchor + into * ahead + side * aside
+			var y: float = ground.call(p)
+			if y > -INF and absf(ground.call(p - into * 0.35) - y) < 0.3 and _hop(Vector3(p.x, y + 0.05, p.z)):
+				return true
+		ahead += 0.15
+	return false
 
 
 func _hop(p: Vector3) -> bool:

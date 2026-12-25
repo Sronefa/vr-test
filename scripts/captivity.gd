@@ -42,6 +42,7 @@ static var hurry := false  # for tests: she is everywhere at once
 var owning: Owning
 var games: Games
 var punishments: Punishments
+var tasting: Tasting
 var housing: Housing
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
@@ -90,6 +91,7 @@ func _init(game: Node3D) -> void:
 	owning = Owning.new(self, game)
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
+	tasting = Tasting.new(self, game)
 	housing = Housing.new(self, game)
 
 
@@ -131,9 +133,9 @@ func trip_over() -> void:
 	_game.hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
 
 
-## Which of the three runs this act, or null if it is one of the old ones.
+## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [owning, games, punishments, housing]:
+	for p: Owning in [tasting, owning, games, punishments, housing]:
 		if what in p.acts():
 			return p
 	return null
@@ -145,7 +147,7 @@ func _exit_tree() -> void:
 		trip.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [owning, games, punishments]:
+	for p: Owning in [tasting, owning, games, punishments]:
 		p.clear()
 	housing.leave()
 	_f.body.foot_lay = [null, null]
@@ -326,7 +328,6 @@ func perform(what: String, dt: float) -> void:
 		"gift": _run_gift()
 		"scrub", "lick": _run_cleaning(dt)
 		"squeeze": _run_squeeze(dt)
-		"taste": _run_taste(dt)
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
@@ -705,57 +706,6 @@ func _run_squeeze(dt: float) -> void:
 		_p.fx.set_layer("grip", 0.0)
 		_f.say("Hmm. You squeak." if _struggle > 0.4 else "Boring. Not even a wriggle.", 3.0)
 		_finish(-0.45 if _struggle > 0.4 else -0.1, 0.0)
-
-
-## No cut to black: you stay awake for all of it, and nothing you do matters.
-func _run_taste(dt: float) -> void:
-	if time < 3.0:
-		return
-	if time - dt < 3.0:
-		_hold()
-		var luck := randf()
-		var deadly := 0.12 + 0.3 * anger
-		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and trip == null else "spat")
-	if _fate != "finished" or time < 12.0:
-		pass
-	var fx := _p.fx
-	var face := _before_her(1.0, -0.8)
-	_f.body.talk = 0.5
-	if time < 6.0:
-		_p.global_position = _p.global_position.lerp(face, minf(1.0, dt * 1.2))
-		return
-	# Inside: dark, wet and hot.
-	fx.set_layer("mouth", clampf((time - 6.0) / 1.0, 0.0, 1.0) * 0.86, Color(0.32, 0.05, 0.07))
-	_game.sfx.muffle(0.8)
-	_f.body.chewing = true
-	if int((time - dt) / 1.2) != int(time / 1.2):
-		_game.sfx.play("slap", _p.head(), -4.0, 0.45)
-		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 5.0, "her teeth")
-		for h in _p.hands:
-			h.buzz(0.7, 0.4)
-	if time < 12.0:
-		return
-	if _fate == "swallowed":
-		fx.set_layer("mouth", minf(1.0, 0.86 + (time - 12.0) * 0.04), Color(0.2, 0.02, 0.04))
-		if time > 15.0:
-			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "swallowed alive")
-		return
-	fx.set_layer("mouth", 0.0)
-	_game.sfx.muffle(0.0)
-	_f.body.chewing = false
-	if _fate == "finished":
-		if time - dt < 12.0:
-			_to_the_floor("crush")
-			_hold()
-			_f.say("Ugh, disgusting. I don't want it any more.", 4.0)
-			_stand_over()
-		_foot_down(lerpf(6.0, 0.35, smoothstep(13.0, 17.0, time)))
-		if time > 17.0:
-			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")
-		return
-	_f.say("Pfeh! Salty.", 3.0)
-	_p.marks.smear("saliva")
-	_finish(-0.5, 0.0)
 
 
 ## Looking is what does it. Look away, or put your hands over your eyes.

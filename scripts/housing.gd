@@ -388,7 +388,7 @@ func _run_drawer(dt: float) -> void:
 	_p.fx.set_layer("carried", 0.4 if by.length() > 0.001 else 0.2)
 	_f.body.look_at_point = _p.head()
 	# By the ridge of its little roof, between her fingertips.
-	_grip(_house.position + _house.pulled_by + Vector3(side * 4.9, 4.45, 0.4), smoothstep(0.0, 0.5, _pull))
+	_grip(_house.position + _house.pulled_by + Vector3(side * 4.9, 5.0, 0.6), smoothstep(0.0, 0.5, _pull))
 	var pose: Dictionary = _game.window_pose()
 	_f._walk(dt, 0.0)
 	_f.body.ground = _f.body.ground.lerp(pose.at + Vector3(side * 6.0 * smoothstep(0.0, 1.0, out), 0, 0), minf(1.0, dt * 2.0))
@@ -527,11 +527,12 @@ func _run_move(dt: float) -> void:
 ## A roof between her fingertips. Her arm stays above the house and out of its rooms.
 func _grip(ridge: Vector3, close: float) -> void:
 	_f.body.grasp = ridge
-	_f.body.grasp_side = Vector3.ZERO
+	_f.body.grasp_above = true
 	_f.body.grasp_close = close
 
 
 func _release() -> void:
+	_f.body.grasp_above = false
 	_f.body.grasp = null
 	_f.body.grasp_close = 0.0
 
