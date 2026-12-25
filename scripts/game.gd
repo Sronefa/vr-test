@@ -21,6 +21,7 @@ const MEALS := [0.04, 0.3, 0.6]
 const BEDTIME := 0.8
 const SNACK := 0.9
 var _cut_wait := 0.0
+var _drop_in := 0.0
 const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
@@ -46,6 +47,7 @@ var soundscape := Soundscape.new()
 var kitchen := Kitchen.new()
 var player := Player.new()
 var pause := Pause.new()
+var tremor := Tremor.new()
 var friend := Friend.new()
 var survived := 0.0
 var day := 1
@@ -68,7 +70,7 @@ var _phantom_steps := 0
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
-var _card := Label3D.new()
+var recap := Recap.new()
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
 var _hint_time := 0.0
@@ -81,7 +83,6 @@ var _card_read := false
 var _left := false  # in the middle of a run, with the headset off
 var _left_eye := Vector3.ZERO
 var _left_way := Vector3.FORWARD
-var _new_best := false  # in this run
 var _evening := -1.0  # how dark it was when the light last changed
 
 
@@ -93,6 +94,7 @@ func _ready() -> void:
 		Character.outfit = settings.get_value("player", "outfit", "")
 		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
 		_frames.visible = settings.get_value("graphics", "frame_counter", false)
+		Hand.vibration = clampi(settings.get_value("player", "vibration", Hand.vibration), 0, Hand.LEVELS.size() - 1)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
@@ -154,6 +156,10 @@ func _ready() -> void:
 		if Kitchen.room_of(pos) == Kitchen.KITCHEN:
 			friend.crumbs.append(crumb)  # she only ever wipes the kitchen floor
 		_scatter(crumb, 2))
+	friend.laid_bait.connect(func(kind: String, pos: Vector3) -> void:
+		var bait := _add_item(kind, pos)
+		bait.laid = pos
+		friend.wits.baits.append(bait))
 	Scraps.versions("tiny")  # loads them now, not in the middle of a game
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
@@ -244,6 +250,12 @@ func set_shadows(level: int) -> void:
 	_remember("graphics", "shadows", HouseLight.shadows)
 
 
+## How strongly the controllers shake: one of Hand.LEVELS.
+func set_vibration(level: int) -> void:
+	Hand.vibration = level
+	_remember("player", "vibration", level)
+
+
 func show_frames(yes: bool) -> void:
 	_frames.visible = yes
 	_remember("graphics", "frame_counter", yes)
@@ -291,7 +303,7 @@ func to_menu() -> void:
 	phase = Phase.MENU
 	day = 1
 	clock = 0.0
-	_card.visible = false
+	recap.visible = false
 	blood.clear()
 	gallery.clear()
 	_end_captivity()
@@ -312,7 +324,6 @@ func to_menu() -> void:
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
 	survived = 0.0
-	_new_best = false
 	_health_before = -1.0
 	_phantom = 20.0
 	_menu.visible = false
@@ -330,6 +341,7 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.console = Console.HIDDEN
 	kitchen.dollhouse.gamepad = Console.HIDDEN
 	kitchen.dollhouse.computer = Console.HIDDEN
+	friend.wits = Wits.new()
 	kitchen.dollhouse.loft.reset()
 	friend.roll_traits()
 	friend.reset(mode)
@@ -342,11 +354,14 @@ func hint(text: String, time := 3.0) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	tremor.tick(player, dt)
 	match phase:
 		Phase.MENU:
 			_check_menu()
 		Phase.PLAYING:
 			survived += dt
+			friend.wits.hour = clock / Needs.DAY
+			_leave_blood(dt)
 			player.health.tick(dt)
 			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
 			player.health.stamina_modifiers["needs"] = player.needs.strength()
@@ -409,12 +424,29 @@ func _process(dt: float) -> void:
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.listen(player.head())
+	sfx.wrap(around_you())
 	soundscape.tick(dt, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 	if phase == Phase.PLAYING:
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
+
+
+## What is between your ears and the rest of the house: one of Sfx.AROUND, or "".
+func around_you() -> String:
+	if phase not in [Phase.PLAYING, Phase.KEPT, Phase.ENDING]:
+		return ""
+	if player.wrapped_in != "":
+		return player.wrapped_in
+	if player.held:
+		return "hand"
+	if captivity != null and captivity.place == "jar":
+		return "jar"
+	if kitchen.laundry.visible and Bathroom.in_basket(player.head()):
+		return "laundry"
+	var inside: String = kitchen.smells.at(player.global_position).inside
+	return inside if inside != "sock" or kitchen.smells.sock_open else ""
 
 
 func _confirm_pressed() -> bool:
@@ -504,6 +536,8 @@ func _on_consumed(kind: String) -> void:
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
 	player.needs.consume(kind)
+	if phase == Phase.PLAYING and not at_home():
+		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
 		captivity.owning.swallowed(kind)
 	var sick := player.needs.risk(kind, randf())
@@ -518,6 +552,16 @@ func _on_consumed(kind: String) -> void:
 		return
 	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste.",
 		"real_apple": "It is real!", "real_cheese": "It is real!", "real_cake": "It is real!", "real_egg": "It is real!"}.get(kind, "Crunchy."), 2.0)
+
+
+## A wound marks where you have been.
+func _leave_blood(dt: float) -> void:
+	_drop_in -= dt
+	if _drop_in > 0.0:
+		return
+	_drop_in = 4.0
+	if player.health.bleed.max() > BodyHealth.Bleed.NONE and player.is_on_floor() and not at_home():
+		friend.wits.trace("blood", player.global_position)
 
 
 func at_home() -> bool:
@@ -663,6 +707,7 @@ func _sticky_and_sharp(dt: float) -> void:
 			var hook := kitchen.hook_at(i.global_position)
 			if hook >= 0:
 				kitchen.hang_hair(hook)
+				friend.wits.trace("hair", i.global_position)
 				i.queue_free()
 				sfx.play("pop", i.global_position, -4.0, 0.8)
 				hint("The hair caught. Climb!")
@@ -757,6 +802,7 @@ func _wake_up() -> void:
 		return
 	var knows := friend.knows
 	friend.reset(friend.mode)
+	friend.wits.sleep()
 	friend.pass_night()
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
@@ -774,6 +820,7 @@ func _save_run() -> void:
 	f.set_value("run", "knows", friend.knows)
 	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "traits", friend.traits)
+	f.set_value("run", "habits", friend.wits.to_dict())
 	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "code", kitchen.phone.code)
 	f.set_value("run", "carry", player.carry.to_dict())
@@ -823,6 +870,7 @@ func resume() -> void:
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	player.marks.from_dict(f.get_value("run", "marks", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
+	friend.wits.from_dict(f.get_value("run", "habits", {}))
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
 		kitchen.hang_hair(i)
@@ -862,11 +910,10 @@ func _set_daylight() -> void:
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
+	if phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead:
+		tremor.step(player, pos, weight)
 	var d := pos.distance_to(player.global_position)
-	var shake := weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0)
-	for h in player.hands:
-		h.buzz(shake * shake, 0.12)
-	player.rest.shaken(shake)
+	player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))
@@ -984,7 +1031,7 @@ func _run_ending(dt: float) -> void:
 			if _enthralled.run(dt, _confirm_pressed()):
 				_enthralled = null
 				friend.body.toe_grip[1] = 0.0
-				_show_card("ENTHRALLED\n\nYou never left.\n\n%s" % _score())
+				_show_recap("your own mind: you never left her")
 
 
 ## A full stomp: the light goes out before you know it.
@@ -994,7 +1041,7 @@ func _run_instant_death() -> void:
 	sfx.set_loop(sfx.heart, false)
 	sfx.set_loop(sfx.breath, false)
 	if _ending > 2.5:
-		_show_death_card()
+		_show_recap(player.health.cause)
 
 
 ## Everything else: the body stops answering, but you see and hear the end.
@@ -1009,11 +1056,7 @@ func _run_slow_death() -> void:
 	sfx.set_loop(sfx.heart, t < 0.85, lerpf(5.0, -8.0, t), lerpf(1.1, 0.35, t))
 	sfx.set_loop(sfx.breath, t < 0.7, lerpf(0.0, -14.0, t), lerpf(1.2, 0.6, t))
 	if _ending > AWARE + 1.5:
-		_show_death_card()
-
-
-func _show_death_card() -> void:
-	_show_card("CAUSE OF DEATH\n\n%s\n\n%s" % [player.health.cause.capitalize(), _score()])
+		_show_recap(player.health.cause)
 
 
 func _be_kept(dt: float) -> void:
@@ -1115,21 +1158,11 @@ func _record_key() -> String:
 	return "days_%s" % str(Kitchen.size_cm).replace(".", "_")
 
 
-## Days survived, and the record.
-func _score() -> String:
-	var days := "You made it to day %d" % day
-	_keep_record()
-	if _new_best:
-		return days + "\nYour best so far"
-	return days + "\nBest: day %d" % best
-
-
 ## Every morning, so that leaving a run doesn't lose it.
 func _keep_record() -> void:
 	if day <= best:
 		return
 	best = day
-	_new_best = true
 	var record := ConfigFile.new()
 	record.load(RECORD)
 	record.set_value("best", _record_key(), best)
@@ -1137,6 +1170,7 @@ func _keep_record() -> void:
 
 
 func _quieten() -> void:
+	tremor.stop()
 	friend.enabled = false
 	player.fx.clear()
 	player.goo.clean()
@@ -1145,15 +1179,17 @@ func _quieten() -> void:
 	sfx.muffle(0.0)
 
 
-func _show_card(text: String) -> void:
+## The end of a run, whatever ended it.
+func _show_recap(cause: String) -> void:
 	phase = Phase.CARD
 	_card_read = false
 	_quieten()
 	player.fx.blackout = 1.0
-	_card.text = text + "\n\n[%s to try again]" % ("R" if player.flat else "A")
-	_card.visible = true
-	_card.global_position = player.head() + player.facing() * 2.2
-	_card.look_at(_card.global_position + player.facing())
+	_keep_record()
+	var aware := friend.mode != Friend.Mode.CLUELESS and (friend.knows or captivity != null)
+	recap.show_run(day, best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
+		friend.body.who.title, "R" if player.flat else "A")
+	recap.hang(player.camera.global_transform, player.facing())
 
 
 # --- Building -------------------------------------------------------------
@@ -1194,7 +1230,7 @@ func _build_menu() -> void:
 	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var worn := Character.wearing()
 	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
-	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height,\nshadows", 8)
+	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height, shadows,\nvibration", 8)
 	_options_button.position.z = Kitchen.HOME.z + 0.84
 	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"
@@ -1235,17 +1271,14 @@ func _label(text: String, size: float, pos: Vector3) -> Label3D:
 
 
 func _build_labels() -> void:
-	for l: Label3D in [_card, _hint]:
-		l.font_size = 64
-		l.outline_size = 20
-		l.no_depth_test = true
-		l.render_priority = 120
-		l.outline_render_priority = 119
-		l.visible = false
-		add_child(l)
-	_card.pixel_size = 0.0022
-	_card.modulate = Color("ffe3ea")
-	_card.outline_modulate = Color("8c1030")
+	add_child(recap)
+	_hint.font_size = 64
+	_hint.outline_size = 20
+	_hint.no_depth_test = true
+	_hint.render_priority = 120
+	_hint.outline_render_priority = 119
+	_hint.visible = false
+	add_child(_hint)
 	_hint.pixel_size = 0.0008
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 

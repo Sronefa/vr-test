@@ -160,6 +160,7 @@ func _run_snot(dt: float) -> void:
 	_held(dt, lerpf(3.2, 2.6, smoothstep(3.5, 6.0, t)))
 	if _sneeze == null:
 		_sneeze = Sneeze.new(_game)
+		_sneeze.face = false
 		_game.add_child(_sneeze)
 	# Head back for it, and down again with all of her weight behind it.
 	var back := smoothstep(5.4, 7.6, t) * (1.0 - smoothstep(BLAST - 0.15, BLAST - 0.05, t))

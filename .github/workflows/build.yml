@@ -56,6 +56,8 @@ jobs:
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd
+          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/face_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/pose_tests.gd
 
       - name: Install the OpenXR vendors plugin
