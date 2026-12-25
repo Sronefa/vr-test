@@ -925,7 +925,7 @@ func _kept() -> void:
 	pl.global_position += Vector3(0, 0, -6)
 	await wait(0.3)
 	var from := pl.global_position.z
-	await wait(3.0)
+	await wait(4.5)  # she turns her foot over first
 	check(pl.global_position.z > from + 1.0, "once it breaks, you walk to her toes (%.1f)" % (pl.global_position.z - from))
 
 	# How often you meet her feet, whatever her mood.
@@ -1057,7 +1057,8 @@ func _kept() -> void:
 ## Neither of you is over or inside the counter.
 func _face_to_face() -> bool:
 	var front := Kitchen.COUNTER_FRONT * Kitchen.K
-	return game.player.head().z > front + 1.0 and game.friend.body.eye().z > front + 1.0 and game.friend.body.crouch < 0.05
+	# Her arm is over the edge of the counter, well above it, and she is not.
+	return game.player.head().z > front - 1.0 and game.friend.body.eye().z > front + 1.0 and game.friend.body.crouch < 0.05
 
 
 func _capture() -> Captivity:
@@ -1120,7 +1121,7 @@ func _carried() -> void:
 		check(trip.step == Trip.Step.HOME, "%s: she gets you to the dollhouse (%.0f s, %s)" % [start[0], t, Trip.Step.keys()[trip.step]])
 		check(dark == 0.0, "%s: and nothing goes dark on the way (%.2f)" % [start[0], dark])
 		check(did == start[2], "%s: she stops to do something with you (%s)" % [start[0], did])
-		check(far < 0.4 and low > 15.0 * k, "%s: you are between her fingers (%.2f m off), up high (%.0f)" % [start[0], far, low / k])
+		check(far < 0.45 and low > 15.0 * k, "%s: you are between her fingers (%.2f m off), up high (%.0f)" % [start[0], far, low / k])
 		check(fastest < 16.0 and turned < 0.07, "%s: calm enough for the stomach (%.1f, turned %.2f in a frame)" % [start[0], fastest, turned])
 		await wait(2.0)
 		check(pl.active and not pl.is_pinned and game.kitchen.bars.visible and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5,

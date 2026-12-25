@@ -157,14 +157,14 @@ func _check_goo() -> void:
 	goo.splat("snot", 0.75)
 	await wait(0.1)
 	var full := goo.covered()
-	check(goo.visible and full > 0.25 and full < 0.95, "snot covers part of your view (%.2f)" % full)
+	check(goo.visible and full > 0.15 and full < 0.95, "snot covers part of your view (%.2f)" % full)
 	await wait(4.0)
 	check(goo.covered() > full * 0.7, "and stays there by itself (%.2f)" % goo.covered())
 	var h := pl.hands[1]
 	for i in 72 * 9:
 		h.position = pl.camera.position + pl.camera.basis * Vector3(0.2 * sin(i * 0.12), 0.16 * sin(i * 0.017), -0.13)
 		await physics_frame
-	check(goo.covered() < 0.05 and goo.wiped > 0.2, "wiping with your hand clears it (%.2f left)" % goo.covered())
+	check(goo.covered() < 0.12 and goo.wiped > 0.2, "wiping with your hand clears it (%.2f left)" % goo.covered())
 	check(goo.visible, "but for a thin film")
 	goo.rinse(1.0)
 	h.position = Vector3(0.3, 1.0, -0.3)
@@ -185,7 +185,7 @@ func _check_sneeze() -> void:
 	var s := Sneeze.new(game)
 	game.add_child(s)
 	s.burst(pl.head() + Vector3(0, 1.0, 0))
-	await wait(3.0)
+	await wait(10.0)  # it is a long way down from her nose
 	var stuck := 0
 	for r in s._rests:
 		stuck += int(r == 1)

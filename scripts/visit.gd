@@ -135,6 +135,8 @@ func _put_away(where: String) -> void:
 ## Just outside the opening of the sock or the boot.
 func _mouth(where: String) -> Vector3:
 	var line: PackedVector3Array = _game.kitchen.smells.line(where)
+	if line.size() < 2:
+		return _p.global_position
 	var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
 	return line[0] * Vector3(1, 0, 1) - way * 1.3 + Vector3(0, 0.05, 0)
 
