@@ -843,6 +843,11 @@ func _her_things() -> void:
 
 
 ## Kept by her, act by act.
+## Teasing you comes in several ways, and `choose` names the one she picked.
+func _fits(what: String, acts: Array) -> bool:
+	return what in acts or "tease" in acts and what in Teasing.WAYS
+
+
 func _kept() -> void:
 	var pl: Player = game.player
 	var fr: Friend = game.friend
@@ -861,11 +866,11 @@ func _kept() -> void:
 
 	c.boredom = 0.0
 	c.anger = 0.0
-	check(c.choose() in Captivity.ACTS[Captivity.Mood.FINE], "a calm her gives orders and work")
+	check(_fits(c.choose(), Captivity.ACTS[Captivity.Mood.FINE]), "a calm her gives orders and work")
 	c.boredom = 0.9
-	check(c.choose() in Captivity.ACTS[Captivity.Mood.BORED], "a bored her plays with you")
+	check(_fits(c.choose(), Captivity.ACTS[Captivity.Mood.BORED]), "a bored her plays with you")
 	c.anger = 0.9
-	check(c.choose() in Captivity.ACTS[Captivity.Mood.ANGRY], "an angry her punishes you")
+	check(_fits(c.choose(), Captivity.ACTS[Captivity.Mood.ANGRY]), "an angry her punishes you")
 	for i in 30:
 		c.last_act = "crush"
 		if c.choose() == "crush":

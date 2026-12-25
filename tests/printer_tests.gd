@@ -195,7 +195,7 @@ func _market() -> void:
 	check(pc.market.spots().size() >= 4, "with one it does (%d)" % pc.market.spots().size())
 	check(pc.market.offers().all(func(g: Array) -> bool: return g[0] != "smartphone"), "the phone comes last")
 	# Beads.
-	for i: Item in game._items:
+	for i: Variant in game._items:
 		if is_instance_valid(i) and i.kind == "bead":
 			i.queue_free()
 	await wait(0.1)
