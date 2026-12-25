@@ -64,6 +64,7 @@ func _run() -> void:
 		t.set_pose("grip", Transform3D(Basis.IDENTITY, Vector3(-0.25 + 0.5 * i, 1.1, -0.35)), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	await build(3.0)
 	pl.camera.position.y = 1.6
+	_check_floor()
 	await _check_saving()
 	await _check_scraps()
 	await _check_passing_out()
@@ -76,6 +77,7 @@ func _run() -> void:
 	for size: float in [6.0, 8.5]:
 		await build(size)
 		await _check_doors()
+	await _check_bars()
 	for file: String in [game.SAVE, game.SETTINGS]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
@@ -182,6 +184,42 @@ func _check_her_ways() -> void:
 
 
 ## Picked up from under or behind something, you don't pass through it.
+## Every doorway has floor from one room to the next, across its whole width.
+func _check_floor() -> void:
+	var space := pl.get_world_3d().direct_space_state
+	for way: Array in [["kitchen and hallway", Vector3(24.5, 0, 31), Vector3.BACK], ["kitchen and bedroom", Vector3(-20.5, 0, 31), Vector3.BACK],
+			["hallway and living room", Vector3(40, 0, 62.5), Vector3.RIGHT], ["kitchen and bathroom", Vector3(41, 0, 21.5), Vector3.RIGHT],
+			["hallway and doorstep", Vector3(27.5, 0, 93), Vector3.BACK]]:
+		var along: Vector3 = way[2]
+		var holes := 0
+		for step in range(-24, 25):
+			for side: float in [-5.0, -2.5, 0.0, 2.5, 5.0]:
+				var p: Vector3 = way[1] + along * step * 0.125 + along.cross(Vector3.UP) * side
+				var ray := PhysicsRayQueryParameters3D.create((p + Vector3.UP * 0.15) * Kitchen.K, (p - Vector3.UP * 0.1) * Kitchen.K, Layers.WORLD)
+				ray.hit_from_inside = true
+				holes += int(space.intersect_ray(ray).is_empty())
+		check(holes == 0, "there is floor between %s (%d holes)" % [way[0], holes])
+
+
+## The bars lie on the back of your sleeve and face away from it.
+func _check_bars() -> void:
+	Rig.use_packed = true
+	await build(3.0)
+	await fresh(Vector3(-28, 0.05, 0))
+	pl.camera.position.y = 1.6
+	await wait(1.0)
+	check(pl.own != null, "you have a body")
+	if pl.own == null:
+		return
+	var wrist: Vector3 = pl.own.rig.joint("leftHand")
+	var up_arm: Vector3 = (pl.own.rig.joint("leftLowerArm") - wrist).normalized()
+	for bar in pl._bars:
+		var off := bar.global_position - wrist
+		off -= up_arm * off.dot(up_arm)
+		var out := bar.global_basis.z.normalized()
+		check(absf(out.dot(up_arm)) < 0.1 and off.dot(out) > 0.03, "a bar on your wrist is outside the sleeve (%.0f mm from the bone)" % (off.dot(out) * 1000.0))
+
+
 ## Hiding while she knows exactly where you are: she kneels once and stays down, and if her
 ## arm is too short she tries again from nearer by.
 func _check_kneeling() -> void:

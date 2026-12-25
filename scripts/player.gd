@@ -54,6 +54,7 @@ var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
 var tremor := 0.0  # how much your hands shake
+const BAR := 0.055  # length of a full bar on your wrist
 const WARMS_UP := 60.0  # seconds
 var cold := 0.0  # 1 when you are freezing to death
 var weak := 0.0  # 1 just before you pass out
@@ -88,6 +89,7 @@ var _body_parts: Array[MeshInstance3D] = []
 var _board := Node3D.new()  # the little body on your left wrist
 var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
+var _gauge := Node3D.new()  # what the bars sit on
 var _blood: Array[MeshInstance3D] = []
 var _pitch := 0.0
 var _flat_pull := [0.0, 0.0]
@@ -1260,24 +1262,33 @@ func _build_wrist() -> void:
 		m.position = Vector3(spots[i].x, spots[i].y, 0) * 0.01
 		board.add_child(m)
 		_wrist.append(m)
-	# Under it: food, water, sleep and mind.
+	# Under it: food, water, sleep and mind, on a dark strap so that you see how much is gone.
+	var strap := StandardMaterial3D.new()
+	strap.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	strap.albedo_color = Color("1d1a2b")
+	_gauge.add_child(Toon.box(Vector3(BAR + 0.01, 0.06, 0.002), strap))
+	_gauge.position.y = -0.065
+	board.add_child(_gauge)
 	for i in 4:
 		var q := QuadMesh.new()
-		q.size = Vector2(0.055, 0.007)
+		q.size = Vector2(BAR, 0.009)
+		q.center_offset.x = BAR / 2.0  # they empty towards one end
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.albedo_color = [Color("ffb347"), Color("5cc8ff"), Color("b59cff"), Color("ff7ad1")][i]
 		var m := Toon.mesh(q, mat)
-		m.position = Vector3(0, -0.042 - 0.011 * i, 0)
-		board.add_child(m)
+		m.position = Vector3(-BAR / 2.0, 0.0195 - 0.013 * i, 0.002)
+		_gauge.add_child(m)
 		_bars.append(m)
 
 
 func update_wrist() -> void:
 	# Your body tells you how it is. Only the needs are left on your wrist.
+	var little_body := own == null or not own.shows_wounds()
 	for m in _wrist:
-		m.visible = own == null or not own.shows_wounds()
+		m.visible = little_body
+	_gauge.position.y = -0.065 if little_body else 0.0
 	for i in 3:
 		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
 	_bars[3].scale.x = maxf(0.02, mind.level / 100.0)

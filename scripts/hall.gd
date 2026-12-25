@@ -469,7 +469,7 @@ func _shell(k: Kitchen) -> void:
 	floor_paint.set_shader_parameter("grounded", 1.0)
 	floor_paint.set_shader_parameter("half_room", AREA.size / 2.0)
 	floor_paint.set_shader_parameter("room_middle", AREA.get_center())
-	k.big(Vector3(27.5, -2, 62.5), Vector3(25, 2, 61), floor_paint)
+	k.big(Vector3(27.5, -2, 62), Vector3(25, 2, 62), floor_paint)  # as far as the kitchen floor, under the door too
 	var wall := _paint(WALLS)
 	# Its west wall is the bedroom's. The east wall has the way to the living room in it.
 	k.big(Vector3(40, 0, 44), Vector3(2, 50, 24), wall)
@@ -531,7 +531,7 @@ static func _ledge(k: Kitchen, at: Vector3, size: Vector3, front_: Vector3, mat:
 ## step as high as a cliff keep you in.
 func _landing(k: Kitchen) -> void:
 	var stone := Toon.room(Toon.Kind.TILES, Color("c9ccd6"), Color("b4b8c6"), 6.0)
-	k.big(Vector3(27.5, -2, 101), Vector3(25, 2, 14), stone)
+	k.big(Vector3(27.5, -2, 100.5), Vector3(25, 2, 15), stone)
 	var grey := _paint(Color("d8dbe6"))
 	k.deco(Toon.box(Vector3(25, 50, 0.2), grey), Vector3(27.5, 25, 108))
 	for x: float in [15.2, 39.8]:
