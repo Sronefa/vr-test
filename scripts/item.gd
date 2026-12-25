@@ -14,6 +14,7 @@ const KINDS := {
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"pad": {food = false, label = "used cotton pad: your pillow"},
 	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
 	"sweat": {food = true, label = "bead of sweat"},
@@ -103,6 +104,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"nail":
 			visual = Toon.mesh(_crescent(), Toon.mat(Color("f7ead2"), 0.008))
 			size = Vector3(0.6, 0.06, 0.3)
+		"pad":
+			visual = _pad()
+			size = Vector3(0.8, 0.14, 0.8)
 		"gum":
 			visual = Toon.ball(0.13, Toon.mat(Color("ff8fc0"), 0.01))
 			visual.scale = Vector3(1.2, 0.8, 1.0)
@@ -193,6 +197,26 @@ static func _ring(radius: float, thick: float) -> Mesh:
 
 
 ## A curved clipping, thin and pointed at both ends.
+## She took her make-up off with it, and then she cleaned her ears.
+static func _pad() -> MeshInstance3D:
+	var pad := Toon.cylinder(0.4, 0.1, Toon.mat(Color("e9dfcd"), 0.012), 0.37)
+	var rim := Toon.cylinder(0.41, 0.045, Toon.mat(Color("d6c8b0")))
+	pad.add_child(rim)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 2
+	for stain: Array in [["d9a184", 0.27, -0.06, 0.04], ["b56a66", 0.13, 0.12, 0.13], ["2c2530", 0.11, -0.16, -0.14], ["59505f", 0.075, 0.03, -0.2],
+			["c98a1e", 0.1, 0.17, -0.09], ["9a5d10", 0.055, 0.2, -0.06], ["c98a1e", 0.05, 0.07, 0.24]]:
+		for i in 3:
+			var blot := SphereMesh.new()
+			blot.radius = stain[1] * (1.0 if i == 0 else luck.randf_range(0.35, 0.6))
+			blot.height = 0.016 if stain[0] not in ["c98a1e", "9a5d10"] else 0.07
+			var patch := Toon.mesh(blot, Toon.mat(Color(stain[0])))
+			var off: Vector2 = Vector2.ZERO if i == 0 else Vector2.from_angle(luck.randf() * TAU) * stain[1] * 0.8
+			patch.position = Vector3(stain[2] + off.x, 0.05 + 0.002 * i, stain[3] + off.y)
+			pad.add_child(patch)
+	return pad
+
+
 static func _crescent() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

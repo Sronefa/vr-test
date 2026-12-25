@@ -60,7 +60,11 @@ func _run() -> void:
 	if part in ["all", "rooms"]:
 		await _rooms()
 		await _sizes()
+	if part in ["all", "filth"]:
+		await _filth()
 	Captivity.hurry = false
+	if part in ["all", "filth"]:
+		await _housewarming()
 	if part in ["all", "acts"]:
 		await _acts()
 	if part in ["all", "move"]:
@@ -196,6 +200,120 @@ func _rooms() -> void:
 	await wait(0.5)
 	check(game.captivity == null and pl.active, "the loose board lets you out")
 	check(game._items.all(func(i: Variant) -> bool: return not is_instance_valid(i) or i.is_queued_for_deletion() or not i.kind.begins_with("toy_")), "the toys are gone")
+
+
+## Her collection, the shoe, the mould and the pillow.
+func _filth() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	c.filth.shocked = false
+	var stink := func(at: Vector3) -> float: return c.smell(d + at).strength
+	check(stink.call(Vector3(-2.3, 1.5, -3.0)) > 0.35, "her nail clippings smell from close by (%.2f)" % stink.call(Vector3(-2.3, 1.5, -3.0)))
+	check(stink.call(Vector3(2.6, 1.5, -4.0)) < Mind.SAFE, "and not across the room")
+	check(stink.call(Vector3(0.3, 1.5, 0.5)) == 0.0, "nor in your bedroom")
+	pl.global_position = d + Vector3(2.0, 0.05, -4.0)
+	look(d + Vector3(1.0, 0.0, -4.0))
+	pl.mind.level = 90.0
+	await wait(1.0)
+	check(not c.filth.shocked, "the shoe does nothing while you don't look")
+	var before: float = pl.mind.level
+	look(d + Dollhouse.PICTURES[5][0])
+	await wait(1.3)
+	check(c.filth.shocked and before - pl.mind.level > Filth.SHOCK, "then you see the shoe (%.0f)" % (before - pl.mind.level))
+	look(d + Vector3(1.0, 0.0, -4.0))
+	await wait(0.5)
+	before = pl.mind.level
+	look(d + Dollhouse.PICTURES[6][0])
+	await wait(1.3)
+	check(before - pl.mind.level < Filth.SHOCK, "that hard it hits only once (%.0f)" % (before - pl.mind.level))
+	# The mould.
+	look(d + Vector3(4.6, 0.0, -1.0))
+	pl.needs.sick = 0.0
+	pl.global_position = d + Vector3(4.1, 0.05, 0.2)
+	await wait(0.2)
+	check(c.smell(pl.head()).strength > 0.4, "the mould smells (%.2f)" % c.smell(pl.head()).strength)
+	await wait(10.0)
+	check(pl.needs.sick <= 0.0 and c.filth.breathed > 5.0, "a while next to it is only unpleasant")
+	pl.mind.level = 90.0
+	await wait(18.0)
+	check(pl.needs.sick > 0.0, "a long while makes you sick")
+	pl.needs.sick = 0.0
+	pl.mind.level = 90.0
+	c.filth.breathed = 8.0
+	pl.global_position = d + Vector3(0.5, 0.05, 0.5)
+	await wait(3.0)
+	check(c.filth.breathed < 7.5, "outside you cough it up again (%.1f)" % c.filth.breathed)
+	# Your pillow.
+	var pad := c.filth.pillow
+	check(is_instance_valid(pad) and pad.global_position.distance_to(d + Dollhouse.PILLOW) < 0.4, "the pad lies on your bed")
+	check(c.smell(pad.global_position + Vector3(0, 0.2, 0)).strength > 0.3, "and stinks")
+	for with: bool in [true, false]:
+		pl.global_position = d + Vector3(1.0, 0.05, 0.5)
+		pl._set_prone(true, Vector3.BACK)
+		await wait(0.6)
+		pad.global_position = pl.head() * Vector3(1, 0, 1) + Vector3(0.0 if with else 1.6, d.y + 0.15, 0)
+		pad.linear_velocity = Vector3.ZERO
+		await wait(0.3)
+		check(c.filth.on_the_pad() == with, "your head is %s it" % ("on" if with else "off"))
+		pl.mind.level = 80.0
+		pl.needs.level.energy = 100.0
+		var chest: float = pl.health.hp[BodyHealth.Part.THORAX]
+		c.filth.slept()
+		if with:
+			check(pl.mind.level < 72.0 and pl.health.hp[BodyHealth.Part.THORAX] == chest, "sleeping on it wears your mind")
+		else:
+			check(pl.mind.level > 79.0 and pl.health.hp[BodyHealth.Part.THORAX] < chest and pl.needs.level.energy < 80.0, "sleeping without it hurts")
+	pl._set_prone(false, Vector3.BACK)
+	await wait(0.5)
+
+
+## She sneezes in, and comes back to see whether you cleaned up.
+func _housewarming() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	check(c.filth.possible("housewarming"), "she has yet to see your new home")
+	pl.global_position = d + Vector3(0.0, 0.05, -0.8)
+	game.stage_at_window()
+	c.start("housewarming")
+	for i in 72 * 20:
+		if c.act != "housewarming":
+			break
+		if i == 72 * 7:
+			var inside := 0
+			for n in Sneeze.BLOBS:
+				inside += int(h.room_at(c.filth._sneeze._at[n]) == "bedroom")
+			check(inside > 30, "it comes in through the window (%d of %d)" % [inside, Sneeze.BLOBS])
+		await physics_frame
+	check(c.act == "" and c.filth.mess() == 1.0 and h.coat.all(func(b: Node3D) -> bool: return b.visible), "everything is covered in it")
+	check(pl.marks.snot > 0.5, "and so are you")
+	check(not c.filth.possible("housewarming"), "one housewarming is enough")
+	c.anger = 0.2
+	c.filth.inspect()
+	check(c.anger > 0.5, "she minds when it is still there (%.2f)" % c.anger)
+	c.filth.left()
+	pl.flat = false
+	var hand := pl.hands[0]
+	for i in Dollhouse.COATED.size():
+		var spot: Array = Dollhouse.COATED[i]
+		pl.global_position = d + (spot[0] as Vector3) * Vector3(0.7, 0, 0.6) + Vector3(0, 0.05, 0)
+		for n in 72 * 8:
+			if c.filth.left_on[i] <= 0.0:
+				break
+			pl.health.stamina = 50.0
+			hand.global_position = d + spot[0] + (spot[1] as Vector3) * 0.1 + Vector3(0.2 * sin(n * 0.12), 0, 0)
+			await physics_frame
+		check(c.filth.left_on[i] <= 0.0 and not h.coat[i].visible, "blob %d can be rubbed off" % i)
+	pl.flat = true
+	c.anger = 0.5
+	c.filth.inspect()
+	check(c.anger < 0.3, "and when it is clean she is pleased (%.2f)" % c.anger)
+	game.to_menu()
+	await wait(0.2)
+	check(not h.coat.any(func(b: Node3D) -> bool: return b.visible), "nothing of it is left for the next one")
 
 
 ## Wherever it stands, and however small you are, it fits, and there is a way out.
