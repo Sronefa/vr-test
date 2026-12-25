@@ -205,6 +205,7 @@ func _run_scene() -> void:
 	root.add_child(game)
 	await wait(0.5)
 	# Give a letter from "a" to "k" after -- to run one part, so they can run side by side.
+	# Every part also repeats _rules(), so the counts of the parts add up to more than one full run.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
