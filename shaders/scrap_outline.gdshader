@@ -10,7 +10,8 @@ void vertex() {
 	vec3 n = textureLod(normals, UV, 0.0).xyz * 2.0 - 1.0;
 	// Thinner up close, so that food in your hand doesn't get a thick border.
 	float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-	VERTEX += NORMAL * width * clamp(away * 0.6, 0.35, 1.0) * step(0.2, dot(n, n));
+	float fine = UV.y > 5.0 / 6.0 ? 0.5 : 1.0;  // the tiny ones are in the last row of the picture
+	VERTEX += NORMAL * width * fine * clamp(away * 0.6, 0.35, 1.0) * step(0.2, dot(n, n));
 }
 
 void fragment() {

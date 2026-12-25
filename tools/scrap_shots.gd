@@ -6,9 +6,9 @@ const NAMES := ["bread", "toast", "cornflake", "rice", "cheese", "crisp", "biscu
 var made: Array[Node] = []
 
 
-func put(name: String, at: Vector3, turn := 0.0) -> MeshInstance3D:
-	var m := Scraps.create(name)
-	var box := m.mesh.get_aabb().size
+func put(name: String, at: Vector3, turn := 0.0, version := 0) -> MeshInstance3D:
+	var m := Scraps.create(name, version)
+	var box := (m.get_child(0) as MeshInstance3D).mesh.get_aabb().size * 0.45 if m.get_child_count() > 0 else m.mesh.get_aabb().size
 	game.add_child(m)
 	m.position = at - Vector3(0, 0.008, 0)
 	m.rotation.y = turn
@@ -50,9 +50,42 @@ func _run() -> void:
 			var r := m.mesh.get_aabb().size.length()
 			await shot(n, spot + Vector3(0.12, 0.78, 0.7).normalized() * r * 0.86, spot + Vector3(0, 0.09 * r, 0.02))
 			clear()
+	if "family" in args:
+		await family(spot)
 	if "scene" in args:
 		await scene(spot)
 	quit()
+
+
+## All versions of a few kinds in rows, and the tiny ones.
+func family(spot: Vector3) -> void:
+	game.hint("", 0.0)
+	game._hint.scale = Vector3.ONE * 0.001
+	game.player.global_position = spot + Vector3(60, 0, 0)
+	await wait(0.2)
+	for page: Array in [["v1", ["bread", "mouldy"]], ["v2", ["trodden", "chewed"]], ["v3", ["cheese", "toast", "biscuit"]], ["v4", ["crisp", "cornflake", "rice"]], ["v5", ["lettuce", "grape", "grime"]]]:
+		for row in page[1].size():
+			var kind: String = page[1][row]
+			var n := Scraps.versions(kind)
+			for i in n:
+				put(kind, spot + Vector3((i - (n - 1) / 2.0) * 0.95, 0, (row - (page[1].size() - 1) / 2.0) * 1.0), 0.0, i)
+		await shot(page[0], spot + Vector3(0, 2.0, 1.75), spot + Vector3(0, 0, 0.12))
+		clear()
+	for i in Scraps.versions("tiny"):
+		put("tiny", spot + Vector3((i % 6 - 2.5) * 0.27, 0, (floori(i / 6.0) - 1.5) * 0.27), i * 1.3, i)
+	await shot("tiny", spot + Vector3(0, 1.05, 0.8), spot + Vector3(0, 0, 0.05))
+	clear()
+
+
+## A spill: a few big ones, more small ones, and many tiny ones around them.
+func spill(at: Vector3, kinds: Array, spread: float, tiny: int, g: RandomNumberGenerator) -> void:
+	for i in kinds.size():
+		var a := i * 2.4 + g.randf_range(-0.3, 0.3)
+		put(kinds[i], at + Vector3(cos(a), 0, sin(a)) * spread * sqrt((i + 0.3) / kinds.size()), g.randf() * 6.0, g.randi() % 8)
+	for i in tiny:
+		var a := g.randf() * TAU
+		var m := put("tiny", at + Vector3(cos(a), 0, sin(a)) * spread * 1.25 * sqrt(g.randf()), g.randf() * 6.0, g.randi() % 24)
+		m.scale = Vector3.ONE * g.randf_range(0.7, 1.35)
 
 
 func scene(spot: Vector3) -> void:
@@ -87,13 +120,16 @@ func scene(spot: Vector3) -> void:
 	pl._set_prone(false, Vector3.RIGHT)
 	look(pl.head() + Vector3(0.4, -0.35, 1))
 	await wait(0.8)
-	put("pepperoni", spot + Vector3(1.05, 0, 0.55), 0.5)
-	put("spaghetti", spot + Vector3(-1.15, 0, 0.5), 0.3)
-	put("crisp", spot + Vector3(0.15, 0, 1.0), 0.4)
-	put("lettuce", spot + Vector3(1.7, 0, -0.7), 1.0)
-	put("rice", spot + Vector3(-0.35, 0, 1.45), 0.4)
-	put("cornflake", spot + Vector3(0.75, 0, 1.55), 2.4)
-	put("toast", spot + Vector3(-1.0, 0, 1.45), 1.4)
+	var g := RandomNumberGenerator.new()
+	g.seed = 11
+	put("chewed", spot + Vector3(1.15, 0, 0.75), 0.5)
+	put("trodden", spot + Vector3(-1.05, 0, 0.55), 0.3, 1)
+	put("bread", spot + Vector3(0.1, 0, 0.95), 0.4, 2)
+	put("bread", spot + Vector3(-0.55, 0, 1.4), 2.4, 3)
+	put("biscuit", spot + Vector3(0.45, 0, 1.6), 1.0, 1)
+	put("crisp", spot + Vector3(-1.35, 0, 1.45), 1.0, 1)
+	put("lettuce", spot + Vector3(1.9, 0, -0.5), 1.0, 1)
+	spill(spot + Vector3(0.1, 0, 0.9), [], 1.5, 70, g)
 	await shot("s2_you", spot + Vector3(0.5, 1.5, 3.2), spot + Vector3(0.1, 0.6, 0.3))
 	look(spot + Vector3(0.25, 0.0, 1.35))
 	await wait(0.1)
@@ -107,33 +143,33 @@ func scene(spot: Vector3) -> void:
 	await wait(0.5)
 	foot = (fr.body.feet[0] + fr.body.feet[1]) / 2.0
 	foot.y = 0.01
-	var g := RandomNumberGenerator.new()
 	g.seed = 5
 	var ahead := Vector3(0, 0, 1).rotated(Vector3.UP, fr.body.yaw)
 	if (fr.body.feet[0] - fr.body.ground).dot(ahead) < -0.5:
 		ahead = -ahead
 	var side := ahead.cross(Vector3.UP)
-	var list := NAMES + ["toast", "bread", "cornflake", "rice"]
-	for i in list.size():
-		put(list[i], foot + ahead * (10.5 + 1.25 * (i % 5) + g.randf_range(-0.3, 0.3)) + side * ((i / 5 - 1.5) * 1.7 + g.randf_range(-0.4, 0.4)), g.randf() * 6.0)
+	spill(foot + ahead * 12.6, ["trodden", "bread", "chewed", "toast", "crisp", "bread", "biscuit", "rice", "cheese", "trodden", "cornflake", "lettuce",
+		"trodden", "bread", "mouldy", "crisp", "spaghetti", "cheese", "toast", "grime"], 3.6, 150, g)
 	pl.global_position = foot + ahead * 17.6
 	look(foot + ahead * 8.0 + Vector3(0, 0.5, 0))
 	await wait(0.3)
 	await shot("s4_feet", foot + ahead * 17.5 + Vector3(0, 1.75, 0), foot + ahead * 10.0)
 	clear()
-	# In your hand.
+	# The spit, up close.
 	fr.stage(Vector3(32, 0, 22) * k, Vector3.ZERO, 0.0)
-	pl.global_position = spot
-	look(pl.head() + Vector3(0, -0.5, -1))
-	await wait(0.4)
-	for n: String in ["chewed", "bread", "cheese"]:
-		var m := put(n, Vector3.ZERO)
-		made[1].visible = false
-		game.hint("", 0.0)
-		var hand: Node3D = pl.hands[1]
-		m.global_transform = hand.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.02, -0.14))
-		await shot("s5_" + n)
-		clear()
+	pl.global_position = spot + Vector3(60, 0, 0)
+	await wait(0.3)
+	put("chewed", spot)
+	put("chewed", spot + Vector3(-1.05, 0, -0.55), 1.0, 1)
+	put("chewed", spot + Vector3(1.15, 0, -0.75), 0.4, 2)
+	await shot("s5_spit", spot + Vector3(0, 1.0, 1.15), spot + Vector3(0, 0, -0.1))
+	clear()
+	put("trodden", spot + Vector3(-0.5, 0, 0.25), 0.2, 0)
+	put("trodden", spot + Vector3(0.5, 0, 0.35), 0.0, 1)
+	put("trodden", spot + Vector3(-0.45, 0, -0.55), 0.3, 2)
+	put("trodden", spot + Vector3(0.5, 0, -0.45), 0.0, 3)
+	await shot("s6_trodden", spot + Vector3(0, 1.1, 1.2), spot + Vector3(0, 0, -0.05))
+	clear()
 
 
 func wait(seconds: float) -> void:

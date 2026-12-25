@@ -1,8 +1,8 @@
 """Sculpts the food scraps: props/scraps.glb (one low mesh each, in metres of the game),
 props/scraps_colors.png (colour, and how wet it is in alpha) and props/scraps_normals.png
-(object-space normals). All of them share the two pictures, 512 x 512 each.
+(object-space normals). All of them share the two pictures, 512 x 512 each, or 256 x 256 for the tiny ones.
 Needs numpy, scipy, numba, scikit-image, fast-simplification, xatlas, trimesh and Pillow.
-Run: python3 tools/scraps.py [name ...]   (names rebuild only those; the rest comes from the cache)"""
+Run: python3 tools/scraps.py [name ...]   (names, such as bread or bread_2, are made again; the rest comes from the cache)"""
 import json, os, pickle, struct, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -15,7 +15,10 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.environ.get("SCRAPS_CACHE", "/tmp/scraps")
-CELL, PER_ROW = 512, 4
+CELL, PER_ROW = 512, 8
+turn = 0  # which version of a scrap is being made; 0 is the first drawing
+spacing = 0.01
+PAD = 14  # empty voxels around the shape, so that filling its pores never reaches the border
 
 
 # ---- noise ----
@@ -82,16 +85,37 @@ def fbm(p, freq, octaves=3, seed=0):
     if freq >= FINE:
         return np.zeros(p.shape[:-1])
     octaves = min(octaves, 2)
-    return _fbm(_flat(p), float(freq), octaves, seed).reshape(p.shape[:-1])
+    return _fbm(_flat(p), float(freq), octaves, seed + 1009 * turn).reshape(p.shape[:-1])
 
 
 def cells(p, freq, seed=0):
     """Distance to the nearest point, to the second nearest, and a number of the cell."""
-    c = _cells(_flat(p), float(freq), seed)
+    c = _cells(_flat(p), float(freq), seed + 1013 * turn)
     return tuple(c[:, i].reshape(p.shape[:-1]) for i in range(3))
 
 
 # ---- shapes ----
+
+def bend(p):
+    """Other versions are mirrored, stretched and warped, on top of their own random numbers."""
+    if turn == 0:
+        return p
+    wide, deep = [(1, 1), (0.8, 1.0), (1.0, 0.74), (0.9, 0.9)][turn % 4]
+    q = p.copy()
+    q[..., 0] = p[..., 0] / wide * (-1 if turn % 2 else 1)
+    q[..., 2] = p[..., 2] / deep
+    f = flat(q)
+    q[..., 0] += 0.22 * fbm(f, 1.3, 1, 900)
+    q[..., 2] += 0.22 * fbm(f, 1.3, 1, 901)
+    return q
+
+
+def unbend(line):
+    if turn == 0:
+        return line
+    wide, deep = [(1, 1), (0.8, 1.0), (1.0, 0.74), (0.9, 0.9)][turn % 4]
+    return np.asarray(line) * (wide * (-1 if turn % 2 else 1), 1, deep)
+
 
 def xyz(p):
     return p[..., 0], p[..., 1], p[..., 2]
@@ -134,7 +158,7 @@ def puddle(p, c, rx, rz, tall, seed, uneven=0.3):
 
 def chipped(p, seed, r=0.85, sides=7, wobble=0.1):
     """The outline of something that broke: straight sides, a little uneven."""
-    g = np.random.default_rng(seed)
+    g = np.random.default_rng(seed + 100 * turn)
     x, _, z = xyz(p)
     d = np.full(x.shape, -9.0)
     for a in (np.arange(sides) + g.uniform(-0.35, 0.35, sides)) * 2 * np.pi / sides:
@@ -146,7 +170,7 @@ def sheet(p, h, thick, outline, k=0.03):
     gy = np.gradient(h, axis=(0, 2)) if h.ndim == 3 else None
     lean = 1.0
     if gy is not None:
-        s = p[1, 0, 0, 0] - p[0, 0, 0, 0]
+        s = spacing
         lean = np.sqrt(1 + (gy[0] / s) ** 2 + (gy[1] / s) ** 2)
     return smax((np.abs(p[..., 1] - h) - thick) / np.minimum(lean, 3.0), outline, k)
 
@@ -190,9 +214,9 @@ def ramp(t, *stops):
 SCRAPS = {}
 
 
-def scrap(size, box, tris=1100, cavity=1.0):
+def scrap(size, box, tris=1100, cavity=1.0, count=1, sizes=(1.0, 0.8, 1.12, 0.62), loose=0.0):
     def add(make):
-        SCRAPS[make.__name__] = dict(make=make, size=size, box=box, tris=tris, cavity=cavity)
+        SCRAPS[make.__name__] = dict(make=make, size=size, box=box, tris=tris, cavity=cavity, count=count, sizes=sizes, loose=loose)
         return make
     return add
 
@@ -215,7 +239,15 @@ def loaf(p, seed, thick, torn=0.2):
     x, y, z = xyz(p)
     q = flat(p)
     crust = np.hypot(x + 0.35, z * 0.9) - 1.2
-    rip = np.maximum(np.maximum(-x - 0.72, z - 0.72), -z - 0.7) + torn * fbm(q, 3.2, 2, seed)
+    rip = np.maximum(np.maximum(-x - 0.72, z - 0.72), -z - 0.7)
+    if turn == 1:  # from the middle of the slice, no crust
+        crust = np.full(x.shape, -9.0)
+        rip = np.maximum(np.hypot(x, z) - 0.85, rip)
+    elif turn == 2:  # mostly crust
+        rip = np.maximum(rip, 0.02 - x)
+    elif turn == 3:  # a corner
+        rip = np.maximum(rip, 0.8 * z - 0.6 * x - 0.3)
+    rip = rip + torn * fbm(q, 3.2, 2, seed)
     d = smax(np.abs(y) - thick - 0.05 * step(-0.2, 0.0, crust), smax(crust, rip, 0.05), 0.09)
     bubbles = np.maximum(holes(p, 3.3, seed + 1, 0.5, 0.25), holes(p, 6.5, seed + 2, 0.42, 0.45))
     bubbles = np.where(crust > -0.2, -9.0, bubbles)
@@ -232,7 +264,7 @@ def crumb_colors(p, seed, thick, light, tan, brown, torn=0.3):
 
 # Every scrap gives its shape, its colours, and thin things that stick to it.
 
-@scrap(0.27, (1.0, 0.55, 1.0))
+@scrap(0.27, (1.0, 0.55, 1.0), count=4)
 def bread(p):
     d, _, _ = loaf(p, 4, 0.34, 0.3)
 
@@ -241,7 +273,7 @@ def bread(p):
     return d, paint, []
 
 
-@scrap(0.25, (1.0, 0.4, 1.0), 1000)
+@scrap(0.25, (1.0, 0.4, 1.0), 1000, count=2)
 def toast(p):
     d, _, _ = loaf(p, 23, 0.15, 0.3)
 
@@ -255,7 +287,7 @@ def toast(p):
     return d, paint, []
 
 
-@scrap(0.27, (1.08, 0.72, 1.0), 1000)
+@scrap(0.27, (1.08, 0.72, 1.0), 1000, count=2)
 def cornflake(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -275,9 +307,11 @@ def cornflake(p):
     return d, paint, []
 
 
-@scrap(0.24, (1.1, 0.42, 1.0), 1500)
+@scrap(0.24, (1.1, 0.42, 1.0), 1500, count=2)
 def rice(p):
     grains = [((-0.42, -0.12, -0.3), 0.5, 1), ((0.35, -0.1, -0.36), -0.35, 1), ((0.02, -0.13, 0.38), 0.15, 1), ((0.05, 0.13, -0.02), 1.15, 1), ((0.66, -0.24, 0.32), 1.9, 0.35)]
+    if turn:
+        grains = [((-0.3, -0.14, -0.2), 0.9, 1), ((0.32, -0.14, 0.1), -0.7, 1), ((0.0, -0.22, 0.42), 0.1, 0.4)]
     d = np.full(p.shape[:-1], 9.0)
     for i, (c, a, tall) in enumerate(grains):
         q = p - np.array(c)
@@ -300,7 +334,7 @@ def rice(p):
     return d, paint, [("hair", curve([(-0.95, -0.28, 0.5), (-0.4, 0.1, 0.12), (0.1, 0.34, 0.1), (0.5, 0.12, -0.2), (0.95, -0.26, -0.75)]), 0.014, "3b2a22")]
 
 
-@scrap(0.33, (1.08, 0.5, 0.95), 1100)
+@scrap(0.33, (1.08, 0.5, 0.95), 1100, count=3)
 def cheese(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -310,6 +344,9 @@ def cheese(p):
     out = smax(out, 0.3 - np.hypot(x + 0.12, z - 1.02), 0.04)  # tooth marks
     d = smax(np.abs(y - h) - 0.17 + 0.03 * fbm(p, 5, 3, 2), out, 0.05)
     dents = [((-0.45, 0.17, -0.12), 0.21), ((0.1, 0.1, -0.35), 0.15), ((0.3, -0.02, 0.18), 0.12), ((-0.72, 0.1, 0.35), 0.13), ((-0.2, 0.1, 0.38), 0.1), ((0.63, -0.1, -0.08), 0.09)]
+    if turn:
+        g = np.random.default_rng(turn)
+        dents = [((g.uniform(-0.7, 0.6), g.uniform(0.02, 0.18), g.uniform(-0.45, 0.45)), g.uniform(0.07, 0.2)) for _ in range(6)]
     for c, r in dents:
         d = smax(d, -ball(p, c, r), 0.03)
     def paint(p, n, cav):
@@ -325,7 +362,7 @@ def cheese(p):
     return d, paint, []
 
 
-@scrap(0.40, (1.08, 0.6, 1.0), 1000)
+@scrap(0.40, (1.08, 0.6, 1.0), 1000, count=2)
 def crisp(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -370,7 +407,7 @@ def crisp(p):
     return d, paint, []
 
 
-@scrap(0.52, (1.05, 0.36, 1.05), 1500)
+@scrap(0.52, (1.05, 0.36, 1.05), 1500, count=2)
 def biscuit(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -502,7 +539,7 @@ def spaghetti(p):
     return d, paint, []
 
 
-@scrap(0.62, (1.1, 0.5, 1.0), 1700)
+@scrap(0.62, (1.1, 0.5, 1.0), 1700, count=2)
 def lettuce(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -540,7 +577,7 @@ def lettuce(p):
     return d, paint, []
 
 
-@scrap(0.50, (1.15, 0.62, 1.05), 1700)
+@scrap(0.50, (1.15, 0.62, 1.05), 1700, count=2)
 def grape(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -582,11 +619,12 @@ def grape(p):
     return d, paint, [("hair", curve([(0.9, -0.42, 0.75), (0.72, -0.08, 0.3), (0.45, 0.3, 0.12), (0.15, 0.4, -0.35), (0.3, -0.1, -0.85), (0.5, -0.45, -0.98)]), 0.008, "d9b66c")]
 
 
-@scrap(0.58, (1.0, 0.45, 1.0), 1900)
+@scrap(0.58, (1.0, 0.45, 1.0), 1900, count=3)
 def mouldy(p):
     d, _, _ = loaf(p, 44, 0.2, 0.3)
     m = mould(p)
-    d = smin(d, smax(np.abs(p[..., 1] - 0.18) - 0.07, -m, 0.06), 0.03)
+    inside = loaf(flat(p), 44, 0.2, 0.3)[0]
+    d = smin(d, smax(smax(np.abs(p[..., 1] - 0.18) - 0.07, -m, 0.06), inside, 0.05), 0.03)
 
     def paint(p, n, cav):
         c = crumb_colors(p, 44, 0.2, "e6d8a4", "b79a5e", "85522c")
@@ -603,63 +641,95 @@ def mouldy(p):
 
 def mould(p):
     x, _, z = xyz(p)
-    return np.maximum.reduce([r - np.hypot(x - cx, z - cz) for (cx, cz), r in MOULD]) + 0.2 * fbm(flat(p), 3.5, 2, 7)
+    spots = MOULD
+    if turn:
+        g = np.random.default_rng(turn + 5)
+        spots = [((g.uniform(-0.4, 0.6), g.uniform(-0.55, 0.55)), g.uniform(0.14, 0.36)) for _ in range(5)]
+    return np.maximum.reduce([r - np.hypot(x - cx, z - cz) for (cx, cz), r in spots]) + 0.2 * fbm(flat(p), 3.5, 2, 7)
 
 
 MOULD = [((-0.3, 0.2), 0.36), ((-0.02, 0.3), 0.24), ((0.3, -0.3), 0.27), ((-0.5, -0.42), 0.17)]
 
 
-@scrap(0.34, (1.05, 0.55, 0.95), 1500)
+def morsels():
+    """The bits of food in the spit: where, how large, and whether the slime covers them."""
+    g = np.random.default_rng(40 + turn)
+    out = []
+    for i in range([6, 4, 7][turn]):
+        a, k = i * 2.4 + g.uniform(-0.4, 0.4), 0.42 * np.sqrt((i + 0.3) / 7)
+        w = g.uniform(0.09, 0.17)
+        out.append(((np.cos(a) * k - 0.08, -0.24 + 0.3 * w, np.sin(a) * k), (w * g.uniform(0.9, 1.5), w * 0.8, w), i % 3 != 0))
+    return out
+
+
+@scrap(0.56, (0.75, 0.42, 0.7), 1000, count=3, sizes=(1.0, 0.72, 1.15), loose=0.01)
 def chewed(p):
     x, y, z = xyz(p)
-    g = np.random.default_rng(4)
     d = np.full(x.shape, 9.0)
-    for i in range(17):
-        a, r = i * 2.4, 0.6 * np.sqrt((i + 0.5) / 17)
-        c = (np.cos(a) * r, -0.2 + (0.3 - 0.45 * r) * g.uniform(0.6, 1), np.sin(a) * r * 0.85)
-        d = smin(d, ball(p, c, g.uniform(0.17, 0.29, 3) * (1, 0.8, 1)), 0.09)
-    a, b, who = cells(p * np.array([1.0, 1.6, 1.0]), 3.0, 77)
-    fibre = 0.022 * np.sin(38 * (x * np.cos(who * 6) + z * np.sin(who * 6)) + 6 * fbm(p, 3, 2, 2))
-    d = d + 0.06 * fbm(p, 4, 3, 3) + 0.05 * step(0.05, 0.0, b - a) + fibre * (who < 0.45)
-    # Marks of two teeth.
-    for cx, t in [(-0.28, 0.25), (0.16, 0.12)]:
-        u, v = (x - cx) * np.cos(t) + z * np.sin(t), -(x - cx) * np.sin(t) + z * np.cos(t)
-        d = smax(d, -np.maximum(np.maximum(np.abs(u) - 0.19, np.abs(v - 0.05) - 0.055), 0.0 - y + 0.02), 0.06)
-    spit = puddle(p, (0.03, -0.39, 0.05), 0.82, 0.7, 0.05, 11)
-    d = smin(d, spit, 0.06)
-    d = np.minimum(d, np.minimum.reduce([ball(p, c, r) for c, r in SPIT]))
-    d = np.maximum(d, -(y + 0.42))
+    for i, (c, r, _) in enumerate(morsels()):
+        d = np.minimum(d, ball(p, c, r) + 0.09 * fbm(p, 6, 2, 3 + i))
+    d = np.maximum(d, -(y + 0.29))
 
     def paint(p, n, cav):
-        x, y, z = xyz(p)
-        a, b, who = cells(p * np.array([1.0, 1.6, 1.0]), 3.0, 77)
-        stops = [(0.0, "7a3b26"), (0.45, "d8bd83"), (0.66, "6f8f36"), (0.79, "d9772c"), (0.88, "b23a2a")]
-        c = np.zeros((len(p), 3))
-        for t, s in stops:
-            c = np.where((who >= t)[:, None], rgb(s), c)
-        c = c * (0.86 + 0.5 * (fbm(p, 6, 4, 6) + 0.25))[:, None]
-        c = mix(c, rgb("c7a778"), step(-0.05, 0.3, fbm(p, 3, 3, 19)) * 0.5)
-        c = mix(c, rgb("5a2f22"), step(0.55, 0.9, cav) * 0.7)
-        c = mix(c, rgb("dcd9c0"), step(-0.24, -0.34, y) * 0.88)
-        for k, r in SPIT:
-            c = mix(c, rgb("f4f6ee"), step(0.03, 0.0, ball(p, k, r)) * 0.75)
-        return np.clip(c, 0, 1), np.ones(len(p))
-    return d, paint, [("hair", curve([(-0.95, -0.38, -0.5), (-0.6, 0.12, -0.35), (-0.05, 0.36, 0.1), (0.4, 0.14, 0.5), (0.2, -0.3, 0.92)]), 0.011, "2c2230"),
-        ("spit", curve([(-0.3, 0.02, 0.1), (-0.36, 0.17, 0.14), (-0.5, 0.05, 0.28), (-0.6, -0.12, 0.38)]), 0.016, "eef2e6"),
-        ("spit", curve([(0.3, 0.05, -0.15), (0.45, 0.13, -0.3), (0.62, -0.05, -0.42), (0.75, -0.36, -0.5)]), 0.015, "eef2e6")]
+        c, best = np.zeros((len(p), 3)), np.full(len(p), 99.0)
+        foods = ["8a4a30", "dcc48e", "7ba03c", "9a5638", "de8436", "cbb07a", "b8442f"]
+        for i, (k, r, _) in enumerate(morsels()):
+            e = ball(p, k, r) + 0.09 * fbm(p, 6, 2, 3 + i)
+            tone = rgb(foods[(i + 2 * turn) % 7]) * np.where(fbm(p, 5, 2, 9) > 0.04, 0.84, 1.0)[:, None]
+            c, best = np.where((e < best)[:, None], tone, c), np.minimum(best, e)
+        return c, np.ones(len(p))
+    hair = curve([(-0.62, -0.26, -0.4), (-0.35, 0.02, -0.2), (0.0, 0.12, 0.1), (0.3, -0.02, 0.25), (0.28, -0.24, 0.6)])
+    return d, paint, [("hair", hair, 0.006, "2c2230")] if turn != 1 else []
 
 
-SPIT = [((0.62, -0.32, 0.3), 0.07), ((0.7, -0.33, 0.42), 0.05), ((0.55, -0.33, 0.45), 0.045), ((-0.62, -0.32, 0.42), 0.06), ((-0.52, -0.33, 0.52), 0.045), ((0.1, -0.33, 0.72), 0.055), ((0.22, -0.34, 0.76), 0.035)]
+def drool(p, bubbles_only=False):
+    x, y, z = xyz(p)
+    g = np.random.default_rng(70 + turn)
+    foam = 9.0
+    for _ in range(5):
+        a, k = g.uniform(0, 6.28), g.uniform(0.35, 0.72)
+        for _ in range(6):
+            r = g.uniform(0.018, 0.05)
+            foam = np.minimum(foam, ball(p, (np.cos(a) * k + g.normal(0, 0.06), -0.235, np.sin(a) * k + g.normal(0, 0.06)), r))
+    if bubbles_only:
+        return foam
+    d = puddle(p, (0, -0.28, 0), 0.7, 0.64, 0.035, 11, 0.55)
+    for i in range(4):  # where it ran out
+        a, k = g.uniform(0, 6.28), g.uniform(0.5, 0.75)
+        d = smin(d, puddle(p, (np.cos(a) * k, -0.28, np.sin(a) * k), g.uniform(0.16, 0.3), g.uniform(0.14, 0.26), 0.03, 20 + i, 0.1), 0.12)
+    for _ in range(6):  # drops that flew off
+        a, k = g.uniform(0, 6.28), g.uniform(0.92, 1.08)
+        r = g.uniform(0.03, 0.075)
+        d = np.minimum(d, ball(p, (np.cos(a) * k, -0.29, np.sin(a) * k), (r, r * 0.6, r)))
+    for c, r, covered in morsels():
+        d = smin(d, ball(p, (c[0], -0.27, c[2]), (r[0] + 0.14, 0.1, r[2] + 0.13)), 0.1)
+        if covered:
+            d = smin(d, ball(p, c, np.array(r) + 0.035), 0.06)
+    return d + 0.05 * fbm(flat(p), 4.5, 2, 33) * step(-0.29, -0.25, y)
 
 
-@scrap(0.42, (1.08, 0.3, 1.02), 1300)
+@scrap(0.56, (1.18, 0.42, 1.18), 2400, cavity=0.0, count=3, sizes=(1.0, 0.72, 1.15), loose=0.0002)
+def spit(p):
+    d = np.maximum(np.minimum(drool(p), drool(p, True)), -(p[..., 1] + 0.31))
+
+    def paint(p, n, cav):
+        c = np.tile(rgb("cfe3b4"), (len(p), 1))
+        thick = np.full(len(p), 0.5)
+        cloud = step(0.1, 0.14, fbm(flat(p), 2.4, 2, 5))
+        c, thick = mix(c, rgb("e6f1cc"), cloud), thick + 0.2 * cloud
+        b = step(0.012, 0.004, drool(p, True))
+        return mix(c, rgb("ffffff"), b), np.maximum(thick, 0.62 * b)
+    return d, paint, []
+
+
+@scrap(0.42, (1.08, 0.3, 1.02), 1300, count=4)
 def trodden(p):
     x, y, z = xyz(p)
     q = flat(p)
     r = np.hypot(x, z / 0.9)
     a = np.arctan2(z, x)
     ray = np.zeros_like(x)
-    g = np.random.default_rng(12)
+    g = np.random.default_rng(12 + turn)
     for t in g.uniform(-np.pi, np.pi, 9):
         w = np.abs(np.angle(np.exp(1j * (a - t + 0.5 * fbm(q, 3, 2, 5))))) * r
         ray = np.maximum(ray, step(0.05, 0.015, w) * step(0.35, 0.8, r))
@@ -669,6 +739,10 @@ def trodden(p):
     top = 0.08 + 0.05 * fbm(q, 3, 3, 8) - 0.09 * step(-0.25, 0.0, out) + 0.016 * lines * step(0.0, -0.2, out) * step(-0.25, 0.1, fbm(q, 2.2, 2, 50))
     top = top - 0.12 * ray
     d = smax(smax(y - top, -y - 0.15, 0.02), out, 0.04) * 0.75
+    if turn == 2:  # a biscuit breaks into plates
+        a1, b1, _ = cells(q, 2.6, 21)
+        d = smax(d, 0.03 - (b1 - a1), 0.02)
+        d = np.minimum(d, smax(np.abs(y + 0.12) - 0.03, out - 0.04, 0.02))
     lumps = 9.0
     for i in range(11):
         t, k = g.uniform(0, 6.28), 0.75 * np.sqrt(g.random())
@@ -679,7 +753,13 @@ def trodden(p):
     def paint(p, n, cav):
         x, y, z = xyz(p)
         q = flat(p)
-        c = ramp(fbm(p, 4, 4, 3) + 0.5, (0.2, "a06f3a"), (0.55, "c9995a"), (0.9, "e6c48a"))
+        c = ramp(fbm(p, 4, 4, 3) + 0.5, *[((0.2, "a06f3a"), (0.55, "c9995a"), (0.9, "e6c48a")), ((0.2, "e8a02a"), (0.55, "ffcb3f"), (0.9, "ffe27a")),
+            ((0.2, "a8662c"), (0.55, "cf8f48"), (0.9, "e9b56c")), ((0.2, "5a2560"), (0.55, "8a4a8c"), (0.9, "b9c876"))][turn])
+        if turn == 2:
+            a1, _, who = cells(q, 3.1, 60)
+            c = mix(c, rgb("4a2417"), step(0.11, 0.09, a1) * (who > 0.45))
+        if turn == 3:
+            c = mix(c, rgb("b6c774"), step(0.05, 0.08, fbm(q, 1.8, 2, 61)))
         lines = np.sin(78 * (np.hypot(x + 1.4, z - 0.5) + 0.05 * fbm(q, 2, 2, 7)))
         c = mix(c, rgb("5b4030"), step(0.2, -0.9, lines) * step(0.0, 0.5, n[:, 1]) * step(-0.25, 0.1, fbm(q, 2.2, 2, 50)) * 0.27)
         c = mix(c, rgb("50413b"), step(-0.05, 0.28, fbm(q, 2.3, 4, 31)) * 0.75)
@@ -687,13 +767,13 @@ def trodden(p):
         s, _, who = cells(p, 9, 14)
         c = mix(c, rgb("2a2024"), step(0.036, 0.022, s) * (who > 0.55))
         c = mix(c, rgb("d8d2cc"), step(0.03, 0.018, s) * (who < 0.12))
-        return c, 0.15 + 0.35 * step(0.1, 0.4, fbm(q, 2.3, 4, 31))
+        return c, np.full(len(p), 0.9 if turn == 3 else 0.2)
     return d, paint, [("hair", curve([(-1.0, -0.13, 0.2), (-0.55, 0.13, 0.35), (0.0, 0.14, 0.2), (0.35, 0.13, -0.25), (0.3, 0.12, -0.6), (0.75, -0.12, -0.95)]), 0.01, "2c2230"),
         ("lint", curve([(0.25, 0.12, 0.35), (0.45, 0.16, 0.5), (0.65, 0.12, 0.35), (0.6, 0.08, 0.1), (0.95, -0.1, 0.12)]), 0.013, "e88aa6"),
         ("lint", curve([(-0.5, 0.1, -0.45), (-0.3, 0.2, -0.5), (-0.4, 0.17, -0.3), (-0.15, 0.12, -0.2)]), 0.012, "c9d3e8")]
 
 
-@scrap(0.30, (1.08, 0.42, 0.95), 1300)
+@scrap(0.30, (1.08, 0.42, 0.95), 1300, count=3)
 def grime(p):
     x, y, z = xyz(p)
     q = flat(p)
@@ -702,7 +782,7 @@ def grime(p):
     base = ball(p, (0, -0.22, 0.02), (0.72, 0.13, 0.5)) + 0.14 * fbm(q, 3, 3, 5)
     d = smin(d, base, 0.08) + 0.07 * fbm(p, 6, 4, 6)
     d = d + 0.018 * np.sin(40 * z + 14 * fbm(p, 2, 2, 3) + 10 * x)
-    g = np.random.default_rng(3)
+    g = np.random.default_rng(3 + turn)
     for i in range(8):
         c = (g.uniform(-0.6, 0.6), g.uniform(-0.12, 0.1), g.uniform(-0.4, 0.45))
         d = np.minimum(d, ball(p, c, g.uniform(0.04, 0.09, 3)) + 0.02 * fbm(p, 12, 2, i))
@@ -721,6 +801,47 @@ def grime(p):
         ("lint", curve([(-0.1, 0.05, -0.55), (0.1, 0.2, -0.7), (0.32, 0.1, -0.55), (0.2, 0.02, -0.4)]), 0.012, "8fb0d8")]
 
 
+# What the tiny ones are made of: form, size, colour, second colour.
+TINY = [("chunk", 0.085, "ffe0a0", "b9692c"), ("chunk", 0.06, "ffe0a0", "dba45c"), ("chunk", 0.045, "ffd58c", "dba45c"), ("chunk", 0.1, "ffe0a0", "dba45c"), ("chunk", 0.035, "f9cf86", "b9692c"),
+    ("chunk", 0.07, "b06a2c", "4d2a1c"), ("chunk", 0.05, "8a4b22", "4d2a1c"), ("chunk", 0.035, "c98540", "6b3a1e"),
+    ("chunk", 0.09, "dc9f58", "4a2417"), ("chunk", 0.065, "dc9f58", "b5733a"), ("chunk", 0.05, "4a2417", "6d3a25"), ("chunk", 0.04, "e6b06c", "b5733a"),
+    ("shard", 0.075, "6b3724", "8a4b30"), ("shard", 0.05, "5e2f1f", "8a4b30"),
+    ("shard", 0.11, "f6cf5c", "c9822a"), ("shard", 0.075, "f6cf5c", "ffe48e"), ("shard", 0.05, "f0bd45", "c9822a"),
+    ("shred", 0.11, "ffd23f", "f0a02a"), ("shred", 0.075, "ffd23f", "e08a1e"),
+    ("grain", 0.1, "f6e9cc", "e2c795"),
+    ("leaf", 0.12, "86c844", "d9eab0"), ("leaf", 0.08, "6fae35", "8a6a2a"),
+    ("leaf", 0.045, "4f8a34", "3b6a28"), ("chunk", 0.07, "b9b86c", "5fa58a")]
+
+
+@scrap(1.0, (1.05, 0.7, 1.05), 220, count=len(TINY), sizes=[t[1] for t in TINY])
+def tiny(p):
+    form, _, main, second = TINY[turn]
+    q = flat(p)
+    x, y, z = xyz(p)
+    if form == "chunk":
+        d = smax(chipped(p, 3, 0.85, 5, 0.25), np.abs(y) - 0.42 - 0.25 * fbm(q, 1.6, 1, 4), 0.2)
+        d = smax(d, holes(p, 2.4, 5, 0.5, 0.35), 0.05)
+    elif form == "grain":
+        w = z + 0.25 * x * x
+        d = (np.sqrt((x / 0.95) ** 2 + (w / 0.36) ** 2 + (y / 0.33) ** 2) - 1) * 0.3
+    elif form == "shred":
+        d = smax(np.maximum(np.abs(z - 0.35 * np.sin(2.2 * x)) - 0.17, np.abs(y - 0.25 * np.cos(1.8 * x) + 0.1) - 0.15), np.abs(x) - 0.92, 0.1)
+    else:
+        h = (0.45 if form == "leaf" else 0.3) * fbm(q, 1.5, 2, 6) + 0.18 * x * x
+        d = sheet(p, h, 0.075 if form == "leaf" else 0.1, chipped(p, 8, 0.9, 5 if form == "shard" else 8, 0.25), 0.05)
+
+    def paint(p, n, cav):
+        x, y, z = xyz(p)
+        c = np.tile(rgb(main), (len(p), 1))
+        if form == "chunk":
+            c = mix(c, rgb(second), step(0.08, 0.12, fbm(p, 1.7, 2, 7)))
+            return mix(c, c * 0.78, step(-0.04, 0.0, holes(p, 2.4, 5, 0.5, 0.35))), np.zeros(len(p))
+        if form == "leaf":
+            return mix(c, rgb(second), step(0.11, 0.08, np.abs(z - 0.2 * x))), np.zeros(len(p))
+        return mix(c, rgb(second), step(0.06, 0.1, fbm(p, 1.8, 2, 7))), np.zeros(len(p))
+    return d, paint, []
+
+
 # ---- from shape to mesh and pictures ----
 
 def grid(box, n=230):
@@ -729,12 +850,13 @@ def grid(box, n=230):
     return np.stack(np.meshgrid(*axes, indexing="ij"), -1), s
 
 
-def keep_large(v, f):
+def keep_large(v, f, loose=0.0):
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     m = coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),) * 2)
     _, lab = connected_components(m, directed=False)
-    good = lab[f[:, 0]] == np.bincount(lab).argmax()
+    count = np.bincount(lab)
+    good = (count >= count.max() * (loose or 1.0))[lab[f[:, 0]]]
     f = f[good]
     used, back = np.unique(f, return_inverse=True)
     return v[used], back.reshape(-1, 3)
@@ -766,27 +888,36 @@ def strand(line, r, sides=3, tip=True):
     return v, n, f
 
 
-def build(name):
-    global painting
+def build(which):
+    global painting, turn, spacing
     painting = False
-    s = SCRAPS[name]
-    p, h = grid(s["box"])
-    d, paint, extras = s["make"](p.astype(np.float32).astype(np.float64))
-    d = gaussian_filter(np.pad(d.astype(np.float32), 2, constant_values=0.1), 0.9)
+    name, turn = which.rsplit("_", 1)
+    turn = int(turn)
+    own = name in ("tiny", "chewed", "spit")  # these already differ by themselves
+    s = dict(SCRAPS[name])
+    if turn and not own:
+        s["box"] = tuple(b * 1.15 for b in s["box"])
+    p, h = grid(s["box"], 110 if name == "tiny" else 230)
+    spacing = h
+    shape = (lambda q: q) if own else bend
+    d, paint, extras = s["make"](shape(p.astype(np.float32).astype(np.float64)))
+    if not own:
+        extras = [(e[0], unbend(e[1]), *e[2:]) for i, e in enumerate(extras) if (i + turn) % 3 != 1 or turn == 0]
+    d = gaussian_filter(np.pad(d.astype(np.float32), PAD, constant_values=0.1), 0.9)
     v, f, _, _ = marching_cubes(d, 0.0)
-    v, f = keep_large(v, f)
+    v, f = keep_large(v, f, s["loose"])
     solid = (d < 0).astype(np.float32)
     # How deep in a dent each point lies: 0.5 on a plain, more in a hollow, less on an edge.
     cav = 0.55 * map_coordinates(gaussian_filter(solid, 3), v.T, order=1) + 0.45 * map_coordinates(gaussian_filter(solid, 8), v.T, order=1)
     soft = gaussian_filter(d, 2.4)
     n = np.stack([map_coordinates(np.gradient(soft, axis=i), v.T, order=1) for i in range(3)], -1)
     n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
-    v = (v - 2) * h - np.array(s["box"])
+    v = (v - PAD) * h - np.array(s["box"])
     if (np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * n[f[:, 0]]).sum() < 0:
         f = f[:, ::-1]
     thin = np.clip(cav / 0.5, 0, 2)
     painting = True
-    col, wet = paint(v, n, np.clip((cav - 0.12) / 0.66, 0, 1))
+    col, wet = paint(shape(v), n, np.clip((cav - 0.12) / 0.66, 0, 1))
     col = col * mix(np.ones(3), np.array([0.72, 0.6, 0.68]), step(1.1, 1.3, thin) * s["cavity"])
     col = np.clip(mix(col, col * 1.12 + 0.05, step(0.74, 0.7, thin)), 0, 1)  # edges catch the light
     # The low mesh follows the shape with its pores filled; the pictures show those.
@@ -796,12 +927,19 @@ def build(name):
     field = np.minimum(distance_transform_edt(grown <= 0) * -1.0 + close, 9) if close > 2 else d / h
     field = gaussian_filter(field.astype(np.float32), 1.4)[::2, ::2, ::2]
     lv, lf, _, _ = marching_cubes(field, 0.0)
-    lv, lf = keep_large(lv, lf)
-    lv = (lv * 2 - 2) * h - np.array(s["box"])
+    lv, lf = keep_large(lv, lf, s["loose"])
+    lv = (lv * 2 - PAD) * h - np.array(s["box"])
     a, b, c = (lv[lf[:, i]] for i in range(3))
     if (a * np.cross(b, c)).sum() < 0:
         lf = lf[:, ::-1]
-    lv, lf = fast_simplification.simplify(lv.astype(np.float32), np.ascontiguousarray(lf).astype(np.int32), target_count=s["tris"], agg=1.5)
+    # Gently first; it stops early, so a little harder each time.
+    want = s["tris"] * 13 // 10
+    for agg in (1.5, 2, 3, 4, 5, 6, 7):
+        if len(lf) > want * 1.1:
+            lv, lf = fast_simplification.simplify(lv.astype(np.float32), np.ascontiguousarray(lf).astype(np.int32), target_count=want, agg=agg)
+    edges = np.sort(np.concatenate([lf[:, [0, 1]], lf[:, [1, 2]], lf[:, [2, 0]]]), axis=1)
+    if (np.unique(edges, axis=0, return_counts=True)[1] == 1).any():
+        print(which, "HAS A HOLE")
     fn = np.cross(lv[lf[:, 1]] - lv[lf[:, 0]], lv[lf[:, 2]] - lv[lf[:, 0]])
     ln = np.zeros_like(lv)
     for i in range(3):
@@ -816,7 +954,7 @@ def build(name):
         at = q + m * 0.03
         done = np.zeros(len(q), bool)
         for _ in range(60):
-            inside = map_coordinates(d, ((at + np.array(s["box"])) / h + 2).T, order=1, mode="nearest") < 0
+            inside = map_coordinates(d, ((at + np.array(s["box"])) / h + PAD).T, order=1, mode="nearest") < 0
             done |= inside
             at[~done] -= m[~done] * h * 0.5
         at[~done] = q[~done]
@@ -852,9 +990,9 @@ def build(name):
         out.append((a, b, c, t + base))
         base += len(a)
     V, N, U, F = [np.concatenate([o[i] for o in out]) for i in range(4)]
-    V = V * s["size"]
-    V[:, 1] -= V[:, 1].min()
-    print(name, "high", len(f), "low", len(F), "size", np.round(np.ptp(V, axis=0), 3), flush=True)
+    V = V * s["size"] * s["sizes"][turn]
+    V[:, 1] -= -0.31 * s["size"] * s["sizes"][turn] if name in ("chewed", "spit") else V[:, 1].min()
+    print(which, "high", len(f), "low", len(F), "size", np.round(np.ptp(V, axis=0), 3), flush=True)
     return dict(v=V.astype(np.float32), n=N.astype(np.float32), uv=U.astype(np.float32), f=F.astype(np.uint32),
         tex=(np.clip(tex, 0, 1) * 255 + 0.5).astype(np.uint8), nrm=(np.clip(nrm * 0.5 + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8))
 
@@ -934,19 +1072,30 @@ def write_glb(path, items):
 
 def main():
     os.makedirs(CACHE, exist_ok=True)
-    todo = [n for n in SCRAPS if n in sys.argv[1:] or not sys.argv[1:] or not os.path.exists(f"{CACHE}/{n}.pickle")]
-    with ProcessPoolExecutor(3) as pool:
+    names = [f"{n}_{i}" for n, k in SCRAPS.items() for i in range(k["count"])]
+    asked = sys.argv[1:]
+    todo = [n for n in names if n in asked or n.rsplit("_", 1)[0] in asked or not os.path.exists(f"{CACHE}/{n}.pickle")]
+    with ProcessPoolExecutor(int(os.environ.get("JOBS", 3))) as pool:
         for name, made in zip(todo, pool.map(build, todo)):
             pickle.dump(made, open(f"{CACHE}/{name}.pickle", "wb"))
-    items = [(n, pickle.load(open(f"{CACHE}/{n}.pickle", "rb"))) for n in SCRAPS]
-    rows = -(-len(items) // PER_ROW)
-    tex = np.zeros((rows * CELL, PER_ROW * CELL, 4), np.uint8)
-    nrm = np.zeros((rows * CELL, PER_ROW * CELL, 3), np.uint8)
-    for i, (name, m) in enumerate(items):
-        r, c = divmod(i, PER_ROW)
-        tex[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = m["tex"]
-        nrm[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = m["nrm"]
-        m["uv"] = ((m["uv"] + (c, r)) / (PER_ROW, rows)).astype(np.float32)
+    items = [(n, pickle.load(open(f"{CACHE}/{n}.pickle", "rb"))) for n in names]
+    for name, m in items:
+        if not name.startswith(("chewed", "spit")):  # those two must stay in line
+            m["v"][:, [0, 2]] -= (m["v"].min(0) + m["v"].max(0))[[0, 2]] / 2
+    large = [i for i in items if not i[0].startswith("tiny")]
+    small = [i for i in items if i[0].startswith("tiny")]
+    rows = -(-len(large) // PER_ROW)
+    high, wide = rows * CELL + -(-len(small) // (2 * PER_ROW)) * CELL // 2, PER_ROW * CELL
+    high = -(-high // CELL) * CELL
+    tex, nrm = np.zeros((high, wide, 4), np.uint8), np.zeros((high, wide, 3), np.uint8)
+    for group, cell, top in [(large, CELL, 0), (small, CELL // 2, rows * CELL)]:
+        for i, (name, m) in enumerate(group):
+            r, c = divmod(i, wide // cell)
+            y, x = top + r * cell, c * cell
+            k = CELL // cell
+            tex[y:y + cell, x:x + cell] = m["tex"].reshape(cell, k, cell, k, 4).mean((1, 3))
+            nrm[y:y + cell, x:x + cell] = m["nrm"].reshape(cell, k, cell, k, 3).mean((1, 3))
+            m["uv"] = ((m["uv"] * cell + (x, y)) / (wide, high)).astype(np.float32)
     Image.fromarray(tex).save(HERE + "/props/scraps_colors.png")
     Image.fromarray(nrm).save(HERE + "/props/scraps_normals.png")
     write_glb(HERE + "/props/scraps.glb", items)
