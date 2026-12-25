@@ -4,7 +4,7 @@ extends Node3D
 ## stands still, and you look through a second set of eyes. Your body stays where it is,
 ## and closing the menu puts your view back into it.
 
-enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES }
+enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION }
 
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
@@ -14,6 +14,7 @@ const FLY := 5.0  # layout units per second with the stick all the way
 const FAST := 3.0  # times as fast with a grip held
 const TUNNEL := 0.42  # how much the edges darken in flight, against motion sickness
 const SHADOW_NOTES := ["Soft light only", "Her shadow is coarse\nand moves in steps", "Smooth edges", "Sharpest, and the\nmost work"]
+const VIBRATION_NOTES := ["You only hear her", "Half as strong", "You feel her before\nyou see her", "Weak steps are\neasier to feel"]
 const STEP := 0.1  # metres per touch of a height card
 ## The house in layout units, with some of the mouse hole.
 const HOUSE_FROM := Vector3(-59, 0.1, -30)
@@ -110,7 +111,7 @@ func open() -> void:
 	_game.hide_signs(true)
 	for h in _player.hands:
 		h.visible = false
-		h.buzz(0.0, 0.0)
+		h.still()
 	_sit_in_body()
 	origin.current = true
 	camera.current = true
@@ -164,7 +165,7 @@ func back() -> void:
 			_game.kitchen.show_around(_eye)
 			_fx.blackout = 1.0
 			_show(Page.PAUSED)
-		Page.HEIGHT, Page.SHADOWS:
+		Page.HEIGHT, Page.SHADOWS, Page.VIBRATION:
 			_show(Page.OPTIONS)
 		Page.OPTIONS, Page.POSES when not from_menu and not _straight:
 			_show(Page.PAUSED)
@@ -219,6 +220,20 @@ func set_shadows(level: int) -> void:
 	_show_shadows()
 
 
+## You feel the new one at once.
+func set_vibration(level: int) -> void:
+	_game.set_vibration(level)
+	_show_vibration()
+	for h in _player.hands:
+		h.buzz(0.6, 0.2)
+
+
+func _show_vibration() -> void:
+	_title.text = "VIBRATION: %s\nHer steps, and everything you touch" % Hand.LEVELS[Hand.vibration][0]
+	for i in Hand.LEVELS.size():
+		_write(i, _numbered(i, ("> %s <" if i == Hand.vibration else "%s") % Hand.LEVELS[i][0]), VIBRATION_NOTES[i])
+
+
 func toggle_counter() -> void:
 	_game.show_frames(not _game.counting())
 	_show_shadows()
@@ -256,7 +271,7 @@ func _show(to: Page) -> void:
 		_add("RESUME", "Back to it", Color("55c9a0"), close)
 		_add("POSES", "Sit down for a break", Color("ff9ec4"), _show.bind(Page.POSES))
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
-		_add("OPTIONS", "Your height, shadows", Color("c58bff"), _show.bind(Page.OPTIONS))
+		_add("OPTIONS", "Height, shadows,\nvibration", Color("c58bff"), _show.bind(Page.OPTIONS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
 	elif to == Page.POSES:
 		_title.text = "POSES"
@@ -269,6 +284,7 @@ func _show(to: Page) -> void:
 		_title.text = "OPTIONS"
 		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
 		_add("SHADOWS", "Lower them if the\ngame stutters", Color("6fa8ff"), _show.bind(Page.SHADOWS))
+		_add("VIBRATION", "How strongly the\ncontrollers shake", Color("ffb35c"), _show.bind(Page.VIBRATION))
 		_add("BACK", "", Color("ff5470"), back)
 	elif to == Page.SHADOWS:
 		for i in HouseLight.LEVELS.size():
@@ -276,6 +292,11 @@ func _show(to: Page) -> void:
 		_add("", "", Color("ffb35c"), toggle_counter)
 		_add("BACK", "", Color("ff5470"), back)
 		_show_shadows()
+	elif to == Page.VIBRATION:
+		for i in Hand.LEVELS.size():
+			_add("", "", Color("ffb35c"), set_vibration.bind(i))
+		_add("BACK", "", Color("ff5470"), back)
+		_show_vibration()
 	elif to == Page.HEIGHT:
 		_title.text = _height_text()
 		_add("STAND ME UP", "Get comfortable first,\nthen choose this", Color("55c9a0"), stand_up)

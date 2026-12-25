@@ -334,7 +334,8 @@ func _check_height() -> void:
 	await pull(1, 4)
 	check(menu.page == Pause.Page.OPTIONS, "BACK")
 	await _check_shadows()
-	await pull(1, 2)
+	await _check_vibration()
+	await pull(1, 3)
 	check(menu.page == Pause.Page.PAUSED, "BACK again")
 	await press(0, "menu_button")
 
@@ -362,6 +363,26 @@ func _check_shadows() -> void:
 	await pull(1, 2)
 	await pull(1, 5)
 	check(menu.page == Pause.Page.OPTIONS and not game.counting(), "and back")
+
+
+func _check_vibration() -> void:
+	await pull(1, 2)
+	check(menu.page == Pause.Page.VIBRATION, "the options have vibration")
+	await shot("vibration")
+	await pull(1, 0)
+	pl.hands[0].still()
+	pl.hands[0].buzz(1.0, 0.5)
+	check(Hand.vibration == 0 and pl.hands[0].shaking() == 0.0, "OFF is off")
+	await pull(1, 1)
+	var saved := ConfigFile.new()
+	saved.load(game.SETTINGS)
+	check(saved.get_value("player", "vibration", -1) == 1, "it is remembered")
+	pl.hands[0].still()
+	pl.hands[0].buzz(1.0, 0.5)
+	check(is_equal_approx(pl.hands[0].shaking(), 0.5), "SOFT is half")
+	await pull(1, 2)
+	await pull(1, 4)
+	check(menu.page == Pause.Page.OPTIONS and Hand.vibration == 2, "back with NORMAL")
 
 
 func _check_leaving() -> void:

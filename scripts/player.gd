@@ -37,6 +37,7 @@ const OVERHEAD := 0.75  # toes may reach over your face if they are this high ab
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
 var dive := 0.0  # 1 while she holds you flat, head first
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
+var wrapped_in := ""  # one of Sfx.AROUND, for a scene that moves what you are inside of
 var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
 var hands: Array[Hand] = []
