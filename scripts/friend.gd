@@ -8,9 +8,10 @@ signal captured
 signal found_helpless  # she stands over someone who can't get up any more
 signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
+signal laid_bait(kind: String, pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED, SOFA, HOME, FELL }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED, SOFA, HOME, FELL, TRICK }
 
 static var K: float:
 	get: return Kitchen.K
@@ -52,11 +53,19 @@ const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
 const NOTICE_AGAIN := 25.0  # lost sight for this long before it happens again
+const SCHEME_REST := Vector2(35.0, 80.0)  # seconds of chores between two tricks
+const TURN_CHANCE := 0.15  # on every walk
+const BUSY := [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.MEAL, State.CLEAN, State.LEAVING,
+	State.AWAY, State.BED, State.SOFA, State.IDLE, State.FELL, State.NOTICED, State.STUNNED]  # no time for a trick
 
 var mode := Mode.HUNTER
 var hostile := true
 var state := State.ROUTINE
 var suspicion := Suspicion.new()
+var wits := Wits.new()  # what she has learned about you
+var tricks := Tricks.all()  # add yours, see trick.gd
+var trick: Trick  # the one she is in, or null
+var ears := 1.0  # above 1 while she listens
 var pin: PinState
 var body := FriendBody.new()
 var kitchen: Kitchen
@@ -67,7 +76,7 @@ var enabled := false
 var sees_player := 0.0
 var captured_count := 0
 ## What makes her different in every run. Rolled at the start, kept until the end.
-const PLAIN := {patience = 1.0, hearing = 1.0, sight = 1.0, pretend = 0.35, sneak = 0.4}
+const PLAIN := {patience = 1.0, hearing = 1.0, sight = 1.0, pretend = 0.35, sneak = 0.4, cunning = 0.0}
 var traits := PLAIN:
 	set(value):
 		traits = value
@@ -78,6 +87,9 @@ var pretend_chance := 0.35
 
 var _time := 0.0  # time spent in the current state
 var _mood_timer := 0.0
+var _scheme_in := 40.0
+var _way_on := PackedVector3Array()  # where she was going before she stopped
+var _turn_at := -1.0  # units left of a walk when she looks behind her, or -1
 var _path := PackedVector3Array()
 var _repath := 0.0
 var _spot := 0
@@ -226,6 +238,7 @@ func reset(new_mode: Mode) -> void:
 	errand = false
 	_back_in = -1.0
 	_sneak_in = -1.0
+	_scheme_in = rng.randf_range(SCHEME_REST.x, SCHEME_REST.y)
 	_appear(FRIDGE)
 	crumbs.clear()
 	body.sit = 0.0
@@ -246,10 +259,11 @@ func reset(new_mode: Mode) -> void:
 
 func roll_traits() -> void:
 	# She has one favourite trick, and uses it far more than the other.
-	var trick := rng.randi() % 3
+	var favourite := rng.randi() % 3
 	traits = {
 		patience = rng.randf_range(0.6, 1.6), hearing = rng.randf_range(0.8, 1.25), sight = rng.randf_range(0.85, 1.2),
-		pretend = 0.7 if trick == 0 else 0.2, sneak = 0.75 if trick == 1 else 0.25,
+		pretend = 0.7 if favourite == 0 else 0.2, sneak = 0.75 if favourite == 1 else 0.25,
+		cunning = rng.randf_range(0.7, 1.4), favourite = tricks[rng.randi() % tricks.size()].id,
 	}
 
 
@@ -372,15 +386,17 @@ func hear(pos: Vector3, loudness: float) -> void:
 	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB, State.VACUUM]:
 		return
 	loudness *= 1.0 - kitchen.living.lounge.drowns(body.ground)
-	var reach := 110.0 * loudness * float(traits.hearing)
+	var reach := 110.0 * loudness * float(traits.hearing) * ears
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
 		suspicion.hear(loudness * (1.0 - d / reach) + 0.05, pos)
+		wits.note(pos, 0.12 * loudness)
 
 
 ## Something fell from high up. She drops what she is doing and comes to look.
 func hear_fall(pos: Vector3) -> void:
-	if away or not enabled or player.health.dead or state in [State.PINNING, State.GRAB, State.VACUUM, State.LEAVING]:
+	if away or not enabled or player.health.dead or state in [State.PINNING, State.GRAB, State.VACUUM, State.LEAVING] \
+			or trick != null and trick.blind():
 		return
 	if state == State.BED:
 		kitchen.bedroom.bed.hear(pos, 2.0)
@@ -544,6 +560,7 @@ func mind_hint(on: bool) -> void:
 func _think(dt: float) -> void:
 	_time += dt
 	_grace -= dt
+	_scheme_in -= dt
 	if mode == Mode.UNPREDICTABLE:
 		_mood_timer -= dt
 		if _mood_timer <= 0.0 and state == State.ROUTINE:
@@ -552,12 +569,18 @@ func _think(dt: float) -> void:
 			suspicion.calm()
 			say("..." if hostile else "What a lovely day~")
 
-	sees_player = visibility() * alertness * float(traits.sight) * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
+	sees_player = visibility() * alertness * float(traits.sight) * (0.35 if state == State.SNACK else 1.0) * (1.6 if lurking() else 1.0) if hostile and player.active else 0.0
 	if hostile:
 		var before := suspicion.level
 		suspicion.see(sees_player, player.global_position, dt)
 		suspicion.tick(dt)
 		_react(before)
+	wits.tick(self, dt)
+	if trick == null and state not in BUSY:
+		for t in tricks:
+			t.watch(self, dt)
+			if trick != null:
+				break
 	_patience -= dt
 	if suspicion.level == Suspicion.Level.HUNTING:
 		if _since_hunt > 0.0:
@@ -586,6 +609,7 @@ func _think(dt: float) -> void:
 		State.SOFA: kitchen.living.sofa.tick(dt)
 		State.HOME: _come_home(dt)
 		State.FELL: _look_at_fall(dt)
+		State.TRICK: _do_trick(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -604,6 +628,17 @@ func _react(before: int) -> void:
 	if state == State.FELL and player.floored > 0.0:
 		return
 	var level := suspicion.level
+	if trick != null and trick.blind():
+		return
+	if trick != null and trick.deaf():
+		if level < Suspicion.Level.HUNTING:
+			return
+		if lurking():
+			# This is what she was waiting for, so no second of surprise.
+			wits.note(player.global_position, 1.5)
+			cut_in(["Right on time~", "I KNEW it.", "Hello there~"][rng.randi() % 3], 2.5)
+			_set_state(State.HUNT)
+			return
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
 		# No shout and no warning: everything just goes quiet.
 		hush()
@@ -622,8 +657,9 @@ func _react(before: int) -> void:
 			_set_state(State.HUNT)
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
+		wits.lost(self)
 		_set_state(State.INVESTIGATE)
-	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY, State.HOME]:
+	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY, State.HOME, State.TRICK]:
 		_set_state(State.INVESTIGATE)
 
 
@@ -632,6 +668,8 @@ func _set_state(s: State) -> void:
 		kitchen.bedroom.bed.leave()
 	if state == State.SOFA and s != State.SOFA:
 		kitchen.living.sofa.leave()
+	if state == State.TRICK and s != State.TRICK:
+		_end_trick()
 	state = s
 	_time = 0.0
 	_repath = 0.0
@@ -645,6 +683,7 @@ func _set_state(s: State) -> void:
 	if s not in [State.REACH, State.GRAB]:
 		body.grasp = null
 	if s == State.ROUTINE:
+		wits.give_up()
 		_closer = 0.0
 		_path.clear()
 	if s not in [State.MEAL, State.PINNING]:
@@ -707,15 +746,88 @@ func _routine(dt: float) -> void:
 		body.look_at_point = (spot.look + Vector3(0, 14, 0)) * K
 		_walk(dt, 0.0)
 		if _wait <= 0.0:
-			_spot = (_spot + rng.randi_range(1, Kitchen.SPOTS.size() - 1)) % Kitchen.SPOTS.size()
+			if _scheme():
+				return
+			_spot = wits.next_spot(self, _spot)
 			_path = kitchen.path(body.ground, Kitchen.SPOTS[_spot].pos * K)
 			_wait = rng.randf_range(5.0, 11.0)
+			_turn_at = rng.randf_range(0.3, 0.7) * _path.size() if hostile and rng.randf() < TURN_CHANCE * float(traits.get("cunning", 1.0)) else -1.0
+	elif _path.size() <= _turn_at and _swing_foot < 0:
+		_turn_at = -1.0
+		var rest_of_way := _path.duplicate()
+		if perform(Tricks.TurnRound.new()):
+			_way_on = rest_of_way
 	else:
 		body.look_at_point = body.ground + (_forward() * 30.0 + Vector3(0, 12, 0)) * K
 		_walk(dt, 8.0 * K)
 		if _path.is_empty():
 			say(Kitchen.SPOTS[_spot].text)
 			arrived.emit(_spot)
+
+
+# --- Tricks ----------------------------------------------------------------
+
+## Instead of the next chore. The more she knows about you, the more often.
+func _scheme() -> bool:
+	var cunning := float(traits.get("cunning", 1.0))
+	if not hostile or _scheme_in > 0.0 or rng.randf() > (0.45 + 0.08 * minf(wits.total(), 5.0)) * cunning:
+		return false
+	var next := wits.scheme(self)
+	return next != null and perform(next)
+
+
+## Starts a trick at once. False if she can't right now.
+func perform(t: Trick) -> bool:
+	if away or not enabled or state in BUSY or trick != null or body.sit > 0.1 or player.health.dead:
+		return false
+	_path.clear()
+	_way_on.clear()
+	_set_state(State.TRICK)
+	body.reach_point = null
+	trick = t
+	if t in tricks:
+		wits.did(t.id)
+	t.begin(self)
+	return true
+
+
+func _do_trick(dt: float) -> void:
+	if trick == null or trick.tick(self, dt):
+		if state == State.TRICK:
+			var on := _way_on.duplicate()
+			_set_state(State.ROUTINE)
+			_path = on
+
+
+func _end_trick() -> void:
+	var over := trick
+	trick = null
+	quiet_feet = false
+	ears = 1.0
+	_way_on.clear()
+	if over in tricks:
+		_scheme_in = rng.randf_range(SCHEME_REST.x, SCHEME_REST.y)
+	if over != null:
+		over.stop(self)
+
+
+## Standing somewhere in silence until you come out.
+func lurking() -> bool:
+	return trick != null and trick.has_method("waiting") and trick.call("waiting")
+
+
+## She has come across something of yours, and has a closer look at it.
+func find(kind: String, pos: Vector3) -> void:
+	wits.note(pos, 1.0)
+	var look := Tricks.Check.new()
+	look.at = pos
+	look.line = wits.remark(kind, knows, rng)
+	perform(look)
+
+
+## Puts something down for you to find.
+func lay(kind: String, pos: Vector3) -> void:
+	laid_bait.emit(kind, pos)
 
 
 func _investigate(dt: float) -> void:
@@ -771,21 +883,15 @@ func _peek() -> void:
 		_set_state(State.ROUTINE)
 
 
-## Nothing here, so she tries another hiding place nearby.
+## Nothing here, so she thinks about where else you could be.
 func _search_on() -> void:
-	var near: Array[Vector3] = []
-	for c in kitchen.covers:
-		var r: Rect2 = c.rect
-		var g := Vector2(body.ground.x, body.ground.z).clamp(r.position, r.end)
-		var p := Vector3(g.x, 0.5, g.y)
-		if _flat(p).length() < 25.0 * K and p.distance_to(suspicion.last_known) > 3.0 * K:
-			near.append(p)
 	if sees_player > 0.0:
 		say("I can wait~")
 		_time = 1.5
 		return
-	if not near.is_empty():
-		suspicion.last_known = near[rng.randi() % near.size()]
+	var next := wits.guess(self)
+	if next != Vector3.INF:
+		suspicion.last_known = next
 	suspicion.persistent = true
 	suspicion.value = Suspicion.SEARCH_AT + 15.0
 	suspicion.level = Suspicion.Level.SEARCHING
