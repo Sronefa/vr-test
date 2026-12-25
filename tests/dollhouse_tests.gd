@@ -127,8 +127,16 @@ func _rooms() -> void:
 	# What she tapes depends on her mood.
 	pl.global_position = d + Vector3(0, 0.05, 0)
 	c.anger = 0.9
-	c.housing.close_doors()
-	check(h.taped.bathroom and h.taped.kitchen, "angry, she tapes your rooms shut")
+	# She sometimes leaves the bathroom open on purpose, for its pictures.
+	var bathroom := 0
+	var kitchen_shut := true
+	for i in 30:
+		c.housing.close_doors()
+		bathroom += int(h.taped.bathroom)
+		kitchen_shut = kitchen_shut and h.taped.kitchen
+	if not h.taped.bathroom:
+		h.tape("bathroom", true)
+	check(kitchen_shut and bathroom > 5, "angry, she tapes your rooms shut")
 	c.anger = 0.0
 	c.boredom = 0.0
 	c.housing.close_doors()
