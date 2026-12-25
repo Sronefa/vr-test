@@ -17,20 +17,20 @@ var failed := 0
 
 
 func _ready() -> void:
-	# The emulator has no room for all that a 3D shader of Godot needs, so here the game's own
-	# shader draws on a flat rectangle.
-	var code: String = (load("res://web.gdshader") as Shader).code
-	for change: Array in [["shader_type spatial;\nrender_mode unshaded, shadows_disabled;", "shader_type canvas_item;"], ["color = linear(", "color = ("], ["ALBEDO = ", "COLOR.rgb = "]]:
-		assert(change[0] in code)
-		code = code.replace(change[0], change[1])
-	glass.shader = Shader.new()
-	glass.shader.code = code
-	var screen := ColorRect.new()
-	screen.material = glass
-	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	layer.add_child(screen)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.size = 3.0
+	camera.position.z = 2.0
+	add_child(camera)
+	glass.shader = load("res://web.gdshader")
+	var quad := MeshInstance3D.new()
+	quad.mesh = QuadMesh.new()
+	# As wide as the window, whatever shape that has.
+	var window := get_viewport().get_visible_rect().size
+	quad.mesh.size = Vector2(3.0 * window.x / window.y, 3)
+	quad.material_override = glass
+	add_child(quad)
 	_run()
 
 
