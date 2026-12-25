@@ -15,7 +15,7 @@ const KINDS := {
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
 	"console": {food = false, label = "game console"},
-	"computer": {food = false, label = "little computer"},
+	"computer": {food = false, label = "computer, needs both arms", heavy = true},
 	"gamepad": {food = false, label = "controller"},
 	"ball": {food = false, label = "ball: throw it at the pans"},
 	"pad": {food = false, label = "used cotton pad: your pillow"},
