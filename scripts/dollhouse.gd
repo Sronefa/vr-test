@@ -469,12 +469,11 @@ func _build_sock() -> void:
 		_put(fold, at + Vector3(0.42 + 0.05 * i, 0.42 + 0.06 * i, 0.8), sock)
 	# Grey-black where she walked on it.
 	for i in 5:
-		var toe := Toon.ball(1.0, worn if i % 2 else black)
-		toe.scale = Vector3(0.085, 0.04, 0.1)
+		var toe := _blot(0.09, 0.08, worn if i % 2 else black)
 		_put(toe, at + Vector3(-0.32 + 0.16 * i, 0.4 - 0.035 * absf(i - 2) ** 1.5, -1.16 + 0.03 * absf(i - 2)), sock)
 	for stain: Array in [[Vector3(-0.05, 0.445, -0.76), Vector3(0.34, 0.035, 0.22)], [Vector3(0.02, 0.535, 0.5), Vector3(0.26, 0.03, 0.2)]]:
-		var blot := Toon.ball(1.0, worn)
-		blot.scale = stain[1]
+		var blot := _blot(stain[1].x, stain[1].y * 2.0, worn)
+		blot.scale.z = stain[1].z / stain[1].x
 		_put(blot, at + stain[0], sock)
 	_solid.append([at + Vector3(0, 0.17, -0.15), Vector3(0.95, 0.42, 2.1), "sock"])
 
@@ -504,6 +503,14 @@ static func _loft(rings: Array) -> Mesh:
 				st.add_index(v)
 	st.generate_normals()
 	return st.commit()
+
+
+## A flat round patch that is lit like what it lies on.
+static func _blot(radius: float, height: float, mat: Material) -> MeshInstance3D:
+	var patch := SphereMesh.new()
+	patch.radius = radius
+	patch.height = height
+	return Toon.mesh(patch, mat)
 
 
 static func _ring(radius: float, thick: float) -> Mesh:
