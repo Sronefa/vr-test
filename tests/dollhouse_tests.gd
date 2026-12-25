@@ -246,6 +246,57 @@ func _acts() -> void:
 	c.start("gift")
 	await wait(Housing.COME + 3.5)
 	check(h.room_at(pl.global_position) == "bedroom" and pl.active and c.anger > 0.05, "you don't, and she shakes you out")
+	# Or the whole room comes out with you in it.
+	for room: String in ["kitchen", "bathroom"]:
+		c = await capture()
+		c.housing.drawer = 1.0
+		game.stage_at_window()
+		pl.global_position = d + Vector3(-5.0 if room == "kitchen" else 4.5, 0.05, -0.9)
+		pl._set_prone(true, Vector3.FORWARD)
+		await wait(0.2)
+		c.start("order")
+		var spot := pl.global_position - d
+		var gone := 0.0
+		var inside := true
+		var slip := 0.0
+		for i in 72 * 40:
+			await physics_frame
+			if c.housing._pull >= 0.0:
+				gone = maxf(gone, h.pulled_by.length())
+				inside = inside and h.room_at(pl.global_position) == room
+				slip = maxf(slip, (pl.global_position - d - h.pulled_by).distance_to(spot))
+			if c.act == "order":
+				break
+		check(gone > 4.0 and inside and slip < 0.3, "she pulls the %s out like a drawer, with you in it (%.1f m, %.2f)" % [room, gone, slip])
+		check(c.act == "order" and h.room_at(pl.global_position) == "bedroom" and h.pulled == "" and pl.ground_layer == Layers.WORLD, "%s: and pushes it back, and has you" % room)
+		pl._set_prone(false, Vector3.FORWARD)
+	# One finger in the doorway.
+	c = await capture()
+	game.stage_at_window()
+	c.start("order")
+	c.time = 0.0
+	pl.global_position = d + Vector3(-1.5, 0.05, -1.35)
+	await walk(Vector3.LEFT, 1.6)
+	check(h.finger.visible and h.room_at(pl.global_position) == "bedroom", "she blocks the door with one finger")
+	await wait(Housing.POINTING)
+	check(not h.finger.visible, "and takes it away")
+	pl.global_position = d + Vector3(-2.4, 0.05, -1.35)
+	c.act = ""
+	await walk(Vector3.LEFT, 0.8)
+	check(h.room_at(pl.global_position) == "kitchen", "then the way is free")
+	# The bed and the sock.
+	c = await capture()
+	for i in 30:
+		c.anger = 0.5
+		c.housing.close_doors()
+	check(h.no_bed and h.sock.visible and not h.bed.visible, "in a mood she takes your bed")
+	check(c.smell(d + Vector3(-2.4, 1.0, 0.8)).strength > 0.6 and c.smell(d + Vector3(2.5, 1.5, 0)).strength < 0.05, "and leaves you something that stinks")
+	pl.global_position = d + Vector3(-2.4, 1.0, 0.8)
+	await wait(1.0)
+	check(absf(pl.global_position.y - d.y - 0.43) < 0.1, "you can lie on it")
+	c.anger = 0.1
+	c.housing.close_doors()
+	check(not h.no_bed and h.bed.visible, "when you are good you get it back")
 	# Bath time.
 	c = await capture()
 	pl.marks.smear("snot")

@@ -43,30 +43,47 @@ var peeled: Array[String] = []  # doors you opened yourself since she last looke
 var bars := Node3D.new()  # in the window of the bedroom
 var roof := Node3D.new()  # off while she puts you into the attic
 var puddle := Node3D.new()  # what she left in the tub
+var bed := Node3D.new()
+var sock := Node3D.new()  # what you get instead of it when she is in a mood
+var wings := {"kitchen": Node3D.new(), "bathroom": Node3D.new()}  # the two rooms she can pull out like a drawer
+var pulled := ""  # the one that is out now
+var pulled_by := Vector3.ZERO
+var finger := Node3D.new()  # in through the window, with its tip against a door
+var no_bed := false
+var _pointing := ""
+var _part := ""  # what the thing being built belongs to
+var _bodies := {}
 var _leaves := {}
 var _tapes := {}
 var _peel := {"kitchen": 0.0, "bathroom": 0.0, "living": 0.0}
-var _solid: Array[Array] = []  # middle and size of everything you can bump into
+var _solid: Array[Array] = []  # middle, size and part of everything you can bump into
 var _attic_solid: Array[Array] = []
 var _door_bodies := {}
 
 
 func _ready() -> void:
+	for part: Node3D in [bed, sock, finger] + wings.values():
+		add_child(part)
 	_build_shell()
 	_build_bedroom()
+	_build_sock()
+	_build_finger()
+	_part = "kitchen"
 	_build_kitchen()
+	_part = "bathroom"
 	_build_bathroom()
+	_part = ""
 	_build_living()
 	_build_attic()
 	_build_doors()
 	add_child(bars)
 	add_child(puddle)
 	puddle.visible = false
-	var apart: Array[Node] = [bars, roof, puddle]
+	var apart: Array[Node] = [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
 	Toon.fuse(self, apart)
-	for part: Node3D in [bars, roof, puddle]:
+	for part: Node3D in [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part)
 	for d: String in DOORS:
 		Toon.fuse(_tapes[d])
@@ -79,6 +96,9 @@ func settle() -> void:
 	peeled.clear()
 	puddle.visible = false
 	roof.visible = true
+	pull("", Vector3.ZERO)
+	point_at("")
+	take_bed(false)
 	for d: String in DOORS:
 		tape(d, false)
 
@@ -86,13 +106,17 @@ func settle() -> void:
 ## Which room `p` is in, "attic", or "" outside.
 func room_at(p: Vector3) -> String:
 	var at := p - position
+	if pulled != "":
+		var there := at - pulled_by
+		if absf(there.y) < ATTIC - 0.5 and (ROOMS[pulled] as Rect2).grow(0.05).has_point(Vector2(there.x, there.z)):
+			return pulled
 	if at.y > ATTIC - 0.5:
 		return "attic" if absf(at.x) < 3.3 and absf(at.z) < 2.3 else ""
 	if at.y < -0.5:
 		return ""
 	for r: String in ROOMS:
 		if (ROOMS[r] as Rect2).grow(0.05).has_point(Vector2(at.x, at.z)):
-			return r
+			return r if r != pulled else ""
 	return ""
 
 
@@ -103,8 +127,57 @@ func tape(door: String, on: bool) -> void:
 	_tapes[door].visible = on
 	_tapes[door].scale = Vector3.ONE
 	_leaves[door].rotation.y = _turned(door) + (0.0 if on else 1.75)
+	_shut(door, on)
+
+
+func _shut(door: String, on: bool) -> void:
 	if is_instance_valid(_door_bodies.get(door)):
 		_door_bodies[door].collision_layer = Layers.WORLD | Layers.HOUSE if on else 0
+
+
+## Your bed is gone, and her sock lies there. Or you get it back.
+func take_bed(gone: bool) -> void:
+	no_bed = gone
+	bed.visible = not gone
+	sock.visible = gone
+	for part: String in ["bed", "sock"]:
+		for b in _bodies.get(part, []):
+			if is_instance_valid(b):
+				b.collision_layer = Layers.WORLD | Layers.HOUSE if (part == "sock") == gone else 0
+
+
+## Her fingertip against a door, or "" to take it away. `t` is how far in it is.
+func point_at(door: String, t := 1.0) -> void:
+	if _pointing != door and _pointing != "":
+		_shut(_pointing, taped[_pointing])
+	_pointing = door
+	finger.visible = door != ""
+	if door == "":
+		return
+	_shut(door, taped[door] or t > 0.7)
+	var from := Vector3(0, 1.75, 3.4)
+	var at: Vector3 = DOORS[door][0] - (DOORS[door][1] as Vector3) * 0.12 + Vector3(0, 1.1, 0)
+	finger.basis = Basis.looking_at(at - from)
+	finger.position = from.lerp(at, t)
+
+
+## A room comes out of the house, with its door shut and everything in it. Returns how far
+## it moved since the last call.
+func pull(room: String, by: Vector3) -> Vector3:
+	var step := by - pulled_by
+	var which := room if room != "" else pulled
+	pulled = room
+	pulled_by = by
+	if which == "":
+		return Vector3.ZERO
+	wings[which].position = by
+	_leaves[which].position += step
+	_leaves[which].rotation.y = _turned(which) + (0.0 if room != "" or taped[which] else 1.75)
+	for b in _bodies.get(which, []) + [_door_bodies.get(which)]:
+		if is_instance_valid(b):
+			b.position += step
+	_shut(which, room != "" or taped[which])
+	return step
 
 
 ## The way out of a room on foot, ending in the bedroom.
@@ -122,8 +195,12 @@ func way_back(room: String) -> PackedVector3Array:
 ## Walls, floor and furniture you can bump into. They belong to Captivity, which takes them
 ## away when you are somewhere else.
 func wall_in(c: Captivity) -> void:
+	_bodies.clear()
 	for s in _solid:
-		c._wall(position + s[0], s[1])
+		if not _bodies.has(s[2]):
+			_bodies[s[2]] = []
+		_bodies[s[2]].append(c._wall(position + s[0], s[1]))
+	take_bed(no_bed)
 	for d: String in DOORS:
 		var at: Vector3 = DOORS[d][0]
 		var thin := 0.16
@@ -186,19 +263,23 @@ static func _paint(color: String, outline := 0.0) -> ShaderMaterial:
 	return Toon.mat(Color(color), outline)
 
 
+func _home() -> Node3D:
+	return bed if _part == "bed" else wings.get(_part, self)
+
+
 ## A box by its middle. Solid ones also stop you.
-func _box(at: Vector3, size: Vector3, mat: Material, solid := false, into: Node3D = self) -> MeshInstance3D:
+func _box(at: Vector3, size: Vector3, mat: Material, solid := false, into: Node3D = null) -> MeshInstance3D:
 	var m := Toon.box(size, mat)
 	m.position = at
-	into.add_child(m)
+	(into if into != null else _home()).add_child(m)
 	if solid:
-		_solid.append([at, size])
+		_solid.append([at, size, _part])
 	return m
 
 
-func _put(m: MeshInstance3D, at: Vector3, into: Node3D = self) -> MeshInstance3D:
+func _put(m: MeshInstance3D, at: Vector3, into: Node3D = null) -> MeshInstance3D:
 	m.position = at
-	into.add_child(m)
+	(into if into != null else _home()).add_child(m)
 	return m
 
 
@@ -216,7 +297,7 @@ func _wall(a: Vector2, b: Vector2, mat: Material, hole := Vector4.ZERO) -> void:
 		if seen:
 			_box(at, size, mat)
 		if solid:
-			_solid.append([at, size + (Vector3(0, 0, 0.06) if along_x else Vector3(0.06, 0, 0))])
+			_solid.append([at, size + (Vector3(0, 0, 0.06) if along_x else Vector3(0.06, 0, 0)), _part])
 	if hole == Vector4.ZERO:
 		piece.call(0.0, long, 0.0, HIGH, true, true)
 		return
@@ -233,10 +314,13 @@ func _wall(a: Vector2, b: Vector2, mat: Material, hole := Vector4.ZERO) -> void:
 func _build_shell() -> void:
 	var trim := _paint("fff6ee")
 	# Floors, one slab each, with a base below them that shows from outside.
-	_box(Vector3(-0.3, 0.0, 0), Vector3(12.95, 0.04, 4.6), _paint("8a5a44"))
+	for slab: Array in [["", 0.0, 6.55], ["kitchen", -5.05, 3.5], ["bathroom", 4.72, 2.9]]:
+		_part = slab[0]
+		_box(Vector3(slab[1], 0.0, 0), Vector3(slab[2], 0.04, 4.6), _paint("8a5a44"))
+		_solid.append([Vector3(slab[1], -0.06, 0), Vector3(slab[2] + 0.1, 0.2, 4.8), _part])
+	_part = ""
 	_box(Vector3(0, 0.0, -3.6), Vector3(6.6, 0.04, 2.75), _paint("8a5a44"))
-	_solid.append([Vector3(-0.3, -0.06, 0), Vector3(13.2, 0.2, 4.8)])
-	_solid.append([Vector3(0, -0.06, -3.6), Vector3(6.8, 0.2, 2.9)])
+	_solid.append([Vector3(0, -0.06, -3.6), Vector3(6.8, 0.2, 2.9), ""])
 	var pink := _paint("ffc2d1")
 	var mint := _paint("bfe6d4")
 	var blue := _paint("b9dcf2")
@@ -249,14 +333,17 @@ func _build_shell() -> void:
 	_wall(Vector2(-3.22, -2.25), Vector2(-3.22, 2.25), pink, door.call("kitchen", -2.25))
 	_wall(Vector2(3.22, -2.25), Vector2(3.22, 2.25), pink, door.call("bathroom", -2.25))
 	_wall(Vector2(-3.25, -2.22), Vector2(3.25, -2.22), pink, door.call("living", -3.25))
+	_part = "kitchen"
 	_wall(Vector2(-3.3, -2.25), Vector2(-3.3, 2.25), mint, door.call("kitchen", -2.25))
 	_wall(Vector2(-6.75, -2.25), Vector2(-6.75, 2.25), mint)
 	_wall(Vector2(-6.75, -2.25), Vector2(-3.3, -2.25), mint)
 	_wall(Vector2(-6.75, 2.25), Vector2(-3.3, 2.25), mint, Vector4(1.75, 1.6, 0.95, 2.3))
+	_part = "bathroom"
 	_wall(Vector2(3.3, -2.25), Vector2(3.3, 2.25), blue, door.call("bathroom", -2.25))
 	_wall(Vector2(6.15, -2.25), Vector2(6.15, 2.25), blue)
 	_wall(Vector2(3.3, -2.25), Vector2(6.15, -2.25), blue)
 	_wall(Vector2(3.3, 2.25), Vector2(6.15, 2.25), blue, Vector4(BATH_WINDOW - 3.3, 1.7, 0.95, 2.45))
+	_part = ""
 	_wall(Vector2(-3.25, -2.3), Vector2(3.25, -2.3), wine, door.call("living", -3.25))
 	_wall(Vector2(-3.25, -4.95), Vector2(3.25, -4.95), wine)
 	_wall(Vector2(-3.25, -4.95), Vector2(-3.25, -2.3), wine)
@@ -265,16 +352,20 @@ func _build_shell() -> void:
 	for r: String in ROOMS:
 		var area: Rect2 = ROOMS[r]
 		var mid := area.get_center()
+		_part = r if wings.has(r) else ""
 		_box(Vector3(mid.x, 3.25, mid.y), Vector3(area.size.x + 0.2, 0.1, area.size.y + 0.2), trim)
+	_part = ""
 	for z: float in [-2.15, 2.15]:
 		for x: float in [-3.15, 3.15]:
 			_box(Vector3(x, 1.6, z), Vector3(0.09, 3.2, 0.09), trim)
 	for x: float in [-6.8, -3.27, 3.27, 6.2]:
+		_part = "kitchen" if x < -6.0 else ("bathroom" if x > 6.0 else "")
 		_box(Vector3(x, 1.6, 2.31), Vector3(0.16, 3.25, 0.06), trim)
 	# Frames of the three windows, and shutters and flower boxes outside.
 	for w: Array in [[0.0, 2.8, 0.75, 2.45], [-5.0, 1.6, 0.95, 2.3], [BATH_WINDOW, 1.7, 0.95, 2.45]]:
 		var x: float = w[0]
 		var half: float = w[1] / 2.0
+		_part = "" if x == 0.0 else ("kitchen" if x < 0.0 else "bathroom")
 		for s: float in [-1.0, 1.0]:
 			_box(Vector3(x + s * half, (w[2] + w[3]) / 2.0, 2.2), Vector3(0.1, w[3] - w[2] + 0.1, 0.22), trim)
 			_box(Vector3(x + s * (half + 0.24), (w[2] + w[3]) / 2.0, 2.33), Vector3(0.36, w[3] - w[2], 0.05), _paint("7a4f9a"))
@@ -284,17 +375,21 @@ func _build_shell() -> void:
 			for i in 3:
 				_box(Vector3(x - half * 0.5 + half * 0.5 * i, (w[2] + w[3]) / 2.0, 2.22), Vector3(0.05, w[3] - w[2], 0.05), _paint("5a6272"))
 	for x: float in [-5.0, 0.0]:
+		_part = "" if x == 0.0 else "kitchen"
 		_box(Vector3(x, 0.62 if x == 0.0 else 0.82, 2.42), Vector3(1.6, 0.2, 0.22), _paint("8c5a3c"))
 		for i in 6:
 			_put(Toon.ball(0.09, _paint(["ff6f91", "ffd166", "fff6ee"][i % 3])), Vector3(x - 0.65 + 0.26 * i, 0.78 if x == 0.0 else 0.98, 2.42))
+	_part = ""
 	for i in 4:
 		_box(Vector3(-0.84 + 0.56 * i, 1.6, 2.22), Vector3(0.05, 1.7, 0.05), _paint("5a6272"), false, bars)
 	# Low roofs on both wings and over the living room.
 	var tiles := _paint("b8506a")
 	for wing: Array in [[-5.05, 3.7], [4.75, 3.1]]:
+		_part = "kitchen" if wing[0] < 0.0 else "bathroom"
 		var prism := PrismMesh.new()
 		prism.size = Vector3(wing[1], 1.1, 4.9)
 		_put(Toon.mesh(prism, tiles), Vector3(wing[0], 3.85, 0))
+	_part = ""
 	_box(Vector3(0, 3.42, -3.65), Vector3(6.9, 0.16, 2.9), tiles).rotation.x = -0.06
 
 
@@ -311,11 +406,13 @@ func _build_bedroom() -> void:
 		_box(Vector3(2.35, y, 2.187), Vector3(0.7, 0.65, 0.01), wood)
 	_box(Vector3(2.75, 1.05, 2.18), Vector3(0.08, 0.08, 0.01), _paint("ffd166"))
 	# Doll bed with a headboard.
+	_part = "bed"
 	_box(Vector3(-2.45, 0.25, 0.95), Vector3(1.2, 0.3, 2.2), wood, true)
 	_box(Vector3(-2.45, 0.47, 0.95), Vector3(1.1, 0.16, 2.1), rose, true)
 	_box(Vector3(-2.45, 0.6, 1.75), Vector3(0.8, 0.14, 0.4), trim)
 	_box(Vector3(-2.45, 0.65, 2.08), Vector3(1.3, 1.1, 0.08), wood)
 	_box(Vector3(-2.45, 0.57, 0.35), Vector3(1.16, 0.05, 0.7), _paint("fff0b8"))
+	_part = ""
 	# Tea table with a cup, a round rug, a doll that watches the bed.
 	_box(Vector3(1.5, 0.62, 1.35), Vector3(0.9, 0.06, 0.7), trim, true)
 	_box(Vector3(1.5, 0.3, 1.35), Vector3(0.12, 0.6, 0.12), trim)
@@ -353,6 +450,85 @@ func _build_bedroom() -> void:
 	for b: Array in [[Vector3(2.85, 0.22, 0.4), "ffd166"], [Vector3(2.8, 0.22, 0.85), "7cc6b8"], [Vector3(2.83, 0.58, 0.6), "a9d6f5"]]:
 		_box(b[0], Vector3(0.36, 0.36, 0.36), _paint(b[1]), true).rotation.y = 0.2
 	_put(Toon.ball(0.26, _paint("ff8a5c")), Vector3(-2.75, 0.3, -0.45))
+
+
+## One of her worn ankle socks where your bed was, crumpled up, still in the shape of her foot.
+func _build_sock() -> void:
+	var cloth := _paint("e4dccb")
+	var worn := _paint("bfae8f")
+	var black := _paint("8f8068")
+	var at := Vector3(-2.45, 0.05, 0.9)
+	# Toes towards the wall by the living room, heel by the window, the cuff flopped over.
+	_put(Toon.mesh(_loft([[Vector3(0.0, 0.2, -1.42), 0.02, 0.02], [Vector3(0.0, 0.21, -1.36), 0.3, 0.13], [Vector3(-0.02, 0.24, -1.12), 0.47, 0.21],
+		[Vector3(-0.05, 0.25, -0.7), 0.52, 0.22], [Vector3(0.0, 0.2, -0.38), 0.45, 0.16], [Vector3(0.02, 0.24, -0.1), 0.45, 0.21],
+		[Vector3(0.0, 0.21, 0.16), 0.42, 0.17], [Vector3(0.02, 0.29, 0.5), 0.48, 0.26], [Vector3(0.16, 0.35, 0.78), 0.44, 0.27], [Vector3(0.42, 0.42, 0.86), 0.34, 0.26]]), cloth), at, sock)
+	for i in 4:
+		var fold := Toon.mesh(_ring(0.3 - 0.012 * i, 0.055), _paint(["f4eee2", "cfc4ae"][i % 2]))
+		fold.rotation = Vector3(0.5, 0, -0.75)
+		fold.scale = Vector3(1.2, 1.0, 0.95)
+		_put(fold, at + Vector3(0.42 + 0.05 * i, 0.42 + 0.06 * i, 0.8), sock)
+	# Grey-black where she walked on it.
+	for i in 5:
+		var toe := Toon.ball(1.0, worn if i % 2 else black)
+		toe.scale = Vector3(0.085, 0.04, 0.1)
+		_put(toe, at + Vector3(-0.32 + 0.16 * i, 0.4 - 0.035 * absf(i - 2) ** 1.5, -1.16 + 0.03 * absf(i - 2)), sock)
+	for stain: Array in [[Vector3(-0.05, 0.445, -0.76), Vector3(0.34, 0.035, 0.22)], [Vector3(0.02, 0.535, 0.5), Vector3(0.26, 0.03, 0.2)]]:
+		var blot := Toon.ball(1.0, worn)
+		blot.scale = stain[1]
+		_put(blot, at + stain[0], sock)
+	_solid.append([at + Vector3(0, 0.17, -0.15), Vector3(0.95, 0.42, 2.1), "sock"])
+
+
+## A smooth tube through rings along Z: middle, half width and half height of each.
+static func _loft(rings: Array) -> Mesh:
+	const ROUND := 20
+	const STEPS := 4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var last := (rings.size() - 1) * STEPS
+	for n in last + 1:
+		var i := mini(n / STEPS, rings.size() - 2)
+		var t := float(n - i * STEPS) / STEPS
+		var four := [rings[maxi(i - 1, 0)], rings[i], rings[i + 1], rings[mini(i + 2, rings.size() - 1)]]
+		var middle: Vector3 = (four[1][0] as Vector3).cubic_interpolate(four[2][0], four[0][0], four[3][0], t)
+		var wide := maxf(0.01, cubic_interpolate(four[1][1], four[2][1], four[0][1], four[3][1], t))
+		var high := maxf(0.01, cubic_interpolate(four[1][2], four[2][2], four[0][2], four[3][2], t))
+		for k in ROUND:
+			var a := TAU * k / ROUND
+			st.add_vertex(middle + Vector3(cos(a) * wide, sin(a) * high, 0))
+	for n in last:
+		for k in ROUND:
+			var a := n * ROUND + k
+			var b := n * ROUND + (k + 1) % ROUND
+			for v: int in [a, a + ROUND, b, b, a + ROUND, b + ROUND]:
+				st.add_index(v)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _ring(radius: float, thick: float) -> Mesh:
+	var ring := TorusMesh.new()
+	ring.inner_radius = radius - thick
+	ring.outer_radius = radius + thick
+	ring.rings = 20
+	ring.ring_segments = 8
+	return ring
+
+
+## Her index finger in its glove, tip at the origin, coming from +Z.
+func _build_finger() -> void:
+	var glove := Toon.mat(Color("2b2f42"), 0.02)
+	_put(Toon.mesh(_loft([[Vector3.ZERO, 0.02, 0.02], [Vector3(0, 0, 0.06), 0.2, 0.18], [Vector3(0, 0, 0.25), 0.34, 0.31], [Vector3(0, 0, 0.7), 0.42, 0.38],
+		[Vector3(0, 0, 1.4), 0.38, 0.35], [Vector3(0, 0.03, 1.95), 0.47, 0.45], [Vector3(0, 0, 2.6), 0.42, 0.4], [Vector3(0, 0, 3.3), 0.44, 0.42],
+		[Vector3(0, 0.05, 3.95), 0.57, 0.55], [Vector3(0, 0, 4.6), 0.52, 0.5], [Vector3(0, 0, 8.0), 0.6, 0.6]]), glove), Vector3.ZERO, finger)
+	# Creases on the back of the joints, and the plate she wears on the first one.
+	for i in 6:
+		var crease := Toon.ball(1.0, _paint("141622"))
+		crease.scale = Vector3(0.24, 0.02, 0.025)
+		_put(crease, Vector3(0, 0.46 if i < 3 else 0.555, (1.95 if i < 3 else 3.95) + 0.13 * (i % 3 - 1)), finger)
+	var plate := Toon.ball(1.0, _paint("c9b28e", 0.012))
+	plate.scale = Vector3(0.3, 0.12, 0.5)
+	_put(plate, Vector3(0, 0.4, 2.95), finger)
 
 
 ## Too close to a doorway or a window of the bedroom for wallpaper.
@@ -435,7 +611,7 @@ func _build_kitchen() -> void:
 	_put(Toon.cylinder(0.42, 0.05, white), Vector3(-4.7, 0.82, 1.1))
 	_put(Toon.cylinder(0.05, 0.8, steel), Vector3(-4.7, 0.4, 1.1))
 	_put(Toon.cylinder(0.2, 0.015, _paint("ff9eb5"), 0.24), Vector3(-4.7, 0.852, 1.1))
-	_solid.append([Vector3(-4.7, 0.42, 1.1), Vector3(0.7, 0.85, 0.7)])
+	_solid.append([Vector3(-4.7, 0.42, 1.1), Vector3(0.7, 0.85, 0.7), _part])
 
 
 func _build_bathroom() -> void:

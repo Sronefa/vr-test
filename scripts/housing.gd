@@ -19,6 +19,12 @@ const THERE := {
 	"kitchen": "There. Same old counter.", "bedroom": "There. Now you're the last thing I see before I sleep.",
 	"living": "There. You can watch TV with me. Or I watch you.",
 }
+const BLOCK := ["Ah ah. Not that way.", "One finger. That's all it takes.", "Where do you think you're going?"]
+const NO_BED := ["No bed for you. You can sleep on my sock.", "I took your bed. I wore that sock all week, so enjoy."]
+const AT_THE_WINDOW := ["order", "gift", "simon", "fists"]
+const POINTING := 7.0  # seconds she keeps her finger there
+const OUT := 2.4  # seconds a room takes to come out
+const PEER := 4.0  # and how long she looks into it
 const COME := 14.0  # seconds to do what she says
 const MOVE_EVERY := 4  # visits at least between two moves
 const SPIT_AT := 3.0  # seconds after you got there
@@ -44,9 +50,20 @@ var _from := Vector3.ZERO
 var _phase := 0
 var _beat := 0.0
 var _speed := 0.0
+var _aside := 0.0  # radians the house is off from straight ahead of her
+var _aside_goal := 0.0
+var _reach := 6.6  # layout units it is away from her
+var _reach_goal := 6.6
+var _look_in := 0.0
+var _stood := Vector3.ZERO  # where she was a moment ago
 var _line_in := 0.0
 var _slide := PackedVector3Array()
 var _food: Array[Item] = []
+var drawer := 0.6  # how often she pulls the room out instead of tipping the house
+var _pull := -1.0  # seconds since she took hold of the room
+var _room := ""
+var _finger := 0.0
+var _door := ""
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -83,6 +100,10 @@ func start(what: String) -> void:
 	_speed = 0.0
 	_line_in = 6.0
 	_slide.clear()
+	_aside = 0.0
+	_aside_goal = 0.0
+	_reach = 6.6
+	_pull = -1.0
 	match what:
 		"spit":
 			if _house.taped.bathroom:
@@ -114,6 +135,11 @@ func clear() -> void:
 	_p.fx.set_layer("carried", 0.0)
 	if _p.ground_layer != Layers.WORLD:
 		_aboard(false)
+		_release()
+	if _pull >= 0.0:
+		_release()
+		_pull = -1.0
+	_house.pull("", Vector3.ZERO)
 
 
 ## You got away, or the run is over: the house stands in the kitchen again, empty.
@@ -137,6 +163,7 @@ func tick(dt: float) -> void:
 	_look_at_pictures(dt)
 	if here == "bathroom":
 		_wash(dt)
+	_block_door(dt)
 	if _c.place == "dollhouse" and (_c.act == "" or _c.act in ["fetch", "spit"]):
 		if _house.pull_tape(_p, dt):
 			_rip(_house.peeled.back())
@@ -151,6 +178,32 @@ func _where() -> String:
 ## You are somewhere she can't get at you through the bedroom window.
 func out_of_reach() -> bool:
 	return _c.place == "dollhouse" and _where() not in ["bedroom", ""]
+
+
+## While she is busy with you at the window, you don't walk out on her.
+func _block_door(dt: float) -> void:
+	if _door != "":
+		_finger += dt
+		if _finger > POINTING or _c.act not in AT_THE_WINDOW:
+			_house.point_at("")
+			_door = ""
+			_f.body.reach_point = null
+			return
+		_house.point_at(_door, smoothstep(0.0, 1.0, _finger / 0.45) * smoothstep(0.0, 1.0, (POINTING - _finger) / 0.5))
+		_f.body.reach_point = _house.position + Vector3(0.2, 1.9, 8.0)
+		return
+	if _c.hurry or _c.place != "dollhouse" or _c.act not in AT_THE_WINDOW or _where() != "bedroom":
+		return
+	for d: String in Dollhouse.DOORS:
+		var at: Vector3 = _house.position + Dollhouse.DOORS[d][0]
+		if not _house.taped[d] and (_p.global_position - at).length() < 1.5 and _p.velocity.dot(Dollhouse.DOORS[d][1]) > 0.4:
+			_door = d
+			_finger = 0.0
+			_f.say(BLOCK.pick_random(), 3.0)
+			_game.sfx.play("thud", at + Vector3(0, 1, 0), 0.0, 1.5)
+			for h in _p.hands:
+				h.buzz(0.7, 0.2)
+			return
 
 
 func _rip(door: String) -> void:
@@ -210,6 +263,11 @@ func close_doors() -> void:
 	_house.puddle.visible = false
 	if _c.place != "dollhouse":
 		return
+	var mean := _c.anger > 0.45
+	if mean and not _house.no_bed and randf() < 0.6 or not mean and _house.no_bed:
+		_house.take_bed(mean)
+		_game.sfx.play("thud", _house.position + Vector3(-2.4, 0.5, 0.9), 0.0, 1.3)
+		_f.say(NO_BED.pick_random() if mean else "You can have your bed back. I want my sock.", 4.0)
 	var here := _where()
 	var shut: Array[String] = []
 	if _c.anger > 0.55:
@@ -268,6 +326,14 @@ func _run_fetch(dt: float) -> void:
 	if _slide.is_empty():
 		if _where() == "bedroom" and _c.time > 1.0:
 			_go_on(0.0)
+		elif _pull >= 0.0:
+			_run_drawer(dt)
+		elif _c.time > COME and _house.wings.has(_where()) and randf() < drawer:
+			_room = _where()
+			_pull = 0.0
+			_f.say("Fine. Then I take the whole room.", 3.0)
+			_house.pull(_room, Vector3.ZERO)
+			_jolt(true)
 		elif _c.time > COME:
 			# She tips the house, and you slide back to where she wants you.
 			_slide = _house.way_back(_where())
@@ -286,6 +352,46 @@ func _run_fetch(dt: float) -> void:
 			_p.fx.set_layer("carried", 0.0)
 			_c._let_go()
 			_go_on(0.12)
+
+
+## Out of the house like a drawer, with you in it, up to her eyes, and back in.
+func _run_drawer(dt: float) -> void:
+	var before := _pull
+	_pull += dt
+	var out := smoothstep(0.0, 1.0, _pull / OUT)
+	var up := smoothstep(0.0, 1.0, (_pull - OUT) / 1.6)
+	var back := OUT + 1.6 + PEER
+	if _pull > back:
+		up = 1.0 - smoothstep(0.0, 1.0, (_pull - back) / 1.6)
+		out = 1.0 - smoothstep(0.0, 1.0, (_pull - back - 1.6) / OUT)
+	var side := (Dollhouse.DOORS[_room][1] as Vector3).x
+	var by := _house.pull(_room, Vector3(side * 4.3 * out, 1.1 * up, 1.4 * up))
+	for i in _things(_room):
+		i.global_position += by
+	for h in _p.hands:
+		h.anchor += by
+	_p.global_position += by
+	_p.fx.set_layer("carried", 0.4 if by.length() > 0.001 else 0.2)
+	_f.body.look_at_point = _p.head()
+	# By the ridge of its little roof, between her fingertips.
+	_grip(_house.position + _house.pulled_by + Vector3(side * 4.9, 4.45, 0.4), smoothstep(0.0, 0.5, _pull))
+	var pose: Dictionary = _game.window_pose()
+	_f._walk(dt, 0.0)
+	_f.body.ground = _f.body.ground.lerp(pose.at + Vector3(side * 6.0 * smoothstep(0.0, 1.0, out), 0, 0), minf(1.0, dt * 2.0))
+	_f._crouch_goal = pose.crouch
+	var there := OUT + 1.8
+	if before < there and _pull >= there:
+		_f.say(["Found you~ Did you think a door would stop me?", "It comes out, see? Every room does. You can't hide in a toy."].pick_random(), 3.8)
+		_p.mind.hurt(6.0)
+		_game.sfx.play("heart", _p.head(), 0.0, 1.4)
+	if _pull > back + 1.6 + OUT:
+		_house.pull("", Vector3.ZERO)
+		_aboard(false)
+		_release()
+		_pull = -1.0
+		_slide = _house.way_back(_room)
+		_c._hold()
+		_game.sfx.play("thud", _p.head(), 4.0, 1.4)
 
 
 func _go_on(angrier: float) -> void:
@@ -348,7 +454,6 @@ func _run_move(dt: float) -> void:
 	_f._grace = 1.0
 	InHand.swing_doors(_game, dt)
 	_f.body.look_at_point = _house.position + Vector3(0, 1.5, 0)
-	var under := _house.position + Vector3(0, -0.5, 0)
 	match _phase:
 		0:
 			# Up, and in against her.
@@ -397,35 +502,103 @@ func _run_move(dt: float) -> void:
 				_shift(Kitchen.house_stands(_to) - _house.position)
 				_game.kitchen.house_to(_to)
 				_jolt(false)
-				_f.body.reach_point = null
+				_release()
 				since_move = 0
 				_f.say(THERE[_to], 4.0)
 				_c._finish(-0.3, -0.1)
 				return
-	_f.body.reach_point = under
+	_grip(_house.position + Vector3(0, Dollhouse.RIDGE + 0.05, 0), minf(1.0, _beat * 2.0) if _phase == 0 else 1.0)
+
+
+## A roof between her fingertips. Her arm stays above the house and out of its rooms.
+func _grip(ridge: Vector3, close: float) -> void:
+	_f.body.grasp = ridge
+	_f.body.grasp_side = Vector3.ZERO
+	_f.body.grasp_close = close
+
+
+func _release() -> void:
+	_f.body.grasp = null
+	_f.body.grasp_close = 0.0
 
 
 func _next_phase() -> void:
 	_phase += 1
+	_stood = _f.body.ground
 	_beat = 0.0
 
 
-## Where the house is while she carries it: in front of her, clear of her own body.
+## Where the house is while she carries it: in front of her, clear of her own body, and to
+## one side when a door frame would come through your rooms.
 func _hold_place() -> Vector3:
-	var out := maxf(6.0 * Kitchen.K, 5.0 + 2.6 * Kitchen.K)
-	return _f.body.ground * Vector3(1, 0, 1) + _f._forward() * out + Vector3(0, HELD * Kitchen.K, 0)
+	return _held_at(_aside, _reach)
+
+
+func _held_at(aside: float, reach: float) -> Vector3:
+	var out := maxf(reach * Kitchen.K, 5.0 + 3.4 * Kitchen.K)
+	return _f.body.ground * Vector3(1, 0, 1) + _f._forward().rotated(Vector3.UP, aside) * out + Vector3(0, HELD * Kitchen.K, 0)
+
+
+## How much of the room around the house would stick into it there: 0, 1 or 2.
+func _in_the_way(at: Vector3) -> int:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = Layers.WORLD
+	q.exclude = _c._walls.map(func(w: StaticBody3D) -> RID: return w.get_rid())
+	var box := BoxShape3D.new()
+	q.shape = box
+	q.transform.origin = at + Vector3(-0.3, 3.0, -1.25)
+	var space := _game.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	for i in 2:
+		box.size = Vector3(13.4, 5.6, 7.4) * (1.0 - 0.45 * i)
+		if space.intersect_shape(q, 1).is_empty():
+			return i
+	return 2
+
+
+func _steer(dt: float) -> void:
+	_look_in -= dt
+	if _look_in < 0.0:
+		_look_in = 0.12
+		var best := INF
+		for aside: float in [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]:
+			for reach: float in [6.6, 7.8]:
+				var cost := _in_the_way(_held_at(aside, reach)) * 10.0 + absf(aside) + (reach - 6.6) * 0.3 + absf(aside - _aside_goal) * 0.6
+				if cost < best:
+					best = cost
+					_aside_goal = aside
+					_reach_goal = reach
+	_aside = move_toward(_aside, _aside_goal, dt * 0.6)
+	_reach = move_toward(_reach, _reach_goal, dt * 1.5)
 
 
 ## Smoothly, without her steps in it.
 func _follow(dt: float) -> void:
-	_shift((_hold_place() - _house.position) * minf(1.0, dt * 2.0))
+	if _phase == 1:
+		_steer(dt)
+	else:
+		_aside = move_toward(_aside, 0.0, dt * 0.6)
+		_reach = move_toward(_reach, 6.6, dt * 1.5)
+	# It keeps up with her, or she would walk into it.
+	var step := (_f.body.ground - _stood) * Vector3(1, 0, 1)
+	_stood = _f.body.ground
+	_shift(step + (_hold_place() - _house.position - step) * minf(1.0, dt * 3.0))
+
+
+## What lies about in one room, or anywhere in the house.
+func _things(room := "") -> Array[Item]:
+	var out: Array[Item] = []
+	for i: Variant in _game._items:  # some of them are gone already
+		if is_instance_valid(i) and i.holder == null:
+			var here := _house.room_at(i.global_position)
+			if here != "" and (room == "" or here == room):
+				out.append(i)
+	return out
 
 
 ## The house and everything in it, you included.
 func _shift(by: Vector3) -> void:
-	for i: Item in _game._items:
-		if is_instance_valid(i) and i.holder == null and _house.room_at(i.global_position) != "":
-			i.global_position += by
+	for i in _things():
+		i.global_position += by
 	_house.position += by
 	Kitchen.house_carried = _house.position
 	for h in _p.hands:
@@ -441,9 +614,8 @@ func _shift(by: Vector3) -> void:
 func _aboard(on: bool) -> void:
 	var layer := Layers.HOUSE if on else Layers.WORLD
 	_p.ground_layer = layer
-	for i: Item in _game._items:
-		if is_instance_valid(i) and i.holder == null and _house.room_at(i.global_position) != "":
-			i.collision_mask = layer if i.kind == "tiny" else layer | Layers.ITEM
+	for i in _things():
+		i.collision_mask = layer if i.kind == "tiny" else layer | Layers.ITEM
 
 
 ## Whoever stands about without holding on falls over.

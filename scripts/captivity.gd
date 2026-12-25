@@ -290,6 +290,9 @@ func smell(pos: Vector3) -> Dictionary:
 		return {strength = lerpf(minf(1.0, _reek + 0.3), 0.1, far), from = Kitchen.DOLLHOUSE + Vector3(-2.3, Dollhouse.ATTIC, 0)}
 	if trip != null and trip.at_her_feet():
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
+	if place == "dollhouse" and _game.kitchen.dollhouse.no_bed:
+		var sock := Kitchen.DOLLHOUSE + Vector3(-2.45, 0.4, 0.8)
+		return {strength = lerpf(0.75, 0.0, clampf((pos.distance_to(sock) - 0.9) / 2.6, 0.0, 1.0)), from = sock}
 	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
