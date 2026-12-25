@@ -10,7 +10,7 @@ enum Mode { TUBE, SHEET, HANGING }
 const MOST := 48  # balls, as in the shader
 const NEAR := 5.0  # metres from the cloth at which bodies begin to count
 ## How much room each body part needs, in BodyHealth.Part order.
-const ROOM := [0.3, 0.3, 0.3, 0.15, 0.15, 0.2, 0.2]
+const ROOM := [0.3, 0.3, 0.3, 0.17, 0.17, 0.2, 0.2]
 const FACE := 0.4  # cloth stays this far from your eyes
 const LAG := 14  # how many slower copies there are
 ## Stiffness and damping of the cloth as it sinks back: a little too soft, so that it flops.

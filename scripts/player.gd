@@ -834,26 +834,29 @@ func _squeezes(i: int) -> bool:
 	return v > (0.35 if hands[i].gripping else 0.6)
 
 
-func _touching(pos: Vector3, radius: float, mask: int) -> Array[Dictionary]:
+func _touching(pos: Vector3, radius: float, mask: int, most := 4) -> Array[Dictionary]:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new()
 	s.radius = radius
 	q.shape = s
 	q.transform.origin = pos
 	q.collision_mask = mask
-	return get_world_3d().direct_space_state.intersect_shape(q, 4)
+	return get_world_3d().direct_space_state.intersect_shape(q, most)
 
 
 func _try_grab(h: Hand) -> void:
 	var pos := h.global_position
-	for hit in _touching(pos, 0.3, Layers.ITEM):
-		var item := hit.collider as Item
-		if item != null:
-			item.grab(h)
-			h.item = item
-			h.buzz(0.4, 0.05)
-			sfx.play("pop", pos, -8.0)
-			return
+	var item: Item = null
+	for hit in _touching(pos, 0.3, Layers.ITEM | Layers.TINY, 16):
+		var other := hit.collider as Item
+		if other != null and (item == null or other.gap_to(pos) < item.gap_to(pos)):
+			item = other
+	if item != null:
+		item.grab(h)
+		h.item = item
+		h.buzz(0.4, 0.05)
+		sfx.play("pop", pos, -8.0)
+		return
 	if is_pinned:
 		return
 	var mask := Layers.CLIMB
