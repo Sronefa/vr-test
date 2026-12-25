@@ -100,6 +100,7 @@ func let_go() -> void:
 	_f.body.grasp_close = 0.0
 	_p.held = false
 	_p.legs_up = 0.0
+	_p.dive = 0.0
 
 
 ## Your eyes as they were when she took hold, from where your body stands. What your real

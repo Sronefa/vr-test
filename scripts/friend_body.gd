@@ -38,6 +38,7 @@ var neck_speed := 5.0
 var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
 var talk := 0.0  # seconds left of moving her mouth
 var chewing := false
+var gape := 0.0  # how far her mouth is open, whatever she says
 var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
@@ -239,6 +240,14 @@ func soil(amount: float) -> void:
 
 func eye() -> Vector3:
 	return _head.global_position
+
+
+## Between her lips, looking out of her mouth along its z axis, in metres.
+func mouth() -> Transform3D:
+	var at := Transform3D(Basis(_head.quaternion), _head.position + _head.quaternion * Vector3(0, -1.6, -0.9))
+	if rig != null and rig.has_face("open"):
+		at = rig.mouth()
+	return global_transform * Transform3D(at.basis * Basis(Vector3.UP, PI), at.origin)
 
 
 func gaze() -> Vector3:
@@ -547,7 +556,7 @@ func _show_face(dt: float) -> void:
 		_mood[role] = lerpf(_mood.get(role, 0.0), want[role], minf(1.0, dt * 2.5))
 		rig.face(role, _mood[role])
 	rig.face("blink", clampf(closed, 0.0, 1.0) * (1.0 - _mood.wide))
-	rig.face("open", mouth)
+	rig.face("open", maxf(mouth, gape))
 
 
 ## Relaxed fingers that close around what she reaches for, and toes that are never quite still.

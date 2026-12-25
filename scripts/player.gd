@@ -24,6 +24,7 @@ var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
+var dive := 0.0  # 1 while she holds you flat, head first
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
@@ -234,8 +235,8 @@ func body_points() -> Array:
 ## Where her fingers take hold of you.
 func middle() -> Vector3:
 	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
-	var at := waist[0].lerp(waist[waist.size() - 1], 0.3)
-	return at if at.distance_to(head()) < 1.2 else head() - Vector3(0, 0.6, 0)
+	var at := waist[0].lerp(waist[waist.size() - 1], 0.3 + 0.7 * dive)
+	return at if at.distance_to(head()) < 1.4 else head() - Vector3(0, 0.6, 0)
 
 
 ## Nearest gap between your body and any of `points`, which lie on something's skin.
@@ -321,6 +322,7 @@ func free_from_pin() -> void:
 	is_pinned = false
 	held = false
 	legs_up = 0.0
+	dive = 0.0
 	pinned_parts.clear()
 	health.compressed.fill(false)
 	collision_mask = Layers.WORLD | Layers.FOOT

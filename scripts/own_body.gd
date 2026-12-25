@@ -268,7 +268,7 @@ func follow(player: Player, dt: float) -> void:
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
 	# Picked up from the floor, your legs swing down under you.
-	_hang_lean = move_toward(_hang_lean, 0.12, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
+	_hang_lean = move_toward(_hang_lean, lerpf(0.12, 1.5, player.dive), dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
 	if grounded and not player.prone and not player.is_pinned:
 		_measure(eye.origin.y - floor_y, dt)
