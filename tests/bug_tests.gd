@@ -1,0 +1,286 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
+## Things that once went wrong where two parts of the game meet: saving, passing out, being
+## carried, other sizes, and taking the headset off at an odd moment.
+
+var _failed := 0
+var _count := 0
+var game: Node3D
+var pl: Player
+var fr: Friend
+var hands: Array[XRControllerTracker] = []
+
+
+func _initialize() -> void:
+	Rig.use_packed = false
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	if not ok:
+		_failed += 1
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func fresh(pos: Vector3, mode := Friend.Mode.HUNTER) -> void:
+	game.to_menu()
+	await wait(0.1)
+	game.start(mode)
+	fr.traits = Friend.PLAIN
+	fr.enabled = false
+	fr.stage(Vector3(32, 0, 22) * Kitchen.K, Vector3(40, 0, 22) * Kitchen.K, 0.0)
+	pl.put(pos, 0.0)
+	await wait(0.3)
+
+
+func build(size: float) -> void:
+	if game != null:
+		game.queue_free()
+		await wait(0.1)
+	Kitchen.size_cm = size
+	game = load("res://scenes/main.tscn").instantiate()
+	game.SAVE = "user://test_bugs.cfg"
+	game.SETTINGS = "user://test_bugs_settings.cfg"
+	game.made_up_headset = true
+	root.add_child(game)
+	pl = game.player
+	fr = game.friend
+	await wait(0.3)
+
+
+func _run() -> void:
+	for i in 2:
+		var t := XRControllerTracker.new()
+		t.name = ["left_hand", "right_hand"][i]
+		t.type = XRServer.TRACKER_CONTROLLER
+		XRServer.add_tracker(t)
+		hands.append(t)
+		t.set_pose("grip", Transform3D(Basis.IDENTITY, Vector3(-0.25 + 0.5 * i, 1.1, -0.35)), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await build(3.0)
+	pl.camera.position.y = 1.6
+	await _check_saving()
+	await _check_passing_out()
+	await _check_dying_in_her_hand()
+	await _check_her_ways()
+	await _check_kneeling()
+	await _check_lifted()
+	await _check_hands()
+	await _check_headset_off()
+	for size: float in [6.0, 8.5]:
+		await build(size)
+		await _check_doors()
+	for file: String in [game.SAVE, game.SETTINGS]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _kinds(stays: bool) -> Array:
+	var out := []
+	for i: Item in game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and not i.is_queued_for_deletion()):
+		if game._stays(i) == stays:
+			out.append(i.kind)
+	out.sort()
+	return out
+
+
+## What you brought home is still there after a break, and nothing is there twice.
+func _check_saving() -> void:
+	await fresh(Kitchen.HOME, Friend.Mode.CLUELESS)
+	game._add_item("cheese", Kitchen.HOME + Vector3(0.8, 0.3, 0.5))
+	var grape: Item = game._add_item("grape", Kitchen.HOME + Vector3(-0.8, 0.4, 0.5))
+	grape.bite()
+	for i: Item in game._items:
+		if i.kind == "nail":
+			i.queue_free()
+	await wait(0.5)
+	game.best = 1
+	game._begin_ending("slept")
+	await wait(4.0)
+	check(game.day == 2 and game.best == 2, "a night at home counts for the record at once")
+	var before := _kinds(true)
+	check("cheese" in before and "nail" not in before, "home holds what you stored")
+	game.to_menu()
+	await wait(0.2)
+	game.resume()
+	await wait(0.5)
+	check(_kinds(true) == before, "and still does when you continue (%d of %d things)" % [_kinds(true).size(), before.size()])
+	var left: Array = game._items.filter(func(i: Variant) -> bool:
+		return is_instance_valid(i) and not i.is_queued_for_deletion() and i.kind == "grape" and Kitchen.in_hole(i.global_position, 0.0))
+	check(left.size() == 1 and left[0].bites == 3, "with the bites you had taken")
+
+
+## Whatever held you when you passed out has let go in the morning.
+func _check_passing_out() -> void:
+	await fresh(Vector3(-28, 0.05, 0))
+	game.accidents.glue(1)
+	await wait(0.1)
+	check(pl.glued, "stuck under her foot")
+	pl.needs.level.energy = 0.0
+	await wait(0.2)
+	check(game.phase == game.Phase.ENDING and not pl.glued, "passing out there, you come loose")
+	game._wake_up()
+	fr.enabled = false
+	var at := pl.global_position
+	await wait(0.5)
+	check(pl.global_position.distance_to(at) < 1.0, "and wake up where you fell")
+	await fresh(Vector3(90, 0, 57) * Kitchen.K)
+	var lounge: Lounge = game.kitchen.living.lounge
+	lounge._close_on(lounge.plants[0], pl, game.sfx)
+	await wait(0.3)
+	check(pl.fx.narrow_of("leaf") > 0.0, "caught in a flytrap")
+	pl.needs.level.energy = 0.0
+	await wait(0.2)
+	game._wake_up()
+	fr.enabled = false
+	await wait(0.3)
+	check(pl.fx.narrow_of("leaf") == 0.0 and pl.stuck == 0.0, "the morning after, nothing darkens your view")
+
+
+## Bleeding to death while her hand closes used to leave you stuck between the two.
+func _check_dying_in_her_hand() -> void:
+	await fresh(Vector3(-28, 0.05, 0))
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(Vector3(-28, 0, 14), 0.0)
+	fr._start_reach()
+	pl.active = false
+	fr._set_state(Friend.State.GRAB)
+	await wait(0.5)
+	pl.health.die_of("blood loss")
+	await wait(2.5)
+	check(game.phase == game.Phase.ENDING and game.captivity == null, "dead is dead, even in her hand")
+	await wait(9.0)
+	check(game.phase == game.Phase.CARD, "and the card comes")
+
+
+func _check_her_ways() -> void:
+	var k: Kitchen = game.kitchen
+	var s := Kitchen.K
+	var lost := 0
+	for x in range(-28, 54):
+		for z in range(-13, 46):
+			var p := Vector3(x, 0, z) * Kitchen.CELL
+			if k.can_stand(p) and k.path(Kitchen.SPOTS[0].pos * s, p)[-1].distance_to(p) > 0.1:
+				lost += 1
+	check(lost == 0, "she can walk to every place she could stand (%d lost)" % lost)
+	var astray := []
+	for c in k.covers:
+		var r: Rect2 = c.rect
+		var under := Vector3(r.get_center().x, 0.1, r.get_center().y)
+		var way := k.path(Kitchen.SPOTS[0].pos * s, k.lookout(under))
+		if Kitchen._between_walls(way[-1]) != Kitchen._between_walls(under):
+			astray.append((under / s).round())
+	check(astray.is_empty(), "she looks for you from the room you are in %s" % [astray])
+
+
+## Picked up from under or behind something, you don't pass through it.
+## Hiding while she knows exactly where you are: she kneels once and stays down, and if her
+## arm is too short she tries again from nearer by.
+func _check_kneeling() -> void:
+	await fresh(Vector3(-20, 0.02, -20.2) * Kitchen.K)
+	fr._place_at(Vector3(-20, 0, -7) * Kitchen.K, 0.0)
+	fr.enabled = true
+	fr.knows = true
+	fr._since_hunt = 0.0
+	fr.suspicion.see(1.0, pl.global_position, 5.0)
+	var changes := 0
+	var last := fr.state
+	var tries := 0
+	for i in 72 * 25:
+		await physics_frame
+		if fr.state != last:
+			changes += 1
+			tries += int(fr.state == Friend.State.REACH)
+			last = fr.state
+		if fr.state == Friend.State.GRAB:
+			break
+	check(changes < 12, "she doesn't bob up and down when you hide in front of her (%d changes)" % changes)
+	check(fr.state == Friend.State.GRAB and tries <= 2, "an arm too short the first time reaches the second (%d tries, %s)" % [tries, Friend.State.keys()[fr.state]])
+
+
+func _check_lifted() -> void:
+	var s := Kitchen.K
+	var space := game.get_world_3d().direct_space_state
+	for at: Vector3 in [Vector3(-5, 0, -24), Vector3(58, 0, -13), Vector3(12, 0, 74), Vector3(-43, 0, 62), Vector3(-52, 0, 66)]:
+		await fresh(at * s + Vector3(0, 0.05, 0))
+		fr._place_at(Trip.new(Captivity.new(game), game)._beside(at * s), 0.0)
+		fr._caught()
+		var trip: Trip = game.captivity.trip
+		trip.stops = 0
+		var inside := 0
+		var through := 0.0
+		var t := 0.0
+		while trip.step != Trip.Step.PUT and t < 100.0:
+			await physics_frame
+			t += 1.0 / 72
+			var q := PhysicsPointQueryParameters3D.new()
+			q.position = pl.head()
+			q.collision_mask = Layers.WORLD
+			for hit in space.intersect_point(q, 2):
+				inside += int(hit.collider is not SwingDoor)
+			if trip.step == Trip.Step.WALK:
+				for r: Rect2 in game.kitchen._blocked:
+					var g := Vector2(fr.body.ground.x, fr.body.ground.z)
+					if r.has_point(g):
+						through = maxf(through, minf(minf(g.x - r.position.x, r.end.x - g.x), minf(g.y - r.position.y, r.end.y - g.y)) / s)
+		check(trip.step == Trip.Step.PUT and inside < 36, "from %s: your head stays out of the furniture (%.1f s)" % [at, inside / 72.0])
+		check(through < 0.3, "and she walks around it")
+
+
+func _check_hands() -> void:
+	await fresh(Vector3(-28, 0.05, 0))
+	var h := pl.hands[1]
+	var crumb: Item = game._add_item("crumb", h.global_position)
+	crumb.grab(h)
+	h.item = crumb
+	h.gripping = true
+	pl.wake_from_pause(pl.head(), pl.facing())
+	check(h.kept, "after a pause you still hold it")
+	h.drop(Vector3.ZERO).queue_free()
+	await wait(0.1)
+	check(not h.kept and not h.gripping, "an empty hand opens again")
+	pl.carry.give_bag()
+	var packed: Item = game._add_item("crumb", pl.head())
+	pl.carry.put(packed, pl.carry.slots[Carry.BELT])
+	await wait(1.0)
+	check(not packed.visible, "what is in your bag doesn't stick out of it")
+	pl.carry.clear()
+	pl.in_water = true
+	game._on_captured()
+	game.captivity.trip.arrive()
+	check(not pl.in_water, "there is no puddle in the dollhouse")
+
+
+## Take it off, sit down somewhere else, put it back on.
+func _check_headset_off() -> void:
+	await fresh(Vector3(-28, 0.05, 0))
+	var eye := pl.head()
+	var way := pl.facing()
+	game._on_headset_off()
+	check(paused, "taking the headset off stops the game")
+	pl.camera.transform = Transform3D(Basis(Vector3.UP, 1.2), Vector3(1.5, 1.6, 0.8))
+	await game._on_headset_ready()
+	await wait(0.2)
+	check(not paused and pl.head().distance_to(eye) < 0.05 and pl.facing().dot(way) > 0.99,
+		"and you go on where you were (%.2f m off)" % pl.head().distance_to(eye))
+	pl.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+
+
+## Bigger players have to get around the house as well.
+func _check_doors() -> void:
+	var k: Kitchen = game.kitchen
+	await fresh(Vector3(0, 0.05, 6) * Kitchen.K)
+	pl._set_prone(true, Vector3.FORWARD)
+	for d: Array in [["bathroom", k.door], ["bedroom", k.bedroom.door], ["hallway", k.hall.door], ["living room", k.living.door]]:
+		var door: SwingDoor = d[1]
+		var through := Vector3.RIGHT.rotated(Vector3.UP, door.turn)
+		var middle := (door.hinge * Vector3(1, 0, 1) - Vector3(0, 0, door.wide / 2.0).rotated(Vector3.UP, door.turn)) * Kitchen.K
+		var from := Transform3D(Basis.IDENTITY, middle - through * 2.0 * Kitchen.K + Vector3(0, 0.03, 0))
+		check(not pl.test_move(from, through * 4.0 * Kitchen.K), "%.1f cm: you can crawl under the door of the %s" % [Kitchen.size_cm, d[0]])

@@ -1,9 +1,29 @@
 class_name Sfx
 extends Node3D
-## Every sound is synthesised at start-up, so the project ships no audio files.
+## Plays every sound, and works out how it gets to your ears. Walls and closed doors
+## dull it, and through an open doorway it comes from the doorway. The files in sounds/
+## are made by tools/make_sounds.py. What the house and she sound like is in soundscape.gd.
 
-const RATE := 22050
-const VOICES := 10
+const FOLDER := "res://sounds"
+const VOICES := 16
+const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
+	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living"]
+## Up to this distance, in layout units, a sound keeps its full loudness.
+const REACH := 11.2
+const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
+	joint = 4.0, sniff = 5.0, sigh = 6.0, munch = 6.0, door_open = 8.0, drip = 3.5}
+const SIDES := 1.8  # how far a sound leans to one ear; Godot's own 1 is hard to place
+const FULL := 3.0  # dB, the most that a sound may gain by being asked for loudly
+
+## For sound the bathroom and the stairs outside count as rooms. The first four are Kitchen's.
+enum { KITCHEN, BEDROOM, HALL, LIVING, BATH, OUTSIDE }
+## From every room one door leads toward the kitchen, so a room and its door share a number.
+const TOWARD := [-1, KITCHEN, KITCHEN, HALL, KITCHEN, HALL]
+const DEPTH := [0, 1, 1, 2, 1, 2]
+const AJAR := 0.12  # radians; a door this far open lets sound through
+const FRAME := 7.0  # layout units; so close to a door, a sound counts as being in both rooms
+const LISTEN := 5.0  # this close to a closed door you hear more of what is behind it
+const WALLS := [&"Master", &"Wall", &"Walls"]
 
 static var _made := {}
 
@@ -11,101 +31,213 @@ var sounds := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next := 0
 var _filter := AudioEffectLowPassFilter.new()
+var _limiter := AudioEffectHardLimiter.new()
+var _kitchen: Kitchen
+var _doors := {}  # room: [its door, the middle of the frame in layout units]
+var _ears := Vector3.ZERO
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
 var motor := AudioStreamPlayer3D.new()  # the vacuum cleaner
 var fan := AudioStreamPlayer3D.new()  # on the bedroom floor
 var tune := AudioStreamPlayer3D.new()  # her records, and the music of a film
-var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it stops
+var room := AudioStreamPlayer.new()  # the air of the room you are in; you notice it when it stops
 
 
 func _ready() -> void:
 	if _made.is_empty():
-		_made = _make()
+		_made = _load()
 	sounds = _made
+	_make_buses()
 	AudioServer.add_bus_effect(0, _filter)
 	_filter.cutoff_hz = 20500.0
+	# A stomp on top of everything else would be too much for the speakers.
+	_limiter.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, _limiter)
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
-		p.unit_size = 11.2 * Kitchen.K
 		p.max_distance = 158.0 * Kitchen.K
+		p.panning_strength = SIDES
 		add_child(p)
 		_pool.append(p)
 	heart.stream = sounds.heart
 	breath.stream = sounds.breath
-	hum.stream = sounds.hum
-	room.stream = sounds.room
+	hum.stream = sounds.hum_a
+	hum.unit_size = 14.0 * Kitchen.K
+	room.stream = sounds.air_kitchen
 	motor.stream = sounds.motor
 	motor.unit_size = 16.0 * Kitchen.K
 	fan.stream = sounds.fan
 	fan.unit_size = 7.0 * Kitchen.K
 	tune.stream = sounds.tune
 	tune.unit_size = 12.0 * Kitchen.K
-	hum.unit_size = 14.0 * Kitchen.K
-	hum.volume_db = -8.0
 	for p: Node in [heart, breath, hum, room, motor, fan, tune]:
 		add_child(p)
+		if p is AudioStreamPlayer3D:
+			p.panning_strength = SIDES
 
 
-## Only once: this takes a while, and the world is built again when a setting changes.
-func _make() -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	return {
-		"thud": _synth(0.8, func(t: float) -> float:
-			return sin(TAU * (48.0 - 22.0 * t) * t) * exp(-6.0 * t) + rng.randf_range(-0.35, 0.35) * exp(-25.0 * t)),
-		"crack": _synth(0.45, func(t: float) -> float:
-			var snap := exp(-60.0 * t) + 0.8 * exp(-70.0 * absf(t - 0.09)) + 0.6 * exp(-50.0 * absf(t - 0.2))
-			return rng.randf_range(-1.0, 1.0) * snap + sin(TAU * 90.0 * t) * exp(-12.0 * t) * 0.5),
-		"slap": _synth(0.25, func(t: float) -> float: return rng.randf_range(-1.0, 1.0) * exp(-22.0 * t)),
-		"rustle": _synth(0.45, func(t: float) -> float:
-			return rng.randf_range(-0.45, 0.45) * pow(sin(PI * t / 0.45), 2.0) * (0.6 + 0.4 * sin(TAU * 9.0 * t))),
-		"pop": _synth(0.15, func(t: float) -> float: return sin(TAU * (500.0 + 1500.0 * t) * t) * exp(-20.0 * t) * 0.6),
-		"sneeze": _synth(0.9, func(t: float) -> float:
-			return rng.randf_range(-1.0, 1.0) * exp(-5.0 * t) + sin(TAU * (320.0 - 180.0 * t) * t) * exp(-9.0 * t) * 0.6),
-		"burp": _synth(1.1, func(t: float) -> float:
-			return sin(TAU * 70.0 * t) * signf(sin(TAU * 31.0 * t)) * sin(PI * t / 1.1) * 0.7 + rng.randf_range(-0.12, 0.12)),
-		"buzz": _synth(1.2, func(t: float) -> float: return signf(sin(TAU * 150.0 * t)) * 0.4 * float(fmod(t, 0.4) < 0.28)),
-		"bell": _synth(0.9, func(t: float) -> float:
-			return (sin(TAU * 2350.0 * t) + 0.6 * sin(TAU * 3710.0 * t) + 0.3 * sin(TAU * 5200.0 * t)) * exp(-7.0 * t) * 0.35),
-		"zap": _synth(0.7, func(t: float) -> float:
-			return signf(sin(TAU * 100.0 * t)) * rng.randf_range(0.0, 0.7) * exp(-3.0 * t) * float(fmod(t * 7.0, 1.0) < 0.6)),
-		"snore": _synth(3.9, func(t: float) -> float:
-			var inward := 0.55 * sin(PI * clampf(t / 1.7, 0.0, 1.0)) * (0.55 + 0.45 * sin(TAU * 24.0 * t))
-			var outward := 0.3 * sin(PI * clampf((t - 2.0) / 1.8, 0.0, 1.0))
-			return rng.randf_range(-0.5, 0.5) * (inward + outward) + inward * 0.5 * sin(TAU * 62.0 * t)),
-		"fan": _synth(1.0, func(t: float) -> float:
-			return rng.randf_range(-0.16, 0.16) * (0.8 + 0.2 * sin(TAU * 13.0 * t)) + 0.12 * sin(TAU * 90.0 * t), true),
-		"heart": _synth(0.9, func(t: float) -> float:
-			return sin(TAU * 52.0 * t) * (exp(-160.0 * pow(t - 0.08, 2.0) * 4.0) + 0.7 * exp(-160.0 * pow(t - 0.32, 2.0) * 4.0)), true),
-		"breath": _synth(2.4, func(t: float) -> float:
-			return rng.randf_range(-0.5, 0.5) * pow(absf(sin(PI * t / 1.2)), 2.0) * (1.0 if t < 1.2 else 0.6), true),
-		"hum": _synth(4.0, _hum, true),
-		"tune": _synth(4.0, _tune, true),
-		"motor": _synth(1.0, func(t: float) -> float:
-			return rng.randf_range(-0.35, 0.35) + 0.3 * sin(TAU * 120.0 * t) + 0.15 * sin(TAU * 240.0 * t) + 0.1 * sin(TAU * 1130.0 * t), true),
-		"room": _synth(2.0, func(t: float) -> float:
-			var tick := exp(-90.0 * fmod(t, 1.0)) * sin(TAU * (2100.0 if t < 1.0 else 1700.0) * t) * 0.35
-			return sin(TAU * 50.0 * t) * 0.22 + sin(TAU * 100.0 * t) * 0.12 + tick, true),
-	}
+## Only once, because the world is built again when a setting changes.
+static func _load() -> Dictionary:
+	var takes := {}
+	for file in ResourceLoader.list_directory(FOLDER):
+		var sound := file.get_basename()
+		var stream := load(FOLDER.path_join(file)) as AudioStreamWAV
+		if sound in LOOPS:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		if sound.right(1).is_valid_int():
+			sound = sound.left(-2)
+		takes.get_or_add(sound, []).append(stream)
+	var out := {}
+	for sound: String in takes:
+		if takes[sound].size() == 1:
+			out[sound] = takes[sound][0]
+			continue
+		var several := AudioStreamRandomizer.new()
+		several.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		for stream: AudioStream in takes[sound]:
+			several.add_stream(-1, stream)
+		out[sound] = several
+	return out
+
+
+## What you hear through one wall, and through more than one.
+static func _make_buses() -> void:
+	for wall: Array in [[WALLS[1], 800.0, 2.0], [WALLS[2], 480.0, 0.0]]:
+		if AudioServer.get_bus_index(wall[0]) >= 0:
+			continue
+		var bus := AudioServer.bus_count
+		AudioServer.add_bus(bus)
+		AudioServer.set_bus_name(bus, wall[0])
+		AudioServer.set_bus_send(bus, &"Master")
+		AudioServer.set_bus_volume_db(bus, wall[2])
+		var dull := AudioEffectLowPassFilter.new()
+		dull.cutoff_hz = wall[1]
+		AudioServer.add_bus_effect(bus, dull)
 
 
 func _exit_tree() -> void:
-	for i in AudioServer.get_bus_effect_count(0):
-		if AudioServer.get_bus_effect(0, i) == _filter:
+	for i in range(AudioServer.get_bus_effect_count(0) - 1, -1, -1):
+		if AudioServer.get_bus_effect(0, i) in [_filter, _limiter]:
 			AudioServer.remove_bus_effect(0, i)
-			break
+
+
+func setup(kitchen: Kitchen) -> void:
+	_kitchen = kitchen
+	for d: Array in kitchen._doors():
+		_doors[d[1]] = [d[2], d[3]]
+	_doors[BATH] = [kitchen.door, SwingDoor.HINGE - Vector3(0, 0, SwingDoor.WIDTH / 2.0)]
+	_doors[OUTSIDE] = [kitchen.hall.front, Vector3(27.5, 0, 93)]
+
+
+## Call this every frame with where your head is.
+func listen(ears: Vector3) -> void:
+	_ears = ears
 
 
 func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
+	# A silent voice if there is one, otherwise the one that started first.
+	for i in VOICES:
+		if not _pool[(_next + i) % VOICES].playing:
+			_next = (_next + i) % VOICES
+			break
 	var p := _pool[_next]
 	_next = (_next + 1) % VOICES
+	p.stop()
 	p.stream = sounds[sound]
-	p.global_position = pos
-	p.volume_db = volume
+	p.unit_size = float(REACHES.get(sound, REACH)) * Kitchen.K
 	p.pitch_scale = pitch
+	carry(p, pos, volume)
 	p.play()
+
+
+## One of her steps. The floor tells you which room she is in.
+func step(pos: Vector3, heavy: bool, hush: bool, volume := 0.0) -> void:
+	var wood := place_of(pos) in [BEDROOM, LIVING]
+	if heavy:
+		play("stomp", pos, 6.0, randf_range(0.92, 1.05))
+	elif hush:
+		play("creep", pos, -5.0, randf_range(0.9, 1.1))
+		if wood and randf() < 0.2:
+			play("creak", pos, -8.0, randf_range(0.8, 1.1))  # so much for tiptoeing
+	else:
+		play("step_wood" if wood else ("step_bath" if place_of(pos) == BATH else "step_tile"), pos, volume, randf_range(0.94, 1.04))
+
+
+## Puts a player where its sound seems to come from. Its volume is what you hear up close.
+func carry(p: AudioStreamPlayer3D, pos: Vector3, volume: float) -> void:
+	var how := way(pos)
+	p.global_position = how.pos
+	p.volume_db = volume + how.gain
+	# Without this, everything close by would be equally loud, whatever its volume.
+	p.max_db = clampf(p.volume_db, -24.0, FULL)
+	if p.bus != WALLS[how.walls]:
+		p.bus = WALLS[how.walls]
+
+
+## Where a sound at `pos` seems to come from, how many walls dull it, and what it gains
+## in dB when you have your ear to the door.
+func way(pos: Vector3) -> Dictionary:
+	var out := {pos = pos, walls = 0, gain = 0.0}
+	if _kitchen == null:
+		return out
+	var through := _doors_between(place_of(_ears), place_of(pos))
+	if through.is_empty():
+		return out
+	if _flat(pos, _middle(through[-1])) < FRAME * Kitchen.K:
+		through.pop_back()
+		if through.is_empty():
+			return out
+	var shut := through.filter(func(r: int) -> bool: return (_doors[r][0] as SwingDoor).angle < AJAR).size()
+	if shut > 0:
+		out.walls = mini(shut, 2)
+		out.gain = 5.0 if _flat(_ears, _middle(through[0])) < LISTEN * Kitchen.K else 0.0
+		return out
+	# Around the corners: from the direction of the first doorway, but as far as the whole way.
+	var at := _ears
+	var length := 0.0
+	for r in through:
+		var middle := _middle(r)
+		middle.y = clampf(pos.y, 0.0, 30.0 * Kitchen.K)
+		length += at.distance_to(middle)
+		at = middle
+	length += at.distance_to(pos)
+	var first := _middle(through[0]) + Vector3(0, clampf(pos.y, 0.0, 30.0 * Kitchen.K), 0)
+	var close := clampf(_flat(_ears, first) / (6.0 * Kitchen.K), 0.0, 1.0)
+	var from := (pos - _ears).normalized().lerp((first - _ears).normalized(), close)
+	if from.length() > 0.1:
+		out.pos = _ears + from.normalized() * length
+	return out
+
+
+## Kitchen.room_of(), with the bathroom and the stairs outside as places of their own.
+static func place_of(p: Vector3) -> int:
+	if Bathroom.holds(p):
+		return BATH
+	var here := Kitchen.room_of(p)
+	return OUTSIDE if here == HALL and p.z > 93.0 * Kitchen.K else here
+
+
+static func _doors_between(a: int, b: int) -> Array[int]:
+	var out: Array[int] = []
+	var back: Array[int] = []
+	while a != b:
+		if DEPTH[a] >= DEPTH[b]:
+			out.append(a)
+			a = TOWARD[a]
+		else:
+			back.push_front(b)
+			b = TOWARD[b]
+	return out + back
+
+
+func _middle(r: int) -> Vector3:
+	return _doors[r][1] * Kitchen.K
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 ## 0 is clear, 1 is as if a foot were over your ears.
@@ -114,47 +246,12 @@ func muffle(amount: float) -> void:
 
 
 func set_loop(player: Node, on: bool, volume := 0.0, pitch := 1.0) -> void:
+	player.volume_db = volume
+	if player is AudioStreamPlayer3D:
+		player.max_db = clampf(volume, -24.0, FULL)
+	player.pitch_scale = pitch
 	if on != player.playing:
 		if on:
 			player.play()
 		else:
 			player.stop()
-	player.volume_db = volume
-	player.pitch_scale = pitch
-
-
-func _hum(t: float) -> float:
-	const NOTES := [392.0, 440.0, 494.0, 392.0, 330.0, 392.0, 294.0, 330.0]
-	var i := int(t * 2.0) % NOTES.size()
-	var local := fmod(t, 0.5)
-	var env := minf(local * 12.0, 1.0) * minf((0.5 - local) * 12.0, 1.0)
-	return (sin(TAU * NOTES[i] * t) + 0.3 * sin(TAU * NOTES[i] * 2.0 * t)) * env * 0.35
-
-
-## Four bars of a slow waltz with a crackle.
-func _tune(t: float) -> float:
-	const BASS := [110.0, 146.8, 164.8, 110.0]
-	const LEAD := [440.0, 523.3, 659.3, 587.3, 523.3, 440.0, 493.9, 415.3, 329.6, 440.0, 523.3, 440.0]
-	var beat := t * 3.0
-	var into := fmod(beat, 1.0)
-	var env := minf(into * 20.0, 1.0) * (1.0 - into)
-	var low: float = BASS[int(t) % 4]
-	var high: float = LEAD[int(beat) % 12]
-	var pluck := sin(TAU * low * (1.0 if int(beat) % 3 == 0 else 3.0) * t) * env * 0.35
-	return pluck + sin(TAU * high * t + 0.5 * sin(TAU * high * 2.0 * t)) * env * 0.22 + (0.12 if hash(int(t * 900.0)) % 97 == 0 else 0.0)
-
-
-func _synth(length: float, f: Callable, loop := false) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		data.encode_s16(i * 2, int(clampf(f.call(float(i) / RATE), -1.0, 1.0) * 30000.0))
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = RATE
-	s.data = data
-	if loop:
-		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_end = n
-	return s

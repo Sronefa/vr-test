@@ -126,7 +126,7 @@ func wind(p: Vector3) -> Vector3:
 func set_sun(amount: float) -> void:
 	floor_paint.set_shader_parameter("sun", amount)
 	_sun_glow.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
-	_bulbs.albedo_color = Color("ffe9b8").lerp(Color("e8d9c0"), amount)
+	_bulbs.albedo_color = (Color("ff7ac8") if HouseLight.on else Color("ffe9b8")).lerp(Color("e8d9c0"), amount)
 	_stars.albedo_color = Color("d9ffb0").lerp(WALLS.lightened(0.4), amount)
 
 
@@ -217,7 +217,7 @@ func _shell(k: Kitchen) -> void:
 func _window(k: Kitchen) -> void:
 	var white := _paint(Color("fffaf2"))
 	_sun_glow = (k._window as StandardMaterial3D).duplicate()
-	k.deco(Toon.box(Vector3(0.3, 17, 20), _sun_glow), Vector3(-57.9, 31, 62))
+	k.deco(Toon.box(Vector3(0.3, 17, 20), k.pane(Kitchen.BEDROOM) if HouseLight.on else _sun_glow), Vector3(-57.9, 31, 62))
 	for z: float in [51.8, 62, 72.2]:
 		k.deco(Toon.bevel(Vector3(0.7, 18, 0.8), white), Vector3(-57.6, 31, z))
 	for y: float in [22.2, 31, 39.8]:
@@ -299,7 +299,7 @@ func _nightstand(k: Kitchen) -> void:
 	k.block(Vector3(-15.5, 10.0, 86.2) * s, Vector3(2.6 * s, 0.05, 1.1 * s), Toon.room(Toon.Kind.PAPER, Color("ffd36a"), ROSE, 0.5))
 	# A moon lamp, a glass of water with a ring under it, tissues, a paperback.
 	k.deco(Toon.cylinder(1.3, 0.4, wood), Vector3(-9.6, 10.2, 86.4))
-	k.deco(Toon.ball(1.5, _bulbs), Vector3(-9.6, 11.8, 86.4))
+	k.deco(Toon.ball(1.5, k.light.bulb if HouseLight.on else _bulbs), Vector3(-9.6, 11.8, 86.4))
 	k.big(Vector3(-9, 10, 83.4), Vector3(1.5, 2.6, 1.5), _metal(Color("cfeefa")))
 	k.big(Vector3(-13.0, 10, 80.0), Vector3(2.6, 0.7, 2.0), Toon.room(Toon.Kind.PAPER, Color("8f6fd0"), Color("c9b2f2"), 0.8))
 	k.deco(Toon.bevel(Vector3(2.4, 0.5, 1.8), Toon.room(Toon.Kind.PAPER, Color("fffdf5"))), Vector3(-13.0, 10.36, 80.05))

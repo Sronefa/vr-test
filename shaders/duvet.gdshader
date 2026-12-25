@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
+#include "house_light.gdshaderinc"
+
 // Her duvet, lying over whatever is under it. The lumps are capsules in layout units
 // around the bed's corner: xyz and radius at one end, the other end in lump_to. Bed.height()
 // is the same sum for what you walk on.
@@ -12,6 +14,7 @@ uniform vec3 second : source_color = vec3(1.0);
 uniform float size = 2.0;
 
 varying vec2 spot;
+varying vec3 place;
 
 float height(vec2 p) {
 	float top = 0.0;
@@ -36,6 +39,7 @@ void vertex() {
 	spot = p;
 	float h = height(p);
 	VERTEX.y = h + tense * 0.06 * sin(TIME * 60.0 + p.x * 3.0);
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
 	NORMAL = normalize(vec3(h - height(p + vec2(0.3, 0.0)), 0.3, h - height(p + vec2(0.0, 0.3))));
 }
 
@@ -49,7 +53,13 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
-		ALBEDO = c * vec3(0.62, 0.55, 0.75);
+		c *= vec3(0.62, 0.55, 0.75);
+		ALBEDO = c;
+	}
+	int room = k_room(place);
+	if (room >= 0) {
+		EMISSION = k_calm(c * k_loose(room, place, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
+		ALBEDO = vec3(0.0);
 	}
 }
 

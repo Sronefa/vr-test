@@ -238,10 +238,14 @@ func _check_height() -> void:
 	await step(30)
 	check(pl.head().y - pl.global_position.y < 0.6, "someone lying down starts out low")
 	await press(0, "menu_button")
-	check(menu.page == Pause.Page.HEIGHT, "before a run the menu button opens the options")
+	check(menu.page == Pause.Page.OPTIONS, "before a run the menu button opens the options")
+	await pull(1, 0)
+	check(menu.page == Pause.Page.HEIGHT, "with your height in them")
 	await pull(1, 0)
 	await shot("options")
 	check(absf(menu.camera.global_position.y - pl.global_position.y - Player.EYES) < 0.03, "STAND ME UP shows at once")
+	await press(1, "by_button")
+	check(menu.page == Pause.Page.OPTIONS, "B goes back one page")
 	await press(1, "by_button")
 	await step(30)
 	check(game.phase == game.Phase.MENU and not paused, "and back to the main menu")
@@ -258,6 +262,7 @@ func _check_height() -> void:
 	check(absf(pl.head().y - pl.global_position.y - Player.EYES) < 0.03, "and up again")
 	await press(0, "menu_button")
 	await pull(1, 2)
+	await pull(1, 0)
 	check(menu.page == Pause.Page.HEIGHT, "the height is in the pause menu too")
 	var lift := pl.lift
 	await pull(1, 1)
@@ -271,8 +276,36 @@ func _check_height() -> void:
 	await pull(1, 3)
 	check(pl.lift == 0.0, "NO OFFSET")
 	await pull(1, 4)
-	check(menu.page == Pause.Page.PAUSED, "BACK")
+	check(menu.page == Pause.Page.OPTIONS, "BACK")
+	await _check_shadows()
+	await pull(1, 2)
+	check(menu.page == Pause.Page.PAUSED, "BACK again")
 	await press(0, "menu_button")
+
+
+func _check_shadows() -> void:
+	await pull(1, 1)
+	check(menu.page == Pause.Page.SHADOWS, "the options have shadows")
+	var light: HouseLight = game.kitchen.light
+	for level in [0, 1, 3, 2]:
+		await pull(1, level)
+		var said := (menu.cards[level].get_child(1) as Label3D).text
+		check(HouseLight.shadows == level and "> " in said, "shadows %s" % HouseLight.LEVELS[level].name)
+		if level == 0:
+			check(light._shade.render_target_update_mode == SubViewport.UPDATE_DISABLED, "OFF doesn't draw her twice")
+		else:
+			check(light._shade.size.x == HouseLight.LEVELS[level].pixels, "at once, behind the menu")
+	await shot("shadows")
+	await pull(1, 1)
+	await pull(1, 4)
+	check(game.counting(), "the frame counter")
+	var saved := ConfigFile.new()
+	saved.load(game.SETTINGS)
+	check(saved.get_value("graphics", "shadows", -1) == 1 and saved.get_value("graphics", "frame_counter", false), "both are remembered")
+	await pull(1, 4)
+	await pull(1, 2)
+	await pull(1, 5)
+	check(menu.page == Pause.Page.OPTIONS and not game.counting(), "and back")
 
 
 func _check_leaving() -> void:

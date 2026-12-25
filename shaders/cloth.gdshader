@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
+#include "house_light.gdshaderinc"
+
 // Cloth that gives way to bodies. Bodies are a list of balls. For every point of the cloth
 // this works out how far the balls push it along one line, so that the cloth always ends up
 // on the right side of them: it hangs over them like a tent and never cuts through.
@@ -160,6 +162,12 @@ void fragment() {
 	float through = layer * up * sun * (0.16 + 0.3 * tight * (1.0 - yarn * near));
 	c = c * mix(1.0, 0.86, layer) + COLOR.rgb * vec3(1.0, 0.72, 0.5) * through;
 	c *= mix(vec3(0.88, 0.83, 0.9), vec3(1.0), smoothstep(0.0, 6.0, place.y / unit));
+	vec3 p = place / unit;
+	int room = k_room(p);
+	if (room >= 0) {
+		EMISSION = k_calm(c * k_loose(room, p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
+		c = vec3(0.0);
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 }

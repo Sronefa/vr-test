@@ -103,7 +103,7 @@ func tick(dt: float, player: Player, friend: Friend, items: Array, sfx: Sfx) -> 
 	var near: bool = here or is_visible_in_tree()
 	_glow(dt, near, sfx)
 	_boom(player, here, sfx)
-	_spin(dt, near, sfx)
+	_spin(dt, near)
 	_rock_chair(dt, player, friend, here, sfx)
 	_burn_down(dt)
 	if here or held >= 0:
@@ -279,6 +279,17 @@ func switch_tv(on: bool) -> void:
 		_screen.albedo_color = Color("12141d")
 
 
+## Switched off, it can still show a dim picture of the city, from 0 to 1. Does nothing to a
+## running film.
+func idle(amount: float) -> void:
+	var picture: Texture2D = preload("res://props/light/street_night.png") if amount > 0.0 and not tv else null
+	if _screen.albedo_texture != picture:
+		_screen.albedo_texture = picture
+		_screen.uv1_scale = Vector3(3, 2, 1)  # each side of a box uses a part of the picture
+	if not tv:
+		_screen.albedo_color = Color("12141d").lerp(Color.WHITE, minf(amount * 2.0, 1.0))
+
+
 # --- The record -----------------------------------------------------------
 
 func play_record() -> void:
@@ -290,10 +301,8 @@ func on_disc(at: Vector3) -> bool:
 	return music > 0.0 and absf(d.y) < 0.6 and Vector2(d.x, d.z).length() < DISC_RADIUS
 
 
-func _spin(dt: float, near: bool, sfx: Sfx) -> void:
+func _spin(dt: float, near: bool) -> void:
 	music = maxf(0.0, music - dt)
-	sfx.set_loop(sfx.tune, near and (music > 0.0 or tv), -8.0 if music > 0.0 else -14.0, 1.0 if music > 0.0 else 0.6)
-	sfx.tune.global_position = (DISC if music > 0.0 else Vector3(75, 14, 36)) * Kitchen.K
 	if near:
 		_arm.rotation.y = move_toward(_arm.rotation.y, 0.42 if music > 0.0 else 0.0, dt)
 		if music > 0.0:

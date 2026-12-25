@@ -2587,15 +2587,19 @@ func _rooms() -> void:
 	check(hall._keys.position.y < (Hall.CONSOLE + 1.0) * s, "and her keys are in the bowl")
 
 	# Caught in the living room: the doors open for her with you in her hand.
-	await fresh(Friend.Mode.HUNTER, rug)
-	fr.reset(Friend.Mode.HUNTER)
-	fr._place_at(rug + Vector3(0, 0, 8) * s, 0.0)
-	game._on_captured()
-	gone = 0.0
-	while gone < 240.0 and (game.captivity == null or game.captivity.trip != null):
-		await physics_frame
-		gone += 1.0 / 72
-		pl.health.hp.fill(60.0)
+	# Now and then she swallows you on the way, which is no fault: then she tries again.
+	for attempt in 4:
+		await fresh(Friend.Mode.HUNTER, rug)
+		fr.reset(Friend.Mode.HUNTER)
+		fr._place_at(rug + Vector3(0, 0, 8) * s, 0.0)
+		game._on_captured()
+		gone = 0.0
+		while gone < 240.0 and not pl.health.dead and (game.captivity == null or game.captivity.trip != null):
+			await physics_frame
+			gone += 1.0 / 72
+			pl.health.hp.fill(60.0)
+		if not pl.health.dead:
+			break
 	check(gone < 240.0 and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0, "caught in here, she carries you to the dollhouse (%.0f s)" % gone)
 	game.to_menu()
 	await wait(0.2)

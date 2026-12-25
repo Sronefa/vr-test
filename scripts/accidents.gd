@@ -69,6 +69,15 @@ func reset() -> void:
 	player.glued = false
 
 
+## Off her foot and off her clothes, before she or you are put somewhere else.
+func release() -> void:
+	if glued >= 0:
+		_tear_off()
+		player.fx.set_layer("step", 0.0)
+	if riding >= 0:
+		_let_go(Vector3.ZERO)
+
+
 func tick(dt: float) -> void:
 	for i in 2:
 		_was[i] = _cuffs[i].global_transform

@@ -129,8 +129,9 @@ func tick(dt: float, player: Player, items: Array, sfx: Sfx) -> void:
 
 func set_sun(amount: float) -> void:
 	floor_paint.set_shader_parameter("sun", amount)
-	_glass.albedo_color = Color("2c3468").lerp(Color("e6f4ff"), amount)
-	_lamp.albedo_color = Color("ffe2a6").lerp(Color("f1e6d2"), amount)
+	_glass.albedo_color = (Color("e04aa8") if HouseLight.on else Color("2c3468")).lerp(Color("e6f4ff"), amount)
+	if not HouseLight.on:
+		_lamp.albedo_color = Color("ffe2a6").lerp(Color("f1e6d2"), amount)
 
 
 ## The draught that comes in with her, from the front door to the kitchen.
@@ -453,7 +454,7 @@ static func _oak() -> ShaderMaterial:
 
 
 func build(k: Kitchen) -> void:
-	_lamp = Bedroom._glow(Color("ffe2a6"))
+	_lamp = k.light.bulb if HouseLight.on else Bedroom._glow(Color("ffe2a6"))
 	_glass = Bedroom._glow(Color("e6f4ff"))
 	_shell(k)
 	_landing(k)
@@ -494,6 +495,12 @@ func _shell(k: Kitchen) -> void:
 	for x: float in [20.4, 34.6]:
 		k.deco(Toon.bevel(Vector3(1.4, 41, 0.5), trim), Vector3(x, 20.5, 91.8))
 	k.deco(Toon.bevel(Vector3(15.6, 1.6, 0.5), trim), Vector3(27.5, 41.2, 91.8))
+	# A narrow window over the front door lets in light from the stairs.
+	k.deco(Toon.box(Vector3(12, 4.2, 0.1), _glass), Vector3(27.5, 45.6, 91.93))
+	for y: float in [43.3, 47.9]:
+		k.deco(Toon.bevel(Vector3(13.2, 0.6, 0.4), trim), Vector3(27.5, y, 91.85))
+	for x: float in [21.2, 27.5, 33.8]:
+		k.deco(Toon.bevel(Vector3(0.6, 4.6, 0.4), trim), Vector3(x, 45.6, 91.85))
 	# Panelling up to her waist, with upright boards, and a rail on top.
 	for run: Array in [[16.12, 33.0, 92.0], [38.88, 32.0, 54.7], [38.88, 70.3, 92.0]]:
 		var x: float = run[0]

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
+#include "house_light.gdshaderinc"
+
 // The look of recent anime games in one cheap pass: three flat tones with coloured
 // shadows, a clean face, a ring of light on the hair, painted metal and a bright rim.
 // KIND: 0 cloth, 1 skin, 2 face, 3 hair, 4 metal, 5 eyes.
@@ -36,66 +38,110 @@ void vertex() {
 	ball = (world_pos - head_centre) / head_size;
 }
 
-void fragment() {
-	vec4 tex = texture(albedo, UV);
-	vec3 c = tex.rgb * tint * COLOR.rgb;
-	vec3 n = normalize(NORMAL);
-	vec3 up_view = normalize((VIEW_MATRIX * vec4(head_up, 0.0)).xyz);
-	if (kind == 2) {
-		// Shade the face as a smooth egg, so the nose and lips cast no blotches.
-		vec3 egg = ball - head_up * dot(ball, head_up) * 0.75;
-		vec3 smooth_n = normalize((VIEW_MATRIX * vec4(egg, 0.0)).xyz);
-		n = normalize(mix(n, smooth_n, 0.92));
-	} else if (kind == 3) {
-		vec3 round_n = normalize((VIEW_MATRIX * vec4(ball, 0.0)).xyz);
-		n = normalize(mix(n, round_n, 0.45));
-		// The ring of light follows the head and breaks up along the strands.
-		float height = dot(normalize(ball), head_up);
-		float strand = (sin(UV.x * 190.0) + sin(UV.x * 433.0) + sin(UV.x * 1010.0)) * 0.012;
-		float facing = max(0.0, dot(n, VIEW));
-		float ring = smoothstep(0.05, 0.035, abs(height - 0.5 - strand + 0.12 * facing));
-		c += c * ring * smoothstep(0.35, 0.75, facing) * 0.4;
-	} else if (kind == 4) {
-		vec3 r = reflect(-VIEW, n);
-		float sheen = smoothstep(0.1, 0.16, r.y) * smoothstep(0.62, 0.56, r.y) + smoothstep(0.8, 0.84, r.y);
-		c *= mix(0.62, 1.55, clamp(sheen, 0.0, 1.0));
-	} else if (kind == 1 && detail_strength > 0.0) {
-		vec3 dp1 = dFdx(VERTEX);
-		vec3 dp2 = dFdy(VERTEX);
-		vec2 du1 = dFdx(UV2);
-		vec2 du2 = dFdy(UV2);
-		vec3 a = cross(dp2, n);
-		vec3 b = cross(n, dp1);
-		vec3 t = a * du1.x + b * du2.x;
-		vec3 s = a * du1.y + b * du2.y;
-		float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
-		vec3 m = texture(detail, UV2).xyz * 2.0 - 1.0;
-		float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
-		float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
-		m.xy *= detail_strength * foot;
-		n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
-		c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
-		vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
-		float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
-		float seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
-		float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
-		c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
-		if (dust > 0.0) {
-			// The dirt map says how soon each spot gets dirty. Grime sits deepest in the grooves.
-			float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
-			float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
-			cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
-			for (int i = 0; i < washed_count; i++) {
-				if (washed[i].w > 0.0) {
-					cover *= smoothstep(washed[i].w * 0.7, washed[i].w, distance(world_pos, washed[i].xyz));
-				}
-			}
-			c = mix(c, c * vec3(0.38, 0.35, 0.34), cover);
-		}
+// The same tones as in light(), turned toward whatever lights this spot.
+vec3 house_tones(int room, vec3 p, vec3 n, vec3 to_eye) {
+	vec4 seen;
+	vec3 soft = k_soft(room, p, vec3(0.0, 0.5, 0.0), seen) * mix(1.1, 1.6, house_lamp_level);
+	vec3 to_lamp = normalize(K_LAMP[room].xyz - p);
+	vec3 to_window = normalize(k_window(room) - p);
+	float lamp_here = k_lamplight(room, p + n * 0.3, clamp(dot(n, to_lamp), 0.0, 1.0));
+	float pull = house_lamp_level * 1.5;
+	vec3 key = normalize(to_lamp * pull + to_window * (1.0 - 0.8 * house_lamp_level) + vec3(0.0, 0.35, 0.0));
+	float wrap = dot(n, key) * 0.5 + 0.5;
+	float width = kind == 2 ? 0.012 : 0.02;
+	float lit = smoothstep(0.52 - width, 0.52 + width, wrap);
+	float mid = smoothstep(0.34 - width, 0.34 + width, wrap);
+	if (kind == 5) {
+		return soft * 1.25 + k_lamp_colour(room) * lamp_here * 0.6;
 	}
-	NORMAL = n;
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
+	vec3 l = soft * mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit);
+	l += soft * edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit);
+	l += k_lamp_colour(room) * lamp_here * lit * 0.75;
+	float slope = dot(n, -k_way(room, K_FALL[room]));
+	if (slope > 0.0) {
+		float s = k_sunbeam(room, p);
+		l += (house_sun * s * 0.8 + house_fringe * s * (1.0 - s) * 3.0) * smoothstep(0.06, 0.1, slope);
+	}
+	// A bright rim on the side of the window, in the colour of what shines through it.
+	float edge = 1.0 - max(0.0, dot(n, to_eye));
+	float line = smoothstep(0.66, 0.72, edge);
+	l += (house_sun * 0.55 + house_sky * 0.3) * line * rim * 2.2 * smoothstep(0.0, 0.25, dot(n, to_window)) * seen.g;
+	l += k_lamp_colour(room) * lamp_here * line * rim * 2.6 * smoothstep(-0.3, 0.1, dot(n, to_lamp));
+	l += k_glow_colour(room) * line * rim * smoothstep(0.1, 0.35, dot(n, normalize(K_SCREEN[room].xyz - p))) * seen.r * 0.6;
+	return l;
+}
+
+void fragment() {
+	// Her shadow is this same model, drawn small and seen from the light: only its outline counts.
+	if (CAMERA_VISIBLE_LAYERS == 4u) {
+		ALBEDO = vec3(0.0);
+	} else {
+		vec4 tex = texture(albedo, UV);
+		vec3 c = tex.rgb * tint * COLOR.rgb;
+		vec3 n = normalize(NORMAL);
+		vec3 up_view = normalize((VIEW_MATRIX * vec4(head_up, 0.0)).xyz);
+		if (kind == 2) {
+			// Shade the face as a smooth egg, so the nose and lips cast no blotches.
+			vec3 egg = ball - head_up * dot(ball, head_up) * 0.75;
+			vec3 smooth_n = normalize((VIEW_MATRIX * vec4(egg, 0.0)).xyz);
+			n = normalize(mix(n, smooth_n, 0.92));
+		} else if (kind == 3) {
+			vec3 round_n = normalize((VIEW_MATRIX * vec4(ball, 0.0)).xyz);
+			n = normalize(mix(n, round_n, 0.45));
+			// The ring of light follows the head and breaks up along the strands.
+			float height = dot(normalize(ball), head_up);
+			float strand = (sin(UV.x * 190.0) + sin(UV.x * 433.0) + sin(UV.x * 1010.0)) * 0.012;
+			float facing = max(0.0, dot(n, VIEW));
+			float ring = smoothstep(0.05, 0.035, abs(height - 0.5 - strand + 0.12 * facing));
+			c += c * ring * smoothstep(0.35, 0.75, facing) * 0.4;
+		} else if (kind == 4) {
+			vec3 r = reflect(-VIEW, n);
+			float sheen = smoothstep(0.1, 0.16, r.y) * smoothstep(0.62, 0.56, r.y) + smoothstep(0.8, 0.84, r.y);
+			c *= mix(0.62, 1.55, clamp(sheen, 0.0, 1.0));
+		} else if (kind == 1 && detail_strength > 0.0) {
+			vec3 dp1 = dFdx(VERTEX);
+			vec3 dp2 = dFdy(VERTEX);
+			vec2 du1 = dFdx(UV2);
+			vec2 du2 = dFdy(UV2);
+			vec3 a = cross(dp2, n);
+			vec3 b = cross(n, dp1);
+			vec3 t = a * du1.x + b * du2.x;
+			vec3 s = a * du1.y + b * du2.y;
+			float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
+			vec3 m = texture(detail, UV2).xyz * 2.0 - 1.0;
+			float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			m.xy *= detail_strength * foot;
+			n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
+			c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
+			vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
+			float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
+			float seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
+			float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
+			c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+			if (dust > 0.0) {
+				// The dirt map says how soon each spot gets dirty. Grime sits deepest in the grooves.
+				float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
+				float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
+				cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
+				for (int i = 0; i < washed_count; i++) {
+					if (washed[i].w > 0.0) {
+						cover *= smoothstep(washed[i].w * 0.7, washed[i].w, distance(world_pos, washed[i].xyz));
+					}
+				}
+				c = mix(c, c * vec3(0.38, 0.35, 0.34), cover);
+			}
+		}
+		NORMAL = n;
+		vec3 place = world_pos / house_unit;
+		int room = k_room(place);
+		if (room >= 0) {
+			EMISSION = k_calm(c * house_tones(room, place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz), normalize(CAMERA_POSITION_WORLD - world_pos)));
+			c = vec3(0.0);
+		}
+		ALBEDO = c;
+		ROUGHNESS = 1.0;
+	}
 }
 
 void light() {
