@@ -10,6 +10,7 @@ const GIVES := {
 	"stale": {"food": 18.0},
 	"sugar": {"food": 25.0, "energy": 10.0},
 	"cheese": {"food": 60.0},
+	"chocolate": {"food": 45.0, "energy": 20.0},
 	"water": {"water": 40.0},
 	"grape": {"food": 12.0, "water": 15.0},
 	"biscuit": {"food": 25.0, "water": -5.0},
