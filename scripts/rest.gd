@@ -1,10 +1,12 @@
 class_name Rest
 extends RefCounted
-## Sitting down for a break, the first of your poses: soles together, knees out, legs in a
+## Taking a break in one of your poses. The other ones are in pose.gd and the files next to
+## it; the first is here: sitting with your soles together, knees out, legs in a
 ## circle in front of you. Your real hands do the rest. Pull on a shin to stretch that leg,
 ## pull off a shoe, rub a sore foot. All of it gives back some of your mind.
 ## Everything is measured from where you sit, so a carried house carries your seat along.
 
+enum Kind { CIRCLE, BACK, HUG, EDGE, CALM, TIDY, WALL, DOODLE, ROUTINE }
 enum Hold { NONE, LEG, SHOE, LOOSE, FOOT }
 
 const EYE := 0.74  # metres above the floor, without a model to measure
@@ -20,10 +22,13 @@ const RUB_TIME := 14.0
 const RUBBED := 14.0  # points of mind for a foot as sore as it gets
 const SORE_AFTER := 400.0  # metres on foot until stiff legs and sore feet are at their worst
 const UP := 0.6  # stick
+const EASE := 30.0  # points of mind that all the other poses give before you need a walk
 const GAP := 0.42  # from your hips to your feet, for someone 1.6 m tall
 const ROOM := Vector3(0.7, 0.3, 0.6)
 
 var on := false
+var now: Pose  # null while you sit in the circle
+var ease := 0.6  # 0 as calm as a break can make you, 1 longing for one
 var way := Vector3.FORWARD
 var sore: Array[float] = [0.6, 0.6]  # 0 rested, 1 aching
 var stiff: Array[float] = [0.6, 0.6]
@@ -37,6 +42,7 @@ var shoes: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  # 
 var _p: Player
 var _push := 0.0
 var _falling := 0.0
+var _rising := 0.0  # seconds until you are up
 var _beat := 0.0
 var _told := {}
 
@@ -47,33 +53,79 @@ func _init(player: Player) -> void:
 
 ## False, with a word why, if you can't sit here now.
 func sit() -> bool:
-	var why := ""
-	if on:
+	return begin(Kind.CIRCLE)
+
+
+func kind() -> int:
+	return -1 if not on else (now.kind if now != null else Kind.CIRCLE)
+
+
+static func pose_of(which: int) -> Pose:
+	match which:
+		Kind.BACK: return Pose.Back.new()
+		Kind.HUG: return Pose.Hug.new()
+		Kind.EDGE: return Pose.Edge.new()
+		Kind.CALM: return Pose.Calm.new()
+		Kind.TIDY: return Pose.Tidy.new()
+		Kind.WALL: return Pose.Wall.new()
+		Kind.DOODLE: return Doodle.new()
+		Kind.ROUTINE: return Routine.new()
+	return null
+
+
+func begin(which: int) -> bool:
+	if on and kind() == which:
 		return true
-	if not _p.active or _p.is_pinned or _p.held or _p.riding or _p.glued or _p.limp or _p.floored > 0.0 or not _p.is_on_floor():
-		why = "You can't sit down now"
-	elif _p.health.locomotion() == BodyHealth.Move.CRAWL:
-		why = "Your legs are too hurt to sit like that"
-	elif _p.stuck > 0.0:
-		why = "Your foot is stuck"
-	elif not _room():
-		why = "There is no room for your legs here"
+	leave()
+	var next := pose_of(which)
+	if next != null:
+		next.kind = which
+		next.r = self
+		next.p = _p
+	var why := _refusal(next)
 	if why != "":
 		_p.hinted.emit(why)
 		return false
 	for h in _p.hands:
 		h.let_go()
-	on = true
 	way = _p.facing()
 	_push = 0.0
 	_falling = 0.0
+	_rising = 0.0
 	_told.clear()
 	held = [Hold.NONE, Hold.NONE]
+	if next != null:
+		why = next.begin()
+		if why != "":
+			_p.hinted.emit(why)
+			return false
+	now = next
+	on = true
+	_p.prone = false
 	for k in 2:
 		ankles[k] = home(k)
 	_p.sat_down()
-	_p.hinted.emit("Squeeze a shin and pull: stretch\nSqueeze a shoe and pull: take it off\nRub a bare foot: calm down\nMove or jump: get up")
+	_p.hinted.emit(now.tip if now != null else "Squeeze a shin and pull: stretch\nSqueeze a shoe and pull: take it off\nRub a bare foot: calm down\nMove or jump: get up")
 	return true
+
+
+## Why you can't take a break now, or nothing.
+func _refusal(next: Pose) -> String:
+	if not _p.active or _p.is_pinned or _p.held or _p.riding or _p.glued or _p.limp or _p.floored > 0.0 or not _p.is_on_floor():
+		return "You can't do that now"
+	if _p.health.locomotion() == BodyHealth.Move.CRAWL:
+		return "Your legs are too hurt for that"
+	if _p.stuck > 0.0:
+		return "Your foot is stuck"
+	if _p.prone and (next != null and not next.low) and not _p._room_to_stand():
+		return "There is no room to stand here"
+	if next == null and not room(way_now() * (ROOM.z / 2.0 + 0.1), ROOM):
+		return "There is no room for your legs here"
+	return ""
+
+
+func way_now() -> Vector3:
+	return _p.facing()
 
 
 ## Shoes go back on by themselves: nobody wants to look for them with her around.
@@ -81,6 +133,9 @@ func leave() -> void:
 	if not on:
 		return
 	on = false
+	if now != null:
+		now.end()
+	now = null
 	bare = [false, false]
 	held = [Hold.NONE, Hold.NONE]
 	for h in _p.hands:
@@ -90,6 +145,8 @@ func leave() -> void:
 
 func fresh() -> void:
 	leave()
+	ease = 0.6
+	_p.health.stamina_modifiers.erase("limber")
 	sore = [0.6, 0.6]
 	stiff = [0.6, 0.6]
 
@@ -99,17 +156,53 @@ func walked(metres: float) -> void:
 	for k in 2:
 		sore[k] = minf(1.0, sore[k] + metres / SORE_AFTER)
 		stiff[k] = minf(1.0, stiff[k] + metres / SORE_AFTER)
+	ease = minf(1.0, ease + metres / SORE_AFTER)
 
 
-func _room() -> bool:
+## Is there space for a box of this size on the floor, its middle at `off` from you?
+func room(off: Vector3, box: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
-	var box := BoxShape3D.new()
-	box.size = ROOM
-	q.shape = box
-	var f := _p.facing()
-	q.transform = Transform3D(Basis.looking_at(f), _p.global_position + f * (ROOM.z / 2.0 + 0.1) + Vector3(0, ROOM.y / 2.0 + 0.08, 0))
+	var shape := BoxShape3D.new()
+	shape.size = box
+	q.shape = shape
+	q.transform = Transform3D(Basis.looking_at(_p.facing()), _p.global_position + off + Vector3(0, box.y / 2.0 + 0.08, 0))
 	q.collision_mask = _p.ground_layer
 	return _p.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Down on the floor, with your eyes far below where they are when you stand.
+func low() -> bool:
+	return on and (now == null or now.low)
+
+
+func trunk() -> Pose.Trunk:
+	return now.trunk if now != null else Pose.Trunk.SIT
+
+
+## Your hip joints above the floor, for someone 1.6 m tall.
+func seat() -> float:
+	return now.seat if now != null else SEAT
+
+
+## How low and high your own head can take your eyes.
+func eyes() -> Vector2:
+	return now.eyes if now != null else EYES
+
+
+## How easily she sees you, next to someone who stands.
+func shows() -> float:
+	return 1.0 if not on else (now.shows() if now != null else 0.7)
+
+
+## How much of what wears your mind down still gets to you.
+func shelter() -> float:
+	return now.shelter() if on and now != null else 1.0
+
+
+## Her steps shake the floor, by 0 to 1.
+func shaken(force: float) -> void:
+	if on and now != null:
+		now.shaken(force)
 
 
 func side(k: int) -> Vector3:
@@ -128,6 +221,8 @@ func home(k: int) -> Vector3:
 
 ## Your eyes when you sit up straight.
 func eye() -> float:
+	if now != null:
+		return now.eye()
 	return SEAT * size() + _p.own.sitting_height() if _p.own != null else EYE
 
 
@@ -169,6 +264,8 @@ func _shin_gap(k: int, at: Vector3) -> float:
 func take(h: Hand) -> bool:
 	if not on:
 		return false
+	if now != null:
+		return now.take(h)
 	var at := _at(h)
 	var best := Hold.NONE
 	var near := INF
@@ -192,6 +289,9 @@ func take(h: Hand) -> bool:
 
 
 func let_go(h: Hand) -> void:
+	if now != null:
+		now.let_go(h)
+		return
 	var what := held[h.index]
 	var k := _foot[h.index]
 	held[h.index] = Hold.NONE
@@ -234,17 +334,37 @@ func tick(dt: float) -> void:
 	_p.move_and_slide()
 	_falling = 0.0 if _p.is_on_floor() else _falling + dt
 	_push = _push + dt if _p.raw_stick().length() > UP and not _p.playing else 0.0
-	if _push > 0.12 or _falling > 0.25:
+	if _falling > 0.25:
 		leave()
 		return
+	if _push > 0.12:
+		rise()
+		if not on:
+			return
+	if _rising > 0.0:
+		_rising -= dt
+		if _rising <= 0.0:
+			leave()
+			return
 	_p.health.rest(dt)
 	_beat -= dt
+	if now != null:
+		now.tick(dt, _p.flat and Input.is_key_pressed(KEY_E))
+		return
 	for k in 2:
 		_move_leg(k, dt)
 	for h in _p.hands:
 		_use(h, dt)
 	if _p.flat and Input.is_key_pressed(KEY_E):
 		_by_key(dt)
+
+
+## Up again because you want to, which can take a moment.
+func rise() -> void:
+	if now == null or now.slow <= 0.0:
+		leave()
+	elif _rising <= 0.0:
+		_rising = now.slow
 
 
 ## A leg follows the hand that pulls it, and folds back when you let go.
@@ -269,7 +389,7 @@ func _move_leg(k: int, dt: float) -> void:
 			_beat = 0.5
 			_p.hands[_holder(Hold.LEG, k)].buzz(0.25, 0.06)
 		if stiff[k] <= 0.0:
-			_tell("stretch%d" % k, "That leg feels looser.")
+			tell("stretch%d" % k, "That leg feels looser.")
 
 
 func _use(h: Hand, dt: float) -> void:
@@ -294,7 +414,7 @@ func _use(h: Hand, dt: float) -> void:
 func _take_off(k: int) -> void:
 	bare[k] = true
 	_p.sfx.play("pop", _p.global_position + ankles[k], -10.0, 0.7)
-	_tell("bare", "Your poor feet.\nRub them with your hands.")
+	tell("bare", "Your poor feet.\nRub them with your hands.")
 
 
 func _rub(k: int, dt: float, h: Hand) -> void:
@@ -308,18 +428,28 @@ func _rub(k: int, dt: float, h: Hand) -> void:
 		h.buzz(0.15, 0.05)
 		_p.sfx.play("crawl", _p.global_position + ankles[k], -26.0, 1.3)
 	if sore[k] <= 0.0:
-		_tell("rub%d" % k, "That foot has stopped aching.")
+		tell("rub%d" % k, "That foot has stopped aching.")
+
+
+## What the other poses share: they stop helping until you have been on your feet again.
+func unwind(points: float) -> void:
+	if ease <= 0.0:
+		tell("ease", "That is as calm as you get.\nGo for a walk first.")
+		return
+	var before := ease
+	ease = maxf(0.0, ease - points / EASE)
+	_soothe((before - ease) * EASE)
 
 
 ## You can't unwind while she is close.
 func _soothe(points: float) -> void:
 	var calm := 1.0 - clampf(_p.dread * 1.6, 0.0, 1.0)
 	if calm < 0.3:
-		_tell("dread", "You are too scared to relax.")
+		tell("dread", "You are too scared to relax.")
 	_p.mind.soothe(points * calm)
 
 
-func _tell(what: String, text: String) -> void:
+func tell(what: String, text: String) -> void:
 	if not _told.has(what):
 		_told[what] = true
 		_p.hinted.emit(text)
@@ -337,6 +467,8 @@ func _by_key(dt: float) -> void:
 
 ## Turning with the stick turns you on the spot.
 func turned(angle: float) -> void:
+	if now != null and now.fixed:
+		return
 	var turn := Basis(Vector3.UP, angle)
 	way = turn * way
 	for k in 2:

@@ -1,5 +1,5 @@
 extends "res://tests/headset_tests.gd"
-## Pictures of your own body: tools/body_shots.gd -- FOLDER OUTFIT [stand walk run down sit]
+## Pictures of your own body: tools/body_shots.gd -- FOLDER OUTFIT [stand walk run down sit poses]
 ## Standing, a strip of walking and running, what you see when you look down, and the poses.
 
 var out := ""
@@ -155,6 +155,44 @@ func _sit() -> void:
 	player.jump()
 	await step(60)
 	await around("up", Vector3(1.2, 0.9, -2.2), 0.75)
+
+
+## The other poses as you see them yourself, and from outside.
+func _poses() -> void:
+	var k := Kitchen.K
+	for kind: int in range(1, 9):
+		var named: String = Rest.Kind.keys()[kind].to_lower()
+		head = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+		at = [Vector3(-0.3, 0.95, -0.12), Vector3(0.3, 0.95, -0.12)]
+		if kind == Rest.Kind.EDGE:
+			player.reset(Vector3(13.5 * k + 0.4, 9.2 * k + 0.05, 20.0 * k), PI / 2.0)
+		elif kind == Rest.Kind.WALL:
+			player.reset(Vector3(-76.4, 0.05, 86.95), PI / 2.0)
+		else:
+			player.reset(Vector3(-10, 0.05, 20), 0.0)
+		await step(80)
+		print(named, " ", player.rest.begin(kind))
+		await step(100)
+		if kind == Rest.Kind.DOODLE:
+			var now: Doodle = player.rest.now
+			for part: Array in [[2, [Vector3(-0.17, 0, 0.1), Vector3(0.17, 0, 0.1)]], [1, [Vector3(-0.1, 0, 0.1), Vector3(-0.1, 0, 0.0), Vector3(-0.02, 0, -0.07), Vector3(0.06, 0, 0.0), Vector3(0.06, 0, 0.1)]]]:
+				for i in part[1].size() - 1:
+					now.sheet.line(part[1][i], part[1][i + 1], Doodle.COLORS[part[0]])
+			now.holds[1] = 3
+			player.hands[1].around = 0.8
+			at[1] = player.origin.global_transform.affine_inverse() * (now.sheet.global_transform * Vector3(0.12, 0.09, 0.0))
+			await step(30)
+		elif kind == Rest.Kind.WALL:
+			at = [head.origin + Vector3(0.1, -0.36, -0.12), head.origin + Vector3(-0.1, -0.4, -0.2)]
+			await step(30)
+		elif kind == Rest.Kind.CALM:
+			await step(150)
+		elif kind == Rest.Kind.ROUTINE:
+			await step(130)
+		var lean: float = {Rest.Kind.BACK: 0.0, Rest.Kind.WALL: -0.7, Rest.Kind.ROUTINE: 0.1, Rest.Kind.CALM: -0.4, Rest.Kind.DOODLE: -0.8}.get(kind, -0.75)
+		await down(named + "_eyes", lean)
+		var turn := Basis.looking_at(player.rest.way)
+		await around(named + "_out", turn * Vector3(1.5, 1.0, -2.2), 0.4 if player.rest.low() else 0.9)
 
 
 func _seated(named: String) -> void:
