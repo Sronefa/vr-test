@@ -411,8 +411,6 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	_let_go()
 	if place in ["dollhouse", "jar"]:
 		_at_the_window()
-	else:
-		_f.bubble_at = _p.head() + _p.facing() * 1.6
 	_leave()
 
 
@@ -714,7 +712,6 @@ func _to_the_floor() -> void:
 	_f.body.feet[0] = at + Vector3(0, 0, -3.2) * Kitchen.K
 	_wall(at + Vector3(-0.35, 1.0, 0) * Kitchen.K, Vector3(0.7, 2.0, 5.0) * Kitchen.K)
 	_p.put(at + Vector3(1.6 + 1.2 * Kitchen.K, 0.05, 0), PI / 2.0)
-	_f.bubble_at = at + Vector3(0.4 * Kitchen.K, 2.4 * Kitchen.K, 0)
 
 
 func _sole_centre() -> Vector3:

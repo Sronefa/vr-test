@@ -79,7 +79,6 @@ func _open() -> void:
 		player.put(spot, atan2(_way.x, _way.z))
 		friend.stage(_mouth - _way * 6.0 * Kitchen.K, _mouth + Vector3(0, 4, 0), 0.0)
 		friend.body.yaw = atan2(-_way.x, -_way.z)
-		friend.bubble_at = spot - _way * 2.6 + Vector3(0, 0.9, 0)
 		_toes = 0.0
 	player.collapse()
 

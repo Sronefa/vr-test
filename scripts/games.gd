@@ -144,7 +144,6 @@ func _on_the_floor(at: Vector3) -> void:
 	_c._clear_walls()
 	_game.kitchen.dollhouse.visible = false
 	_p.put(at, PI / 2.0)
-	_f.bubble_at = Vector3.INF
 
 
 # --- Musical feet ---------------------------------------------------------
@@ -160,7 +159,6 @@ func _lay_squares() -> void:
 		_squares[name_] = tile
 		i += 1
 	_c._stand_over()
-	_f.bubble_at = _p.head() + Vector3(-3.0, 1.2, 0)
 	_foot_at = middle + Vector3(-6.0 * Kitchen.K, 0, 0)
 
 
@@ -180,7 +178,6 @@ func safe() -> bool:
 
 func _run_music(dt: float) -> void:
 	_f.body.look_at_point = _p.head()
-	_f.bubble_at = _p.head() + Vector3(-3.0, 1.2, 0)
 	var high := 5.0
 	match _phase:
 		"wait":
@@ -280,7 +277,6 @@ func _take_places() -> void:
 	_start_at = _p.global_position
 	_f.stage(at + Vector3(2.6 * Kitchen.K, 0, 0), _start_at, 0.0)
 	_finish_line = at
-	_f.bubble_at = at + Vector3(0, 2.6, 0)
 
 
 func _look_away() -> void:
