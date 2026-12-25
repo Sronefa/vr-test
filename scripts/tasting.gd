@@ -268,7 +268,7 @@ func _spit_out(t: float, dt: float) -> void:
 			_f.say("Ugh, disgusting. I don't want it any more.", 4.0)
 			_drop()
 		return
-	_f.say("Pfeh! Salty.", 3.0)
+	_f.cut_in("Pfeh! Salty.", 3.0)
 	if _p.goo.covered() > 0.2:
 		_game.hint("You can hardly see.\nWipe her spit off your face with your hand.", 6.0)
 	_c._finish(-0.5, 0.0)

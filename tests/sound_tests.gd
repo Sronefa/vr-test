@@ -128,7 +128,7 @@ func _quiet() -> void:
 	check(s._her_breath.playing, "she breathes")
 	fr.set_physics_process(false)
 	fr.state = Friend.State.ROUTINE
-	fr._bubble_time = 0.0
+	fr.hush()
 	s._hum_in = 0.0
 	s._hum_left = 0.0
 	await wait(0.1)

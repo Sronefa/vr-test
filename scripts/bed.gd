@@ -237,7 +237,7 @@ func get_up(why: String) -> void:
 	if stop != NIGHTSTAND_SIDE:
 		_turn_to(NIGHTSTAND_SIDE)  # she gets out on this side, over anyone who is there
 		return
-	friend.say("Mmh... cheese..." if why == "snack" else ("WHO'S THERE?!" if friend.hostile else "Huh? Is it morning?"), 3.0)
+	friend.cut_in("Mmh... cheese..." if why == "snack" else ("WHO'S THERE?!" if friend.hostile else "Huh? Is it morning?"), 3.0)
 	_next(Phase.UP)
 
 
