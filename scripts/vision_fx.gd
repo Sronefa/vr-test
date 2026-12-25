@@ -19,6 +19,7 @@ func _init() -> void:
 	_mat.shader = preload("res://shaders/vision.gdshader")
 	_mat.render_priority = 100
 	material_override = _mat
+	layers = FaceGoo.HIDDEN
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 100.0
 

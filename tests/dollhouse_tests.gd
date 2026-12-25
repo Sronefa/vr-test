@@ -128,6 +128,7 @@ func _rooms() -> void:
 	pl.global_position = d + Vector3(0, 0.05, 0)
 	c.anger = 0.9
 	c.housing.close_doors()
+	# She may leave the bathroom open, for its pictures.
 	check(h.taped.living and h.taped.kitchen, "angry, she tapes your rooms shut")
 	c.anger = 0.0
 	c.boredom = 0.0

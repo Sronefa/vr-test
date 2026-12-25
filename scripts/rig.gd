@@ -21,6 +21,10 @@ const NAMES := {
 const MAX_TEXTURE := 1024
 const CLOTH_THICK := 0.04  # how far a skirt stays off your legs, as part of the torso's length
 const TRAIL := 0.22  # pull on your clothes for every metre a second
+const IRIS := ["iris", "pupil", "瞳"]  # words in the names of the materials her eyes turn
+const EYE_TURN := 0.55  # radians to the side at which an eye is as far as it goes
+const EYE_TILT := 0.45
+const EYE_SLIDE := Vector2(0.4, 0.2)  # how far that is, as parts of the width of the iris
 const HEAD_SIZE := 0.17  # radius of the head, as part of the torso's length
 ## Words in the names of bones that hang loose, for files without VRM information.
 ## A tie lies on her chest and moves with it. Swinging, it went through her.
@@ -34,7 +38,12 @@ const FACE := {
 	"tired": ["eyes tired", "fcl_eye_sorrow", "じと目"],
 	"angry": ["eyes angry", "fcl_brw_angry", "angry", "怒り"],
 	"smile": ["mouth smile", "fcl_mth_fun", "smile", "にやり"],
+	"grin": ["mouth smile 2", "mouth wider", "eyes amused"],  # on top of the smile, once it has grown
 	"open": ["a", "aa", "fcl_mth_a", "あ"],
+	"ih": ["i", "ih", "fcl_mth_i", "い"],
+	"ou": ["u", "ou", "fcl_mth_u", "う"],
+	"ee": ["e", "ee", "fcl_mth_e", "え"],
+	"oh": ["o", "oh", "fcl_mth_o", "お"],
 	"gape": [],  # as wide as it goes, if "open" is only for talking
 }
 
@@ -57,6 +66,7 @@ var _curled := {}
 var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
 var _mouth := Vector3.ZERO
+var _eyes: Array[Dictionary] = []  # bone, middle of the iris from the head joint at rest, width, slope. As big as the file has it
 var _sway: SpringBoneSimulator3D
 var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
@@ -168,6 +178,7 @@ static func open(path: String, who := Character.new()) -> Rig:
 	rig._dress(scene)
 	rig._find_curls()
 	rig._find_faces()
+	rig._find_eyes()
 	rig._add_sway()
 	return rig
 
@@ -863,6 +874,91 @@ func _find_faces() -> void:
 					if not _faces.has(role):
 						_faces[role] = []
 					_faces[role].append([m, i])
+
+
+## The bones that turn her eyes: the ones named by a VRM file or by character.cfg, or else
+## those that carry an iris. Without any, only her head turns.
+func _find_eyes() -> void:
+	var on := {}  # bone: points of the eye at rest, in this node's space
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if m.skin == null:
+			continue
+		for s in m.mesh.get_surface_count():
+			var mat := m.get_active_material(s)
+			var low := mat.resource_name.to_lower() if mat != null else ""
+			if not IRIS.any(func(w: String) -> bool: return w in low):
+				continue
+			var arrays := m.mesh.surface_get_arrays(s)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := joints.size() / maxi(1, points.size())
+			for i in points.size():
+				var most := i * per
+				for j in range(i * per, (i + 1) * per):
+					if weights[j] > weights[most]:
+						most = j
+				var bind := joints[most]
+				var b := m.skin.get_bind_bone(bind)
+				if b < 0:
+					b = skeleton.find_bone(m.skin.get_bind_name(bind))
+				if not on.has(b):
+					on[b] = PackedVector3Array()
+				on[b].append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(bind) * points[i])
+	var named := [bones.get("leftEye", -1), bones.get("rightEye", -1)]
+	for b: int in on:
+		if b == bones.head or not _is_under(b, bones.head) or (named.max() >= 0 and b not in named):
+			continue
+		var box := AABB(on[b][0], Vector3.ZERO)
+		for p: Vector3 in on[b]:
+			box = box.expand(p)
+		var middle := box.get_center()
+		var big := _to_rig.basis.get_scale().y
+		_eyes.append({"bone": b, "at": (middle - (_rest.head as Transform3D).origin) / big, "width": box.size.x / big, "slope": _slope(on[b], middle)})
+	if _eyes.size() != 2:
+		_eyes.clear()  # one bone for both eyes, or something else that isn't a pair
+
+
+## How much further back an iris lies for every metre to the side and up: a face curves away
+## toward the ears, and an iris that kept its depth would come out through the lids.
+static func _slope(points: PackedVector3Array, middle: Vector3) -> Vector2:
+	var xx := 0.0
+	var yy := 0.0
+	var xz := 0.0
+	var yz := 0.0
+	for p in points:
+		var d := p - middle
+		xx += d.x * d.x
+		yy += d.y * d.y
+		xz += d.x * d.z
+		yz += d.y * d.z
+	return Vector2(xz / maxf(xx, 1e-12), yz / maxf(yy, 1e-12))
+
+
+func has_eyes() -> bool:
+	return not _eyes.is_empty()
+
+
+## Middle of the iris `i` as it is now, in this node's space.
+func eye(i: int) -> Vector3:
+	return joint("head") + head_turn() * (_eyes[i].at as Vector3) * _to_rig.basis.get_scale().y
+
+
+## How her head is turned from the way it is at rest.
+func head_turn() -> Basis:
+	return (_to_rig * skeleton.get_bone_global_pose(bones.head)).basis.orthonormalized() * (_rest.head.basis as Basis).orthonormalized().inverse()
+
+
+## Turns an eye by radians to her right and up, from straight ahead. Eyes of this style are
+## nearly flat, so an iris slides over the white instead of turning around a ball.
+func turn_eye(i: int, turn: Vector2) -> void:
+	var e := _eyes[i]
+	var far: float = e.width * _to_rig.basis.get_scale().y
+	var by := Vector3(clampf(turn.x / EYE_TURN, -1.0, 1.0) * EYE_SLIDE.x, clampf(turn.y / EYE_TILT, -1.0, 1.0) * EYE_SLIDE.y, 0.0) * far
+	by.z = (by.x * e.slope.x + by.y * e.slope.y) * 1.4
+	var up := skeleton.get_bone_parent(e.bone)
+	var above := (_to_rig * skeleton.get_bone_global_rest(up)).affine_inverse()
+	skeleton.set_bone_pose_position(e.bone, above * ((_to_rig * skeleton.get_bone_global_rest(e.bone)).origin + by))
 
 
 ## The middle of her open mouth at rest, from the head joint: wherever opening it moves her
