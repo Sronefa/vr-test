@@ -337,7 +337,8 @@ func _physics_process(dt: float) -> void:
 	for i in 2:
 		body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
-	body.pose(dt, _speed > 0.5)
+	if not away:  # nobody sees her out in the hallway
+		body.pose(dt, _speed > 0.5)
 	_update_feet_nodes()
 	_bubble_time -= dt
 	_bubble.visible = _bubble_time > 0.0

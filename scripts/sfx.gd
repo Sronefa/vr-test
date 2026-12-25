@@ -5,6 +5,8 @@ extends Node3D
 const RATE := 22050
 const VOICES := 10
 
+static var _made := {}
+
 var sounds := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next := 0
@@ -17,9 +19,34 @@ var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it s
 
 
 func _ready() -> void:
+	if _made.is_empty():
+		_made = _make()
+	sounds = _made
+	AudioServer.add_bus_effect(0, _filter)
+	_filter.cutoff_hz = 20500.0
+	for i in VOICES:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 11.2 * Kitchen.K
+		p.max_distance = 158.0 * Kitchen.K
+		add_child(p)
+		_pool.append(p)
+	heart.stream = sounds.heart
+	breath.stream = sounds.breath
+	hum.stream = sounds.hum
+	room.stream = sounds.room
+	motor.stream = sounds.motor
+	motor.unit_size = 16.0 * Kitchen.K
+	hum.unit_size = 14.0 * Kitchen.K
+	hum.volume_db = -8.0
+	for p: Node in [heart, breath, hum, room, motor]:
+		add_child(p)
+
+
+## Only once: this takes a while, and the world is built again when a setting changes.
+func _make() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	sounds = {
+	return {
 		"thud": _synth(0.8, func(t: float) -> float:
 			return sin(TAU * (48.0 - 22.0 * t) * t) * exp(-6.0 * t) + rng.randf_range(-0.35, 0.35) * exp(-25.0 * t)),
 		"crack": _synth(0.45, func(t: float) -> float:
@@ -45,24 +72,6 @@ func _ready() -> void:
 			var tick := exp(-90.0 * fmod(t, 1.0)) * sin(TAU * (2100.0 if t < 1.0 else 1700.0) * t) * 0.35
 			return sin(TAU * 50.0 * t) * 0.22 + sin(TAU * 100.0 * t) * 0.12 + tick, true),
 	}
-	AudioServer.add_bus_effect(0, _filter)
-	_filter.cutoff_hz = 20500.0
-	for i in VOICES:
-		var p := AudioStreamPlayer3D.new()
-		p.unit_size = 11.2 * Kitchen.K
-		p.max_distance = 158.0 * Kitchen.K
-		add_child(p)
-		_pool.append(p)
-	heart.stream = sounds.heart
-	breath.stream = sounds.breath
-	hum.stream = sounds.hum
-	room.stream = sounds.room
-	motor.stream = sounds.motor
-	motor.unit_size = 16.0 * Kitchen.K
-	hum.unit_size = 14.0 * Kitchen.K
-	hum.volume_db = -8.0
-	for p: Node in [heart, breath, hum, room, motor]:
-		add_child(p)
 
 
 func _exit_tree() -> void:

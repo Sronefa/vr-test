@@ -135,6 +135,7 @@ static func create(item_kind: String) -> Item:
 	b.size = size
 	shape.shape = b
 	item.add_child(shape)
+	Toon.by_lamp(item)
 	return item
 
 

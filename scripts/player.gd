@@ -10,6 +10,7 @@ signal consumed(kind: String)
 signal hinted(text: String)
 
 const EYE_PRONE := 0.35
+const PRONE_RANGE := Vector2(0.2, 0.5)  # how low and high your eyes can go while lying down
 const WALK := 2.2
 const SPRINT := 5.5
 const GRAVITY := 9.8
@@ -74,7 +75,14 @@ var _blood: Array[MeshInstance3D] = []
 var _pitch := 0.0
 var _flat_pull := [0.0, 0.0]
 var _head_last := Vector3.ZERO
+var _head_moving := Vector3.ZERO
 var _head_speed := 0.0
+const CLOSING := 0.2  # seconds in which a fist that closed a little too early still catches hold
+var _closing := [0.0, 0.0]
+var _sunk := 0.0  # how far lying down lowers the view
+var _was_low := false
+var _hold_view := 0.0  # seconds left of keeping your place after the headset was recentred
+var _hold_yaw := 0.0
 
 
 func setup(use_flat: bool, sounds: Sfx) -> void:
@@ -116,6 +124,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 			h.show_glove(false)
 	_build_wrist()
 	_apply_shape()
+	Toon.by_lamp(self)
 
 
 func reset(pos: Vector3, yaw: float) -> void:
@@ -301,8 +310,12 @@ func _physics_process(dt: float) -> void:
 	_read_flat_input(dt)
 	for h in hands:
 		h.track(dt)
-	_head_speed = (camera.position - _head_last).length() / dt
+	_head_moving = Hand.smooth(_head_moving, (camera.position - _head_last) / dt, dt)
+	_head_speed = _head_moving.length()
 	_head_last = camera.position
+	if _hold_view > 0.0:
+		_hold_view -= dt
+		_keep_place()
 	if limp and not is_pinned:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
@@ -311,7 +324,7 @@ func _physics_process(dt: float) -> void:
 	if not active:
 		return
 	health.on_the_floor = prone
-	_update_grips()
+	_update_grips(dt)
 	_craft(dt)
 	_gum(dt)
 	_first_aid(dt)
@@ -369,10 +382,32 @@ func _recentre() -> void:
 		origin.global_position -= left.normalized() * (left.length() - 0.25)
 
 
+## The headset's "recentre" button moves the real room, not you in the kitchen.
+func hold_view() -> void:
+	var f := facing()
+	_hold_yaw = atan2(-f.x, -f.z)
+	_hold_view = 0.15
+
+
+func _keep_place() -> void:
+	var f := facing()
+	origin.rotate_y(angle_difference(atan2(-f.x, -f.z), _hold_yaw))
+	var off := global_position - camera.global_position
+	origin.global_position += Vector3(off.x, 0, off.z)
+
+
+## Lying down lowers the view once. From there your own head still moves it, because
+## a view that doesn't follow the head makes people sick.
 func _update_height(dt: float) -> void:
 	var target := 0.0
-	if prone or is_pinned:
-		target = EYE_PRONE - camera.position.y
+	var low := prone or is_pinned
+	if low:
+		if not _was_low:
+			_sunk = EYE_PRONE - camera.position.y
+		var eye := camera.position.y + _sunk
+		_sunk += clampf(eye, PRONE_RANGE.x, PRONE_RANGE.y) - eye
+		target = _sunk
+	_was_low = low
 	origin.position.y = lerpf(origin.position.y, target, minf(1.0, dt * 14.0))
 
 
@@ -596,13 +631,17 @@ func _room_to_stand() -> bool:
 
 # --- Hands ----------------------------------------------------------------
 
-func _update_grips() -> void:
+func _update_grips(dt := 0.0) -> void:
 	for h in hands:
+		_closing[h.index] -= dt
 		var want := _wants_grip(h.index)
 		if not health.can_grip(h.index):
 			want = false
 		if want and not h.gripping:
 			h.gripping = true
+			_closing[h.index] = CLOSING
+			_try_grab(h)
+		elif want and _closing[h.index] > 0.0 and h.item == null and h.climbing == null:
 			_try_grab(h)
 		elif not want and h.gripping:
 			h.gripping = false
@@ -664,7 +703,7 @@ func _release(h: Hand) -> void:
 			h.buzz(0.5, 0.08)
 			sfx.play("pop", h.global_position, -10.0, 0.6)
 			return
-		h.drop(origin.global_basis * h.velocity + velocity)
+		h.drop(origin.global_basis * h.throw_velocity() + velocity)
 
 
 func _craft(dt: float) -> void:
@@ -713,6 +752,8 @@ func _first_aid(dt: float) -> void:
 
 ## Washing, sawing through her threads, and getting out of the costume.
 func _clean_up(dt: float) -> void:
+	if not (marks.messy() or marks.bell or marks.collar or marks.costume):
+		return
 	var busy := Input.is_key_pressed(KEY_E) if flat else true
 	var spots := body_points()
 	for h in hands:
@@ -728,7 +769,7 @@ func _clean_up(dt: float) -> void:
 				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				_rinsed[h.index] += work
 				h.buzz(0.15, 0.03)
-				if kind == "water" and _rinsed[h.index] > 1.8:
+				if kind == "water" and _rinsed[h.index] > (1.8 if marks.messy() else 1.0):
 					_rinsed[h.index] = 0.0
 					h.drop(Vector3.ZERO).queue_free()
 					sfx.play("pop", at, -8.0, 0.8)
@@ -973,11 +1014,14 @@ func _build_body() -> void:
 
 ## What you see when you look down at yourself.
 func _update_body(dt: float) -> void:
-	var points := body_points()
 	if own != null:
 		own.follow(self, dt)
 		_board.global_transform = own.forearm(0)
+	var points := body_points()
 	for i in 4:
+		if own != null:
+			_body_parts[i].visible = false
+			continue
 		var part: int = [1, 2, 5, 6][i]
 		var p: PackedVector3Array = points[part]
 		var a := p[0]
@@ -1001,7 +1045,7 @@ func _update_body(dt: float) -> void:
 			centre.y = global_position.y + 0.05
 		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
 		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
-		m.visible = own == null and not (i < 2 and prone)
+		m.visible = not (i < 2 and prone)
 	for i in 2:
 		var part := BodyHealth.Part.L_LEG + i
 		var leg: PackedVector3Array = points[part]
@@ -1013,7 +1057,7 @@ func _build_wrist() -> void:
 	var board := _board
 	board.position = Vector3(0, 0.05, 0.12)
 	board.rotation_degrees.x = -90
-	hands[0].add_child(board)
+	hands[0].model.add_child(board)
 	var spots := [Vector2(0, 5), Vector2(0, 3), Vector2(0, 1.2), Vector2(-1.9, 2.6), Vector2(1.9, 2.6),
 		Vector2(-0.8, -1.4), Vector2(0.8, -1.4)]
 	var sizes := [Vector2(1.5, 1.5), Vector2(2.2, 1.8), Vector2(2.0, 1.4), Vector2(1.0, 3.2), Vector2(1.0, 3.2),

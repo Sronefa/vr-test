@@ -58,6 +58,8 @@ var _ending := 0.0
 var _ending_kind := ""
 var _light := DirectionalLight3D.new()
 var _env := Environment.new()
+var _card_read := false
+var _evening := -1.0  # how dark it was when the light last changed
 
 
 func _ready() -> void:
@@ -73,7 +75,10 @@ func _ready() -> void:
 		get_viewport().use_xr = true
 		xr.session_begun.connect(_match_refresh_rate.bind(xr))
 		xr.session_focussed.connect(_on_headset_ready)
-		xr.pose_recentered.connect(_face_menu)
+		xr.pose_recentered.connect(_on_recentred)
+		if xr.is_initialized() and Engine.get_process_frames() > 100:
+			# Built again after a changed setting: the session is already running.
+			get_tree().create_timer(0.3).timeout.connect(_face_menu)
 		xr.session_visible.connect(func() -> void: get_tree().paused = true)
 	_build_light()
 	add_child(sfx)
@@ -109,6 +114,12 @@ func _ready() -> void:
 
 
 func _match_refresh_rate(xr: XRInterface) -> void:
+	# At 72 Hz every frame has 13.9 ms, a quarter more than at 90.
+	for possible: float in xr.get_available_display_refresh_rates():
+		if roundi(possible) == 72:
+			xr.set_display_refresh_rate(possible)
+			Engine.physics_ticks_per_second = 72
+			return
 	var rate: float = xr.get_display_refresh_rate()
 	if rate > 0.0:
 		Engine.physics_ticks_per_second = roundi(rate)
@@ -119,6 +130,13 @@ func _on_headset_ready() -> void:
 	# The headset only reports where you are looking once it is being worn.
 	await get_tree().create_timer(0.3).timeout
 	_face_menu()
+
+
+func _on_recentred() -> void:
+	if phase == Phase.MENU:
+		_face_menu()
+	else:
+		player.hold_view()
 
 
 func _face_menu() -> void:
@@ -236,7 +254,10 @@ func _physics_process(dt: float) -> void:
 		Phase.ENDING:
 			_run_ending(dt)
 		Phase.CARD:
-			if _confirm_pressed():
+			# A button you were holding as you died doesn't skip the card.
+			if not _confirm_pressed():
+				_card_read = true
+			elif _card_read:
 				to_menu()
 
 
@@ -614,6 +635,9 @@ func resume() -> void:
 ## Warm by day, dim and blue once evening comes.
 func _set_daylight() -> void:
 	var t := clampf((clock / Needs.DAY - 0.6) / 0.4, 0.0, 1.0)
+	if t == _evening or absf(t - _evening) < 0.001 and t > 0.0 and t < 1.0:
+		return
+	_evening = t
 	_light.light_energy = lerpf(0.62, 0.16, t)
 	_light.light_color = Color("fff0d8").lerp(Color("9fb4ff"), t)
 	_env.ambient_light_energy = lerpf(0.4, 0.24, t)
@@ -868,6 +892,7 @@ func _score() -> String:
 
 func _show_card(text: String) -> void:
 	phase = Phase.CARD
+	_card_read = false
 	friend.enabled = false
 	sfx.set_loop(sfx.hum, false)
 	player.fx.clear()
@@ -932,6 +957,7 @@ func _build_menu() -> void:
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
+	Toon.by_lamp(_menu)
 
 
 func _setting_card(height: float, color: Color, heading: String, does: String, key: int) -> Node3D:
