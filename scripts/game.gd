@@ -1301,6 +1301,7 @@ func _build_labels() -> void:
 	add_child(_hint)
 	_hint.pixel_size = 0.0008
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hint.layers = FaceGoo.HIDDEN
 
 
 func _check_menu() -> void:

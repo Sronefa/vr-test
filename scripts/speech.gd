@@ -25,6 +25,7 @@ var _half := 0.0  # of the height of the text, in radians
 func _init() -> void:
 	billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	no_depth_test = true
+	layers = FaceGoo.HIDDEN
 	render_priority = 61  # under the vision effects, so it still goes dark with the rest
 	outline_render_priority = 60
 	font_size = 96

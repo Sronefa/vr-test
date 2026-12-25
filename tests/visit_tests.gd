@@ -4,8 +4,8 @@ extends SceneTree
 ## one place to another, she holds you with her fingertips, you face her, and her feet stay
 ## out of the floor. Names of acts after -- run only those, "all" runs every one.
 
-const SOME := ["squeeze", "taste", "snot", "tease", "crush", "redlight", "ice", "shoe"]
-const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "crush", "wipe", "music",
+const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "redlight", "ice", "shoe"]
+const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "wipe", "music",
 	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
@@ -66,7 +66,7 @@ func _kept() -> Captivity:
 ## From the dollhouse out to wherever she wants you, all of it, and back in.
 func _check_visit(what: String) -> void:
 	var c := await _kept()
-	if what in ["scrub", "lick"]:
+	if what in ["scrub", "lick", "rag"]:
 		fr.dirt = 0.8
 	pl.marks.collar = what == "leash"
 	c.start(what)

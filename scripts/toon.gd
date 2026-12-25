@@ -151,7 +151,8 @@ static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 ## Everything below `node` also gets the light of the lamp in the mouse hole.
 static func by_lamp(node: Node) -> void:
 	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-		m.layers = Layers.BY_LAMP
+		if m.layers != FaceGoo.HIDDEN:
+			m.layers = Layers.BY_LAMP
 
 
 static func mesh(m: Mesh, material: Material) -> MeshInstance3D:
