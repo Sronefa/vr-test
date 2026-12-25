@@ -77,6 +77,10 @@ float blood_here(vec3 p) {
 
 // The same tones as in light(), turned toward whatever lights this spot.
 vec3 house_tones(int room, vec3 p, vec3 n, vec3 to_eye) {
+	vec3 in_doll;
+	if (k_doll(p, n, in_doll)) {
+		return in_doll * 1.1;
+	}
 	vec4 seen;
 	vec3 soft = k_soft(room, p, vec3(0.0, 0.5, 0.0), seen) * mix(1.1, 1.6, house_lamp_level);
 	vec3 to_lamp = normalize(K_LAMP[room].xyz - p);

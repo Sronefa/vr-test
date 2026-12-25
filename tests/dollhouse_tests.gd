@@ -60,7 +60,16 @@ func _run() -> void:
 	if part in ["all", "rooms"]:
 		await _rooms()
 		await _sizes()
+	if part in ["all", "filth"]:
+		await _filth()
+	if part in ["all", "pastimes"]:
+		await _pastimes()
+	if part in ["all", "console"]:
+		_games()
+		await _console()
 	Captivity.hurry = false
+	if part in ["all", "filth"]:
+		await _housewarming()
 	if part in ["all", "acts"]:
 		await _acts()
 	if part in ["all", "move"]:
@@ -196,6 +205,372 @@ func _rooms() -> void:
 	await wait(0.5)
 	check(game.captivity == null and pl.active, "the loose board lets you out")
 	check(game._items.all(func(i: Variant) -> bool: return not is_instance_valid(i) or i.is_queued_for_deletion() or not i.kind.begins_with("toy_")), "the toys are gone")
+
+
+## Her collection, the shoe, the mould and the pillow.
+func _filth() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	c.filth.shocked = false
+	var stink := func(at: Vector3) -> float: return c.smell(d + at).strength
+	check(stink.call(Vector3(-2.3, 1.5, -3.0)) > 0.35, "her nail clippings smell from close by (%.2f)" % stink.call(Vector3(-2.3, 1.5, -3.0)))
+	check(stink.call(Vector3(2.6, 1.5, -4.0)) < Mind.SAFE, "and not across the room")
+	check(stink.call(Vector3(0.3, 1.5, 0.5)) == 0.0, "nor in your bedroom")
+	pl.global_position = d + Vector3(2.0, 0.05, -4.0)
+	look(d + Vector3(1.0, 0.0, -4.0))
+	pl.mind.level = 90.0
+	await wait(1.0)
+	check(not c.filth.shocked, "the shoe does nothing while you don't look")
+	var before: float = pl.mind.level
+	look(d + Dollhouse.PICTURES[5][0])
+	await wait(1.3)
+	check(c.filth.shocked and before - pl.mind.level > Filth.SHOCK, "then you see the shoe (%.0f)" % (before - pl.mind.level))
+	look(d + Vector3(1.0, 0.0, -4.0))
+	await wait(0.5)
+	before = pl.mind.level
+	look(d + Dollhouse.PICTURES[6][0])
+	await wait(1.3)
+	check(before - pl.mind.level < Filth.SHOCK, "that hard it hits only once (%.0f)" % (before - pl.mind.level))
+	# The mould.
+	look(d + Vector3(4.6, 0.0, -1.0))
+	pl.needs.sick = 0.0
+	pl.global_position = d + Vector3(4.1, 0.05, 0.2)
+	await wait(0.2)
+	check(c.smell(pl.head()).strength > 0.4, "the mould smells (%.2f)" % c.smell(pl.head()).strength)
+	await wait(10.0)
+	check(pl.needs.sick <= 0.0 and c.filth.breathed > 5.0, "a while next to it is only unpleasant")
+	pl.mind.level = 90.0
+	await wait(18.0)
+	check(pl.needs.sick > 0.0, "a long while makes you sick")
+	pl.needs.sick = 0.0
+	pl.mind.level = 90.0
+	c.filth.breathed = 8.0
+	pl.global_position = d + Vector3(0.5, 0.05, 0.5)
+	await wait(3.0)
+	check(c.filth.breathed < 7.5, "outside you cough it up again (%.1f)" % c.filth.breathed)
+	# Your pillow.
+	var pad := c.filth.pillow
+	check(is_instance_valid(pad) and pad.global_position.distance_to(d + Dollhouse.PILLOW) < 0.4, "the pad lies on your bed")
+	check(c.smell(pad.global_position + Vector3(0, 0.2, 0)).strength > 0.3, "and stinks")
+	for with: bool in [true, false]:
+		pl.global_position = d + Vector3(1.0, 0.05, 0.5)
+		pl._set_prone(true, Vector3.BACK)
+		await wait(0.6)
+		pad.global_position = pl.head() * Vector3(1, 0, 1) + Vector3(0.0 if with else 1.6, d.y + 0.15, 0)
+		pad.linear_velocity = Vector3.ZERO
+		await wait(0.3)
+		check(c.filth.on_the_pad() == with, "your head is %s it" % ("on" if with else "off"))
+		pl.mind.level = 80.0
+		pl.needs.level.energy = 100.0
+		var chest: float = pl.health.hp[BodyHealth.Part.THORAX]
+		c.filth.slept()
+		if with:
+			check(pl.mind.level < 72.0 and pl.health.hp[BodyHealth.Part.THORAX] == chest, "sleeping on it wears your mind")
+		else:
+			check(pl.mind.level > 79.0 and pl.health.hp[BodyHealth.Part.THORAX] < chest and pl.needs.level.energy < 80.0, "sleeping without it hurts")
+	pl._set_prone(false, Vector3.BACK)
+	await wait(0.5)
+
+
+## Plays all three games, well and badly.
+func _games() -> void:
+	const DT := 1.0 / 72.0
+	for game_: int in [Arcade.Game.RUN, Arcade.Game.RAIN, Arcade.Game.WAKE]:
+		for well: bool in [true, false]:
+			var a := Arcade.new()
+			a._luck.seed = 4
+			var out := [null, 0.0]
+			a.ended.connect(func(won: bool, share: float) -> void:
+				if out[0] == null:
+					out[0] = won
+					out[1] = share)
+			a.open(game_)
+			var t := 0.0
+			while out[0] == null and t < 200.0:
+				t += DT
+				var stick := Vector2.ZERO
+				var press := false
+				match game_:
+					Arcade.Game.RUN:
+						press = well and a.things.any(func(b: Vector3) -> bool: return b.x - a.you.x > 0.0 and b.x - a.you.x < 14.0 + 0.14 * (72.0 + 3.2 * a.score))
+					Arcade.Game.RAIN:
+						if well:
+							# Away from the lowest shoe that would hit.
+							var low := Vector3(0, -99, 0)
+							for s in a.things:
+								if s.y > low.y and absf(s.x - a.you.x) < 24.0:
+									low = s
+							if low.y > -40.0:
+								stick.x = signf(a.you.x - low.x + 0.01)
+								if a.you.x < 25.0 or a.you.x > 167.0:
+									stick.x = signf(96.0 - a.you.x)
+						else:
+							stick.x = 0.0
+					Arcade.Game.WAKE:
+						stick.x = float(not well or a._watching == 0)
+				a.step(DT, stick, press)
+			check(out[0] == well, "%s can be %s (%.0f s, %.0f%%)" % [Arcade.NAMES[game_], "won" if well else "lost", t, out[1] * 100.0])
+			a.free()
+
+
+## Finding the console and the controller, plugging them in, playing and losing.
+func _console() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	var con := c.pastimes.console
+	check(h.console == Console.HIDDEN and h.stuck_pad.visible and not h.console_box.visible, "nothing is plugged in at first")
+	c.go_to("attic")
+	await wait(1.0)
+	check(is_instance_valid(con.box) and h.room_at(con.box.global_position) == "attic", "the console lies in the attic")
+	var hand := pl.hands[0]
+	pl.flat = false
+	pl.global_position = d + Vector3(-1.2, Dollhouse.ATTIC + 0.05, 0.8)
+	hand.global_position = con.box.global_position
+	hand.forced_grip = true
+	await wait(0.5)
+	hand.forced_grip = false
+	check(h.console == Console.FOUND, "you can take it")
+	await wait(0.2)
+	c.go_to("dollhouse")
+	await wait(0.5)
+	check(is_instance_valid(con.box) and h.room_at(con.box.global_position) == "bedroom", "and still have it afterwards")
+	con.box.global_position = d + Dollhouse.CONSOLE + Vector3(0.3, 0.3, -0.4)
+	await wait(0.2)
+	check(h.console == Console.PLUGGED and h.console_box.visible, "next to the television it is plugged in")
+	pl.global_position = d + Vector3(4.2, 0.05, 0.3)
+	hand.forced_grip = true
+	for i in 72 * 10:
+		if h.gamepad != Console.HIDDEN:
+			break
+		hand.global_position = d + Dollhouse.MOULD + Dollhouse.PAD_STUCK + Vector3(0.1, 0.15 * sin(i * 0.2), 0)
+		await physics_frame
+	check(h.gamepad == Console.FOUND and not h.stuck_pad.visible, "the controller comes out of the mould")
+	pl.global_position = d + Vector3(-2.0, 0.05, -4.0)
+	hand.global_position = d + Vector3(-1.9, 1.1, -3.7)
+	con.pad.release(Vector3.ZERO)
+	con.pad.global_position = hand.global_position
+	hand.forced_grip = false
+	await wait(0.1)
+	con.pad.global_position = hand.global_position
+	hand.forced_grip = true
+	await wait(0.4)
+	check(h.gamepad == Console.PLUGGED and c.pastimes.channel == Pastimes.Channel.GAME, "near the console it is plugged in, and the game comes on")
+	check(con.playing and pl.playing, "holding it, you play")
+	pl._on_button("ax_button", 1)
+	await wait(0.6)
+	check(con.arcade.now == Arcade.Game.RUN and pl.is_on_floor(), "the button starts a game, and you don't jump")
+	pl.mind.level = 60.0
+	con.arcade._end(false)
+	check(con.spiral <= 0.0 and con.arcade.now == Arcade.Game.RUN, "you get another chance")
+	con.arcade._end(false)
+	check(con.spiral > 10.0 and not pl.playing, "then comes the spiral (%.0f s)" % con.spiral)
+	pl.flat = true
+	look(d + Dollhouse.TV + Vector3(0, 0.6, 0))
+	await wait(3.0)
+	check(pl.mind.level < 50.0, "it eats your mind while you look (%.0f)" % pl.mind.level)
+	look(d + Vector3(2.0, 0.5, -4.4))
+	await wait(0.3)
+	var left: float = pl.mind.level
+	await wait(1.8)
+	check(con.spiral <= 0.0 and pl.mind.level > left - 1.0, "looking away sets you free")
+	# The computer.
+	pl.flat = true
+	h.take_bed(true)
+	await wait(0.6)
+	check(is_instance_valid(con.tower) and h.room_at(con.tower.global_position) == "bedroom", "a computer is stuck in her sock")
+	var spare := pl.hands[1]
+	con.tower.holder = spare
+	await wait(0.1)
+	con.tower.holder = null
+	check(h.computer == Console.FOUND, "you can take that too")
+	con.tower.global_position = d + Dollhouse.COMPUTER + Vector3(0.3, 0.2, -0.3)
+	await wait(0.2)
+	check(h.computer == Console.PLUGGED and con.channels() == [6, 7], "both are plugged in")
+	c.pastimes.switch_to(Pastimes.Channel.COMPUTER)
+	await wait(0.2)
+	check(con.playing and con.desktop.visible and not con.arcade.visible, "the computer is on")
+	var pc := con.desktop
+	var press := func(what: String) -> void:
+		for spot: Array in pc.spots():
+			if spot[1] == what:
+				pc.arrow = (spot[0] as Rect2).get_center()
+				pc.step(0.01, Vector2.ZERO, true)
+				return
+		check(false, "there is a button for %s" % what)
+	press.call("search")
+	press.call("ask 0")
+	check(pc.page == Desktop.Page.ANSWER and pc.history == ["how to escape a dollhouse"], "you can look things up")
+	press.call("back")
+	press.call("more")
+	press.call("back")
+	press.call("videos")
+	press.call("watch 2")
+	await wait(0.5)
+	check(pc.live != null, "a video shows your own house, live")
+	press.call("back")
+	press.call("back")
+	c.anger = 0.1
+	con.read_history()
+	check(c.anger > 0.15 and pc.unread > 1, "she reads what you looked for, and writes (%d)" % pc.unread)
+	press.call("mail")
+	press.call("read 0")
+	check("escape" in pc._box()[0][1], "about that")
+	for i in 8:
+		con.read_history()
+	pl.mind.level = 60.0
+	press.call("back")
+	press.call("read 5")
+	check(pc._box()[5][1] == "Turn around." and pl.mind.level < 53.0, "her last mail is the worst (%.0f)" % pl.mind.level)
+	for i in Desktop.ANSWERS.size():
+		for line: String in Desktop.ANSWERS[i][1].split("\n"):
+			if ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > 182.0:
+				check(false, "'%s' fits on the screen" % line)
+	h.take_bed(false)
+	con.arcade.now = Arcade.Game.WAKE
+	con.arcade.score = 3
+	pl.mind.level = 40.0
+	con._on_ended(true, 1.0)
+	check(pl.mind.level > 55.0, "winning is good for you (%.0f)" % pl.mind.level)
+	c.anger = 0.9
+	c.pastimes.caught()
+	await wait(0.2)
+	check(h.gamepad == Console.HIDDEN and h.stuck_pad.visible and h.console == Console.PLUGGED and not pl.playing, "angry, she puts the controller back into the mould")
+	hand.forced_grip = false
+	game.to_menu()
+	await wait(0.2)
+	check(not pl.playing, "nothing holds your stick afterwards")
+
+
+## The television and the ball.
+func _pastimes() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	var fun := c.pastimes
+	pl.flat = false
+	pl.global_position = d + Vector3(-2.0, 0.05, -3.7)
+	var hand := pl.hands[0]
+	hand.forced_grip = true
+	for turn in 6:
+		check(fun.channel == turn, "the knob stands on %d" % fun.channel)
+		for i in 30:
+			hand.global_transform = Transform3D(Basis(Vector3.BACK, i / 29.0 * 0.75), d + Dollhouse.KNOB)
+			await physics_frame
+		hand.global_position = d + Vector3(-2.0, 1.0, -3.7)
+		await wait(0.1)
+	check(fun.channel == 0, "and after the last one it is off again")
+	hand.forced_grip = false
+	pl.flat = true
+	look(d + Dollhouse.TV + Vector3(0, 0.6, 0))
+	pl.mind.level = 50.0
+	fun.switch_to(Pastimes.Channel.CARTOON)
+	c.alone_for = 100.0
+	await wait(5.0)
+	check(fun.watching() and pl.mind.level > 53.0, "the cartoon calms you (%.1f)" % pl.mind.level)
+	check(c.alone_for < 99.5, "she hears it (%.1f)" % c.alone_for)
+	check(h.caption.text != "", "somebody talks")
+	fun.switch_to(Pastimes.Channel.NEWS)
+	await wait(5.5)
+	check("3" in h.caption.text, "the news knows how tall you are: %s" % h.caption.text)
+	fun.switch_to(Pastimes.Channel.CAMERA)
+	await wait(1.0)
+	check(fun._view != null, "the camera is on")
+	fun.switch_to(Pastimes.Channel.NOISE)
+	pl.mind.level = 40.0
+	await wait(11.0)
+	check(fun.channel == 0 and pl.mind.level < 35.0, "something looks out of the noise (%.0f)" % pl.mind.level)
+	fun.switch_to(Pastimes.Channel.CARTOON)
+	c.anger = 0.8
+	fun.caught()
+	check(fun.no_knob and fun.channel == 0 and not h.knob.visible, "she takes the knob when she is angry")
+	c.anger = 0.1
+	fun.left()
+	check(not fun.no_knob and h.knob.visible, "and gives it back")
+	# The ball.
+	c.alone_for = 100.0
+	pl.global_position = d + Vector3(-5.0, 0.05, 0.6)
+	pl.mind.level = 50.0
+	for i in 4:
+		fun.ball.holder = pl.hands[0]
+		await wait(0.1)
+		fun.ball.holder = null
+		var from := d + Vector3(-5.0, 1.4, 0.0)
+		var to := fun._pan(i)
+		var time := 0.35
+		fun.ball.global_position = from
+		fun.ball.linear_velocity = (to - from) / time + Vector3(0, 4.9 * time, 0)
+		await wait(1.0)
+	check(fun.streak == 4, "every throw hits its pan (%d)" % fun.streak)
+	check(pl.mind.level > 57.0 and c.alone_for < 95.0, "that is fun, and loud (%.0f, %.0f)" % [pl.mind.level, c.alone_for])
+	for i in 2:
+		fun.ball.holder = pl.hands[0]
+		await wait(0.1)
+		fun.ball.holder = null
+		fun.ball.global_position = d + Vector3(-5.0, 1.0, 0.8)
+		fun.ball.linear_velocity = Vector3(0, 0, 1)
+		await wait(0.6)
+	check(fun.streak == 0, "a miss ends it")
+	fun.ball.global_position = d + Vector3(0, -2.0, 9.0)
+	await wait(5.0)
+	check(h.room_at(fun.ball.global_position) == "bedroom", "the ball comes back when it is lost")
+	c.go_to("attic")
+	fun.switch_to(Pastimes.Channel.NEWS)
+	await wait(0.2)
+	check(fun.channel == 0, "the television doesn't run without you")
+	game.to_menu()
+	await wait(0.2)
+
+
+## She sneezes in, and comes back to see whether you cleaned up.
+func _housewarming() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	check(c.filth.possible("housewarming"), "she has yet to see your new home")
+	pl.global_position = d + Vector3(0.0, 0.05, -0.8)
+	game.stage_at_window()
+	c.start("housewarming")
+	for i in 72 * 20:
+		if c.act != "housewarming":
+			break
+		if i == 72 * 7:
+			var inside := 0
+			for n in Sneeze.BLOBS:
+				inside += int(h.room_at(c.filth._sneeze._at[n]) == "bedroom")
+			check(inside > 30, "it comes in through the window (%d of %d)" % [inside, Sneeze.BLOBS])
+		await physics_frame
+	check(c.act == "" and c.filth.mess() == 1.0 and h.coat.all(func(b: Node3D) -> bool: return b.visible), "everything is covered in it")
+	check(pl.marks.snot > 0.5, "and so are you")
+	check(not c.filth.possible("housewarming"), "one housewarming is enough")
+	c.anger = 0.2
+	c.filth.inspect()
+	check(c.anger > 0.5, "she minds when it is still there (%.2f)" % c.anger)
+	c.filth.left()
+	pl.flat = false
+	var hand := pl.hands[0]
+	for i in Dollhouse.COATED.size():
+		var spot: Array = Dollhouse.COATED[i]
+		pl.global_position = d + (spot[0] as Vector3) * Vector3(0.7, 0, 0.6) + Vector3(0, 0.05, 0)
+		for n in 72 * 8:
+			if c.filth.left_on[i] <= 0.0:
+				break
+			pl.health.stamina = 50.0
+			hand.global_position = d + spot[0] + (spot[1] as Vector3) * 0.1 + Vector3(0.2 * sin(n * 0.12), 0, 0)
+			await physics_frame
+		check(c.filth.left_on[i] <= 0.0 and not h.coat[i].visible, "blob %d can be rubbed off" % i)
+	pl.flat = true
+	c.anger = 0.5
+	c.filth.inspect()
+	check(c.anger < 0.3, "and when it is clean she is pleased (%.2f)" % c.anger)
+	game.to_menu()
+	await wait(0.2)
+	check(not h.coat.any(func(b: Node3D) -> bool: return b.visible), "nothing of it is left for the next one")
 
 
 ## Wherever it stands, and however small you are, it fits, and there is a way out.

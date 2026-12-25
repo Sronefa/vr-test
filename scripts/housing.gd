@@ -21,7 +21,7 @@ const THERE := {
 }
 const BLOCK := ["Ah ah. Not that way.", "One finger. That's all it takes.", "Where do you think you're going?"]
 const NO_BED := ["No bed for you. You can sleep on my sock.", "I took your bed. I wore that sock all week, so enjoy."]
-const AT_THE_WINDOW := ["order", "gift", "simon", "fists"]
+const AT_THE_WINDOW := ["order", "gift", "simon", "fists", "housewarming"]
 const POINTING := 7.0  # seconds she keeps her finger there
 const OUT := 2.4  # seconds a room takes to come out
 const PEER := 4.0  # and how long she looks into it
@@ -227,6 +227,7 @@ func _look_at_pictures(dt: float) -> void:
 		if _seen > 0.6 and _unseen > 1.5:
 			_seen = 0.0
 			_house.change_picture(_house.changed + 1)
+	_c.filth.see(at, dt)
 	if at >= 0:
 		stared += dt
 		_p.mind.hurt(lerpf(LOOKING.x, LOOKING.y, minf(1.0, stared / 4.0)) * dt)
@@ -518,6 +519,7 @@ func _run_move(dt: float) -> void:
 				_jolt(false)
 				_release()
 				since_move = 0
+				_c.filth.new_home = true
 				_f.say(THERE[_to], 4.0)
 				_c._finish(-0.3, -0.1)
 				return

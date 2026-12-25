@@ -26,6 +26,8 @@ const BATH_WINDOW := 4.7  # x of its middle
 const TUB := Vector3(4.75, 0, 1.35)
 const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table below the biggest picture
 const SCENES := preload("res://props/house_pictures.png")
+const FILTH := preload("res://props/filth_pictures.png")
+const FILTHY := 5  # the pictures from here on are in that one
 const THIRD := 1.0 / 3.0
 const CHANGING := 4  # this one is not the same when you look at it again
 const CHANGES := [Rect2(0.5, THIRD, 0.5, THIRD), Rect2(0, 2.0 * THIRD, 0.5, THIRD), Rect2(0.5, 2.0 * THIRD, 0.5, THIRD)]
@@ -36,6 +38,28 @@ const PICTURES := [
 	[Vector3(2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
 	[Vector3(-3.14, 1.65, -3.6), Vector3.RIGHT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
 	[Vector3(3.14, 1.65, -3.6), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
+	[Vector3(2.05, 1.6, -2.41), Vector3.FORWARD, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
+	[Vector3(-0.85, 1.6, -2.41), Vector3.FORWARD, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
+]
+const COLLECTION := Vector3(-2.3, 1.6, -2.41)  # her nail clippings, on the same wall
+const MOULD := Vector3(3.37, 1.35, 0.3)  # on the paper of the bathroom, next to the door
+const TV := Vector3(-2.0, 0.0, -2.72)  # it faces the sofa
+const SCREEN := Vector2(0.76, 0.57)
+const KNOB := Vector3(-2.53, 0.62, -3.0)
+const CONSOLE := Vector3(-1.08, 0.1, -2.72)  # on the floor beside it
+const COMPUTER := Vector3(-2.93, 0.26, -2.68)  # on its other side
+const COMPUTER_HIDDEN := Vector3(-1.78, 0.32, -0.42)  # next to the toes of her sock
+const CONSOLE_HIDDEN := Vector3(-1.75, ATTIC + 0.12, 1.12)  # behind her insoles
+const PAD_STUCK := Vector3(0.05, 0.02, 0.0)  # from the middle of the mould
+const PANS := 4
+const BALL := Vector3(-2.75, 0.3, -0.45)
+const PILLOW := Vector3(-2.45, 0.64, 1.72)
+## What she sneezes on in your bedroom: where, which way that faces, and how large the blob is.
+const COATED := [
+	[Vector3(-2.4, 0.61, 0.5), Vector3.UP, 0.42], [Vector3(-2.45, 1.0, 2.03), Vector3.FORWARD, 0.24], [Vector3(1.55, 0.655, 1.4), Vector3.UP, 0.27],
+	[Vector3(0.2, 0.065, 0.2), Vector3.UP, 0.5], [Vector3(-1.3, 0.05, -1.3), Vector3.UP, 0.36], [Vector3(1.7, 0.05, -0.5), Vector3.UP, 0.4],
+	[Vector3(-1.6, 1.5, -2.16), Vector3.BACK, 0.38], [Vector3(1.75, 1.35, -2.16), Vector3.BACK, 0.34], [Vector3(2.6, 0.62, -1.78), Vector3.BACK, 0.2],
+	[Vector3(-3.16, 1.4, 0.3), Vector3.RIGHT, 0.34],
 ]
 const SHELVES := [Vector3(-6.4, 1.05, -1.5), Vector3(-6.4, 1.05, -0.75), Vector3(-6.4, 1.05, 0.0), Vector3(-6.4, 1.05, 0.75), Vector3(-4.7, 0.95, 1.1)]
 const TOYS := ["apple", "cheese", "cake", "egg", "apple"]
@@ -53,7 +77,19 @@ var pulled := ""  # the one that is out now
 var pulled_by := Vector3.ZERO
 var finger := Node3D.new()  # in through the window, with its tip against a door
 var no_bed := false
+var pans: Array[Node3D] = []
+var screen := ShaderMaterial.new()  # of the television
+var knob := Node3D.new()
+var console := 0  # one of Console.HIDDEN, FOUND and PLUGGED
+var gamepad := 0
+var computer := 0
+var computer_box: MeshInstance3D
+var console_box: MeshInstance3D
+var stuck_pad: MeshInstance3D
+var caption := Label3D.new()
+var coat: Array[Node3D] = []  # one for each of COATED
 var changed := 0  # how often the changing picture has changed
+var _glass: MeshInstance3D
 var _pointing := ""
 var _changing: Array[Node3D] = []
 var _part := ""  # what the thing being built belongs to
@@ -79,6 +115,9 @@ func _ready() -> void:
 	_build_bathroom()
 	_part = ""
 	_build_living()
+	_build_mould()
+	_build_coat()
+	_build_lamps()
 	_build_attic()
 	_build_doors()
 	add_child(bars)
@@ -86,16 +125,40 @@ func _ready() -> void:
 	puddle.visible = false
 	var apart: Array[Node] = []
 	apart.append_array(_changing)
+	apart.append_array(coat)
+	apart.append_array([knob, _glass, console_box, stuck_pad, computer_box])
 	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
 	Toon.fuse(self, apart)
+	Toon.fuse(knob)
+	Toon.fuse(console_box)
+	Toon.fuse(computer_box)
+	apart.assign(pans + [stuck_pad])
 	for part: Node3D in [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]:
-		Toon.fuse(part)
+		Toon.fuse(part, apart)
+	for pan in pans:
+		Toon.fuse(pan)
 	for d: String in DOORS:
 		Toon.fuse(_tapes[d])
 		Toon.fuse(_leaves[d])
 	settle()
+	process_priority = 100  # after everything that moves the house
+
+
+## Tells the shaders where the house is: they light its rooms themselves, see k_doll in
+## house_light.gdshaderinc.
+func _process(_dt: float) -> void:
+	var here := is_visible_in_tree()
+	# The tube in the bathroom is about to give up.
+	var t := Time.get_ticks_msec() / 1000.0
+	var tube := 1.0 - 0.45 * smoothstep(0.93, 1.0, sin(t * 0.9) * sin(t * 0.37 + 1.0)) - 0.05 * sin(t * 5.0)
+	HouseLight._tell("doll", Vector4(position.x, position.y, position.z, tube if here else 0.0))
+	HouseLight._tell("doll_pull", Vector4(pulled_by.x, pulled_by.y, pulled_by.z, 0.0 if pulled == "" else (1.0 if pulled == "kitchen" else 2.0)))
+
+
+func _exit_tree() -> void:
+	HouseLight._tell("doll", Vector4.ZERO)
 
 
 ## Every door open and nothing left behind.
@@ -107,8 +170,15 @@ func settle() -> void:
 	pull("", Vector3.ZERO)
 	point_at("")
 	take_bed(false)
+	for blob in coat:
+		blob.visible = false
 	for d: String in DOORS:
 		tape(d, false)
+
+
+## Of a pan in the toy kitchen, from the middle of the bedroom floor.
+static func pan_hook(i: int) -> Vector3:
+	return Vector3(-5.5 + 0.4 * i, 2.2, -2.16)
 
 
 ## Which room `p` is in, "attic", or "" outside.
@@ -423,7 +493,6 @@ func _build_bedroom() -> void:
 	_part = "bed"
 	_box(Vector3(-2.45, 0.25, 0.95), Vector3(1.2, 0.3, 2.2), wood, true)
 	_box(Vector3(-2.45, 0.47, 0.95), Vector3(1.1, 0.16, 2.1), rose, true)
-	_box(Vector3(-2.45, 0.6, 1.75), Vector3(0.8, 0.14, 0.4), trim)
 	_box(Vector3(-2.45, 0.65, 2.08), Vector3(1.3, 1.1, 0.08), wood)
 	_box(Vector3(-2.45, 0.57, 0.35), Vector3(1.16, 0.05, 0.7), _paint("fff0b8"))
 	_part = ""
@@ -460,10 +529,9 @@ func _build_bedroom() -> void:
 		lobe.rotation.z = PI / 2.0
 		_put(lobe, Vector3(-3.13, 1.7, 1.2) + Vector3(0, part[0].y, part[0].x))
 	_box(Vector3(-3.13, 1.7, 1.2), Vector3(0.04, 0.24, 0.24), _paint("e0405a")).rotation.x = PI / 4.0
-	# Blocks you could never lift, and a ball.
+	# Blocks you could never lift.
 	for b: Array in [[Vector3(2.85, 0.22, 0.4), "ffd166"], [Vector3(2.8, 0.22, 0.85), "7cc6b8"], [Vector3(2.83, 0.58, 0.6), "a9d6f5"]]:
 		_box(b[0], Vector3(0.36, 0.36, 0.36), _paint(b[1]), true).rotation.y = 0.2
-	_put(Toon.ball(0.26, _paint("ff8a5c")), Vector3(-2.75, 0.3, -0.45))
 
 
 ## One of her worn ankle socks where your bed was, crumpled up, still in the shape of her foot.
@@ -609,11 +677,16 @@ func _build_kitchen() -> void:
 		for y in 3:
 			_box(Vector3(-6.69, 1.1 + 0.27 * y, -1.95 + 0.31 * i), Vector3(0.012, 0.25, 0.29), _paint(["fffaf2", "a5ddc8"][(i + y) % 2]))
 	_box(Vector3(-4.9, 2.2, -2.17), Vector3(1.6, 0.03, 0.03), steel)
-	for i in 4:
+	for i in PANS:
+		# Each on its own hook, so that it swings when something hits it.
+		var hook := Node3D.new()
+		hook.position = pan_hook(i)
+		wings.kitchen.add_child(hook)
 		var pan := Toon.cylinder(0.13 + 0.02 * (i % 2), 0.04, _paint(["ff8a7a", "ffd166", "7cc6b8", "ff9eb5"][i]))
 		pan.rotation.x = PI / 2.0
-		_put(pan, Vector3(-5.5 + 0.4 * i, 1.78, -2.16))
-		_box(Vector3(-5.5 + 0.4 * i, 2.03, -2.16), Vector3(0.03, 0.26, 0.02), _paint("3a3d4e"))
+		_put(pan, Vector3(0, -0.42, 0.04), hook)
+		_box(Vector3(0, -0.17, 0.04), Vector3(0.03, 0.26, 0.02), _paint("3a3d4e"), false, hook)
+		pans.append(hook)
 	# The stove: rings that are stickers, knobs that only click.
 	_box(Vector3(-5.0, 0.45, -1.88), Vector3(1.0, 0.9, 0.62), white, true)
 	for x: float in [-5.24, -4.76]:
@@ -699,6 +772,8 @@ func _build_living() -> void:
 		_box(Vector3(s * 3.185, 0.5, -3.6), Vector3(0.02, 0.06, 2.6), gold)
 	var picture := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
 	picture.set_shader_parameter("picture", SCENES)
+	var filthy := picture.duplicate() as ShaderMaterial
+	filthy.set_shader_parameter("picture", FILTH)
 	for p: Array in PICTURES:
 		var node := Node3D.new()
 		node.position = p[0]
@@ -710,7 +785,9 @@ func _build_living() -> void:
 			for part: Rect2 in CHANGES:
 				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
 			continue
-		_put(Toon.mesh(_canvas(size, p[3]), picture), Vector3(0, 0, 0.016), node)
+		_put(Toon.mesh(_canvas(size, p[3]), picture if PICTURES.find(p) < FILTHY else filthy), Vector3(0, 0, 0.016), node)
+	_build_collection(filthy)
+	_build_tv()
 	# The table with the snack stands right below the biggest one.
 	_box(Vector3(0, 0.6, -4.3), Vector3(1.0, 0.06, 0.6), _paint("fff6ee"), true)
 	for x: float in [-0.42, 0.42]:
@@ -723,6 +800,197 @@ func _build_living() -> void:
 	_put(Toon.cylinder(0.03, 1.2, gold), Vector3(2.75, 0.62, -4.55))
 	_put(Toon.cylinder(0.24, 0.3, _paint("ffe9b8"), 0.14), Vector3(2.75, 1.3, -4.55))
 	_doll(Vector3(1.2, 0.05, -2.7), PI, "ffd166")
+
+
+## As fat as it is wide, on four thin legs, right in front of the sofa. She found it in a
+## cereal box, and it works.
+func _build_tv() -> void:
+	var shell := _paint("ff9f6b")
+	var dark := _paint("3a2d38")
+	_box(TV + Vector3(0, 0.62, 0), Vector3(1.24, 0.76, 0.46), shell, true)
+	_box(TV + Vector3(0, 0.62, -0.235), Vector3(1.16, 0.68, 0.02), dark)
+	_box(TV + Vector3(0, 0.62, 0.28), Vector3(0.8, 0.5, 0.14), shell)
+	for x: float in [-0.5, 0.5]:
+		for z: float in [-0.16, 0.16]:
+			_put(Toon.cylinder(0.03, 0.26, dark), TV + Vector3(x, 0.13, z))
+	for s: float in [-1.0, 1.0]:
+		var ear := Toon.cylinder(0.01, 0.3, _paint("c9d3e0"))
+		ear.rotation.z = -s * 0.5
+		_put(ear, TV + Vector3(s * 0.09, 1.12, 0.05))
+		_put(Toon.ball(0.025, _paint("c9d3e0")), TV + Vector3(s * 0.165, 1.25, 0.05))
+	_put(_blot(0.12, 0.1, dark), TV + Vector3(0, 1.0, 0.05))
+	for i in 5:
+		_box(TV + Vector3(-0.49, 0.36 + 0.045 * i, -0.25), Vector3(0.12, 0.015, 0.02), shell)
+	screen.shader = preload("res://shaders/doll_tv.gdshader")
+	screen.set_shader_parameter("shows", preload("res://props/tv_shows.png"))
+	_glass = Toon.mesh(_canvas(SCREEN, Rect2(0, 0, 1, 1)), screen)
+	_glass.position = TV + Vector3(0.12, 0.62, -0.25)
+	_glass.rotation.y = PI
+	_glass.set_meta("apart", true)
+	add_child(_glass)
+	caption.font_size = 40
+	caption.outline_size = 14
+	caption.pixel_size = 0.0011
+	caption.width = 660.0
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	caption.position = Vector3(0, -0.26, 0.006)
+	caption.modulate = Color("fff6c8")
+	_glass.add_child(caption)
+	# Your console, once you have one.
+	console_box = Item.console_box()
+	console_box.position = CONSOLE
+	add_child(console_box)
+	var plug := PackedVector3Array()
+	for i in 7:
+		var t := i / 6.0
+		plug.append(Vector3(-0.15 - 0.3 * t, -0.02 + 0.28 * t * t, 0.12 + 0.1 * sin(t * PI)))
+	console_box.add_child(Toon.mesh(Carry.tube(plug, 0.013), dark))
+	console_box.visible = false
+	computer_box = Item.tower()
+	computer_box.position = COMPUTER
+	add_child(computer_box)
+	computer_box.visible = false
+	# The knob, with a notch that shows where it stands.
+	knob.position = KNOB
+	add_child(knob)
+	var grip := Toon.cylinder(0.075, 0.07, _paint("f0c25a", 0.006))
+	grip.rotation.x = PI / 2.0
+	_put(grip, Vector3.ZERO, knob)
+	_box(Vector3(0, 0.035, -0.036), Vector3(0.018, 0.06, 0.01), dark, false, knob)
+
+
+## The lamps that the shader pretends to: a paper ball, a bare bulb over the table and a tube.
+func _build_lamps() -> void:
+	var shine := func(color: String) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(color)
+		return m
+	var cord := _paint("5a4a50")
+	_put(Toon.ball(0.2, shine.call("ffd9d2")), Vector3(0, 2.85, 0))
+	_put(Toon.cylinder(0.008, 0.2, cord), Vector3(0, 3.12, 0))
+	for y: float in [-0.12, 0.0, 0.12]:
+		_put(Toon.mesh(_ring(sqrt(0.043 - y * y), 0.004), _paint("e58aa6")), Vector3(0, 2.85 + y, 0))
+	_part = "kitchen"
+	_put(Toon.cylinder(0.26, 0.18, _paint("e0584a"), 0.07), Vector3(-4.7, 2.5, 0.9))
+	_put(Toon.ball(0.075, shine.call("fff0c0")), Vector3(-4.7, 2.4, 0.9))
+	_put(Toon.cylinder(0.008, 0.65, cord), Vector3(-4.7, 2.9, 0.9))
+	_part = "bathroom"
+	_box(Vector3(6.06, 2.35, -1.0), Vector3(0.05, 0.12, 0.95), _paint("c9d3e0"))
+	var tube := Toon.cylinder(0.03, 0.85, shine.call("dcfffb"))
+	tube.rotation.x = PI / 2.0
+	_put(tube, Vector3(6.01, 2.35, -1.0))
+	_part = ""
+	_put(Toon.ball(0.075, shine.call("ffe2a0")), Vector3(2.75, 1.2, -4.55))
+
+
+## Her toenails, pinned like butterflies in a box without a glass. The last place is free.
+func _build_collection(paper: Material) -> void:
+	var frame := Node3D.new()
+	frame.position = COLLECTION
+	frame.basis = Basis.looking_at(Vector3.BACK)
+	add_child(frame)
+	var size := Vector2(1.5, 1.0)
+	var wood := _paint("4a2f28")
+	_put(Toon.mesh(_canvas(size, Rect2(0, 0.5, 0.5, 0.5)), paper), Vector3(0, 0, 0.012), frame)
+	for s: float in [-1.0, 1.0]:
+		_box(Vector3(s * (size.x / 2.0 + 0.03), 0, 0.04), Vector3(0.07, size.y + 0.13, 0.14), wood, false, frame)
+		_box(Vector3(0, s * (size.y / 2.0 + 0.03), 0.04), Vector3(size.x, 0.07, 0.14), wood, false, frame)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 5
+	for i in 11:
+		var at := Vector3((i % 4 + 0.5) / 4.0 - 0.5, 0.5 - (i / 4 + 0.5) / 3.0 - 0.01, 0) * Vector3(size.x, size.y, 0)
+		var big := i in [0, 6]  # from her big toes
+		var nail := Toon.mesh(Item._crescent(), _paint(["e2cf9a", "d3b877", "c9b48c", "b9a05e"][luck.randi() % 4], 0.006))
+		nail.rotation = Vector3(PI / 2.0, 0, luck.randf_range(-0.5, 0.5))
+		nail.scale = Vector3.ONE * (0.38 if big else luck.randf_range(0.26, 0.36))
+		_put(nail, at + Vector3(0, 0, 0.045), frame)
+		var pin := Toon.cylinder(0.005, 0.07, _paint("c9d3e0"))
+		pin.rotation.x = PI / 2.0
+		var on := nail.basis * Vector3(0, 0, -0.2)
+		_put(pin, nail.position + on + Vector3(0, 0, 0.03), frame)
+		_put(Toon.ball(0.014, _paint(["e0405a", "3f7fc4", "ffd166"][i % 3])), nail.position + on + Vector3(0, 0, 0.065), frame)
+		# There is still something under them.
+		for n in 3:
+			_put(_blot(luck.randf_range(0.007, 0.014), 0.014, _paint("4b382c")), nail.position + nail.basis * Vector3(luck.randf_range(-0.2, 0.2), 0.02, luck.randf_range(-0.16, -0.08)), frame)
+
+
+## The print of a wet foot, as tall as you are, long ago. It has grown a fur since then.
+func _build_mould() -> void:
+	var wall := Node3D.new()
+	wall.position = MOULD
+	wall.rotation.y = PI / 2.0
+	wings.bathroom.add_child(wall)
+	var damp := _paint("93b3bb")
+	var rot := _paint("5d7355")
+	var black := _paint("2f3d33")
+	var fur := _paint("a9b98c")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 9
+	var patch := func(at: Vector2, half: Vector2, mat: Material, out: float) -> void:
+		var flat := _blot(half.x, 0.012, mat)
+		flat.rotation.x = PI / 2.0
+		flat.scale.z = half.y / half.x
+		_put(flat, Vector3(at.x, at.y, out), wall)
+	# Its sole, its heel and the five toes, in the order of growing.
+	var shape := [[Vector2(0.02, 0.38), Vector2(0.29, 0.22)], [Vector2(0.1, 0.0), Vector2(0.13, 0.42)], [Vector2(0.0, -0.52), Vector2(0.19, 0.21)],
+		[Vector2(-0.2, 0.74), Vector2(0.105, 0.125)], [Vector2(-0.02, 0.76), Vector2(0.066, 0.09)], [Vector2(0.11, 0.71), Vector2(0.058, 0.078)],
+		[Vector2(0.21, 0.63), Vector2(0.052, 0.068)], [Vector2(0.29, 0.53), Vector2(0.046, 0.058)]]
+	for s: Array in shape:
+		patch.call(s[0], s[1] + Vector2(0.09, 0.09), damp, 0.0)
+	for s: Array in shape:
+		patch.call(s[0], s[1], rot, 0.006)
+	for i in 70:
+		var s: Array = shape[mini(luck.randi() % 12, 7) if i % 2 else luck.randi() % 3]
+		var a := luck.randf() * TAU
+		var at: Vector2 = s[0] + Vector2(cos(a), sin(a)) * s[1] * sqrt(luck.randf())
+		var r := luck.randf_range(0.012, 0.045)
+		patch.call(at, Vector2(r, r * luck.randf_range(0.7, 1.2)), black if i % 3 else fur, 0.012)
+		if i % 3 == 0:
+			_put(Toon.ball(r * 0.45, fur), Vector3(at.x, at.y, 0.02), wall)
+	stuck_pad = Item.game_pad()
+	stuck_pad.position = MOULD + PAD_STUCK
+	stuck_pad.rotation = Vector3(0.5, 0.0, 0.35 - PI / 2.0)
+	wings.bathroom.add_child(stuck_pad)
+	# It has wept down the paper.
+	for i in 6:
+		var x := -0.16 + 0.07 * i
+		var long := luck.randf_range(0.15, 0.4)
+		_box(Vector3(x, -0.62 - long / 2.0, 0.002), Vector3(0.018, long, 0.006), damp, false, wall)
+
+
+## Thick, and with threads between the lumps. Hidden until she has a cold.
+func _build_coat() -> void:
+	var slime := ShaderMaterial.new()
+	slime.shader = preload("res://shaders/slime.gdshader")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 3
+	for spot: Array in COATED:
+		var blob := Node3D.new()
+		add_child(blob)
+		blob.position = spot[0]
+		blob.basis = Basis(Quaternion(Vector3.UP, spot[1]))
+		var big: float = spot[2]
+		for i in 20:
+			var a := luck.randf() * TAU
+			var far := 0.0 if i == 0 else sqrt(luck.randf())
+			var r := big * (0.6 if i == 0 else lerpf(0.42, 0.08, far) * luck.randf_range(0.7, 1.2))
+			var lump := _blot(r, r * 0.3, slime)
+			_put(lump, Vector3(cos(a), 0, sin(a)) * big * 1.05 * far, blob)
+		if absf((spot[1] as Vector3).y) < 0.5:
+			# On a wall it runs down.
+			var down := blob.basis.inverse() * Vector3.DOWN
+			for i in 4:
+				var from := blob.basis.inverse() * Vector3.UP.cross(spot[1]) * big * (i - 1.5) * 0.35
+				var long := big * luck.randf_range(0.7, 1.5)
+				var line := PackedVector3Array()
+				for n in 6:
+					line.append(from + down * long * n / 5.0)
+				_put(Toon.mesh(Carry.tube(line, 0.018), slime), Vector3.ZERO, blob)
+				_put(_blot(0.035, 0.05, slime), from + down * long, blob)
+		Toon.fuse(blob)
+		coat.append(blob)
 
 
 ## A flat picture facing +Z, showing `part` of the image.

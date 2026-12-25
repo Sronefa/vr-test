@@ -44,6 +44,8 @@ var games: Games
 var punishments: Punishments
 var tasting: Tasting
 var housing: Housing
+var filth: Filth
+var pastimes: Pastimes
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
 var finish: Finish  # when there is nothing left of you to keep
@@ -94,6 +96,8 @@ func _init(game: Node3D) -> void:
 	punishments = Punishments.new(self, game)
 	tasting = Tasting.new(self, game)
 	housing = Housing.new(self, game)
+	filth = Filth.new(self, game)
+	pastimes = Pastimes.new(self, game)
 
 
 ## She has you. `woke`: you passed out, and come to in her hand.
@@ -146,7 +150,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, owning, games, punishments, housing]:
+	for p: Owning in [tasting, owning, games, punishments, housing, filth]:
 		if what in p.acts():
 			return p
 	return null
@@ -163,6 +167,8 @@ func _exit_tree() -> void:
 	for p: Owning in [tasting, owning, games, punishments]:
 		p.clear()
 	housing.leave()
+	filth.leave()
+	pastimes.leave()
 	_f.body.foot_lay = [null, null]
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -307,7 +313,11 @@ func smell(pos: Vector3) -> Dictionary:
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "dollhouse" and _game.kitchen.dollhouse.no_bed:
 		var sock := Kitchen.DOLLHOUSE + Vector3(-2.45, 0.4, 0.8)
-		return {strength = lerpf(0.75, 0.0, clampf((pos.distance_to(sock) - 0.9) / 2.6, 0.0, 1.0)), from = sock}
+		var strong := lerpf(0.75, 0.0, clampf((pos.distance_to(sock) - 0.9) / 2.6, 0.0, 1.0))
+		var other := filth.smell(pos)
+		return other if other.strength > strong else {strength = strong, from = sock}
+	if place == "dollhouse":
+		return filth.smell(pos)
 	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
@@ -320,6 +330,8 @@ func smell(pos: Vector3) -> Dictionary:
 func tick(dt: float) -> void:
 	time += dt
 	housing.tick(dt)
+	filth.tick(dt)
+	pastimes.tick(dt)
 	if act == "":
 		_alone(dt)
 		return
@@ -454,6 +466,8 @@ func choose() -> String:
 		return Games.GAMES[randi() % Games.GAMES.size()]
 	if _since.tease >= TEASE_EVERY:
 		return "tease"
+	if filth.possible("housewarming") and randf() < 0.4:
+		return "housewarming"
 	var level: Dictionary = _p.needs.level
 	if _since.food >= FEED_EVERY and minf(level.food, level.water) < 35.0:
 		return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
@@ -477,6 +491,8 @@ func _possible(what: String) -> bool:
 func start(what: String) -> void:
 	if trip == null and place == "dollhouse":
 		housing.check_tape()
+		filth.inspect()
+		pastimes.caught()
 		if not hurry and what not in ["spit", "move"] and housing.out_of_reach():
 			# She calls you to the window first.
 			housing.pending = what
@@ -596,7 +612,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		visit.clear()
 		visit = null
 	_f.body.foot_lay = [null, null]
-	if where != place or was not in ["order", "gift", "slop", "simon", "fists", "spit", "move"]:
+	if where != place or was not in ["order", "gift", "slop", "simon", "fists", "spit", "move", "housewarming"]:
 		go_to(where)
 	_let_go()
 	if place in ["dollhouse", "jar", "attic"]:
@@ -618,6 +634,8 @@ func _leave() -> void:
 	alone_for = randf_range(ALONE.x, ALONE.y)
 	_gone = false
 	housing.close_doors()
+	filth.left()
+	pastimes.left()
 
 
 func _vanish() -> void:
@@ -635,6 +653,7 @@ func wake() -> void:
 		visit.clear()
 		visit = null
 	act = ""
+	filth.slept()
 	if place == "sock":
 		go_to("dollhouse")
 	_let_go()
