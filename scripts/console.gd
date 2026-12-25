@@ -1,7 +1,8 @@
 class_name Console
 extends RefCounted
 ## The game console you can find while she keeps you, and what happens when you lose. The
-## box lies in the attic with her insoles, and the controller is stuck in the mould.
+## box lies in the attic, and the controller is stuck in the mould. The computer is the hard
+## one: it is up there too, below a heap of her socks, and takes both arms to carry.
 
 enum { HIDDEN, FOUND, PLUGGED }
 const PULL := 2.6  # metres of pulling to get the controller out of the mould
@@ -10,12 +11,15 @@ const WON := 14.0  # points of mind
 const RECORD := 6.0
 const EYES := 5.0  # points of mind a second, while you look into the spiral
 const SPIRAL := Vector2(12.0, 5.0)  # seconds it lasts, when you did badly and when you nearly won
+const CRASH := 25.0  # seconds sooner that she is back, when it falls on bare boards
 const AWAY := 1.6  # seconds of looking elsewhere until it lets go of you
 
 var arcade := Arcade.new()
 var box: Item
 var pad: Item
 var tower: Item
+var _dug := false  # nothing lies on the computer any more
+var _fell := 0.0  # it is on its way down
 var desktop := Desktop.new()
 var lost := 0  # in a row
 var spiral := 0.0  # seconds it still turns
@@ -106,10 +110,12 @@ func _show() -> void:
 func tick(dt: float) -> void:
 	if _c.place == "attic":
 		_search()
+		_dig()
 	if _c.place != "dollhouse":
 		_stop()
 		return
 	_find_box()
+	_dig()
 	_find_pad(dt)
 	_wear(dt)
 	_play(dt)
@@ -117,7 +123,7 @@ func tick(dt: float) -> void:
 
 # --- Finding it -----------------------------------------------------------
 
-## The console, behind the insoles in the attic.
+## The console, in the corner of the attic where the air is.
 func _search() -> void:
 	if _house.console != HIDDEN:
 		return
@@ -135,7 +141,7 @@ func _search() -> void:
 func _keep(item: Item, kind: String) -> Item:
 	if not is_instance_valid(item):
 		return _game._add_item(kind, _p.global_position + _p.facing() * 0.7 + Vector3(0, 0.6, 0))
-	if item.holder == null and _house.room_at(item.global_position) in ["", "attic"]:
+	if item.holder == null and _house.room_at(item.global_position) == "":
 		item.linear_velocity = Vector3.ZERO
 		item.global_position = _spot(Vector3(0.0, 0.5, -3.4))
 	return item
@@ -160,23 +166,59 @@ func _find_box() -> void:
 			box = null
 			_house.console = PLUGGED
 			_show()
-	# The computer only turns up while her sock lies where your bed was.
+
+
+## The computer lies below the heap until nothing covers it. It is yours once you have it
+## downstairs: until then she puts it back when she finds you.
+func _dig() -> void:
+	if _house.computer == PLUGGED:
+		return
 	if _house.computer == HIDDEN:
-		if not _house.no_bed:
-			if is_instance_valid(tower):
-				_gone(tower)
-				tower = null
-		elif not is_instance_valid(tower):
-			tower = _game._add_item("computer", _spot(Dollhouse.COMPUTER_HIDDEN))
-		elif tower.holder != null:
+		if not is_instance_valid(tower):
+			tower = _game._add_item("computer", _spot(Loft.BURIED))
+			tower.collision_layer = 0
+			tower.freeze = true
+			_dug = false
+			_fell = 0.0
+		elif not _dug:
+			tower.global_position = _spot(Loft.BURIED)
+			if _house.loft.uncovered(Loft.BURIED):
+				_dug = true
+				tower.collision_layer = Layers.ITEM
+				tower.freeze = false
+				_game.sfx.play("joint", tower.global_position, 0.0, 0.8)
+				_game.hint("Something hums below the socks: a computer!\nIt takes both arms, so push it down the hatch.", 6.0)
+		elif _house.room_at(tower.global_position) not in ["attic", ""]:
 			_house.computer = FOUND
-			_game.hint("A tiny computer was stuck in her sock.\nIt has a cable for a television.", 5.0)
-	elif _house.computer == FOUND:
+			_fell = 1.0 if tower.holder == null else 0.0
+	else:
 		tower = _keep(tower, "computer")
+		_land()
 		if _plugs_in(tower, Dollhouse.COMPUTER):
 			tower = null
 			_house.computer = PLUGGED
 			_show()
+
+
+## It came down the hatch. On bare boards she hears it, on a sock she doesn't.
+func _land() -> void:
+	if _fell <= 0.0 or tower.global_position.y - _house.position.y > 0.6:
+		return
+	_fell = 0.0
+	if _house.loft.soft_at(tower.global_position - _house.position):
+		_game.sfx.play("cloth", tower.global_position, 2.0, 0.6)
+		_game.hint("The sock caught it. She heard nothing.\nNow bring it to the television.", 5.0)
+		return
+	_game.sfx.play("thud", tower.global_position, 6.0, 1.2)
+	_c.alone_for = minf(_c.alone_for, maxf(_c.time + 12.0, _c.alone_for - CRASH))
+	_game.hint("CRASH. She heard that.\nQuick, bring it to the television!", 5.0)
+
+
+## She has you again: whatever you dug up goes back below the heap.
+func bury() -> void:
+	if _house.computer == HIDDEN:
+		_gone(tower)
+		tower = null
 
 
 ## Hold on to it and pull. The mould is right in your face meanwhile.

@@ -48,8 +48,7 @@ const SCREEN := Vector2(0.76, 0.57)
 const KNOB := Vector3(-2.53, 0.62, -3.0)
 const CONSOLE := Vector3(-1.08, 0.1, -2.72)  # on the floor beside it
 const COMPUTER := Vector3(-2.93, 0.26, -2.68)  # on its other side
-const COMPUTER_HIDDEN := Vector3(-1.78, 0.32, -0.42)  # next to the toes of her sock
-const CONSOLE_HIDDEN := Vector3(-1.75, ATTIC + 0.12, 1.12)  # behind her insoles
+const CONSOLE_HIDDEN := Vector3(2.9, ATTIC + 0.12, 0.85)  # past the hatch, where you can breathe
 const PAD_STUCK := Vector3(0.05, 0.02, 0.0)  # from the middle of the mould
 const PANS := 4
 const BALL := Vector3(-2.75, 0.3, -0.45)
@@ -69,6 +68,7 @@ var taped := {"kitchen": false, "bathroom": false, "living": false}
 var peeled: Array[String] = []  # doors you opened yourself since she last looked
 var bars := Node3D.new()  # in the window of the bedroom
 var roof := Node3D.new()  # off while she puts you into the attic
+var loft := Loft.new()  # the heap, the honey and the hatch up there
 var puddle := Node3D.new()  # what she left in the tub
 var bed := Node3D.new()
 var sock := Node3D.new()  # what you get instead of it when she is in a mood
@@ -142,6 +142,7 @@ func _ready() -> void:
 	for d: String in DOORS:
 		Toon.fuse(_tapes[d])
 		Toon.fuse(_leaves[d])
+	add_child(loft)
 	settle()
 	process_priority = 100  # after everything that moves the house
 
@@ -290,6 +291,7 @@ func wall_in(c: Captivity) -> void:
 func wall_in_attic(c: Captivity) -> void:
 	for s in _attic_solid:
 		c._wall(position + s[0], s[1])
+	loft.wall_in(c)
 
 
 ## Hold on to the tape and pull. True on the tick it comes off.
@@ -437,7 +439,12 @@ func _build_shell() -> void:
 		var area: Rect2 = ROOMS[r]
 		var mid := area.get_center()
 		_part = r if wings.has(r) else ""
-		_box(Vector3(mid.x, 3.25, mid.y), Vector3(area.size.x + 0.2, 0.1, area.size.y + 0.2), trim)
+		var whole := area.grow(0.1)
+		var boards: Array[Rect2] = [whole]
+		if whole.encloses(Loft.HATCH):
+			boards = Loft.around_hatch(whole)
+		for b in boards:
+			_box(Vector3(b.get_center().x, 3.25, b.get_center().y), Vector3(b.size.x, 0.1, b.size.y), trim)
 	_part = ""
 	for z: float in [-2.15, 2.15]:
 		for x: float in [-3.15, 3.15]:
@@ -1012,9 +1019,12 @@ func _build_attic() -> void:
 	var tiles := _paint("b8506a")
 	var pink := _paint("ffc2d1")
 	add_child(roof)
-	_box(Vector3(0, ATTIC - 0.04, 0), Vector3(6.4, 0.07, 4.5), board)
-	for i in 7:
-		_box(Vector3(-2.7 + 0.9 * i, ATTIC, 0), Vector3(0.025, 0.006, 4.4), _paint("120d10"))
+	for part in Loft.around_hatch(Rect2(-3.2, -2.25, 6.4, 4.5)):
+		_box(Vector3(part.get_center().x, ATTIC - 0.04, part.get_center().y), Vector3(part.size.x, 0.07, part.size.y), board)
+		for i in 7:
+			var x := -2.7 + 0.9 * i
+			if x > part.position.x and x < part.end.x:
+				_box(Vector3(x, ATTIC, part.get_center().y), Vector3(0.025, 0.006, part.size.y), _paint("120d10"))
 	var knee := EAVES - 3.3
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(0, 3.3 + knee / 2.0, s * 2.27), Vector3(6.6, knee, 0.05), pink)
@@ -1044,8 +1054,8 @@ func _build_attic() -> void:
 	var hole := Toon.cylinder(0.09, 0.02, glow)
 	hole.rotation.z = PI / 2.0
 	_put(hole, Vector3(3.2, 4.75, 0.1))
-	# Two insoles, rolled up because they are longer than the house is wide.
-	for roll: Array in [[Vector3(-2.35, ATTIC + 0.52, 0.1), 0.5], [Vector3(-1.35, ATTIC + 0.38, -0.55), 0.36]]:
+	# An insole, rolled up because it is longer than the house is wide.
+	for roll: Array in [[Vector3(-2.35, ATTIC + 0.52, 0.1), 0.5]]:
 		var node := Node3D.new()
 		node.position = roll[0]
 		add_child(node)
@@ -1066,7 +1076,6 @@ func _build_attic() -> void:
 	_box(Vector3(2.3, ATTIC + 0.51, -0.95), Vector3(0.84, 0.04, 0.12), _paint("6a5342"), false)
 	_doll(Vector3(1.4, ATTIC, -1.05), 0.5, "4a4458")
 	_attic_solid = [
-		[Vector3(0, ATTIC - 0.15, 0), Vector3(6.8, 0.3, 4.8)],
 		[Vector3(0, ATTIC + 1.3, 1.45), Vector3(6.8, 2.6, 0.2)], [Vector3(0, ATTIC + 1.3, -1.45), Vector3(6.8, 2.6, 0.2)],
 		[Vector3(3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)], [Vector3(-3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)],
 		[Vector3(-2.35, ATTIC + 0.5, 0.1), Vector3(0.9, 1.0, 2.5)], [Vector3(2.3, ATTIC + 0.25, -0.95), Vector3(0.8, 0.5, 0.6)],

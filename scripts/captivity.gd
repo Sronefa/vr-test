@@ -28,6 +28,9 @@ const WARNING := {
 	"shoe": ["You like small spaces, don't you?", "You sleep in my boot from now on."],
 }
 const ALONE := Vector2(35.0, 70.0)  # seconds between visits
+const FOUND_ACTS := ["squeeze", "taste", "smear", "snot", "wipe", "crush"]
+const QUIET := ["It got so quiet up there. Did my socks knock you out?", "Passed out in my dirty laundry. Pathetic. And adorable."]
+const UP_THERE := ["The roof comes off, silly. Did you forget? No more hatch for you.", "Digging in my socks? Out you come. The hatch stays shut now."]
 const EVENING := 0.8  # share of the day after which you sleep in her sock
 const PRY := 14.0  # metres of pulling to break the loose spot
 const EXIT := Vector3(24.5, 0, 39.0)  # in the hallway, layout units: where she goes when she leaves you
@@ -63,12 +66,15 @@ var time := 0.0  # in this act, or alone
 var alone_for := 50.0
 var loose := 0.0  # 0 to 1, how far the way out has come
 var free := false  # out of there: the round goes on
+var quiet := false  # you passed out in the attic, and she noticed
 var washed: Array[Vector4] = []  # clean patches on her sole: world position and size
 var spots: Array[Dictionary] = []
 
 var _game: Node3D
 var _p: Player
 var _f: Friend
+var _loft: Loft
+var _other_loose := 0.0  # of the floor you are not on
 var _walls: Array[StaticBody3D] = []
 var _jar: Node3D
 var _weak: MeshInstance3D
@@ -93,6 +99,7 @@ func _init(game: Node3D) -> void:
 	_game = game
 	_p = game.player
 	_f = game.friend
+	_loft = game.kitchen.dollhouse.loft
 	owning = Owning.new(self, game)
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
@@ -189,7 +196,7 @@ func go_to(where: String) -> void:
 		"jar":
 			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
 		"attic":
-			_p.put(Kitchen.DOLLHOUSE + Vector3(0, Dollhouse.ATTIC + 0.05, 0.2), PI)
+			_p.put(Kitchen.DOLLHOUSE + Visit.LANDING + Vector3(0, Dollhouse.ATTIC + 0.05, 0), PI)
 		_:
 			# The sock and the boot lie where they are, with the opening tied shut.
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
@@ -217,11 +224,11 @@ func _wall_in(where: String) -> void:
 			"boot": "The boot is laced shut.", "attic": "A board under the roof is loose.\nThere is some air at the knot hole."}[where] + "\nGrab it and pull while she is gone.", 6.0)
 	match where:
 		"dollhouse":
-			_game.kitchen.dollhouse.wall_in(self)
-			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
+			_both_floors()
+			_loft.bolt(_loft.shut_for > 0)
 		"attic":
-			_game.kitchen.dollhouse.wall_in_attic(self)
-			_weak_spot(Kitchen.DOLLHOUSE + Vector3(-1.5, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
+			_both_floors()
+			_loft.bolt(true)
 		"jar":
 			_room(Kitchen.DOLLHOUSE, Vector2(1.35, 1.35), 4.0)
 			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.0, 1.6, 1.3), Vector3(0.12, 0.35, 0.05), Color("e58aa6"))
@@ -232,6 +239,59 @@ func _wall_in(where: String) -> void:
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
 			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K))
 			_weak_spot(line[0] * Vector3(1, 0, 1) + Vector3(0, 0.7, 0) + way * 0.9, Vector3(0.1, 0.4, 0.12), Color("e0405a"))
+
+
+## The hatch may be open, so you can bump into both of them.
+func _both_floors() -> void:
+	_game.kitchen.dollhouse.wall_in(self)
+	_game.kitchen.dollhouse.wall_in_attic(self)
+	_loose_part()
+
+
+func _loose_part() -> void:
+	if place == "attic":
+		_weak_spot(Kitchen.DOLLHOUSE + Vector3(-0.2, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
+	else:
+		_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
+
+
+## Up or down the rope by yourself.
+func _change_floor() -> void:
+	if act != "" or place not in ["dollhouse", "attic"] or _loft.bolted:
+		return
+	var up: bool = _game.kitchen.dollhouse.room_at(_p.global_position) == "attic"
+	if up == (place == "attic"):
+		return
+	place = "attic" if up else "dollhouse"
+	var before := loose
+	loose = _other_loose
+	_other_loose = before
+	_weak.queue_free()
+	_loose_part()
+
+
+## You lie up there and don't move. She lifts the roof off, and you come to in her hand.
+func found_out() -> void:
+	if not hurry:
+		_f.away = false
+		_f.visible = true
+		_game.stage_at_window()
+	quiet = true
+	_p.active = true
+	start(FOUND_ACTS.filter(func(a: String) -> bool: return _possible(a)).pick_random())
+
+
+## You went up by yourself, and she sees it.
+func _caught_up_there() -> void:
+	if place != "attic":
+		_loft.shut_for = maxi(0, _loft.shut_for - 1)
+		return
+	if _loft.bolted:
+		return
+	_loft.settle()
+	pastimes.console.bury()
+	_loft.shut_for = 1
+	anger = minf(1.0, anger + 0.2)
 
 
 func _room(centre: Vector3, half: Vector2, height: float) -> void:
@@ -310,7 +370,9 @@ func smell(pos: Vector3) -> Dictionary:
 	if place == "attic":
 		# Her insoles lie at one end. At the other there is a hole to breathe through.
 		var far := clampf((pos.x - Kitchen.DOLLHOUSE.x + 1.5) / 4.2, 0.0, 1.0)
-		return {strength = lerpf(minf(1.0, _reek + 0.3), 0.1, far), from = Kitchen.DOLLHOUSE + Vector3(-2.3, Dollhouse.ATTIC, 0)}
+		var insole := {strength = lerpf(minf(1.0, _reek + 0.3), 0.1, far), from = Kitchen.DOLLHOUSE + Vector3(-2.3, Dollhouse.ATTIC, 0)}
+		var heap := _loft.smell(pos)
+		return heap if heap.strength > insole.strength else insole
 	if trip != null and trip.at_her_feet():
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "dollhouse" and _game.kitchen.dollhouse.no_bed:
@@ -319,7 +381,9 @@ func smell(pos: Vector3) -> Dictionary:
 		var other := filth.smell(pos)
 		return other if other.strength > strong else {strength = strong, from = sock}
 	if place == "dollhouse":
-		return filth.smell(pos)
+		var here := filth.smell(pos)
+		var fallen := _loft.smell(pos)
+		return fallen if fallen.strength > here.strength else here
 	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
@@ -334,6 +398,8 @@ func tick(dt: float) -> void:
 	housing.tick(dt)
 	filth.tick(dt)
 	pastimes.tick(dt)
+	_change_floor()
+	_loft.tick(self, _game, dt)
 	if act == "":
 		_alone(dt)
 		return
@@ -491,6 +557,13 @@ func _possible(what: String) -> bool:
 
 
 func start(what: String) -> void:
+	var up_there: bool = trip == null and place == "attic" and not _loft.bolted
+	if trip == null:
+		_caught_up_there()
+	if up_there:
+		housing.check_tape()
+		filth.inspect()
+		pastimes.caught()
 	if trip == null and place == "dollhouse":
 		housing.check_tape()
 		filth.inspect()
@@ -506,7 +579,7 @@ func start(what: String) -> void:
 	_since.tease = 0 if what == "tease" else _since.tease + 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
-	_f.say(lines_for(what).pick_random(), 4.0)
+	_f.say((QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random(), 4.0)
 	if trip != null:
 		begin_act(what)  # she has you in her hand already
 	elif hurry:
@@ -647,6 +720,9 @@ func _leave() -> void:
 	alone_for = randf_range(ALONE.x, ALONE.y) * peace
 	peace = 1.0
 	_gone = false
+	quiet = false
+	if place in ["dollhouse", "attic"]:
+		_loft.bolt(place == "attic" or _loft.shut_for > 0)
 	housing.close_doors()
 	filth.left()
 	pastimes.left()

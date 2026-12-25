@@ -8,7 +8,7 @@ const LIST := ["fetch", "spit", "attic", "move"]
 const SAY := {
 	"fetch": ["Out of there. To your window. Now.", "Hiding? I can see all your rooms, you know. Window!"],
 	"spit": ["You're filthy. Get into your bathroom.", "Bath time~ Bathroom. Go on."],
-	"attic": ["Up into the attic. In the dark. With my old insoles.", "Bad dolls go in the attic."],
+	"attic": ["Up into the attic. In the dark. With my dirty socks.", "Bad dolls go in the attic."],
 }
 const MOVING := {
 	"kitchen": ["Back to the kitchen with you. I want you near while I cook."],

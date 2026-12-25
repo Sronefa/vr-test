@@ -69,6 +69,9 @@ func _run() -> void:
 	if part in ["all", "console"]:
 		_games()
 		await _console()
+	if part in ["all", "attic"]:
+		await _attic()
+		await _fainting()
 	Captivity.hurry = false
 	if part in ["all", "filth"]:
 		await _housewarming()
@@ -318,6 +321,228 @@ func _games() -> void:
 
 
 ## Finding the console and the controller, plugging them in, playing and losing.
+## Up the rope, through the honey, into the socks, and back with the computer.
+func _attic() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var loft := h.loft
+	var d := h.position
+	var con := c.pastimes.console
+	pl.flat = false
+	# The rope.
+	pl.global_position = d + Vector3(1.75, 0.05, 0.4)
+	var arm := pl.hands[0]
+	var other := pl.hands[1]
+	for i in 72 * 40:
+		var turn := i % 72
+		var one := pl.hands[(i / 72) % 2]
+		var two := pl.hands[1 - (i / 72) % 2]
+		if turn == 0:
+			one.global_position = d + Loft.ROPE + Vector3(0, pl.head().y - d.y + 0.35, 0)
+			one.forced_grip = true
+		elif turn == 14:
+			two.forced_grip = false
+		elif turn > 14:
+			one.position.y -= 0.9 / 58.0
+		pl.health.stamina = 100.0
+		await physics_frame
+		if c.place == "attic" and pl.is_on_floor():
+			break
+	arm.forced_grip = false
+	other.forced_grip = false
+	await wait(0.3)
+	check(c.place == "attic" and pl.is_on_floor() and h.room_at(pl.global_position) == "attic", "you climb up through the hatch (%s)" % (pl.global_position - d))
+	# And down again: no edge pulls you back up.
+	pl.global_position = d + Vector3(1.9, Dollhouse.ATTIC + 0.05, 0.75)
+	await wait(0.1)
+	arm.global_position = d + Loft.ROPE + Vector3(0, Dollhouse.ATTIC + 1.2, 0)
+	arm.forced_grip = true
+	await wait(0.1)
+	check(arm.climbing != null, "you can reach the rope from the boards")
+	for i in 100:
+		arm.global_position.z += 0.008
+		await physics_frame
+	for i in 72:
+		arm.position.y += 0.022
+		await physics_frame
+	check(pl.global_position.y < d.y + Dollhouse.ATTIC - 0.6, "and go down on it (%.1f)" % (pl.global_position.y - d.y))
+	arm.forced_grip = false
+	await wait(1.5)
+	check(c.place == "dollhouse" and pl.is_on_floor(), "down in your bedroom (%s, %s)" % [c.place, pl.global_position - d])
+	pl.health = BodyHealth.new()
+	pl._set_prone(false, Vector3.FORWARD)
+	# The air.
+	var at := func(p: Vector3) -> Vector3: return d + p + Vector3(0, Dollhouse.ATTIC + 0.05, 0)
+	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
+	await wait(0.2)
+	c._reek = 0.4
+	check(c.smell(at.call(Vector3(-0.9, 1, 0.3))).strength > 0.9, "the heap is as bad as it gets")
+	check(c.smell(at.call(Vector3(2.9, 1, 0.2))).strength < Mind.SAFE, "by the knot hole you can breathe")
+	check(h.room_at(con.box.global_position) == "attic" and con.tower.collision_layer == 0, "the console lies open, the computer doesn't")
+	# The honey.
+	var free := []
+	for x in 40:
+		for z in 26:
+			if loft._puddle(Vector2(-1.0 + 0.05 * x, -1.3 + 0.1 * z)) < 0:
+				free.append(Vector2(-1.0 + 0.05 * x, -1.3 + 0.1 * z))
+	var reached := [Vector2(0.95, -0.7)]
+	for spot: Vector2 in reached:
+		for n: Vector2 in free:
+			if n not in reached and n.distance_to(spot) < 0.08 + 0.03:
+				reached.append(n)
+	check(reached.any(func(v: Vector2) -> bool: return v.x < -0.9), "there is a dry way between the puddles")
+	pl.global_position = at.call(Vector3(0.45, 0, 0.5))
+	await wait(0.3)
+	check(pl.mire == 1.0 and pl.stuck == 0.0, "honey makes every step hard")
+	await wait(Loft.SINK + 0.3)
+	check(pl.stuck > 0.0, "and holds whoever stays in it")
+	for i in 72 * 12:
+		arm.position.x = 0.35 * sin(i * 0.25)
+		await physics_frame
+		if pl.stuck <= 0.0:
+			break
+	check(pl.stuck <= 0.0, "until you tear loose")
+	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
+	await wait(Loft.WIPED + 0.3)
+	check(pl.mire == 0.0 and pl.stuck == 0.0, "it wears off")
+	# The heap.
+	pl.global_position = at.call(Vector3(-0.35, 0, 0.35))
+	pl.mind.level = 100.0
+	var dragged := 0
+	for go in 12:
+		if con._dug:
+			break
+		# The one that lies on the computer, the top ones first.
+		var best := -1
+		for i in loft.socks.size():
+			var s := loft.socks[i]
+			if not s.below and not s.soaked and Vector2(s.pos.x - Loft.BURIED.x, s.pos.z - Loft.BURIED.z).length() < s.r + Loft.COVER:
+				best = i
+		if best < 0:
+			break
+		var s := loft.socks[best]
+		pl.global_position = at.call(Vector3(-0.35, 0, 0.35))
+		pl.stuck = 0.0
+		pl.health.stamina = 100.0
+		arm.global_position = d + s.pos + Vector3(s.r * 0.5, s.r * 0.7, 0)
+		arm.forced_grip = true
+		await wait(0.05)
+		if s.hand != 0:
+			arm.forced_grip = false
+			await wait(0.1)
+			continue
+		dragged += 1
+		for i in 130:
+			pl.global_position = at.call(Vector3(-0.35 + 1.1 * i / 130.0, 0, 0.35 - 0.4 * i / 130.0))
+			pl.stuck = 0.0
+			await physics_frame
+		arm.forced_grip = false
+		await wait(0.1)
+		var off := s.pos as Vector3
+		if absf(off.x) > 3.3 or absf(off.z) > 1.4:
+			check(false, "a sock stays in the attic (%s)" % off)
+	check(con._dug and dragged >= 4, "you dig out the computer (%d socks)" % dragged)
+	check(pl.mind.level < 90.0, "and pay for it (%.0f)" % pl.mind.level)
+	check(loft.socks.any(func(s: Dictionary) -> bool: return s.soaked), "a sock in the honey sticks")
+	for s in loft.socks:
+		if s.soaked:
+			check(not loft.honey_at(s.pos), "and you can walk over it")
+			break
+	# Both arms, and a sock below the hatch.
+	pl.global_position = at.call(Vector3(-0.6, 0, 0.6))
+	var tower := con.tower
+	tower.grab(arm)
+	arm.item = tower
+	check(not tower.lifted(), "one arm is not enough")
+	tower.grab(other)
+	other.item = tower
+	check(tower.lifted() and pl.hauling(), "two are")
+	arm.forced_grip = true
+	other.forced_grip = true
+	arm.gripping = true
+	other.gripping = true
+	var last := loft.socks[4]
+	last.soaked = false
+	last.pos = Vector3(1.9, Dollhouse.ATTIC, 0.1)
+	loft._drop(last, game)
+	await wait(1.2)
+	check(last.below and last.pos.y < 0.1, "a sock falls down the hatch")
+	c.alone_for = c.time + 200.0
+	var due := c.alone_for
+	arm.forced_grip = false
+	other.forced_grip = false
+	await wait(0.05)
+	tower.global_position = at.call(Vector3(1.9, 0.3, 0.1))
+	tower.linear_velocity = Vector3.ZERO
+	await wait(1.6)
+	check(h.computer == Console.FOUND and h.room_at(tower.global_position) == "bedroom", "the computer falls down the hatch (%s)" % (tower.global_position - d))
+	check(c.alone_for == due, "and the sock catches it")
+	con._fell = 1.0
+	last.below = false
+	await wait(0.1)
+	check(c.alone_for < due, "without one she hears it")
+	pl.global_position = d + Vector3(-1.5, 0.05, -3.6)
+	await wait(0.2)
+	tower.global_position = d + Dollhouse.COMPUTER + Vector3(0.3, 0.2, -0.3)
+	await wait(0.2)
+	check(h.computer == Console.PLUGGED and h.computer_box.visible, "by the television it is plugged in")
+	# She finds you up there.
+	h.computer = Console.HIDDEN
+	c.anger = 0.1
+	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
+	await wait(0.2)
+	loft.socks[0].pos.x = 1.0
+	game.clock = 0.0
+	c.start("order")
+	check(c.anger > 0.2 and loft.shut_for == 1 and loft.socks[0].pos.x < -1.0, "she catches you up there and piles the socks again")
+	c._finish(0.0, 0.0)
+	check(c.place == "dollhouse" and loft.bolted, "the hatch stays shut (%s)" % c.place)
+	c.start("order")
+	c._finish(0.0, 0.0)
+	check(not loft.bolted, "until her next visit")
+	c.go_to("attic")
+	await wait(0.3)
+	check(loft.bolted and c.place == "attic", "and when she puts you up there herself")
+	pl.global_position = at.call(Vector3(1.9, 0, 0.1))
+	await wait(0.4)
+	check(h.room_at(pl.global_position) == "attic", "the lid holds you (%s, %s)" % [pl.global_position - d, h.position - d])
+	pl.flat = true
+
+
+## Passing out from the smell up there: the roof comes off, and she has you.
+func _fainting() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	Captivity.hurry = false
+	c._vanish()
+	var day: int = game.day
+	pl.global_position = h.position + Vector3(-0.5, Dollhouse.ATTIC + 0.05, 0.3)
+	await wait(0.3)
+	pl.mind.level = 0.5
+	var t := 0.0
+	while game.phase != game.Phase.ENDING and t < 40.0:
+		await physics_frame
+		t += 1.0 / 72
+	check(game.phase == game.Phase.ENDING and t < 25.0, "with your mind gone you soon pass out up there (%.0f s)" % t)
+	t = 0.0
+	while not (pl.held and not h.roof.visible) and t < 12.0:
+		await physics_frame
+		t += 1.0 / 72
+	check(pl.held and not h.roof.visible and c.visit != null, "she lifts the roof off and takes you (%.0f s)" % t)
+	check(game.day == day and not game.friend.away, "right away, not the next morning")
+	await wait(4.0)
+	check(pl.fx.blackout < 0.05 and h.roof.visible == false or pl.global_position.y > h.position.y + 5.0, "you come to in her hand")
+	t = 0.0
+	while c.act != "" and t < 120.0 and not pl.health.dead:
+		await physics_frame
+		t += 1.0 / 72
+	check(pl.health.dead or c.act == "" and c.place != "hand", "and it ends like her other visits (%s, %.0f s)" % [c.place, t])
+	check(h.loft.bolted, "the hatch is shut")
+	Captivity.hurry = true
+
+
 func _console() -> void:
 	var c := await capture()
 	var pl: Player = game.player
@@ -381,14 +606,9 @@ func _console() -> void:
 	check(con.spiral <= 0.0 and pl.mind.level > left - 1.0, "looking away sets you free")
 	# The computer.
 	pl.flat = true
-	h.take_bed(true)
-	await wait(0.6)
-	check(is_instance_valid(con.tower) and h.room_at(con.tower.global_position) == "bedroom", "a computer is stuck in her sock")
-	var spare := pl.hands[1]
-	con.tower.holder = spare
+	h.computer = Console.FOUND
 	await wait(0.1)
-	con.tower.holder = null
-	check(h.computer == Console.FOUND, "you can take that too")
+	check(is_instance_valid(con.tower), "you have the computer")
 	con.tower.global_position = d + Dollhouse.COMPUTER + Vector3(0.3, 0.2, -0.3)
 	await wait(0.2)
 	check(h.computer == Console.PLUGGED and con.channels() == [6, 7], "both are plugged in")
@@ -431,7 +651,6 @@ func _console() -> void:
 		for line: String in Desktop.ANSWERS[i][1].split("\n"):
 			if ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > 182.0:
 				check(false, "'%s' fits on the screen" % line)
-	h.take_bed(false)
 	con.arcade.now = Arcade.Game.WAKE
 	con.arcade.score = 3
 	pl.mind.level = 40.0
