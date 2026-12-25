@@ -40,6 +40,8 @@ func go_on(act: String) -> void:
 	_end_act()
 	what = act
 	steps.append(["say", _c.lines_for(act).pick_random()])
+	if what in BOXES:
+		steps.append(["walk", _game.window_pose().at, 0.0])
 	_set_out()
 
 

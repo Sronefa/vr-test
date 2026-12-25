@@ -27,6 +27,7 @@ const ORDERS := {"up": "hands up", "head": "touch your head", "eyes": "cover you
 
 var round_ := 0
 var missed := 0
+var owed := ""  # set this and losing costs you that
 var streak := 0  # games won in a row
 var called := ""  # the square, the light or the order of this round
 var forbidden := false  # a changed rule: anywhere but there
@@ -139,7 +140,7 @@ func _end(won: bool) -> void:
 	else:
 		streak = 0
 		_f.say(LOST[randi() % LOST.size()], 4.0)
-		var price: String = FORFEITS.pick_random()
+		var price: String = FORFEITS.pick_random() if owed == "" else owed
 		if _c.visit != null and not Captivity.hurry:
 			_c.forfeit = price
 			_c._finish(-0.45, 0.1)

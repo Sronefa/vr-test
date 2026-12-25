@@ -86,6 +86,8 @@ func _check_visit(what: String) -> void:
 	var sunk := 0.0
 	var t := 0.0
 	var held := 0.0
+	# One loser goes into a box and the other under her foot. PRICE picks something else.
+	c.games.owed = OS.get_environment("PRICE") if OS.has_environment("PRICE") else ("ice" if what == "redlight" else "crush")
 	var short := 0.0
 	var price := ""
 	while t < 260.0 and c.act != "" and not pl.health.dead:
