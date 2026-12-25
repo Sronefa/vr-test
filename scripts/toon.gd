@@ -6,10 +6,13 @@ const SHADER := preload("res://shaders/toon.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 
 const ROOM := preload("res://shaders/room.gdshader")
-enum Kind { PAINT, WOOD, TILES, METAL, CLOTH, PAPER }
+enum Kind { PAINT, WOOD, TILES, METAL, CLOTH, PAPER, PICTURE }
+const PROPS := "res://props/props.glb"
+const PROPS_COLORS := preload("res://props/props_colors.png")
 
 static var _cache := {}
 static var _noise: ImageTexture
+static var _props := {}
 
 
 static func mat(color: Color, outline := 0.0, stripe := Color.WHITE, stripe_size := 0.0) -> ShaderMaterial:
@@ -53,6 +56,19 @@ static func room(kind: Kind, color: Color, second := Color.WHITE, size := 0.0) -
 	m.set_shader_parameter("noise", _noise)
 	_cache[key] = m
 	return m
+
+
+## A modelled object from props/props.glb, in layout units, standing on its origin. They
+## share one picture and one material, so all of them together cost a single draw.
+static func prop(name: String) -> MeshInstance3D:
+	if _props.is_empty():
+		var file := (load(PROPS) as PackedScene).instantiate()
+		for m: MeshInstance3D in file.find_children("*", "MeshInstance3D", true, false):
+			_props[String(m.name)] = m.mesh
+		file.free()
+	var m := room(Kind.PICTURE, Color.WHITE)
+	m.set_shader_parameter("picture", PROPS_COLORS)
+	return mesh(_props[name], m)
 
 
 ## A box with narrow slanted edges, which catch the light.

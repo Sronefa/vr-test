@@ -329,7 +329,8 @@ func _build_grid() -> void:
 					break
 
 
-## A solid box standing on `base` (centre of its underside), in metres.
+## A solid box standing on `base` (centre of its underside), in metres. Without a
+## material you can't see it: something else gives it its looks.
 func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
@@ -340,7 +341,8 @@ func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -
 	b.size = size
 	shape.shape = b
 	body.add_child(shape)
-	body.add_child(Toon.bevel(size, mat, 0.1 * K))
+	if mat != null:
+		body.add_child(Toon.bevel(size, mat, 0.1 * K))
 	add_child(body)
 	return body
 

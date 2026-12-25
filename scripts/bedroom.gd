@@ -274,15 +274,7 @@ func _bed_frame(k: Kitchen) -> void:
 		k.deco(Toon.bevel(Vector3(0.5, 6, 13), hang), Vector3(x, 7.2, 71.6))
 	k.climb(Vector3(-30, 2.0, 51.3) * s, Vector3(20 * s, (Bed.TOP - 1.45) * s, 0.24 * s), hang, top + 0.5 * s, Vector3(0, 0, 1.7))
 	# An old plush rabbit has been kicked into the corner of the bed.
-	var fur := _cloth(Color("f7e3d0"))
-	k.deco(Toon.ball(1.5, fur), Vector3(-42.4, 11.3, 88.6))
-	k.deco(Toon.ball(1.1, fur), Vector3(-42.4, 13.4, 88.4))
-	for side: float in [-0.5, 0.5]:
-		var ear := Toon.ball(1.0, fur)
-		ear.scale = Vector3(0.32, 1.5, 0.25)
-		k.deco(ear, Vector3(-42.4 + side, 15.2, 88.5))
-		k.deco(Toon.ball(0.16, _paint(Color("2b1a30"))), Vector3(-42.4 + side * 0.8, 13.6, 87.4))
-	k.deco(Toon.ball(0.18, _paint(Color("e0405a"))), Vector3(-42.4, 13.2, 87.3))
+	k.deco(Toon.prop("rabbit"), Vector3(-42.0, 10.5, 87.9))
 
 
 ## The best larder in the house, an arm's length from her face.
@@ -410,11 +402,12 @@ func _closet(k: Kitchen) -> void:
 		k.deco(Toon.bevel(Vector3(6.4, 3.4, 5), Toon.room(Toon.Kind.PAPER, [Color("ffd98a"), ROSE, Color("9fe0cf")][i], Color.WHITE, 1.4)), Vector3(9, 35.4, 64 + 6.0 * i))
 	# Heels on the wardrobe floor, tall as sheds.
 	for i in 3:
-		var at := Vector3(10.6, CLOSET_FLOOR, 63 + 5.2 * i)
-		var leather := _paint([Color("c81e4a"), Color("2f2a3c"), Color("e8d3ae")][i])
-		k.big(at, Vector3(3.6, 0.9, 1.5), leather)
-		k.deco(Toon.cylinder(0.18, 2.6, leather, 0.4), at + Vector3(2.0, 1.3, 0))
-		k.deco(Toon.bevel(Vector3(2.0, 0.5, 1.5), leather), at + Vector3(1.6, 2.5, 0))
+		var at := Vector3(10.9, CLOSET_FLOOR, 63 + 5.2 * i)
+		var shoe := Toon.prop(["heel_red", "heel_black", "heel_beige"][i])
+		shoe.rotation.y = PI / 2.0
+		k.deco(shoe, at)
+		k.big(at + Vector3(-0.75, 0, 0), Vector3(1.7, 0.9, 2.0), null)
+		k.big(at + Vector3(1.35, 0, 0), Vector3(0.4, 1.6, 0.4), null)
 
 
 func _shelves(k: Kitchen) -> void:
@@ -477,12 +470,8 @@ func _floor_things(k: Kitchen) -> void:
 	# Slippers she never wears, in the aisle she never uses.
 	for i in 2:
 		var at := Vector3(-52.8 + 3.0 * i, 0, 86.6 - 0.8 * i)
-		var plush := _cloth(ROSE)
-		k.big(at, Vector3(2.4, 0.4, 5.4), _paint(MILK))
-		var cap := Toon.ball(1.0, plush)
-		cap.scale = Vector3(1.3, 1.2, 1.7)
-		k.deco(cap, at + Vector3(0, 0.7, -1.2))
-		k.deco(Toon.ball(0.6, _paint(Color.WHITE)), at + Vector3(0, 1.9, -1.8))
+		k.big(at, Vector3(2.2, 0.7, 5.3), null)
+		k.deco(Toon.prop(["slipper_left", "slipper_right"][i]), at)
 	# The sewing box that has tipped over. What was in it is in traps.gd.
 	var box := Toon.bevel(Vector3(4.2, 2.6, 3.2), Toon.room(Toon.Kind.PAPER, Color("b59cff"), Color("e3d6ff"), 1.0))
 	box.rotation.z = 0.35
