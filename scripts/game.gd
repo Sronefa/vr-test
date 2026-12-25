@@ -32,6 +32,7 @@ const MODES := [
 
 var phase := Phase.MENU
 var sfx := Sfx.new()
+var soundscape := Soundscape.new()
 var kitchen := Kitchen.new()
 var player := Player.new()
 var pause := Pause.new()
@@ -97,6 +98,9 @@ func _ready() -> void:
 	pause.setup(self, player)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	sfx.setup(kitchen)
+	add_child(soundscape)
+	soundscape.setup(sfx, kitchen, friend)
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
@@ -334,7 +338,8 @@ func _process(dt: float) -> void:
 		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
-	sfx.set_loop(sfx.room, phase in [Phase.MENU, Phase.PLAYING] and not friend.holds_breath(), -14.0)
+	sfx.listen(player.head())
+	soundscape.tick(dt, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 	if phase == Phase.PLAYING:
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
@@ -595,7 +600,7 @@ func _live_with_scars(dt: float) -> void:
 		return
 	# A few steps behind you, coming closer. Nobody is there.
 	var from := player.head() - player.facing() * (9.0 - 2.0 * _phantom_steps) * Kitchen.K
-	sfx.play("thud", from, -6.0 + 2.0 * _phantom_steps, 0.9)
+	sfx.step(from, false, false, -6.0 + 2.0 * _phantom_steps)
 	_phantom_steps += 1
 	_phantom = 0.9
 	if _phantom_steps >= 4:
