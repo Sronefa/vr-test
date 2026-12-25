@@ -37,8 +37,8 @@ const PICTURES := [
 	[Vector3(5.0, 2.36, -2.11), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
 	[Vector3(6.03, 1.3, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
 	[Vector3(6.03, 2.54, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
-	[Vector3(6.03, 1.36, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
-	[Vector3(6.03, 2.54, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
+	[Vector3(6.03, 2.54, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
+	[Vector3(6.03, 1.36, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
 	[Vector3(3.42, 2.52, 0.3), Vector3.RIGHT, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
 	[Vector3(3.42, 1.6, 1.68), Vector3.RIGHT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
 ]
@@ -77,6 +77,7 @@ var peeled: Array[String] = []  # doors you opened yourself since she last looke
 var bars := Node3D.new()  # in the window of the bedroom
 var roof := Node3D.new()  # off while she puts you into the attic
 var loft := Loft.new()  # the heap, the honey and the hatch up there
+var workshop := Workshop.new()  # the printer and what it is made of
 var puddle := Node3D.new()  # what she left in the tub
 var bed := Node3D.new()
 var sock := Node3D.new()  # what you get instead of it when she is in a mood
@@ -93,6 +94,7 @@ var console := 0  # one of Console.HIDDEN, FOUND and PLUGGED
 var gamepad := 0
 var computer := 0
 var computer_box: MeshInstance3D
+var printed := {"keyboard": 0, "mouse": 0, "smartphone": 0}  # the same three
 var console_box: MeshInstance3D
 var stuck_pad: MeshInstance3D
 var caption := Label3D.new()
@@ -146,6 +148,8 @@ func _ready() -> void:
 	Toon.fuse(console_box)
 	Toon.fuse(computer_box)
 	apart.assign(pans + _changing + [stuck_pad])
+	apart.append(workshop.lid)
+	Toon.fuse(workshop.lid)
 	for part: Node3D in [bars, roof, puddle, bed, finger, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
 	for pan in pans:
@@ -154,6 +158,7 @@ func _ready() -> void:
 		Toon.fuse(_tapes[d])
 		Toon.fuse(_leaves[d])
 	add_child(loft)
+	add_child(workshop)
 	settle()
 	process_priority = 100  # after everything that moves the house
 
@@ -360,6 +365,23 @@ static func _paint(color: String, outline := 0.0) -> ShaderMaterial:
 	return Toon.mat(Color(color), outline)
 
 
+## You have one of what the printer makes for the computer, wherever it is now.
+func owns(kind: String) -> bool:
+	return printed.get(kind, 0) != 0 or printed_item(kind) != null
+
+
+func printed_item(kind: String) -> Item:
+	for i: Node in get_tree().get_nodes_in_group("items"):
+		if i is Item and i.kind == kind and not i.is_queued_for_deletion():
+			return i
+	return null
+
+
+## Something else than its own channels on the television, or null for those.
+func show_page(material: Material) -> void:
+	_glass.material_override = material if material != null else screen
+
+
 func _home() -> Node3D:
 	return bed if _part == "bed" else wings.get(_part, self)
 
@@ -456,6 +478,9 @@ func _build_shell() -> void:
 			boards = Loft.around_hatch(whole)
 		for b in boards:
 			_box(Vector3(b.get_center().x, 3.25, b.get_center().y), Vector3(b.size.x, 0.1, b.size.y), trim)
+			if r != "bedroom":
+				# With the right gloves you get up here, and over the wall you'd be out.
+				_solid.append([Vector3(b.get_center().x, 3.3, b.get_center().y), Vector3(b.size.x, 0.2, b.size.y), _part])
 	_part = ""
 	for z: float in [-2.15, 2.15]:
 		for x: float in [-3.15, 3.15]:
@@ -530,9 +555,10 @@ func _build_bedroom() -> void:
 	_put(Toon.cylinder(1.05, 0.012, _paint("ffe3ec")), Vector3(0.1, 0.05, 0.1))
 	_put(Toon.cylinder(0.8, 0.012, _paint("ffb3c7")), Vector3(0.1, 0.056, 0.1))
 	_box(Vector3(2.6, 0.45, -2.0), Vector3(0.9, 0.9, 0.36), trim, true)
-	for y: float in [0.28, 0.62]:
-		_box(Vector3(2.6, y, -1.81), Vector3(0.78, 0.28, 0.02), rose)
-		_put(Toon.ball(0.03, _paint("ffd166")), Vector3(2.6, y, -1.79))
+	# The upper drawer is painted on. The lower one is a hole, and Workshop has what goes in it.
+	_box(Vector3(2.6, 0.62, -1.81), Vector3(0.78, 0.28, 0.02), rose)
+	_put(Toon.ball(0.03, _paint("ffd166")), Vector3(2.6, 0.62, -1.79))
+	_box(Vector3(2.6, 0.28, -1.818), Vector3(0.75, 0.25, 0.01), _paint("2a1d28"))
 	_doll(Vector3(2.6, 0.9, -1.98), 0.0, "a9d6f5")
 	# Paper with little diamonds, a border, curtains, and a heart she hung over the bed.
 	var spot := _paint("ff9eb8")
@@ -764,7 +790,13 @@ func _build_bathroom() -> void:
 	_box(Vector3(6.07, 1.65, -1.0), Vector3(0.03, 0.95, 0.75), gold)
 	_box(Vector3(6.05, 1.65, -1.0), Vector3(0.03, 0.83, 0.63), _paint("d6e2ec"))
 	_box(Vector3(5.0, 0.22, -1.75), Vector3(0.42, 0.42, 0.55), white, true)
-	_box(Vector3(5.0, 0.46, -1.72), Vector3(0.5, 0.06, 0.62), _paint("ff9eb5"))
+	workshop.lid.position = Workshop.LID
+	wings.bathroom.add_child(workshop.lid)
+	_box(Vector3(0, 0, 0.28), Vector3(0.5, 0.06, 0.62), _paint("ff9eb5"), false, workshop.lid)
+	# What nobody was meant to see. She doesn't flush what can't be flushed.
+	_put(Toon.cylinder(0.17, 0.01, _paint("6d6a3a")), Vector3(5.0, 0.431, -1.68))
+	for i in 6:
+		_put(_blot(0.045 + 0.012 * (i % 3), 0.02, _paint(["dfe8e6", "a9b98c", "8a765c"][i % 3])), Vector3(5.0 + cos(i * 2.4) * 0.1, 0.437, -1.68 + sin(i * 2.4) * 0.1))
 	_box(Vector3(5.0, 0.65, -2.08), Vector3(0.55, 0.6, 0.2), white, true)
 	# A rubber duck, a bath mat, a towel that is one piece with its rail.
 	_put(Toon.ball(0.13, _paint("ffd23f")), TUB + Vector3(0.78, 0.68, -0.55)).scale = Vector3(1.2, 0.85, 1.0)
@@ -1094,6 +1126,7 @@ func _build_attic() -> void:
 	_box(Vector3(2.75, ATTIC + 0.51, -1.0), Vector3(0.84, 0.04, 0.12), _paint("6a5342"), false)
 	_doll(Vector3(2.8, ATTIC + 0.53, -1.05), 0.0, "4a4458")
 	_attic_solid = [
+		[Vector3(0, ATTIC + 2.75, 0), Vector3(6.8, 0.2, 3.1)],
 		[Vector3(0, ATTIC + 1.3, 1.45), Vector3(6.8, 2.6, 0.2)], [Vector3(0, ATTIC + 1.3, -1.45), Vector3(6.8, 2.6, 0.2)],
 		[Vector3(3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)], [Vector3(-3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)],
 		[Vector3(-2.35, ATTIC + 0.5, 0.1), Vector3(0.9, 1.0, 2.5)], [Vector3(2.75, ATTIC + 0.25, -1.0), Vector3(0.8, 0.5, 0.6)],

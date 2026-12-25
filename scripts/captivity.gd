@@ -256,6 +256,7 @@ func _wall_in(where: String) -> void:
 			for t in Jar.walls():
 				var wall := _wall(Kitchen.DOLLHOUSE + t.origin, Vector3(1.2, Jar.TALL, 0.4))
 				wall.basis = t.basis
+			_wall(Kitchen.DOLLHOUSE + Vector3(0, Jar.TALL + 0.15, 0), Vector3(3.6, 0.3, 3.6))  # the lid
 			if _jar != null:
 				_jar.lid.visible = true
 		_:
@@ -271,6 +272,7 @@ func _wall_in(where: String) -> void:
 func _both_floors() -> void:
 	_game.kitchen.dollhouse.wall_in(self)
 	_game.kitchen.dollhouse.wall_in_attic(self)
+	_game.kitchen.dollhouse.workshop.wall_in(self)
 	_loose_part()
 
 
@@ -316,6 +318,7 @@ func _caught_up_there() -> void:
 		return
 	_loft.settle()
 	pastimes.console.bury()
+	_game.kitchen.dollhouse.workshop.bury(_game.kitchen.dollhouse)
 	_loft.shut_for = 1
 	anger = minf(1.0, anger + 0.2)
 
@@ -387,8 +390,10 @@ func smell(pos: Vector3) -> Dictionary:
 		return other if other.strength > strong else {strength = strong, from = sock}
 	if place == "dollhouse":
 		var here := filth.smell(pos)
-		var fallen := _loft.smell(pos)
-		return fallen if fallen.strength > here.strength else here
+		for other: Dictionary in [_loft.smell(pos), _game.kitchen.dollhouse.workshop.smell(pos)]:
+			if other.strength > here.strength:
+				here = other
+		return here
 	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
@@ -407,6 +412,7 @@ func tick(dt: float) -> void:
 	_loft.tick(self, _game, dt)
 	if _jar != null:
 		_jar.tick(_p, dt)
+	_game.kitchen.dollhouse.workshop.tick(self, _game, dt)
 	if act == "":
 		_alone(dt)
 		return

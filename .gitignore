@@ -5,3 +5,9 @@
 *.apk
 *.idsig
 /models/
+/addons/house_browser/*.aar
+/tests/browser_device/addons/
+/tests/browser_device/android/
+/tests/browser_device/.godot/
+/tests/browser_device/browser.gd*
+/tests/browser_device/web.gdshader*

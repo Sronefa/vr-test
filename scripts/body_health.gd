@@ -231,6 +231,10 @@ func need(kind: String, part: int) -> float:
 	match kind:
 		"tissue":
 			return bleed[part] + (0.5 if wounded[part] and not covered[part] else 0.0)
+		"bandage":
+			# Made for it: it does what a tissue does, and it helps.
+			return bleed[part] + (0.5 if wounded[part] and not covered[part] else 0.0) \
+				+ (0.3 if hp[part] > 0.0 and hp[part] < MAX_HP[part] * 0.7 else 0.0)
 		"thread":
 			return float(bleed[part]) if part >= Part.L_ARM else 0.0
 		"match":
@@ -257,6 +261,10 @@ func treat(kind: String, part := -1) -> int:
 		"tissue":
 			_set_bleed(best, maxi(0, bleed[best] - 1), true)
 			covered[best] = true
+		"bandage":
+			bandage(best)
+			if hp[best] > 0.0:
+				hp[best] = minf(MAX_HP[best], hp[best] + 20.0)
 		"thread":
 			_set_bleed(best, Bleed.NONE, true)
 			tied[best] = true

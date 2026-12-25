@@ -11,6 +11,10 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 
 buses/default_bus_layout=""
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/house_browser/plugin.cfg")
+
 [physics]
 
 common/physics_ticks_per_second=72

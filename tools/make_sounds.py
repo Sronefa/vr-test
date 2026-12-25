@@ -572,6 +572,21 @@ def tv_talk():
     return small(x * 2)
 
 
+def printer():
+    """A tiny stepper motor that sings while it works. The last note runs into the first."""
+    x = np.zeros(int(4.8 * RATE))
+    notes = [523, 659, 587, 784, 698, 587, 494, 659, 523, 880, 698, 587]
+    at = 0.0
+    for i, f in enumerate(notes):
+        t = span(0.4)
+        whir = signal.square(TAU * f * t, 0.3) * 0.3 + np.sin(TAU * f * 2 * t) * 0.3 + np.sin(TAU * f / 4 * t) * 0.5
+        whir *= swell(0.4, [(0, 0), (0.03, 1), (0.34, 0.85), (0.4, 0)])
+        around(x, whir, at)
+        around(x, struck(0.05, [(900, 120, 1), (2300, 200, 0.6)]), at, 0.5)
+        at += 0.4
+    return band(x, 90, 5000) + rounds(4.8, 200, 2500) * 0.12
+
+
 def hypno():
     """Round and round and down."""
     t = span(5.0)
@@ -633,7 +648,7 @@ SOUNDS = {
     "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
     "clang": (clang, HIT, -4, 1), "tv_tune": (tv_tune, BED, -20, 0), "tv_talk": (tv_talk, BED, -21, 0),
     "tv_hiss": (lambda: air(700, 6000, -1), BED, -25, 0),
-    "hypno": (hypno, HIT, -6, 1),
+    "printer": (printer, BED, -21, 0), "hypno": (hypno, HIT, -6, 1),
     "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
     "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
 }

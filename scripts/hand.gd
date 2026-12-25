@@ -9,6 +9,7 @@ static var vibration := 2  # one of LEVELS
 var index := 0  # 0 left, 1 right
 var gripping := false  # what the player is asking for
 var forced_grip := false  # set by tests, which have no controller
+var forced_trigger := 0.0  # the same
 var climbing: Node3D
 var anchor := Vector3.ZERO
 var item: Item
@@ -75,6 +76,10 @@ func closed() -> float:
 	if gripping or item != null:
 		return 0.75 if item != null else 1.0
 	return get_float("grip") * 0.9 if tracker != "" else 0.0
+
+
+func trigger() -> float:
+	return maxf(forced_trigger, get_float("trigger") if tracker != "" else 0.0)
 
 
 func track(dt: float) -> void:
