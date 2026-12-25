@@ -233,8 +233,9 @@ func pose(dt: float, moving: bool) -> void:
 		var hang := Vector3(0, -11.0 + 0.05 * maxf(0.0, phase) * phase * _swing, 0) + side * 0.6 + fwd * (phase * 0.5 * _swing + 0.4)
 		_hang[i] = _hang[i].lerp(hang, minf(1.0, dt * 9.0))
 		var target := shoulder + _hang[i]
-		if crouch > 0.3:
-			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
+		# On the way down her hands pass her knees before they take her weight.
+		target = target.lerp(shoulder + Vector3(0, -9.8, 0) + fwd * 2.2, smoothstep(0.05, 0.35, crouch))
+		target = target.lerp(Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5, smoothstep(0.4, 0.75, crouch))
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1 and reach_point != null:
 			target = reach_point / K
