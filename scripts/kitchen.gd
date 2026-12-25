@@ -179,7 +179,7 @@ func water_spots() -> Array:
 
 ## Standing in the puddle under the sink.
 func in_water(p: Vector3) -> bool:
-	return absf(p.y) < 0.6 and Vector2(p.x + 24.2 * K, p.z + 20.4 * K).length() < 8.8
+	return absf(p.y) < 0.6 and Vector2(p.x + 24.2 * K, p.z + 20.4 * K).length() < 3.09 * K
 
 
 ## 0 dry, 1 like ice, at a spot on the floor or on the worktop.
@@ -316,8 +316,30 @@ func cover_at(p: Vector3) -> int:
 	return -1
 
 
-## Where she kneels to look at `p`: far enough back to see under the edge.
-func lookout(p: Vector3) -> Vector3:
+## Where she kneels to look at `p`: far enough back to see under the edge, on this side
+## of the wall. `closer` moves her in by that many units, when her arm was too short.
+func lookout(p: Vector3, closer := 0.0) -> Vector3:
+	var i := cover_at(p)
+	if i < 0:
+		return p
+	var front: Vector3 = covers[i].front
+	var r: Rect2 = covers[i].rect
+	for back: float in [13.0, 11.0, 9.0, 7.0]:
+		var out := p
+		if front.x != 0.0:
+			out.x = (r.end.x if front.x > 0.0 else r.position.x) + front.x * maxf(back - closer, 5.0) * K
+		else:
+			out.z = (r.end.y if front.z > 0.0 else r.position.y) + front.z * maxf(back - closer, 5.0) * K
+		if _between_walls(out) != _between_walls(p):
+			continue
+		var gap := (_nearest_free(out) - _cell(out)).abs()
+		if maxi(gap.x, gap.y) <= 2:
+			return out
+	return p
+
+
+## Out from under whatever covers `p`, on the open side: just past its edge.
+func way_out(p: Vector3) -> Vector3:
 	var i := cover_at(p)
 	if i < 0:
 		return p
@@ -325,10 +347,10 @@ func lookout(p: Vector3) -> Vector3:
 	var r: Rect2 = covers[i].rect
 	var out := p
 	if front.x != 0.0:
-		out.x = (r.end.x if front.x > 0.0 else r.position.x) + front.x * 13.0 * K
+		out.x = (r.end.x if front.x > 0.0 else r.position.x) + front.x * 2.6 * K
 	else:
-		out.z = (r.end.y if front.z > 0.0 else r.position.y) + front.z * 13.0 * K
-	return out
+		out.z = (r.end.y if front.z > 0.0 else r.position.y) + front.z * 2.6 * K
+	return out if _between_walls(out) == _between_walls(p) else p
 
 
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
@@ -347,16 +369,25 @@ func can_stand(p: Vector3) -> bool:
 	return _grid.is_in_boundsv(c) and not _grid.is_point_solid(c)
 
 
+## Like room_of(), but the bathroom is a room of its own: what one set of walls encloses.
+static func _between_walls(p: Vector3) -> int:
+	return -1 if p.z < 31.0 * K and p.x > 41.0 * K else room_of(p)
+
+
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(roundi(p.x / CELL), roundi(p.z / CELL))
 
 
+## The nearest place where she fits, in the same room if there is one: a spot just behind
+## a wall is no use to her.
 func _nearest_free(p: Vector3) -> Vector2i:
 	var c := _cell(p)
 	var r := _grid.region
 	c = c.clamp(r.position, r.end - Vector2i.ONE)
 	if not _grid.is_point_solid(c):
 		return c
+	var room := _between_walls(p)
+	var elsewhere := c
 	for radius in range(1, 24):
 		var best := c
 		var best_d := INF
@@ -365,14 +396,18 @@ func _nearest_free(p: Vector3) -> Vector2i:
 				if maxi(absi(x), absi(y)) != radius:
 					continue
 				var n := c + Vector2i(x, y)
-				if _grid.is_in_boundsv(n) and not _grid.is_point_solid(n):
-					var d := Vector2(x, y).length()
-					if d < best_d:
-						best_d = d
-						best = n
+				if not _grid.is_in_boundsv(n) or _grid.is_point_solid(n):
+					continue
+				if _between_walls(Vector3(n.x, 0, n.y) * CELL) != room:
+					elsewhere = n if elsewhere == c else elsewhere
+					continue
+				var d := Vector2(x, y).length()
+				if d < best_d:
+					best_d = d
+					best = n
 		if best_d < INF:
 			return best
-	return c
+	return elsewhere
 
 
 func _build_grid() -> void:
@@ -397,6 +432,26 @@ func _build_grid() -> void:
 		var cells := Rect2i(from, to - from).intersection(_grid.region)
 		if cells.has_area():
 			_grid.fill_solid_region(cells)
+	_close_pockets()
+
+
+## Free floor that no way leads to, such as behind her bed. If she ever stood there she
+## could only leave through the furniture.
+func _close_pockets() -> void:
+	var start := _cell(SPOTS[0].pos * K)
+	var known := {start: true}
+	var todo: Array[Vector2i] = [start]
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := c + way
+			if _grid.is_in_boundsv(n) and not _grid.is_point_solid(n) and not known.has(n):
+				known[n] = true
+				todo.append(n)
+	for x in range(_grid.region.position.x, _grid.region.end.x):
+		for y in range(_grid.region.position.y, _grid.region.end.y):
+			if not known.has(Vector2i(x, y)):
+				_grid.set_point_solid(Vector2i(x, y))
 
 
 ## A solid box standing on `base` (centre of its underside), in metres. Without a
@@ -1016,7 +1071,8 @@ func show_around(p: Vector3) -> void:
 	if changed or _since_items <= 0:
 		_since_items = 20
 		for item: Item in get_tree().get_nodes_in_group("items"):
-			item.visible = item.holder != null or shows(item.global_position)
+			if not item.stowed:  # what is in your bag stays out of sight
+				item.visible = item.holder != null or shows(item.global_position)
 
 
 ## Whether the room around `p` is drawn at the moment.

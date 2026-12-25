@@ -1,0 +1,160 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
+## Where sounds seem to come from, and what goes quiet when. Nobody listens here:
+## tools/record_sounds.gd writes what the game really plays, to hear or to measure.
+
+var _failed := 0
+var _count := 0
+var game: Node3D
+var pl: Player
+var fr: Friend
+var sfx: Sfx
+
+
+func _initialize() -> void:
+	Rig.use_packed = false
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	if not ok:
+		_failed += 1
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func at(x: float, z: float, y := 0.5) -> Vector3:
+	return Vector3(x, y, z) * Kitchen.K
+
+
+## What the pool played last.
+func last() -> AudioStreamPlayer3D:
+	return sfx._pool[(sfx._next + Sfx.VOICES - 1) % Sfx.VOICES]
+
+
+func shut_all() -> void:
+	for r: int in sfx._doors:
+		sfx._doors[r][0].angle = 0.0
+
+
+func _run() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.2)
+	pl = game.player
+	fr = game.friend
+	sfx = game.sfx
+	_files()
+	_places()
+	_carrying()
+	await _quiet()
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _files() -> void:
+	var used := RegEx.create_from_string("(?:sfx|_sfx|player\\.sfx)\\.play\\(\"(\\w+)\"")
+	var missing := []
+	for file in ResourceLoader.list_directory("res://scripts"):
+		if file.ends_with(".gd"):
+			for m in used.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
+				if not sfx.sounds.has(m.get_string(1)):
+					missing.append(m.get_string(1))
+	check(missing.is_empty(), "every sound the code asks for exists %s" % [missing])
+	check(Sfx.LOOPS.all(func(s: String) -> bool: return sfx.sounds.has(s) and sfx.sounds[s].loop_mode == AudioStreamWAV.LOOP_FORWARD), "every loop exists and loops")
+	check(sfx.sounds.step_tile is AudioStreamRandomizer and sfx.sounds.step_tile.streams_count == 3, "a step has three takes")
+
+
+func _places() -> void:
+	check(Sfx.place_of(at(0, 0)) == Sfx.KITCHEN and Sfx.place_of(at(60, 0)) == Sfx.BATH and Sfx.place_of(at(-20, 60)) == Sfx.BEDROOM
+		and Sfx.place_of(at(27, 70)) == Sfx.HALL and Sfx.place_of(at(70, 60)) == Sfx.LIVING and Sfx.place_of(at(27, 100)) == Sfx.OUTSIDE,
+		"every place is known, also the bathroom and the stairs")
+	check(Sfx._doors_between(Sfx.BATH, Sfx.LIVING) == ([Sfx.BATH, Sfx.HALL, Sfx.LIVING] as Array[int]), "bathroom to living room leads through three doors")
+	check(Sfx._doors_between(Sfx.LIVING, Sfx.OUTSIDE) == ([Sfx.LIVING, Sfx.OUTSIDE] as Array[int]), "living room to stairs leads through two")
+
+
+func _carrying() -> void:
+	shut_all()
+	sfx.listen(at(0, 0))
+	var here := at(20, -10)
+	check(sfx.way(here).pos == here and sfx.way(here).walls == 0, "in the same room nothing changes")
+	var bed := at(-30, 70)
+	check(sfx.way(bed).walls == 1 and sfx.way(bed).pos == bed, "a closed door dulls it, and it comes straight through the wall")
+	check(sfx.way(at(70, 60)).walls == 2, "two closed doors dull it more")
+	sfx._doors[Sfx.BEDROOM][0].angle = 1.0
+	var open := sfx.way(bed)
+	var door := sfx._middle(Sfx.BEDROOM)
+	var to_door := Vector2(door.x, door.z).normalized()
+	var heard := Vector2(open.pos.x, open.pos.z).normalized()
+	check(open.walls == 0 and heard.dot(to_door) > 0.99, "through an open door it comes from the doorway")
+	check(open.pos.length() > bed.length(), "and as far as the way around")
+	# No jump as you walk through the doorway.
+	var worst := 0.0
+	var before := Vector3.INF
+	for i in 200:
+		sfx.listen(at(-20.5, 21.0 + i * 0.1))
+		var p: Vector3 = sfx.way(bed).pos - sfx._ears
+		if before != Vector3.INF:
+			worst = maxf(worst, before.normalized().angle_to(p.normalized()))
+		before = p
+	check(worst < 0.2, "it does not jump when you walk through the doorway (%.2f radians at most)" % worst)
+	shut_all()
+	sfx.listen(at(-20.5, 28))
+	check(sfx.way(bed).gain > 0.0, "with your ear to a door you hear more")
+	check(sfx.way(at(-20.5, 32)).walls == 0, "the door itself is never behind itself")
+	sfx.listen(at(0, 0))
+	sfx.play("pop", at(0.5, 0), -18.0)
+	check(is_equal_approx(last().max_db, -18.0), "a quiet sound stays quiet up close")
+	sfx.step(at(60, 0), false, false)
+	check(last().stream == sfx.sounds.step_bath and last().bus == &"Wall", "steps in the bathroom sound like it, behind the door")
+	sfx.step(at(70, 60), true, false)
+	check(last().stream == sfx.sounds.stomp and last().bus == &"Walls", "a stomp two doors away")
+
+
+func _quiet() -> void:
+	game.start(Friend.Mode.CLUELESS)
+	pl.put(at(0, 0, 0.0), 0.0)
+	fr.accidents.set_physics_process(false)
+	await wait(1.5)
+	var s: Soundscape = game.soundscape
+	check(sfx.room.playing and s._fridge.playing and s._outside.playing and s._clock.playing, "the kitchen hums, ticks and has a street outside")
+	check(s._her_breath.playing, "she breathes")
+	fr.set_physics_process(false)
+	fr.state = Friend.State.ROUTINE
+	fr._bubble_time = 0.0
+	s._hum_in = 0.0
+	s._hum_left = 0.0
+	await wait(0.1)
+	check(sfx.hum.playing and sfx.hum.stream != sfx.sounds.hum_c, "she hums at her chores")
+	fr.hostile = true
+	fr.state = Friend.State.INVESTIGATE
+	await wait(0.05)
+	check(not sfx.hum.playing, "and stops when she hears something")
+	fr.state = Friend.State.PRETEND
+	await wait(0.05)
+	check(sfx.hum.playing and sfx.hum.stream == sfx.sounds.hum_c, "pretending has a tune of its own")
+	fr.state = Friend.State.NOTICED
+	await wait(0.05)
+	check(not sfx.room.playing and not s._fridge.playing and not s._clock.playing and not s._outside.playing
+		and not s._her_breath.playing and not sfx.hum.playing, "when she has seen you, everything stops at once")
+	fr.state = Friend.State.ROUTINE
+	pl.put(at(-20, 45, 0.0), 0.0)
+	await wait(4.0)
+	check(sfx.room.stream == sfx.sounds.air_bedroom and s._clock.playing and s._spots[s._clock].is_equal_approx(Bed.CLOCK * Kitchen.K),
+		"the bedroom has its own air, and her alarm clock ticks")
+	check(sfx.fan.playing and sfx.fan.bus == &"Master", "the fan runs beside you")
+	pl.put(at(0, 0, 0.0), 0.0)
+	game.kitchen.living.lounge.music = 60.0
+	await wait(1.5)
+	check(sfx.fan.playing and sfx.fan.bus == &"Wall", "and is dull from the kitchen")
+	check(sfx.tune.playing and sfx.tune.bus == &"Walls", "her record is heard two doors away")
+	sfx.set_loop(sfx.motor, true)
+	game.to_menu()
+	await wait(0.2)
+	check(not sfx.fan.playing and not sfx.tune.playing and not sfx.motor.playing, "machines stop with the run")
+	check(not s._her_breath.playing and sfx.room.playing, "in the menu only the house is heard")

@@ -88,6 +88,7 @@ var _swing_foot := -1
 var _swing_t := 0.0
 var _swing_len := 0.55
 var _pace := 1.0  # below 1 while she waits for a foot in a corner
+var _closer := 0.0  # she kneels this many units nearer after her hand fell short
 var _reach_on := -1.0  # for a step in a walk: seconds from the landing until she stands over the foot
 var _both_down := 0.0  # seconds since the last foot landed
 var _swing_from := Vector3.ZERO
@@ -400,9 +401,6 @@ func _think(dt: float) -> void:
 			hostile = not hostile
 			suspicion.calm()
 			say("..." if hostile else "What a lovely day~")
-	var humming := (not hostile and state == State.ROUTINE) or state == State.PRETEND
-	sfx.set_loop(sfx.hum, humming, -8.0)
-	sfx.hum.global_position = body.eye()
 
 	sees_player = visibility() * alertness * float(traits.sight) * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
 	if hostile:
@@ -465,7 +463,9 @@ func _react(before: int) -> void:
 			Suspicion.Level.SEARCHING: say("I know I heard something..." if knows else "Is there a bug in here?")
 			Suspicion.Level.HUNTING: say("FOUND YOU~!" if knows else "EW! A BUG!", 2.5)
 	if level == Suspicion.Level.HUNTING:
-		if state != State.HUNT:
+		# On her knees she stays down to look, unless you are out in the open again.
+		if state != State.HUNT and (state != State.PEEK or level > before
+				or sees_player > 0.0 and not kitchen.is_covered(player.global_position)):
 			_set_state(State.HUNT)
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
@@ -490,6 +490,7 @@ func _set_state(s: State) -> void:
 	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY, State.SOFA, State.HOME]:
 		body.reach_point = null
 	if s == State.ROUTINE:
+		_closer = 0.0
 		_path.clear()
 	if s not in [State.MEAL, State.PINNING]:
 		_bug_stomps = 0
@@ -578,7 +579,7 @@ func _investigate(dt: float) -> void:
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 1.0
-		_path = kitchen.path(body.ground, kitchen.lookout(spot))
+		_path = kitchen.path(body.ground, kitchen.lookout(spot, _closer))
 	_walk(dt, 7.5 * K)
 	if _path.is_empty():
 		_face(spot, dt)
@@ -691,7 +692,7 @@ func _hunt(dt: float) -> void:
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 0.35
-		_path = kitchen.path(body.ground, kitchen.lookout(goal))
+		_path = kitchen.path(body.ground, kitchen.lookout(goal, _closer))
 	var d := _flat(goal).length()
 	var sure := suspicion.unseen < 0.6
 	var covered := kitchen.is_covered(player.global_position)
@@ -786,6 +787,7 @@ func _reach(dt: float) -> void:
 		_set_state(State.GRAB)
 	elif _time > 7.0:
 		say("Tch. Slippery.")
+		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
 
 
@@ -1040,7 +1042,7 @@ func _vacuum(dt: float) -> void:
 	_walk(dt, 6.0 * K)
 	var mouth := nozzle_mouth()
 	_nozzle.global_transform = Transform3D(Basis(Vector3.UP, body.yaw), mouth)
-	sfx.motor.global_position = mouth
+	sfx.carry(sfx.motor, mouth, 2.0)
 	body.reach_point = body.right_shoulder() + (_forward() * 5.0 - Vector3(0, 6.5, 0)) * K
 	body.look_at_point = mouth
 	var low := mouth + Vector3(0, 0.9 * K, 0)
@@ -1144,7 +1146,7 @@ func _chew(dt: float) -> void:
 	_bite -= dt
 	if _bite <= 0.0 and _meal < MEAL_TIME - 4.0:
 		_bite = rng.randf_range(4.0, 8.0)
-		sfx.play("slap", body.eye(), -4.0, 1.5)
+		sfx.play("munch", body.eye(), 0.0, 0.8)
 		var fall := Vector3(rng.randf_range(-6.0, 6.0), 8.0, rng.randf_range(-3.5, 3.5)) * K
 		dropped_crumb.emit(UNDER_TABLE + fall)
 
@@ -1407,9 +1409,7 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	body.jolt(i, 1.0 if heavy else 0.22)
 	var hush := quiet_feet and not heavy
 	dirt += DIRT_PER_STEP
-	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
-	if not hush:
-		sfx.play("slap", pos, -2.0 if heavy else -11.0, rng.randf_range(0.5, 0.6))  # skin on tiles
+	sfx.step(pos, heavy, hush)
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0 or (accidents != null and accidents.foot_down(i)):
 		return

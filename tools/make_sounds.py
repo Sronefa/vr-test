@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""Makes every sound of the game into sounds/*.wav: python3 tools/make_sounds.py [name ...]
+
+Nothing here is a recording. Everything is noise, sines and filters, so there is
+nothing to credit. Needs numpy and scipy. After a change, open the project once with
+`godot --headless --import`.
+"""
+import sys
+import wave
+import zlib
+from pathlib import Path
+
+import numpy as np
+from scipy import signal
+
+RATE = 24000
+OUT = Path(__file__).resolve().parent.parent / "sounds"
+TAU = 2 * np.pi
+rng = np.random.default_rng(7)
+
+
+# --- Building blocks ---------------------------------------------------------
+
+def span(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def hiss(seconds):
+    return rng.normal(0, 0.33, int(seconds * RATE))
+
+
+def band(x, low, high, order=2):
+    """Keeps what lies between two frequencies. Either end can be None."""
+    if low and high:
+        sos = signal.butter(order, [low, high], "band", fs=RATE, output="sos")
+    elif low:
+        sos = signal.butter(order, low, "high", fs=RATE, output="sos")
+    else:
+        sos = signal.butter(order, high, "low", fs=RATE, output="sos")
+    return signal.sosfilt(sos, x)
+
+
+def rounds(seconds, low, high, tilt=0.0):
+    """Noise that repeats without a seam. `tilt` is in dB per octave."""
+    n = int(seconds * RATE)
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    f[0] = 1.0
+    size = (f / 1000.0) ** (tilt / 6.02) / np.sqrt(1 + (low / f) ** 4) / np.sqrt(1 + (f / high) ** 4)
+    size[0] = 0.0
+    x = np.fft.irfft(size * np.exp(1j * rng.uniform(0, TAU, len(f))), n)
+    return x / np.abs(x).max()
+
+
+def swell(seconds, points):
+    """A curve through (time, height) points, with soft corners."""
+    t = span(seconds)
+    at, height = zip(*points)
+    i = np.clip(np.searchsorted(at, t, "right") - 1, 0, len(at) - 2)
+    a, h = np.array(at, float), np.array(height, float)
+    u = np.clip((t - a[i]) / (a[i + 1] - a[i]), 0, 1)
+    return h[i] + (h[i + 1] - h[i]) * u * u * (3 - 2 * u)
+
+
+def glide(seconds, start, end, speed):
+    """A sine that falls or rises from one pitch to another."""
+    t = span(seconds)
+    f = end + (start - end) * np.exp(-speed * t)
+    return np.sin(TAU * np.cumsum(f) / RATE)
+
+
+def struck(seconds, tones):
+    """Something hard being hit: (pitch, how fast it dies away, loudness)."""
+    t = span(seconds)
+    return sum(a * np.sin(TAU * f * t + rng.uniform(0, 1)) * np.exp(-d * t) for f, d, a in tones)
+
+
+def onto(x, part, at, gain=1.0):
+    """Lays `part` over `x`, starting `at` seconds in."""
+    i = int(at * RATE)
+    n = min(len(part), len(x) - i)
+    x[i:i + n] += gain * part[:n]
+    return x
+
+
+def around(x, part, at, gain=1.0):
+    """Like onto(), for a loop: what runs past the end comes in at the start."""
+    np.add.at(x, (int(at * RATE) + np.arange(len(part))) % len(x), gain * part)
+    return x
+
+
+def walls(x, seconds, bright, wet):
+    """The echo of a hard room."""
+    t = span(seconds)
+    tail = band(rng.normal(0, 1, len(t)) * np.exp(-6.9 * t / seconds), 150, bright)
+    tail /= np.sqrt((tail ** 2).sum())
+    dry = np.concatenate([x, np.zeros(len(t) - 1)])
+    return dry + wet * signal.fftconvolve(x, tail)
+
+
+def grit(seconds, per_second, low, high, sharp=900.0):
+    """Many tiny clicks, as in creaking wood and crackling cloth."""
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    hits = rng.random(n) < per_second / RATE
+    x[hits] = rng.uniform(-1, 1, hits.sum())
+    t = np.arange(int(0.01 * RATE)) / RATE
+    return band(signal.fftconvolve(x, np.exp(-sharp * t))[:n], low, high)
+
+
+# --- Her feet ----------------------------------------------------------------
+
+def step(floor, weight=1.0):
+    """The heel first, then the sole slapping down after it."""
+    t = span(0.9)
+    v = rng.uniform(0.93, 1.07)
+    # Small speakers play little below 150 Hz, so the boom is overdriven to be heard there too.
+    boom = np.tanh(4.0 * glide(0.9, 175 * v, 58 * v, 13) * np.exp(-8.5 * t)) * 0.5
+    knock = band(hiss(0.9), 160, 800) * np.exp(-28 * t) * 3.2
+    x = boom + knock
+    sole = span(0.2)
+    skin = band(hiss(0.2), 500, 3800) * np.exp(-42 * sole)
+    peel = band(hiss(0.2), 1800, 7000) * np.exp(-28 * sole) * 0.35
+    if floor == "wood":
+        x += struck(0.9, [(178 * v, 17, 0.5), (263 * v, 22, 0.35), (411 * v, 30, 0.2)])
+        onto(x, skin, 0.075, 0.55)
+        onto(x, grit(0.35, 90, 500, 2600), 0.12, 0.25)
+    else:
+        onto(x, skin + peel, 0.07, 1.3)
+    if floor == "bath":
+        x = walls(x, 1.1, 5000, 0.55)
+    elif floor == "tile":
+        x = walls(x, 0.4, 4000, 0.25)
+    return x * weight
+
+
+def stomp():
+    t = span(1.5)
+    boom = np.tanh(6.0 * glide(1.5, 210, 48, 9) * np.exp(-4.5 * t)) * 0.7
+    x = boom + band(hiss(1.5), 150, 1000) * np.exp(-13 * t) * 3.2
+    x += band(hiss(1.5), 900, 6000) * np.exp(-34 * t) * 1.2
+    # Everything in the cupboards jumps.
+    for _ in range(14):
+        ping = struck(0.12, [(rng.uniform(1500, 4200), rng.uniform(40, 90), 1.0)])
+        onto(x, ping, rng.uniform(0.09, 0.6), rng.uniform(0.02, 0.07))
+    return walls(x, 0.6, 3500, 0.3)
+
+
+def creep():
+    """On her toes: skin rolling onto the floor, and hardly any weight."""
+    x = band(hiss(0.6), 300, 2200) * swell(0.6, [(0, 0), (0.09, 0.7), (0.2, 0.25), (0.34, 0.5), (0.6, 0)])
+    onto(x, struck(0.3, [(92, 20, 0.8), (140, 26, 0.5)]), 0.08)
+    return onto(x, grit(0.2, 60, 1500, 6000), 0.3, 0.5)  # and coming off it again
+
+
+def creak(seconds, low, high):
+    """Wood that sticks and slips: a train of clicks that speeds up and slows down."""
+    t = span(seconds)
+    rate = low + (high - low) * np.sin(np.pi * t / seconds) ** 1.5 * (1 + 0.15 * np.sin(TAU * 3.1 * t))
+    turn = np.cumsum(rate) / RATE
+    slips = np.zeros(len(t))
+    at = np.flatnonzero(np.diff(np.floor(turn)) > 0)
+    slips[at] = rng.uniform(0.5, 1.0, len(at))
+    x = sum(a * band(slips, f * 0.94, f * 1.06) for f, a in [(410, 1.0), (760, 0.8), (1310, 0.6), (2250, 0.3)])
+    return x * swell(seconds, [(0, 0), (0.12 * seconds, 1), (0.7 * seconds, 0.8), (seconds, 0)])
+
+
+# --- The rest of her ---------------------------------------------------------
+
+def wind(seconds, points, low, high):
+    return band(hiss(seconds), low, high) * swell(seconds, points)
+
+
+def her_breath():
+    """In through the nose, out through the mouth. She is large, so it is low and slow."""
+    x = wind(5.6, [(0, 0), (0.9, 0.55), (1.7, 0.8), (2.0, 0), (5.6, 0)], 500, 2600)
+    x += wind(5.6, [(0, 0), (2.25, 0), (2.7, 1.0), (4.4, 0.35), (5.2, 0), (5.6, 0)], 170, 1300) * 1.3
+    x += wind(5.6, [(0, 0), (2.25, 0), (2.8, 0.5), (4.8, 0), (5.6, 0)], 60, 190)
+    return x
+
+
+def sniff():
+    x = np.zeros(int(0.95 * RATE))
+    for at, size in [(0.0, 0.7), (0.38, 1.0)]:
+        onto(x, wind(0.42, [(0, 0), (0.05, 0.5), (0.24, 1), (0.31, 0), (0.42, 0)], 900, 5200), at, size)
+    return x
+
+
+def sigh():
+    x = wind(2.6, [(0, 0), (0.6, 0.6), (0.85, 0), (2.6, 0)], 600, 3000)
+    x += wind(2.6, [(0, 0), (0.95, 0), (1.2, 1), (2.6, 0)], 220, 1500) * 1.3
+    return x
+
+
+def voice(notes, beat, seconds):
+    """Humming behind closed lips. Notes are (pitch, beats); pitch 0 is a breath."""
+    n = int(seconds * RATE)
+    f, loud, air = np.zeros(n), np.zeros(n), np.zeros(n)
+    at, last = 0.0, notes[0][0]
+    for pitch, beats in notes:
+        a, b = int(at * RATE), min(n, int((at + beats * beat) * RATE))
+        t = np.arange(b - a) / RATE
+        long = beats * beat
+        if pitch == 0:
+            air[a:b] = np.sin(np.pi * np.clip(t / long, 0, 1)) ** 2
+            f[a:b] = last
+        else:
+            shake = 0.009 * np.clip((t - 0.25) * 3, 0, 1) * np.sin(TAU * 5.3 * t)
+            f[a:b] = (pitch + (last - pitch) * np.exp(-t * 28)) * (1 + shake)
+            loud[a:b] = np.clip(t * 14, 0.0, 1) * np.clip((long - t) * 9, 0, 1) * (0.8 + 0.2 * np.exp(-2 * t))
+            last = pitch
+        at += beats * beat
+    loud = band(np.clip(loud, 0, 1), None, 18, 1)
+    f = np.where(f > 0, f, last) * (1 + 0.004 * band(rng.normal(0, 1, n), None, 6, 1) * 15)
+    phase = TAU * np.cumsum(f) / RATE
+    x = np.zeros(n)
+    for k in range(1, 9):
+        # Closed lips let through what lies near 260 Hz and little else.
+        size = k ** -1.3 * sum(g / (1 + ((k * f - c) / w) ** 2) for c, w, g in [(260, 160, 1.0), (1050, 220, 0.12), (2300, 400, 0.05)])
+        x += size * np.sin(k * phase)
+    x *= loud
+    x += band(rng.normal(0, 1, n), 300, 1500) * loud * 0.015
+    return x + band(rng.normal(0, 1, n), 700, 3200) * air * 0.05
+
+
+def note(name):
+    step_ = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}[name[0]]
+    return 0 if name == "-" else 440 * 2 ** ((step_ + ("#" in name) + 12 * (int(name[-1]) - 4) - 9) / 12)
+
+
+def tune_of(text):
+    out = []
+    for word in text.split():
+        name, beats = word.split(":")
+        out.append((0 if name == "-" else note(name), float(beats)))
+    return out
+
+
+# Three little tunes of our own. The last is the wrong kind of cheerful.
+HUM_A = "e4:1 g4:.5 a4:.5 g4:1 e4:1 d4:.5 e4:.5 c4:1.5 -:.7 e4:1 g4:.5 a4:.5 b4:1 a4:.5 g4:.5 a4:2 -:.8 a4:.5 g4:.5 e4:1 d4:1 c4:2 -:1"
+HUM_B = "a3:1.5 c4:.5 e4:1 d4:1.5 c4:.5 b3:1 c4:1.5 a3:1.5 -:.8 a3:1.5 c4:.5 e4:1 g4:1 e4:1 d4:1 e4:2.5 -:1 c4:1 b3:1 a3:2 -:1.2"
+HUM_C = "e4:.5 e4:.5 f4:1 e4:.5 d#4:.5 e4:1.5 -:.8 c4:.5 c4:.5 d4:1 c4:.5 b3:.5 c4:1.5 -:1 a3:1 d#4:1 e4:2.5 -:1.6"
+
+
+def hum(text, beat):
+    notes = tune_of(text)
+    return voice(notes, beat, sum(b for _, b in notes) * beat)
+
+
+def snore():
+    t = span(3.9)
+    flutter = 0.5 + 0.5 * signal.sawtooth(TAU * np.cumsum(23 + 4 * np.sin(TAU * 0.4 * t)) / RATE, 0.2)
+    x = band(hiss(3.9), 120, 1100) * flutter * swell(3.9, [(0, 0), (0.5, 0.6), (1.5, 1), (1.8, 0), (3.9, 0)]) * 1.6
+    x += glide(3.9, 74, 60, 1) * flutter * swell(3.9, [(0, 0), (0.6, 0.4), (1.5, 0.7), (1.8, 0), (3.9, 0)])
+    return x + wind(3.9, [(0, 0), (2.0, 0), (2.4, 0.7), (3.8, 0), (3.9, 0)], 250, 1700)
+
+
+def sneeze():
+    x = wind(1.25, [(0, 0), (0.25, 0.6), (0.3, 0), (1.25, 0)], 700, 4000)
+    t = span(0.85)
+    burst = band(hiss(0.85), 350, 7000) * np.exp(-6 * t) * np.clip(t * 90, 0, 1) * 1.8
+    burst += signal.sawtooth(TAU * np.cumsum(180 + 220 * np.exp(-9 * t)) / RATE) * np.exp(-10 * t) * 0.6
+    return onto(x, burst, 0.36)
+
+
+def burp():
+    t = span(1.15)
+    f = 62 + 26 * np.sin(np.pi * t / 1.15) + 7 * band(rng.normal(0, 1, len(t)), None, 14, 1) * 12
+    x = signal.sawtooth(TAU * np.cumsum(f) / RATE) * (0.6 + 0.4 * signal.square(TAU * 24 * t))
+    x = band(x, 220, 620) * 1.6 + band(x, 60, 300)
+    return x * swell(1.15, [(0, 0), (0.08, 1), (0.8, 0.8), (1.15, 0)])
+
+
+def munch():
+    x = np.zeros(int(0.55 * RATE))
+    for at, size in [(0.0, 1.0), (0.1, 0.6), (0.27, 0.5)]:
+        t = span(0.16)
+        onto(x, (band(hiss(0.16), 700, 4500) * 0.6 + grit(0.16, 700, 500, 5000)) * np.exp(-24 * t), at, size)
+    return x
+
+
+def joint():
+    x = np.zeros(int(0.3 * RATE))
+    for at, size in [(0, 1), (0.035, 0.5), (0.13, 0.7)]:
+        onto(x, struck(0.05, [(620, 90, 1), (1450, 130, 0.8), (2900, 200, 0.4)]), at, size)
+    return x
+
+
+def cloth(seconds, low, high):
+    x = band(hiss(seconds), low, high) * swell(seconds, [(0, 0), (0.3 * seconds, 1), (0.5 * seconds, 0.45), (0.65 * seconds, 0.8), (seconds, 0)])
+    return x * (0.6 + 0.4 * np.abs(band(rng.normal(0, 1, len(x)), None, 20, 1)) * 12) + grit(seconds, 250, low, high) * 0.25
+
+
+# --- The house ---------------------------------------------------------------
+
+def hinge():
+    x = np.zeros(int(1.5 * RATE))
+    onto(x, struck(0.2, [(900, 60, 0.7), (2100, 90, 0.5), (240, 40, 0.8)]), 0.0)  # the latch
+    return onto(x, creak(1.35, 45, 150), 0.12, 1.2)
+
+
+def door_shut():
+    t = span(1.0)
+    x = np.tanh(3 * glide(1.0, 190, 75, 16) * np.exp(-10 * t)) * 0.7 + band(hiss(1.0), 160, 1500) * np.exp(-26 * t) * 2.4
+    x += struck(1.0, [(205, 16, 0.4), (330, 22, 0.3)])
+    onto(x, struck(0.15, [(1100, 70, 0.4), (2600, 110, 0.3)]), 0.045)
+    return walls(x, 0.5, 2500, 0.3)
+
+
+def fridge():
+    n = 6.0
+    t = span(n)
+    x = sum(a * np.sin(TAU * f * t + p) for f, a, p in [(50, 0.5, 0), (100, 1.0, 1), (150, 0.35, 2), (200, 0.5, 0.5), (300, 0.2, 1.7), (400, 0.12, 0)])
+    x *= 1 + 0.12 * np.sin(TAU * t / n * 5)
+    return x * 0.4 + rounds(n, 200, 1400, -3) * 0.35
+
+
+def clock():
+    x = np.zeros(2 * RATE)
+    for at, f in [(0.0, 2150), (1.0, 1780)]:
+        tick = struck(0.08, [(f, 110, 1), (f * 1.62, 170, 0.6), (430, 90, 0.5)])
+        onto(x, tick, at + 0.01)
+        onto(x, tick, at + 0.035, 0.3)
+    return x
+
+
+def drip():
+    f = rng.uniform(850, 1250)
+    t = span(0.16)
+    x = np.sin(TAU * np.cumsum(f * (1 + 2.2 * t / 0.16)) / RATE) * np.exp(-26 * t)
+    onto(x, band(hiss(0.02), 2000, None) * np.exp(-250 * span(0.02)), 0.0, 0.5)
+    return walls(x, 1.3, 5500, 0.4)
+
+
+def draught():
+    n = 10.0
+    t = span(n)
+    gust = 0.5 + 0.28 * np.sin(TAU * t / n) + 0.22 * np.sin(TAU * 3 * t / n + 1)
+    whistle = rounds(n, 520, 600) * 0.0
+    f = np.fft.rfftfreq(len(t), 1 / RATE)
+    for c, w, g in [(540, 22, 1.0), (815, 30, 0.5)]:
+        x = np.fft.irfft(np.exp(-((f - c) / w) ** 2) * np.exp(1j * rng.uniform(0, TAU, len(f))), len(t))
+        whistle += g * x / np.abs(x).max()
+    return rounds(n, 90, 420, -3) * (0.6 + 0.4 * gust) + whistle * gust ** 3 * 0.8
+
+
+def street():
+    """A quiet street through glass: a car now and then, and sparrows."""
+    n = 16.0
+    t = span(n)
+    x = rounds(n, 60, 260, -4) * 0.35
+    for at, size in [(4.0, 1.0), (11.5, 0.6)]:
+        gap = (t - at + n / 2) % n - n / 2
+        x += rounds(n, 70, 700, -3) * np.exp(-(gap / 1.5) ** 2) * size
+    for at in [1.2, 1.45, 1.75, 7.1, 7.3, 8.9, 14.0, 14.22, 14.5]:
+        u = span(0.09)
+        f0 = rng.uniform(3300, 4300)
+        chirp = np.sin(TAU * np.cumsum(f0 + 900 * np.sin(np.pi * u / 0.09)) / RATE) * np.sin(np.pi * u / 0.09) ** 2
+        around(x, chirp, at, rng.uniform(0.05, 0.12))
+    return x
+
+
+def night():
+    """Wind on the glass, one cricket, and a dog streets away."""
+    n = 16.0
+    t = span(n)
+    gust = 0.55 + 0.3 * np.sin(TAU * t / n) + 0.15 * np.sin(TAU * 2 * t / n + 2)
+    x = rounds(n, 100, 500, -3) * gust
+    chirps = ((t % 1.0) < 0.42) * np.sin(np.pi * np.clip((t % 0.14) / 0.09, 0, 1)) ** 2 * np.clip(np.sin(TAU * t / n * 2), 0, 1)
+    x += np.sin(TAU * 4150 * t) * chirps * 0.05
+    for at in [9.6, 10.0, 12.1]:
+        u = span(0.2)
+        bark = signal.sawtooth(TAU * np.cumsum(430 - 700 * u) / RATE) * np.sin(np.pi * u / 0.2)
+        around(x, walls(band(bark, 300, 1100), 0.8, 1200, 1.2), at, 0.06)
+    return x
+
+
+def motor():
+    t = span(4.0)
+    x = signal.sawtooth(TAU * 120 * t) * 0.25 + 0.2 * np.sin(TAU * 240 * t) + 0.12 * np.sin(TAU * 1130 * t) + 0.06 * np.sin(TAU * 2260 * t)
+    return x + rounds(4.0, 300, 5000, -1) * 0.9
+
+
+def fan():
+    t = span(4.0)
+    return rounds(4.0, 150, 2200, -3) * (0.75 + 0.25 * np.sin(TAU * 13 * t)) + 0.12 * np.sin(TAU * 90 * t) + 0.05 * np.sin(TAU * 180 * t)
+
+
+def record():
+    """A slow waltz on an old record."""
+    beat = 0.42
+    bars = [("a2", "a3 c4 e4"), ("d3", "a3 d4 f4"), ("e3", "g#3 b3 d4"), ("a2", "a3 c4 e4"), ("f2", "a3 c4 f4"), ("d3", "a3 d4 f4"), ("e3", "g#3 b3 e4"), ("a2", "a3 c4 e4")]
+    lead = "e5:2 c5:1 d5:2 a4:1 b4:1 d5:1 c5:1 a4:3 c5:2 f5:1 e5:1 d5:1 c5:1 b4:2 g#4:1 a4:3"
+    x = np.zeros(int(len(bars) * 3 * beat * RATE))
+
+    def key(f, size, fade, bright):
+        t = span(1.6)
+        return size * sum(bright ** k * np.sin(TAU * f * (k + 1) * t) for k in range(6)) * np.exp(-fade * t) * np.clip(t * 300, 0, 1)
+    for i, (low, chord) in enumerate(bars):
+        around(x, key(note(low), 0.55, 3.0, 0.5), i * 3 * beat)
+        for b in (1, 2):
+            for c in chord.split():
+                around(x, key(note(c), 0.12, 6.0, 0.35), (i * 3 + b) * beat)
+    at = 0.0
+    for f, beats in tune_of(lead):
+        t = span(beats * beat * 1.05)
+        reed = signal.sawtooth(TAU * np.cumsum(f * (1 + 0.006 * np.sin(TAU * 5.5 * t))) / RATE)
+        around(x, band(reed, 400, 2400) * np.clip(t * 25, 0, 1) * np.clip((t[-1] - t) * 14, 0, 1), at, 0.3)
+        at += beats * beat
+    x = np.tanh(np.concatenate([x, x]))
+    x = band(x, 180, 3600)[len(x) // 2:]  # the second round, so that the filter has settled
+    n = len(x) / RATE
+    crackle = grit(n + 0.01, 14, 900, 6000)[:len(x)]
+    return x + crackle * 0.5 + rounds(n + 0.01, 1500, 5000)[:len(x)] * 0.02
+
+
+def heart():
+    x = np.zeros(int(0.9 * RATE))
+    for at, size, f in [(0.03, 1.0, 58), (0.29, 0.7, 72)]:
+        t = span(0.28)
+        onto(x, np.tanh(2.2 * np.sin(TAU * np.cumsum(f * (1 + 0.8 * np.exp(-40 * t))) / RATE) * np.exp(-17 * t) * np.clip(t * 200, 0, 1)), at, size)
+    return x
+
+
+def puff():
+    """Your own breath, close to your ears."""
+    x = wind(2.4, [(0, 0), (0.5, 0.8), (1.0, 0), (2.4, 0)], 900, 5000)
+    return x + wind(2.4, [(0, 0), (1.15, 0), (1.45, 1), (2.25, 0), (2.4, 0)], 400, 3000)
+
+
+def crack():
+    x = np.zeros(int(0.5 * RATE))
+    for at, size in [(0, 1.0), (0.03, 0.5), (0.09, 0.8), (0.2, 0.6)]:
+        t = span(0.09)
+        onto(x, band(hiss(0.09), 500, 6500) * np.exp(-65 * t) * 2 + struck(0.09, [(310, 40, 0.6), (870, 70, 0.5)]), at, size)
+    return onto(x, glide(0.4, 120, 60, 20) * np.exp(-12 * span(0.4)), 0, 0.6)
+
+
+def slap():
+    t = span(0.3)
+    return band(hiss(0.3), 350, 5200) * np.exp(-26 * t) * 1.8 + glide(0.3, 210, 110, 30) * np.exp(-26 * t) * 0.7
+
+
+def thud():
+    t = span(0.8)
+    return np.tanh(3 * glide(0.8, 170, 55, 12) * np.exp(-7.5 * t)) * 0.7 + band(hiss(0.8), 140, 1000) * np.exp(-22 * t) * 2.2
+
+
+def bell():
+    return struck(1.1, [(2350, 5, 1), (2362, 5.5, 0.7), (3710, 7, 0.6), (5200, 10, 0.35), (6900, 16, 0.2)]) * np.clip(span(1.1) * 900, 0, 1)
+
+
+def zap():
+    t = span(0.7)
+    gate = band((rng.random(len(t) // 240 + 1).repeat(240)[:len(t)] < 0.6).astype(float), None, 400, 1)
+    return (signal.square(TAU * 100 * t) * 0.4 + band(hiss(0.7), 1500, None) * 2) * gate * np.exp(-3 * t)
+
+
+def buzz():
+    t = span(1.2)
+    x = band(signal.square(TAU * 150 * t), 120, 2200) * band(((t % 0.4) < 0.28).astype(float), None, 60, 1)
+    return x
+
+
+def pat():
+    """Your own small feet."""
+    t = span(0.13)
+    return band(hiss(0.13), 300, 3500) * np.exp(-55 * t) * 1.5 + glide(0.13, 230, 130, 40) * np.exp(-45 * t) * 0.8
+
+
+def crawl():
+    return band(hiss(0.4), 500, 4000) * swell(0.4, [(0, 0), (0.12, 1), (0.25, 0.5), (0.4, 0)])
+
+
+def air(low, high, tilt):
+    return rounds(6.0, low, high, tilt)
+
+
+# --- What to make: name, how, loudness. Beds are set by their average, hits by their peak ---
+
+HIT, BED = "peak", "rms"
+SOUNDS = {
+    "stomp": (stomp, HIT, -0.5, 2), "step_tile": (lambda: step("tile"), HIT, -2, 3),
+    "step_wood": (lambda: step("wood"), HIT, -2, 3), "step_bath": (lambda: step("bath"), HIT, -2, 3),
+    "creep": (creep, HIT, -8, 3), "creak": (lambda: creak(rng.uniform(0.6, 1.0), 35, 110), HIT, -6, 3),
+    "her_breath": (her_breath, BED, -22, 0), "sniff": (sniff, HIT, -4, 1), "sigh": (sigh, HIT, -5, 1),
+    "hum_a": (lambda: hum(HUM_A, 0.46), BED, -18, 0), "hum_b": (lambda: hum(HUM_B, 0.52), BED, -18, 0),
+    "hum_c": (lambda: hum(HUM_C, 0.5), BED, -18, 0),
+    "snore": (snore, HIT, -3, 1), "sneeze": (sneeze, HIT, -1, 1), "burp": (burp, HIT, -3, 1),
+    "munch": (munch, HIT, -4, 2), "joint": (joint, HIT, -8, 1), "cloth": (lambda: cloth(0.9, 250, 3000), HIT, -6, 2),
+    "rustle": (lambda: cloth(0.45, 700, 6000), HIT, -7, 2),
+    "door_open": (hinge, HIT, -3, 1), "door_shut": (door_shut, HIT, -1, 1),
+    "fridge": (fridge, BED, -22, 0), "clock": (clock, HIT, -6, 0), "drip": (drip, HIT, -5, 3),
+    "draught": (draught, BED, -22, 0), "street": (street, BED, -24, 0), "night": (night, BED, -24, 0),
+    "air_kitchen": (lambda: air(60, 500, -4), BED, -30, 0), "air_bath": (lambda: air(140, 1500, -4), BED, -30, 0),
+    "air_bedroom": (lambda: air(50, 260, -5), BED, -32, 0), "air_hall": (lambda: air(70, 380, -5), BED, -30, 0),
+    "air_living": (lambda: air(50, 420, -5), BED, -31, 0),
+    "motor": (motor, BED, -14, 0), "fan": (fan, BED, -19, 0), "tune": (record, BED, -16, 0),
+    "heart": (heart, HIT, -3, 0), "breath": (puff, HIT, -6, 0),
+    "thud": (thud, HIT, -1, 2), "crack": (crack, HIT, -1, 2), "slap": (slap, HIT, -2, 3),
+    "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
+    "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
+    "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
+}
+
+
+def finish(x, kind, level, loops):
+    x = x - x.mean()
+    if not loops:
+        fade = min(len(x) // 4, int(0.02 * RATE))
+        x[-fade:] *= np.linspace(1, 0, fade)
+        x[:24] *= np.linspace(0, 1, 24)
+    size = np.sqrt((x ** 2).mean()) if kind == BED else np.abs(x).max()
+    x = x * 10 ** (level / 20) / size
+    if np.abs(x).max() > 0.98:
+        sys.exit("clips: peak %.2f" % np.abs(x).max())
+    return x
+
+
+def main():
+    global rng
+    OUT.mkdir(exist_ok=True)
+    total = 0.0
+    for name, (make, kind, level, takes) in SOUNDS.items():
+        if len(sys.argv) > 1 and name not in sys.argv[1:]:
+            continue
+        for i in range(max(takes, 1)):
+            rng = np.random.default_rng(zlib.crc32(name.encode()) + i)
+            x = finish(make(), kind, level, takes == 0)
+            file = OUT / (name + ("_%d" % (i + 1) if takes > 1 else "") + ".wav")
+            with wave.open(str(file), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(RATE)
+                w.writeframes((x * 32767).round().astype("<i2").tobytes())
+            total += len(x) / RATE
+            rms = 20 * np.log10(np.sqrt((x ** 2).mean()))
+            seam = abs(x[0] - x[-1]) if takes == 0 else 0.0
+            print("%-14s %5.2f s  peak %6.1f dB  average %6.1f dB  seam %.3f" % (file.stem, len(x) / RATE, 20 * np.log10(np.abs(x).max()), rms, seam))
+    print("%.0f seconds in all" % total)
+
+
+main()

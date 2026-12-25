@@ -32,6 +32,7 @@ const MODES := [
 
 var phase := Phase.MENU
 var sfx := Sfx.new()
+var soundscape := Soundscape.new()
 var kitchen := Kitchen.new()
 var player := Player.new()
 var pause := Pause.new()
@@ -67,6 +68,10 @@ var _window := {}
 var _light := DirectionalLight3D.new()
 var _env := Environment.new()
 var _card_read := false
+var _left := false  # in the middle of a run, with the headset off
+var _left_eye := Vector3.ZERO
+var _left_way := Vector3.FORWARD
+var _new_best := false  # in this run
 var _evening := -1.0  # how dark it was when the light last changed
 
 
@@ -90,7 +95,7 @@ func _ready() -> void:
 		if xr.is_initialized() and Engine.get_process_frames() > 100:
 			# Built again after a changed setting: the session is already running.
 			get_tree().create_timer(0.3).timeout.connect(_face_menu)
-		xr.session_visible.connect(func() -> void: get_tree().paused = true)
+		xr.session_visible.connect(_on_headset_off)
 	_build_light()
 	add_child(sfx)
 	add_child(kitchen)
@@ -102,6 +107,9 @@ func _ready() -> void:
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
 	kitchen.light.her = friend
+	sfx.setup(kitchen)
+	add_child(soundscape)
+	soundscape.setup(sfx, kitchen, friend)
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
@@ -154,7 +162,23 @@ func _match_refresh_rate(xr: XRInterface) -> void:
 		Engine.physics_ticks_per_second = roundi(rate)
 
 
+## The headset came off, or its own menu is open.
+func _on_headset_off() -> void:
+	if not get_tree().paused:
+		_left_eye = player.head()
+		_left_way = player.facing()
+		_left = phase != Phase.MENU
+	get_tree().paused = true
+
+
 func _on_headset_ready() -> void:
+	if _left:
+		# You may have sat down somewhere else. Your body and its grip stay where they were.
+		_left = false
+		await get_tree().create_timer(0.3).timeout
+		player.wake_from_pause(_left_eye, _left_way)
+		get_tree().paused = pause.is_open()
+		return
 	get_tree().paused = pause.is_open()
 	# The headset only reports where you are looking once it is being worn.
 	await get_tree().create_timer(0.3).timeout
@@ -268,6 +292,7 @@ func to_menu() -> void:
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
 	survived = 0.0
+	_new_best = false
 	_health_before = -1.0
 	_phantom = 20.0
 	_menu.visible = false
@@ -354,7 +379,8 @@ func _process(dt: float) -> void:
 		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
-	sfx.set_loop(sfx.room, phase in [Phase.MENU, Phase.PLAYING] and not friend.holds_breath(), -14.0)
+	sfx.listen(player.head())
+	soundscape.tick(dt, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 	if phase == Phase.PLAYING:
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
@@ -615,7 +641,7 @@ func _live_with_scars(dt: float) -> void:
 		return
 	# A few steps behind you, coming closer. Nobody is there.
 	var from := player.head() - player.facing() * (9.0 - 2.0 * _phantom_steps) * Kitchen.K
-	sfx.play("thud", from, -6.0 + 2.0 * _phantom_steps, 0.9)
+	sfx.step(from, false, false, -6.0 + 2.0 * _phantom_steps)
 	_phantom_steps += 1
 	_phantom = 0.9
 	if _phantom_steps >= 4:
@@ -660,7 +686,10 @@ func _wake_up() -> void:
 	player.marks.sleep()
 	player.still_time = 0.0
 	player.limp = false
-	player.fx.blackout = 0.0
+	player.stuck = 0.0
+	player.fx.clear()  # whatever held you in the evening is over
+	kitchen.dry(Needs.DAY)
+	_keep_record()
 	player.active = true
 	_lay_out_food()
 	_set_daylight()
@@ -692,11 +721,25 @@ func _save_run() -> void:
 	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "code", kitchen.phone.code)
 	f.set_value("run", "carry", player.carry.to_dict())
+	f.set_value("run", "things", _lying_about())
 	f.set_value("run", "needs", player.needs.level)
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
 	f.set_value("run", "marks", player.marks.to_dict())
 	f.save(SAVE)
+
+
+## What stays when a new day comes: tools anywhere, and everything in the mouse hole.
+func _lying_about() -> Array:
+	var out := []
+	for i in _items:
+		if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
+			out.append([i.kind, i.global_position, i.bites])
+	return out
+
+
+func _stays(i: Item) -> bool:
+	return not i.stowed and (not i.is_food() or i.holder != null or Kitchen.in_hole(i.global_position, 0.0))
 
 
 func _erase_run() -> void:
@@ -727,6 +770,14 @@ func resume() -> void:
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
 		kitchen.hang_hair(i)
+	if f.has_section_key("run", "things"):
+		for i in _items:
+			if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
+				i.queue_free()
+		for thing: Array in f.get_value("run", "things"):
+			var item := _add_item(thing[0], thing[1])
+			while item.bites > thing[2]:
+				item.bite()
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
@@ -783,11 +834,14 @@ func _on_died(_cause: String) -> void:
 
 
 func _on_captured() -> void:
+	if player.health.dead:
+		return  # you bled out in her fingers
 	_be_taken(false)
 
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool) -> void:
+	accidents.release()
 	_end_captivity()
 	_erase_run()
 	_hint_time = 0.0
@@ -800,6 +854,7 @@ func _be_taken(woke: bool) -> void:
 
 func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
+	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind
 	if kind in ["died", "enthralled"]:
@@ -980,14 +1035,22 @@ func _record_key() -> String:
 ## Days survived, and the record.
 func _score() -> String:
 	var days := "You made it to day %d" % day
-	if day > best:
-		best = day
-		var record := ConfigFile.new()
-		record.load(RECORD)
-		record.set_value("best", _record_key(), best)
-		record.save(RECORD)
+	_keep_record()
+	if _new_best:
 		return days + "\nYour best so far"
 	return days + "\nBest: day %d" % best
+
+
+## Every morning, so that leaving a run doesn't lose it.
+func _keep_record() -> void:
+	if day <= best:
+		return
+	best = day
+	_new_best = true
+	var record := ConfigFile.new()
+	record.load(RECORD)
+	record.set_value("best", _record_key(), best)
+	record.save(RECORD)
 
 
 func _quieten() -> void:
