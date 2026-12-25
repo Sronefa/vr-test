@@ -15,7 +15,8 @@ varying vec3 dim;
 void vertex() {
 	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / kitchen_unit;
 	dim = vec3(1.0);
-	if (in_kitchen(place)) {
+	bool as_shadow = CAMERA_VISIBLE_LAYERS == 4u;  // needs no ink
+	if (!as_shadow && in_kitchen(place)) {
 		vec4 seen;
 		dim = min(k_soft(place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
 	}
@@ -26,6 +27,9 @@ void vertex() {
 	// The transpose turns the view direction back into model space. Inverting the matrix for every point is far slower.
 	vec3 outward = normalize(transpose(mat3(MODELVIEW_MATRIX)) * seen);
 	VERTEX += normalize(NORMAL) * w + outward * w * 3.0;
+	if (as_shadow) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {

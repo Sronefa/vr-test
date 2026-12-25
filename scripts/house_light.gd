@@ -146,10 +146,12 @@ func _process(dt: float) -> void:
 		lamp_on = move_toward(lamp_on, goal, dt * 6.0)
 		_colour()
 	var here := Kitchen.room_of(her.body.ground) == Kitchen.KITCHEN and her.body.ground.x < Kitchen.HALF_X and is_visible_in_tree()
-	_shade.render_target_update_mode = SubViewport.UPDATE_ALWAYS if here else SubViewport.UPDATE_DISABLED
 	_tell("feet", Projection(_foot(0, here), _foot(1, here), Vector4.ZERO, Vector4.ZERO))
 	if here:
-		_cast()
+		# Drawing her a second time is the dearest part, so her shadow moves every other frame.
+		if Engine.get_process_frames() % 2 == 0:
+			_cast()
+			_shade.render_target_update_mode = SubViewport.UPDATE_ONCE
 	else:
 		_tell("her_on", Vector2.ZERO)
 	var view := get_viewport().get_camera_3d()
