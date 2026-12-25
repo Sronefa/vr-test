@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhppd32vcax7k"
-path="res://.godot/imported/feet_pictures.png-47a8df597bc1e3f0e09ac42d1a531719.ctex"
+uid="uid://dt16xn46p1r02"
+path="res://.godot/imported/house_pictures.png-9011259657d849b70424d2210abaa9b4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://props/feet_pictures.png"
-dest_files=["res://.godot/imported/feet_pictures.png-47a8df597bc1e3f0e09ac42d1a531719.ctex"]
+source_file="res://props/house_pictures.png"
+dest_files=["res://.godot/imported/house_pictures.png-9011259657d849b70424d2210abaa9b4.ctex"]
 
 [params]
 

@@ -25,14 +25,17 @@ const DOORS := {
 const BATH_WINDOW := 4.7  # x of its middle
 const TUB := Vector3(4.75, 0, 1.35)
 const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table below the biggest picture
-const FEET := preload("res://props/feet_pictures.png")
+const SCENES := preload("res://props/house_pictures.png")
+const THIRD := 1.0 / 3.0
+const CHANGING := 4  # this one is not the same when you look at it again
+const CHANGES := [Rect2(0.5, THIRD, 0.5, THIRD), Rect2(0, 2.0 * THIRD, 0.5, THIRD), Rect2(0.5, 2.0 * THIRD, 0.5, THIRD)]
 ## Pictures in the living room: middle, the way they face, size, and which part of the image.
 const PICTURES := [
-	[Vector3(0.0, 1.75, -4.84), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, 0.5)],
-	[Vector3(-2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
-	[Vector3(2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, 0.5)],
-	[Vector3(-3.14, 1.65, -3.6), Vector3.RIGHT, Vector2(1.5, 1.0), Rect2(0, 0.5, 0.5, 0.5)],
-	[Vector3(3.14, 1.65, -3.6), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, 0.5, 0.5, 0.5)],
+	[Vector3(0.0, 1.75, -4.84), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
+	[Vector3(-2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
+	[Vector3(2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
+	[Vector3(-3.14, 1.65, -3.6), Vector3.RIGHT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
+	[Vector3(3.14, 1.65, -3.6), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
 ]
 const SHELVES := [Vector3(-6.4, 1.05, -1.5), Vector3(-6.4, 1.05, -0.75), Vector3(-6.4, 1.05, 0.0), Vector3(-6.4, 1.05, 0.75), Vector3(-4.7, 0.95, 1.1)]
 const TOYS := ["apple", "cheese", "cake", "egg", "apple"]
@@ -50,7 +53,9 @@ var pulled := ""  # the one that is out now
 var pulled_by := Vector3.ZERO
 var finger := Node3D.new()  # in through the window, with its tip against a door
 var no_bed := false
+var changed := 0  # how often the changing picture has changed
 var _pointing := ""
+var _changing: Array[Node3D] = []
 var _part := ""  # what the thing being built belongs to
 var _bodies := {}
 var _leaves := {}
@@ -79,7 +84,9 @@ func _ready() -> void:
 	add_child(bars)
 	add_child(puddle)
 	puddle.visible = false
-	var apart: Array[Node] = [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]
+	var apart: Array[Node] = []
+	apart.append_array(_changing)
+	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
 	Toon.fuse(self, apart)
@@ -94,6 +101,7 @@ func _ready() -> void:
 ## Every door open and nothing left behind.
 func settle() -> void:
 	peeled.clear()
+	change_picture(0)
 	puddle.visible = false
 	roof.visible = true
 	pull("", Vector3.ZERO)
@@ -255,6 +263,12 @@ func looked_at(eye: Vector3, way: Vector3) -> int:
 		if absf(across) < size.x / 2.0 + 0.2 and absf(off.y) < size.y / 2.0 + 0.2:
 			return i
 	return -1
+
+
+func change_picture(to: int) -> void:
+	changed = clampi(to, 0, CHANGES.size() - 1)
+	for i in _changing.size():
+		_changing[i].visible = i == changed
 
 
 # --- Building -------------------------------------------------------------
@@ -684,7 +698,7 @@ func _build_living() -> void:
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(s * 3.185, 0.5, -3.6), Vector3(0.02, 0.06, 2.6), gold)
 	var picture := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
-	picture.set_shader_parameter("picture", FEET)
+	picture.set_shader_parameter("picture", SCENES)
 	for p: Array in PICTURES:
 		var node := Node3D.new()
 		node.position = p[0]
@@ -692,6 +706,10 @@ func _build_living() -> void:
 		add_child(node)
 		var size: Vector2 = p[2]
 		_box(Vector3(0, 0, -0.02), Vector3(size.x + 0.16, size.y + 0.16, 0.06), gold, false, node)
+		if p == PICTURES[CHANGING]:
+			for part: Rect2 in CHANGES:
+				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
+			continue
 		_put(Toon.mesh(_canvas(size, p[3]), picture), Vector3(0, 0, 0.016), node)
 	# The table with the snack stands right below the biggest one.
 	_box(Vector3(0, 0.6, -4.3), Vector3(1.0, 0.06, 0.6), _paint("fff6ee"), true)

@@ -130,6 +130,14 @@ func _rooms() -> void:
 		look(d + p[0])
 		await wait(0.2)
 		check(h.looked_at(pl.head(), -pl.camera.global_basis.z) >= 0, "you can look at picture %s" % p[0])
+	h.change_picture(0)
+	for i in 3:
+		look(d + Dollhouse.PICTURES[Dollhouse.CHANGING][0])
+		await wait(1.0)
+		check(h.changed == i, "the picture stays as it is while you look (%d)" % h.changed)
+		look(d + Vector3(0.4, 0.0, -3.4))
+		await wait(1.8)
+		check(h.changed == mini(i + 1, 2), "and has changed when you look back (%d)" % h.changed)
 	look(d + Dollhouse.PICTURES[0][0])
 	pl.mind.level = 90.0
 	await wait(3.0)

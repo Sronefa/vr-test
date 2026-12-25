@@ -40,6 +40,8 @@ const FOUL := 0.4  # and how often that piece is dirty
 
 var pending := ""  # what she came for, before she had to call you
 var since_move := 0
+var _seen := 0.0  # seconds at the picture that changes
+var _unseen := 0.0
 var stared := 0.0  # seconds at the pictures
 var _house: Dollhouse
 var _in := 0.0  # seconds you have been where she wants you
@@ -213,7 +215,19 @@ func _rip(door: String) -> void:
 ## Every moment you look at them costs you more of your mind. It stops when you look away.
 func _look_at_pictures(dt: float) -> void:
 	var before := stared
-	if _c.place == "dollhouse" and not _c.eyes_covered() and _house.looked_at(_p.head(), -_p.camera.global_basis.z) >= 0:
+	var at := -1
+	if _c.place == "dollhouse" and not _c.eyes_covered():
+		at = _house.looked_at(_p.head(), -_p.camera.global_basis.z)
+	# One of them moves on, but never while you see it.
+	if at == Dollhouse.CHANGING:
+		_seen += dt
+		_unseen = 0.0
+	else:
+		_unseen += dt
+		if _seen > 0.6 and _unseen > 1.5:
+			_seen = 0.0
+			_house.change_picture(_house.changed + 1)
+	if at >= 0:
 		stared += dt
 		_p.mind.hurt(lerpf(LOOKING.x, LOOKING.y, minf(1.0, stared / 4.0)) * dt)
 		if int(stared / 0.7) != int(before / 0.7):
