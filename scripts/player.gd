@@ -508,6 +508,8 @@ func _walk(dt: float) -> void:
 			_step_distance = 0.0
 			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
 			noise.emit(global_position, step_noise)
+			# As loud as she can hear it.
+			sfx.play("crawl" if prone else "pat", global_position, clampf(-26.0 + 45.0 * step_noise, -24.0, -6.0), randf_range(0.9, 1.1))
 			if marks.bell:
 				sfx.play("bell", global_position, -6.0 if speed >= SPRINT else -20.0, randf_range(0.95, 1.05))
 

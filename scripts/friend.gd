@@ -400,9 +400,6 @@ func _think(dt: float) -> void:
 			hostile = not hostile
 			suspicion.calm()
 			say("..." if hostile else "What a lovely day~")
-	var humming := (not hostile and state == State.ROUTINE) or state == State.PRETEND
-	sfx.set_loop(sfx.hum, humming, -8.0)
-	sfx.hum.global_position = body.eye()
 
 	sees_player = visibility() * alertness * float(traits.sight) * (0.35 if state == State.SNACK else 1.0) if hostile and player.active else 0.0
 	if hostile:
@@ -1144,7 +1141,7 @@ func _chew(dt: float) -> void:
 	_bite -= dt
 	if _bite <= 0.0 and _meal < MEAL_TIME - 4.0:
 		_bite = rng.randf_range(4.0, 8.0)
-		sfx.play("slap", body.eye(), -4.0, 1.5)
+		sfx.play("munch", body.eye(), 0.0, 0.8)
 		var fall := Vector3(rng.randf_range(-6.0, 6.0), 8.0, rng.randf_range(-3.5, 3.5)) * K
 		dropped_crumb.emit(UNDER_TABLE + fall)
 
@@ -1407,9 +1404,7 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	body.jolt(i, 1.0 if heavy else 0.22)
 	var hush := quiet_feet and not heavy
 	dirt += DIRT_PER_STEP
-	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
-	if not hush:
-		sfx.play("slap", pos, -2.0 if heavy else -11.0, rng.randf_range(0.5, 0.6))  # skin on tiles
+	sfx.step(pos, heavy, hush)
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
 	if _grace > 0.0 or (accidents != null and accidents.foot_down(i)):
 		return

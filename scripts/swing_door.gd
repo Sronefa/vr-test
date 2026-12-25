@@ -78,9 +78,9 @@ func swing(dt: float, player: Player, sfx: Sfx) -> void:
 		return
 	rotation.y = turn - angle
 	if angle == 0.0:
-		sfx.play("thud", to_global(Vector3(0, 10, -wide / 2.0) * Kitchen.K), 0.0, 1.5)
+		sfx.play("door_shut", to_global(Vector3(0, 10, -wide / 2.0) * Kitchen.K))
 	elif before == 0.0:
-		sfx.play("pop", to_global(Vector3(0, 19, -wide) * Kitchen.K), 2.0, 0.4)
+		sfx.play("door_open", to_global(Vector3(0, 19, -wide / 2.0) * Kitchen.K), 0.0, randf_range(0.9, 1.05))
 	if _hurt <= 0.0 and touches(player.global_position) and not player.prone:
 		_hurt = 1.5
 		_hit(player, angle < before and angle < 0.35)
