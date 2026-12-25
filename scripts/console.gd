@@ -361,8 +361,6 @@ func _play(dt: float) -> void:
 	if arcade.visible:
 		arcade.step(dt, _p.raw_stick(), press)
 		return
-	desktop.keyboard = _house.printed.keyboard == PLUGGED
-	desktop.mouse = _house.printed.mouse == PLUGGED
 	desktop.back_in = _c.alone_for - _c.time
 	var filming := desktop.page in [Desktop.Page.VIDEOS, Desktop.Page.VIDEO]
 	if filming:

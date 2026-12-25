@@ -102,6 +102,8 @@ func tick(dt: float) -> void:
 	keys.get_parent().visible = house.printed.keyboard == Console.PLUGGED
 	mouse.visible = house.printed.mouse == Console.PLUGGED
 	visible = keys.get_parent().visible or mouse.visible
+	_con.desktop.keyboard = keys.get_parent().visible
+	_con.desktop.mouse = mouse.visible
 	_hold_mouse()
 	_poke(dt)
 
@@ -160,7 +162,7 @@ func _type(text: String) -> void:
 func browse(dt: float, seen: bool, on: bool) -> void:
 	var web := Browser.get_one()
 	var pc := _con.desktop
-	var wanted := on and pc.page == Desktop.Page.WEB
+	var wanted := on and pc.page == Desktop.Page.WEB and pc.can_browse()
 	if not wanted:
 		_sleep()
 		_con._house.show_page(null)

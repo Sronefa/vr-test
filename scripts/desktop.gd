@@ -90,7 +90,7 @@ func spots() -> Array:
 	match page:
 		Page.HOME:
 			for i in ICONS.size():
-				out.append([Rect2(14 + 58 * (i % 3), 26 + 51 * (i / 3), 48, 50), ICONS[i]])
+				out.append([Rect2(14 + 58 * (i % 3), 22 + 51 * (i / 3), 48, 50), ICONS[i]])
 		Page.WEB:
 			out.append([Rect2(2, 2, 14, 14), "previous"])
 			out.append([Rect2(20, 2, 152, 14), "address"])

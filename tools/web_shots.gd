@@ -25,19 +25,23 @@ func _run() -> void:
 	var h: Dollhouse = game.kitchen.dollhouse
 	var con: Console = game.captivity.pastimes.console
 	h.computer = Console.PLUGGED
+	h.gamepad = Console.PLUGGED
 	h.printed.keyboard = Console.PLUGGED
 	con._show()
 	game.captivity.pastimes.switch_to(Pastimes.Channel.COMPUTER)
 	pl.flat = false
 	pl.global_position = h.position + Vector3(-2.0, 0.05, -4.05)
 	pl.active = false
-	var eye := h.position + Vector3(-1.98, 1.5, -4.05)
+	var eye := h.position + Vector3(-1.98, 1.45, -3.85)
 	var tv := h.position + Dollhouse.TV + Vector3(0.1, 0.62, -0.25)
 	con.desk.holding = null
 	con.desktop.keyboard = true
 	con.desktop.queue_redraw()
 	await wait(1.0)
 	con._view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	RenderingServer.render_loop_enabled = true
+	for i in 6:
+		await process_frame
 	await still("1_home", eye, tv)
 	con.desktop.page = Desktop.Page.WEB
 	con.desktop.queue_redraw()

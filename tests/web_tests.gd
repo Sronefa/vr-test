@@ -144,6 +144,13 @@ func _computer(page: Page) -> void:
 	pc.page = Desktop.Page.WEB
 	pc._click()
 	check(not pc.can_browse(), "and no Web")
+	h.gamepad = Console.PLUGGED
+	c.pastimes.switch_to(Pastimes.Channel.COMPUTER)
+	pc.page = Desktop.Page.WEB
+	await wait(0.2)
+	check(not page.up and h._glass.material_override == h.screen, "with the controller alone you get as far as the missing keyboard")
+	c.pastimes.switch_to(Pastimes.Channel.OFF)
+	h.gamepad = Console.HIDDEN
 	for kind: String in ["keyboard", "mouse"]:
 		var item: Item = game._add_item(kind, h.position + Vector3(2.0, 0.4, 0.4))
 		await wait(0.3)
@@ -240,6 +247,11 @@ func _phone(page: Page) -> void:
 	await wait(0.4)
 	check(s.on and page.opened == [[640, 1200, 267]], "in front of your eyes it shows the page %s" % [page.opened])
 	check(h.owns("smartphone"), "it is yours")
+	# The same page is still open on the television.
+	game.captivity.pastimes.switch_to(Pastimes.Channel.COMPUTER)
+	await wait(0.3)
+	check(Browser.get_one().user == s and page.opened.size() == 1, "the television leaves the page to the phone in your hand (%d)" % page.opened.size())
+	game.captivity.pastimes.switch_to(Pastimes.Channel.OFF)
 	var on_glass := func(at: Vector2, off: float) -> Vector3:
 		return s.to_global(Vector3((at.x - 0.5) * Smartphone.SCREEN.x, (0.5 - at.y) * Smartphone.SCREEN.y, off))
 	page.said.clear()
