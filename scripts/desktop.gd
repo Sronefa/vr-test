@@ -31,7 +31,7 @@ const ANSWERS := [
 const VIDEOS := ["Crumb Run, whole season", "10 hours of a broom", "My tiny pet (LIVE)"]
 const LETTERS := [
 	["Welcome!", "Hi tiny! I set this up for you.\nI get a copy of everything.\nHave fun~  E."],
-	["Your house", "Do you like the pictures?\nI hung them so that you can see\nthem from everywhere.  E."],
+	["Your house", "Do you like the pictures?\nThey are in the bathroom now.\nYou have to go there anyway.  E."],
 	["Re: help", "You wrote to 'anyone'.\nThat's me!  E."],
 	["Lunch", "I had soup. I thought of you.\nThere was something small in it.\nIt was a pea.  E."],
 	["(no subject)", "Turn around."],

@@ -139,7 +139,13 @@ func _rooms() -> void:
 	check(not h.taped.bathroom, "she never shuts you in by accident")
 	# The pictures.
 	c.act = ""
-	pl.global_position = d + Vector3(0.4, 0.05, -3.2)
+	pl.global_position = d + Dollhouse.TV + Vector3(0.1, 0.05, -1.2)
+	pl.mind.level = 90.0
+	for turn in 12:
+		look(pl.head() + Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 12.0))
+		await wait(0.15)
+		check(h.looked_at(pl.head(), -pl.camera.global_basis.z) < 0, "nothing by the television pulls at your eyes (%d)" % turn)
+	pl.global_position = d + Vector3(4.7, 0.05, -0.4)
 	for p: Array in Dollhouse.PICTURES:
 		look(d + p[0])
 		await wait(0.2)
@@ -149,7 +155,7 @@ func _rooms() -> void:
 		look(d + Dollhouse.PICTURES[Dollhouse.CHANGING][0])
 		await wait(1.0)
 		check(h.changed == i, "the picture stays as it is while you look (%d)" % h.changed)
-		look(d + Vector3(0.4, 0.0, -3.4))
+		look(d + Vector3(4.7, 0.0, -0.6))
 		await wait(1.8)
 		check(h.changed == mini(i + 1, 2), "and has changed when you look back (%d)" % h.changed)
 	look(d + Dollhouse.PICTURES[0][0])
@@ -157,7 +163,8 @@ func _rooms() -> void:
 	await wait(3.0)
 	var lost: float = 90.0 - pl.mind.level
 	check(lost > 9.0, "looking at the pictures eats your mind (%.0f)" % lost)
-	look(d + Vector3(0.4, 0.0, -3.4))
+	pl.global_position = d + Vector3(5.2, 0.05, -1.1)  # away from the mould
+	look(d + Vector3(5.2, 0.0, -1.3))
 	pl.mind.level = 60.0
 	await wait(2.0)
 	check(pl.mind.level > 59.0, "looking at the floor doesn't (%.1f)" % pl.mind.level)
@@ -223,8 +230,8 @@ func _filth() -> void:
 	check(stink.call(Vector3(-2.3, 1.5, -3.0)) > 0.35, "her nail clippings smell from close by (%.2f)" % stink.call(Vector3(-2.3, 1.5, -3.0)))
 	check(stink.call(Vector3(2.6, 1.5, -4.0)) < Mind.SAFE, "and not across the room")
 	check(stink.call(Vector3(0.3, 1.5, 0.5)) == 0.0, "nor in your bedroom")
-	pl.global_position = d + Vector3(2.0, 0.05, -4.0)
-	look(d + Vector3(1.0, 0.0, -4.0))
+	pl.global_position = d + Vector3(4.7, 0.05, -0.4)
+	look(d + Vector3(4.7, 0.0, -0.6))
 	pl.mind.level = 90.0
 	await wait(1.0)
 	check(not c.filth.shocked, "the shoe does nothing while you don't look")
@@ -232,7 +239,7 @@ func _filth() -> void:
 	look(d + Dollhouse.PICTURES[5][0])
 	await wait(1.3)
 	check(c.filth.shocked and before - pl.mind.level > Filth.SHOCK, "then you see the shoe (%.0f)" % (before - pl.mind.level))
-	look(d + Vector3(1.0, 0.0, -4.0))
+	look(d + Vector3(4.7, 0.0, -0.6))
 	await wait(0.5)
 	before = pl.mind.level
 	look(d + Dollhouse.PICTURES[6][0])
