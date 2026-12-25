@@ -10,6 +10,7 @@ signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
 signal hinted(text: String)
+signal drew(drawing: Drawing)  # and left it lying on the floor
 
 const EYE_PRONE := 0.35
 const PRONE_RANGE := Vector2(0.2, 0.5)  # how low and high your eyes can go while lying down
@@ -60,6 +61,8 @@ var riding := false  # holding on to her clothes
 var glued := false  # under her sole
 var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
+var mire := 0.0  # 1 with your feet in honey, and less while it wears off
+var burrow := 0.0  # 1 with cloth up to your chest
 var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
@@ -96,6 +99,8 @@ var _look_way := Vector3.FORWARD  # the way it tilts, in your real room
 var _look_wait := 0.0
 var playing := false  # your left stick and the jump button go to the game on the television
 var pressed := false  # you pushed that button
+var _limber := 0.0  # seconds
+var _spent := false  # the push that got you up doesn't also walk you off an edge
 var _running := false  # one click keeps you running until you let go of the stick
 var _no_run := ""  # why you can't run, once you have been told
 var _clicked := false
@@ -201,6 +206,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	floored = 0.0
 	trampled = false
 	sticky = 0.0
+	mire = 0.0
+	burrow = 0.0
 	riding = false
 	glued = false
 	in_gum = false
@@ -450,7 +457,11 @@ func _physics_process(dt: float) -> void:
 		rest.leave()
 	if not active:
 		return
-	health.on_the_floor = prone or rest.on
+	if _limber > 0.0:
+		_limber -= dt
+		if _limber <= 0.0:
+			health.stamina_modifiers.erase("limber")
+	health.on_the_floor = prone or rest.low()
 	if floored > 0.0:
 		_lie_there(dt)
 		return
@@ -544,9 +555,9 @@ func _update_height(dt: float) -> void:
 	var low := is_low()
 	if low:
 		if not _was_low:
-			_sunk = (rest.eye() if rest.on else EYE_PRONE) - camera.position.y
+			_sunk = (rest.eye() if rest.low() else EYE_PRONE) - camera.position.y
 		var eye := camera.position.y + _sunk
-		var most := Rest.EYES if rest.on else PRONE_RANGE
+		var most := rest.eyes() if rest.low() else PRONE_RANGE
 		_sunk += clampf(eye, most.x, most.y) - eye
 		target = _sunk
 	_was_low = low
@@ -554,7 +565,13 @@ func _update_height(dt: float) -> void:
 
 
 func is_low() -> bool:
-	return (prone or is_pinned or rest.on) and not held
+	return (prone or is_pinned or rest.low()) and not held
+
+
+## More stamina for a while.
+func limber(by: float, seconds: float) -> void:
+	health.stamina_modifiers["limber"] = by
+	_limber = seconds
 
 
 ## Down on the floor for a break, see Rest.
@@ -569,6 +586,7 @@ func sat_down() -> void:
 
 
 func stood_up() -> void:
+	_spent = raw_stick().length() >= 0.2
 	_blink = maxf(_blink, 0.7)
 	if not prone and not held and not is_pinned and is_inside_tree() and active and not _room_to_stand():
 		_set_prone(true, facing())
@@ -595,7 +613,9 @@ func wake_from_pause(eye: Vector3, way: Vector3) -> void:
 
 
 func _stick() -> Vector2:
-	return Vector2.ZERO if playing else raw_stick()
+	if _spent and raw_stick().length() < 0.2:
+		_spent = false
+	return Vector2.ZERO if playing or _spent else raw_stick()
 
 
 func raw_stick() -> Vector2:
@@ -694,6 +714,26 @@ func look_level() -> void:
 	_tilt()
 
 
+## Tilts your view by `angle` for a pose. The next push of the stick goes on from there.
+func look_by(angle: float) -> void:
+	_look_way = _real_way(_look_way)
+	_look = clampf(angle, -LOOK_MOST, LOOK_MOST)
+	_tilt()
+
+
+func look_tilt() -> float:
+	return _look
+
+
+## Turns you on the spot, eyes and all.
+func turn_to(dir: Vector3) -> void:
+	var pivot := _eyes()
+	origin.rotate_y(facing().signed_angle_to(dir, Vector3.UP))
+	var shift := pivot - _eyes()
+	origin.position += Vector3(shift.x, 0, shift.z)
+	_tilt()
+
+
 ## Whether your real head is upright, from 0 (you lie down, or look straight up or down) to 1.
 func _upright() -> float:
 	return smoothstep(0.35, 0.75, camera.basis.y.normalized().y)
@@ -759,6 +799,7 @@ func _walk(dt: float) -> void:
 	if hauling():
 		speed *= 0.55
 	speed *= lerpf(1.0, 0.6, health.faint())
+	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
 	if stuck > 0.0:
 		speed = 0.0
 	if speed < SPRINT:
@@ -924,7 +965,7 @@ func collapse() -> void:
 
 func jump() -> void:
 	if rest.on:
-		rest.leave()
+		rest.rise()
 		return
 	if active and not playing and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
 			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
@@ -936,7 +977,7 @@ func toggle_prone() -> void:
 	if not active or is_pinned:
 		return
 	if rest.on:
-		rest.leave()
+		rest.rise()
 		return
 	if prone:
 		if health.locomotion() == BodyHealth.Move.CRAWL or not _room_to_stand():
@@ -956,7 +997,7 @@ func _set_prone(on: bool, dir: Vector3) -> void:
 
 
 func _apply_shape() -> void:
-	var low := prone or rest.on
+	var low := prone or rest.low()
 	_shape.shape = _low if low else _stand
 	_shape.position.y = 0.24 if low else 0.82
 
@@ -1290,7 +1331,7 @@ func _climb(dt: float) -> bool:
 			if h.climbing != null and h.climbing.has_meta("mantle"):
 				if _try_mantle(h):
 					return true
-			elif h.climbing != null and _over_edge(h):
+			elif h.climbing != null and not h.climbing.has_meta("hangs") and _over_edge(h):
 				return true
 	if health.stamina <= 0.0:
 		for h in hands:

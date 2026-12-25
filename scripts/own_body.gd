@@ -36,6 +36,7 @@ var _wrists: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  
 var _over: Array[float] = [0.055, 0.055]  # from the bone to the outside of the sleeve, where the bars sit
 var _palm: Array[float] = [0.09, 0.09]  # from wrist to the middle of the palm
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+var _aside := 0.0  # radians your trunk bends to the right
 var _air := 0.0  # where you are in a breath, in radians
 var _chest := 0.0  # radians your ribs are lifted
 var _leaning := Vector3.ZERO  # how far looking down pushes the trunk back
@@ -292,7 +293,7 @@ func follow(player: Player, dt: float) -> void:
 	var eye := player.camera.global_transform
 	var head_turn := eye.basis.orthonormalized()
 	var head := eye.origin - head_turn * _eye
-	var down := 0.0 if player.prone else smoothstep(0.4, 0.95, head_turn.z.y)
+	var down := 0.0 if player.prone or player.rest.on and player.rest.trunk() in [Pose.Trunk.LIE, Pose.Trunk.BACK] else smoothstep(0.4, 0.95, head_turn.z.y)
 	_leaning = -heading * down * LEAN_BACK * rig.torso
 	head += _leaning
 	if player.prone and not player.trampled:
@@ -305,7 +306,8 @@ func follow(player: Player, dt: float) -> void:
 	var floor_y := under if under != INF else player.global_position.y
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
-	var sits := player.rest.on
+	var sits := player.rest.low()
+	var pose := player.rest.now
 	_stride(player, grounded and not player.prone and not sits, dt)
 	head.y -= _hips.z
 	# Picked up from the floor, your legs swing down under you.
@@ -314,6 +316,10 @@ func follow(player: Player, dt: float) -> void:
 	if grounded and not player.prone and not player.is_pinned and not sits:
 		_measure(eye.origin.y - floor_y, dt)
 	if player.trampled:
+		_lie_back(head, head_turn, floor_y)
+	elif sits and player.rest.trunk() == Pose.Trunk.LIE:
+		_lie(player, head, head_turn, floor_y)
+	elif sits and player.rest.trunk() == Pose.Trunk.BACK:
 		_lie_back(head, head_turn, floor_y)
 	elif sits:
 		_sit(player, head, head_turn, floor_y)
@@ -325,6 +331,8 @@ func follow(player: Player, dt: float) -> void:
 		_arm(player, k, dt)
 	if player.trampled:
 		_stretch_legs(player, floor_y)
+	elif pose != null and not pose.walks:
+		_pose_legs(player)
 	elif sits:
 		_fold_legs(player)
 	elif player.prone:
@@ -393,8 +401,14 @@ func _stand(player: Player, head: Vector3, head_turn: Basis, floor_y: float, gro
 	if not grounded:
 		lean = _hang_lean
 	lean += 0.1 * _rush * _pace
+	_aside = 0.0
+	if player.rest.on:
+		# Reaching over to one side, your feet stay where they are.
+		var off := (head - player.global_position).dot(heading.cross(Vector3.UP).normalized())
+		_aside = asin(clampf(off / rig.torso, -0.6, 0.6))
 	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
 	_bend_back(head, head_turn, lean, twist)
+	_aside = 0.0
 
 
 ## From your hip joints to your eyes with a straight back.
@@ -404,7 +418,7 @@ func sitting_height() -> float:
 
 ## On the floor, bending from the hips when you lean toward your feet.
 func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> void:
-	var hip_y := floor_y + Rest.SEAT * tall / 1.6
+	var hip_y := floor_y + player.rest.seat() * tall / 1.6
 	var lean := acos(clampf((head.y - hip_y) / rig.torso, 0.25, 1.0))
 	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
 	_bend_back(head, head_turn, lean, twist)
@@ -413,12 +427,12 @@ func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 ## Leans the trunk forward, rounded like a real back, and hangs it under the head.
 func _bend_back(head: Vector3, head_turn: Basis, lean: float, twist: float) -> void:
 	var side := heading.cross(Vector3.UP).normalized()
-	rig._turn("hips", Basis(Vector3.UP, _hips.y) * Basis(heading, _hips.x) * _trunk(side, lean * 0.7, 0.0))
+	rig._turn("hips", Basis(Vector3.UP, _hips.y) * Basis(heading, _hips.x + _aside * 0.3) * _trunk(side, lean * 0.7, 0.0))
 	var n := _spine.size()
 	for i in n:
 		var share := float(i + 1) / n
 		# Your chest turns against your hips. The belly gives while the ribs come up.
-		var swing := Basis(Vector3.UP, _hips.y * (1.0 - 1.6 * share)) * Basis(heading, _hips.x * (1.0 - 1.3 * share))
+		var swing := Basis(Vector3.UP, _hips.y * (1.0 - 1.6 * share)) * Basis(heading, _hips.x * (1.0 - 1.3 * share) + _aside * lerpf(0.4, 1.5, share))
 		rig._turn(_spine[i], swing * _trunk(side, lean * lerpf(0.75, 1.3, share) + _chest * (1.0 - 2.6 * share), twist * share))
 	if n > 1:
 		# The neck bridges chest and head.
@@ -523,7 +537,9 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	# The elbow hangs down and out, and swings with the way the hand is held.
 	var elbow: Vector3 = wrist - grip.x * lengths[1]
 	var pole := Vector3.DOWN + outward * 0.45 - heading * 0.35 + (elbow - (start + wrist) / 2.0) / reach * 1.6
-	if player.prone and not player.trampled:
+	if player.rest.low() and player.rest.trunk() == Pose.Trunk.BACK:
+		pole = outward + Vector3.UP * 0.4
+	elif (player.prone or player.rest.low() and player.rest.trunk() == Pose.Trunk.LIE) and not player.trampled:
 		pole = outward - heading * 0.3 + Vector3.UP * 0.1
 	rig._reach(side + "UpperArm", side + "LowerArm", side + "Hand", wrist, lengths, pole, Vector3.BACK)
 	var turn := grip * _wrists[k].basis.inverse()
@@ -848,6 +864,19 @@ func _fold_legs(player: Player) -> void:
 		if rest.bare[k]:
 			toes = toes * Basis(Vector3.RIGHT, _tiptoe(k))
 		_leg(k, foot.at, toes, out * (1.0 - 0.7 * straight) + Vector3.UP * (0.25 + straight))
+
+
+## Any other pose says for itself where an ankle goes, how the foot is turned and which way the
+## knee points.
+func _pose_legs(player: Player) -> void:
+	for k in 2:
+		var foot := _feet[k]
+		var l := player.rest.now.leg(self, k)
+		foot.at = l[0]
+		foot.time = 1.0
+		foot.drag = true
+		foot.yaw = atan2(-heading.x, -heading.z)
+		_leg(k, l[0], l[1], l[2])
 
 
 ## Straight out in front of you, toes up.

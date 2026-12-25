@@ -369,7 +369,7 @@ func window(dt: float, inward: bool, bend := 4.0, through := 2.2) -> bool:
 
 
 ## Into something with an open top standing where the dollhouse was, or out of it.
-func over_the_top(dt: float, inward: bool, over := 3.0, drop := 2.2, higher := 0.0) -> bool:
+func over_the_top(dt: float, inward: bool, over := 3.0, drop := 2.2, higher := 0.0, at := Vector3(0, 0, 0.2)) -> bool:
 	var pose: Dictionary = _game.window_pose()
 	var all := over + drop
 	var t := time if inward else all - time
@@ -382,8 +382,8 @@ func over_the_top(dt: float, inward: bool, over := 3.0, drop := 2.2, higher := 0
 	_f.body.look_at_point = _p.head()
 	if not inward:
 		_eyes = _f.body.eye().y
-	var above := Kitchen.DOLLHOUSE + Vector3(0, 5.4 + higher, 0.2)
-	var low := Kitchen.DOLLHOUSE + Vector3(0, 0.05 + higher, 0.2) if inward else _from
+	var above := Kitchen.DOLLHOUSE + Vector3(0, 5.4 + higher, 0) + at
+	var low := Kitchen.DOLLHOUSE + Vector3(0, 0.05 + higher, 0) + at if inward else _from
 	var far := _from if inward else _carried() - _above()
 	_p.global_position = far.lerp(above, b) if t < over else above.lerp(low, smoothstep(0.0, 1.0, (t - over) / drop))
 	hold(dt)
