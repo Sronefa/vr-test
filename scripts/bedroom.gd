@@ -46,7 +46,7 @@ func _ready() -> void:
 
 
 static func holds(p: Vector3) -> bool:
-	return p.z > TOP * Kitchen.K
+	return Kitchen.room_of(p) == Kitchen.BEDROOM
 
 
 ## Everything back in its place, for a new morning.

@@ -9,7 +9,7 @@ signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED, SOFA, HOME }
 
 static var K: float:
 	get: return Kitchen.K
@@ -31,8 +31,15 @@ static var STAND: Vector3:
 ## Beside the table.
 static var KNEEL: Vector3:
 	get: return Vector3(30, 0, 12) * K
+## Just inside the front door.
 static var DOOR: Vector3:
-	get: return Vector3(30, 0, 26) * K
+	get: return Vector3(27.5, 0, 84) * K
+## On the stairs, outside the front door.
+static var OUTSIDE: Vector3:
+	get: return Vector3(27.5, 0, 103) * K
+## Beside the table in the hallway, where the bowl for her keys is.
+static var AT_BOWL: Vector3:
+	get: return Vector3(26, 0, 70) * K
 static var FRIDGE: Vector3:
 	get: return Vector3(28, 0, -9) * K
 const SNACK_TIME := 45.0
@@ -107,11 +114,16 @@ var hungry := false
 var sleepy := false  # bedtime: she goes to her room
 var come_back_to_bed := false  # something woke her, and she will lie down again
 signal took_laundry
+signal arrived(spot: int)  # at one of Kitchen.SPOTS
+signal came_home
 var accidents: Accidents
 var washing := false  # laundry day: she is about to fetch the basket
 var dusty := false  # time to vacuum
 var _lane := 0
 var _nozzle: Node3D
+var film := false  # there is something on television
+var errand := false  # she has to go out for a moment
+var _back_in := -1.0  # seconds until she comes home, or -1
 var peckish := false  # she comes down for a midnight snack
 var away := false
 var sneak_chance := 0.4  # to fake giving up, then come back on tiptoe
@@ -140,6 +152,7 @@ var _bubble_time := 0.0
 
 func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 	kitchen = k
+	k.her = self
 	player = p
 	sfx = s
 	add_child(body)
@@ -207,6 +220,9 @@ func reset(new_mode: Mode) -> void:
 	peckish = false
 	dusty = false
 	washing = false
+	film = false
+	errand = false
+	_back_in = -1.0
 	_sneak_in = -1.0
 	_appear(FRIDGE)
 	crumbs.clear()
@@ -286,6 +302,7 @@ func hear(pos: Vector3, loudness: float) -> void:
 		return
 	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB, State.VACUUM]:
 		return
+	loudness *= 1.0 - kitchen.living.lounge.drowns(body.ground)
 	var reach := 110.0 * loudness * float(traits.hearing)
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
@@ -354,7 +371,7 @@ func _physics_process(dt: float) -> void:
 	if enabled:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
-	if state not in [State.MEAL, State.PINNING, State.GRAB, State.BED]:
+	if state not in [State.MEAL, State.PINNING, State.GRAB, State.BED, State.SOFA]:
 		body.sit = move_toward(body.sit, 0.0, dt * 0.8)
 	_kneel(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
@@ -362,11 +379,11 @@ func _physics_process(dt: float) -> void:
 	body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
 	body.lunge = move_toward(body.lunge, 1.0 if state == State.REACH else 0.0, dt * 1.2)
 	body.drowsy = 1.0 if state == State.SNACK else 0.0
-	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0
+	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0 or state == State.SOFA and kitchen.living.sofa.phase == Sofa.Phase.WATCHING
 	for i in 2:
 		body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
-	if not away:  # nobody sees her out in the hallway
+	if not away:  # nobody sees her out there
 		body.pose(dt, _speed > 0.5)
 	_update_feet_nodes()
 	_bubble_time -= dt
@@ -421,6 +438,8 @@ func _think(dt: float) -> void:
 		State.VACUUM: _vacuum(dt)
 		State.LAUNDRY: _laundry(dt)
 		State.BED: _in_bed(dt)
+		State.SOFA: kitchen.living.sofa.tick(dt)
+		State.HOME: _come_home(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -434,7 +453,7 @@ func _think(dt: float) -> void:
 func _react(before: int) -> void:
 	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED,
 			State.NOTICED, State.PRETEND, State.MEAL, State.CLEAN,
-			State.LEAVING, State.AWAY, State.BED]:
+			State.LEAVING, State.AWAY, State.BED, State.SOFA]:
 		return
 	var level := suspicion.level
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
@@ -454,13 +473,15 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		_set_state(State.INVESTIGATE)
-	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY]:
+	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY, State.HOME]:
 		_set_state(State.INVESTIGATE)
 
 
 func _set_state(s: State) -> void:
 	if state == State.BED and s != State.BED:
 		kitchen.bedroom.bed.leave()
+	if state == State.SOFA and s != State.SOFA:
+		kitchen.living.sofa.leave()
 	state = s
 	_time = 0.0
 	_repath = 0.0
@@ -469,7 +490,7 @@ func _set_state(s: State) -> void:
 	if s != State.VACUUM and _nozzle != null:
 		_nozzle.visible = false
 		sfx.set_loop(sfx.motor, false)
-	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY]:
+	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY, State.SOFA, State.HOME]:
 		body.reach_point = null
 	if s == State.ROUTINE:
 		_path.clear()
@@ -512,6 +533,18 @@ func _routine(dt: float) -> void:
 		_set_state(State.LAUNDRY)
 		_path = kitchen.path(body.ground, Bathroom.AT_BASKET * K)
 		return
+	if errand and _swing_foot < 0:
+		errand = false
+		say("Just popping out for a minute~")
+		_back_in = rng.randf_range(45.0, 70.0)
+		_go_away()
+		return
+	if film and _swing_foot < 0:
+		film = false
+		say("Ooh, my show's on!")
+		_set_state(State.SOFA)
+		kitchen.living.sofa.go(self)
+		return
 	var spot: Dictionary = Kitchen.SPOTS[_spot]
 	if _spot == 1 and _path.is_empty():
 		kitchen.hot = minf(1.0, kitchen.hot + dt * 0.25)
@@ -529,7 +562,7 @@ func _routine(dt: float) -> void:
 		_walk(dt, 8.0 * K)
 		if _path.is_empty():
 			say(Kitchen.SPOTS[_spot].text)
-			kitchen.bedroom.visited(_spot)
+			arrived.emit(_spot)
 
 
 func _investigate(dt: float) -> void:
@@ -813,6 +846,7 @@ func _lift_off() -> void:
 func _go_away() -> void:
 	_set_state(State.LEAVING)
 	_path = kitchen.path(body.ground, DOOR)
+	_path.append(OUTSIDE)
 
 
 func _go_to_bed() -> void:
@@ -845,13 +879,14 @@ func start_snack() -> void:
 
 
 func _leave(dt: float) -> void:
-	body.look_at_point = DOOR + Vector3(0, 15.0 * K, 10.0 * K)
+	body.look_at_point = body.ground + (_forward() * 30.0 + Vector3(0, 14, 0)) * K
 	_walk(dt, 7.0 * K)
-	if _path.is_empty() and _speed < 1.0 and _swing_foot < 0 and body.sit < 0.1:
+	# Gone once the door has fallen shut behind her.
+	if _path.is_empty() and kitchen.hall.front.angle <= 0.0 and _speed < 1.0 and _swing_foot < 0 and body.sit < 0.1:
 		away = true
 		visible = false
 		for f in 2:
-			body.feet[f] = Vector3(0, 0, 200.0 * K)  # out in the hallway
+			body.feet[f] = Vector3(0, 0, 200.0 * K)  # out of the house
 		_set_state(State.AWAY)
 
 
@@ -860,18 +895,53 @@ func _stay_away(dt: float) -> void:
 		_sneak_in -= dt
 		if _sneak_in < 0.0:
 			# Back without a word or a footstep, straight to where she lost you.
-			_appear(DOOR, true)
+			_appear(OUTSIDE, true)
 			suspicion.last_known = _lost_at
 			suspicion.persistent = true
 			suspicion.value = Suspicion.SEARCH_AT + 15.0
 			suspicion.level = Suspicion.Level.SEARCHING
 			_patience = rng.randf_range(30.0, 90.0)
 			_set_state(State.INVESTIGATE)
+	elif _back_in >= 0.0:
+		_back_in -= dt
+		if _back_in < 0.0:
+			_appear(OUTSIDE)
+			_walk_in(AT_BOWL)
+			say("I'm hooome~" if hostile and knows else "I'm back!")
+			came_home.emit()
+			_set_state(State.HOME)
 	elif peckish:
 		peckish = false
 		sleepy = false
-		_appear(DOOR, true)
+		_appear(OUTSIDE, true)
 		start_snack()
+
+
+## From the stairs, through the front door, to `goal`.
+func _walk_in(goal: Vector3) -> void:
+	_path = PackedVector3Array([DOOR])
+	_path.append_array(kitchen.path(DOOR, goal))
+
+
+## Straight to the table in the hallway, where she lets go of her keys without looking.
+func _come_home(dt: float) -> void:
+	if not _path.is_empty():
+		_time = 0.0
+		body.look_at_point = body.ground + (_forward() * 30.0 + Vector3(0, 12, 0)) * K
+	_walk(dt, 8.0 * K)
+	if not _path.is_empty():
+		return
+	var bowl := Hall.BOWL * K
+	_face(bowl, dt)
+	body.look_at_point = bowl + Vector3(0, 14, 0) * K
+	var above := bowl + Vector3(0.6, 11.0, 0) * K
+	var before := _time - dt
+	body.reach_point = body.hand_rest().lerp(above, smoothstep(0.3, 1.5, _time) * (1.0 - smoothstep(2.4, 3.2, _time)))
+	if before < 1.6 and _time >= 1.6:
+		kitchen.hall.toss_keys()
+	if _time > 3.4:
+		body.reach_point = null
+		_set_state(State.ROUTINE)
 
 
 ## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.

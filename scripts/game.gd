@@ -18,6 +18,9 @@ const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
 var _groceries := false
 const VACUUM := 0.45  # every other day
+const FILMS := [0.13, 0.67]
+const POST := 0.25
+const ERRAND := 0.51
 const SPILL := 0.36
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
@@ -102,6 +105,10 @@ func _ready() -> void:
 	add_child(accidents)
 	accidents.setup(friend, player, kitchen, sfx)
 	friend.took_laundry.connect(_on_laundry)
+	friend.arrived.connect(func(spot: int) -> void: kitchen.visited(spot, _add_item))
+	friend.came_home.connect(func() -> void:
+		# Something always falls out of her pocket on the mat.
+		_add_item("sugar", Vector3(25.0, 1.0, 86.0) * Kitchen.K))
 	kitchen.bedroom.bed.tucked_in.connect(func() -> void:
 		if phase == Phase.PLAYING:
 			for f: Array in Bedroom.night_food():
@@ -109,7 +116,10 @@ func _ready() -> void:
 	kitchen.phone.ordered.connect(func() -> void: _groceries = true)
 	friend.captured.connect(_on_captured)
 	friend.stepped.connect(_on_step)
-	friend.dropped_crumb.connect(func(pos: Vector3) -> void: friend.crumbs.append(_add_item("biscuit" if randf() < 0.1 else "crumb", pos)))
+	friend.dropped_crumb.connect(func(pos: Vector3) -> void:
+		var crumb := _add_item("biscuit" if randf() < 0.1 else "crumb", pos)
+		if Kitchen.room_of(pos) == Kitchen.KITCHEN:
+			friend.crumbs.append(crumb))  # she only ever wipes the kitchen floor
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
 		best = record.get_value("best", _record_key(), 0)
@@ -277,6 +287,13 @@ func _physics_process(dt: float) -> void:
 				friend.sleepy = true
 			if _reaches(SNACK, dt):
 				friend.peckish = true
+			for show: float in FILMS:
+				if _reaches(show, dt):
+					friend.film = true
+			if _reaches(POST, dt):
+				kitchen.hall.deliver()
+			if _reaches(ERRAND, dt):
+				friend.errand = true
 			if day % 2 == 0 and _reaches(VACUUM, dt):
 				friend.dusty = true
 			if day % LAUNDRY_DAYS == 0 and _reaches(LAUNDRY, dt):
@@ -364,10 +381,14 @@ func _lay_out_food() -> void:
 	_add_item("grape", rich[1])
 	for p: Vector3 in kitchen.water_spots():
 		_add_item("water", p)
-	for f: Array in Bedroom.food():
+	for f: Array in Bedroom.food() + Hall.food() + Living.food():
 		_add_item(f[0], f[1])
 	kitchen.bedroom.settle()
+	kitchen.hall.settle()
+	kitchen.living.settle()
 	kitchen.bedroom.traps.bait(_add_item)
+	kitchen.hall.lay_bait(_add_item)
+	kitchen.living.lounge.lay_bait(_add_item)
 	for p: Vector3 in kitchen.smells.sweat_spots():
 		_add_item("sweat", p)
 	kitchen.laundry.visible = true
@@ -375,7 +396,7 @@ func _lay_out_food() -> void:
 		# A torn bag by the front door. She doesn't remember ordering it.
 		_groceries = false
 		for i in 4:
-			_add_item(["cheese", "biscuit", "sugar", "cheese"][i], Vector3(27.0 + 1.6 * i, 0, 24.0 - i % 2) * Kitchen.K + Vector3(0, 0.5, 0))
+			_add_item(["cheese", "biscuit", "sugar", "cheese"][i], Vector3(24.0 + 1.6 * i, 0, 81.0 - i % 2) * Kitchen.K + Vector3(0, 0.5, 0))
 
 
 func _on_consumed(kind: String) -> void:
@@ -416,7 +437,7 @@ func _smell(dt: float) -> void:
 		strongest = 0.0
 	else:
 		strongest = maxf(strongest, accidents.smell(player.head()))
-	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smells.at(player.head())
+	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smell_at(player.head())
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
@@ -450,8 +471,10 @@ func _hazards(dt: float) -> void:
 			if is_instance_valid(i) and i.holder == null:
 				i.apply_central_force(accidents.wind(i.global_position) * i.mass * 2.0)
 	kitchen.bedroom.tick(dt, player, friend, _items, sfx)
+	kitchen.hall.tick(dt, player, _items, sfx)
+	kitchen.living.tick(dt, player, friend, _items, sfx)
 	player.push = friend.suction(player.global_position) + wind \
-		+ kitchen.bedroom.wind(player.global_position) * (0.3 if player.prone else 1.0)
+		+ kitchen.wind(player.global_position) * (0.3 if player.prone else 1.0)
 	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:
 		var gap := (friend.nozzle_mouth() - player.global_position) * Vector3(1, 0, 1)
 		if gap.length() < 1.3 * Kitchen.K and not kitchen.is_covered(player.global_position):
@@ -463,6 +486,9 @@ func _hazards(dt: float) -> void:
 	if friend.enabled:
 		kitchen.door.watch(friend)
 		kitchen.bedroom.door.watch(friend)
+		kitchen.hall.door.watch(friend)
+		kitchen.hall.front.watch(friend)
+		kitchen.living.door.watch(friend)
 	kitchen.door.swing(dt, player, sfx)
 	_sticky_and_sharp(dt)
 	for h in player.hands:
@@ -491,6 +517,10 @@ func _plans() -> String:
 	out.append([BEDTIME, "bed"])
 	if day % 2 == 0:
 		out.append([VACUUM, "vacuum"])
+	for show: float in FILMS:
+		out.append([show, "watch TV"])
+	out.append([POST, "post"])
+	out.append([ERRAND, "go out"])
 	if day % LAUNDRY_DAYS == 0:
 		out.append([LAUNDRY, "laundry"])
 	out.sort()
@@ -507,7 +537,8 @@ func _sticky_and_sharp(dt: float) -> void:
 	_cut_wait -= dt
 	if player.is_on_floor():
 		var gum := kitchen.gum_at(player.global_position)
-		if gum.is_empty() and not player.glued and not kitchen.bedroom.traps.on_glue(player.global_position):
+		if gum.is_empty() and not player.glued and not kitchen.bedroom.traps.on_glue(player.global_position) \
+				and kitchen.living.lounge.held < 0:
 			player.in_gum = false
 			player.stuck = 0.0
 		elif not gum.is_empty():
