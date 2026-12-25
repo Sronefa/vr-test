@@ -131,7 +131,7 @@ func _next() -> void:
 			_base = _p.under_foot(_yaw)
 			_pivot = _p.head() * Vector3(1, 0, 1) - _p.prone_dir * 1.5
 		"taste":
-			_c.doom = "swallowed"
+			_c.tasting.doom = "swallowed"
 			_c.begin_act("taste")
 		"there":
 			_f._path = _route(_f.body.ground, AT_TOILET * Kitchen.K)

@@ -169,8 +169,8 @@ void fragment() {
 		float hx = cloud(p + vec3(e * 5.0, 0.0, e * 5.0)) - h;
 		n = normalize(n - (up * hy + right * hx) * 2.2 * a);
 		float thick = snot / max(slime, 0.001);
-		vec3 goo = mix(vec3(0.86, 0.92, 0.96), vec3(0.72, 0.8, 0.32), thick);
-		float body = mix(0.34, 0.5, thick) + 0.25 * smoothstep(edge + 0.12, edge, h);
+		vec3 goo = mix(vec3(0.86, 0.92, 0.96), mix(vec3(0.62, 0.82, 0.24), vec3(0.4, 0.62, 0.08), smoothstep(edge + 0.16, edge, h)), thick);
+		float body = mix(0.34, 0.62, thick) + 0.25 * smoothstep(edge + 0.12, edge, h);
 		float over = a * body;
 		lay(ground, cover, goo, over);
 		// Painted highlights, because the game's look has no reflections.

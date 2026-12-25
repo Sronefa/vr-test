@@ -33,6 +33,7 @@ const FACE := {
 	"angry": ["eyes angry", "fcl_brw_angry", "angry", "怒り"],
 	"smile": ["mouth smile", "fcl_mth_fun", "smile", "にやり"],
 	"open": ["a", "aa", "fcl_mth_a", "あ"],
+	"gape": [],  # as wide as it goes, if "open" is only for talking
 }
 
 static var last_error := ""
@@ -53,6 +54,7 @@ var _curls := {}  # bones that curl, by the hand or foot they belong to
 var _curled := {}
 var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
+var _mouth := Vector3.ZERO
 var _sway: SpringBoneSimulator3D
 var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
@@ -450,10 +452,10 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	_turn_on(lower, now, side + "Hand", turn)
 
 
-## The turn that points a right hand's fingers along `fingers` as far as possible, with its
-## thumb on the `thumb` side of what it holds.
+## The turn that brings a right hand to what it holds along `fingers`, with its thumb on the
+## `thumb` side of it as far as possible.
 func hand_turn(thumb: Vector3, fingers: Vector3) -> Basis:
-	return _pair(thumb, fingers) * _pair(grip.across, grip.ahead).inverse()
+	return _pair(fingers, thumb) * _pair(grip.at, grip.across).inverse()
 
 
 static func _pair(first: Vector3, second: Vector3) -> Basis:
@@ -857,6 +859,62 @@ func _find_faces() -> void:
 					if not _faces.has(role):
 						_faces[role] = []
 					_faces[role].append([m, i])
+
+
+## The middle of her open mouth at rest, from the head joint: wherever opening it moves her
+## face. Zero for a face that can't.
+func mouth_from_head() -> Vector3:
+	if _mouth != Vector3.ZERO or not _faces.has("open"):
+		return _mouth
+	var widest: Array = _faces.get("gape", _faces.open)[0]
+	var m: MeshInstance3D = widest[0]
+	var shape: int = widest[1]
+	if m.skin == null:
+		return _mouth
+	var turn := Transform3D.IDENTITY
+	for i in m.skin.get_bind_count():
+		var b := m.skin.get_bind_bone(i)
+		if b < 0:
+			b = skeleton.find_bone(m.skin.get_bind_name(i))
+		if b == bones.head:
+			turn = _to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i)
+	var moved := Vector3.ZERO
+	var all := 0.0
+	var front := -INF
+	var relative := (m.mesh as ArrayMesh).blend_shape_mode == Mesh.BLEND_SHAPE_MODE_RELATIVE
+	for s in m.mesh.get_surface_count():
+		var here: PackedVector3Array = m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var to: PackedVector3Array = m.mesh.surface_get_blend_shape_arrays(s)[shape][Mesh.ARRAY_VERTEX]
+		for i in here.size():
+			var by := to[i] if relative else to[i] - here[i]
+			var share := by.length_squared()
+			if share < 1e-9:
+				continue
+			var at := turn * (here[i] + by * 0.5)
+			moved += at * share
+			all += share
+			front = maxf(front, -at.z)
+	if all > 0.0:
+		_mouth = moved / all
+		_mouth.z = lerpf(_mouth.z, -front, 0.7)
+		_mouth -= (_rest.head as Transform3D).origin
+	return _mouth
+
+
+## Where her lips are now and how her head is turned, in this node's space.
+func mouth() -> Transform3D:
+	var now := (_to_rig * skeleton.get_bone_global_pose(bones.head)).basis.orthonormalized() * (_rest.head.basis as Basis).orthonormalized().inverse()
+	return Transform3D(now, joint("head") + now * mouth_from_head())
+
+
+## The parts of her face around the mouth, which are in the way of someone inside it.
+func show_face(on: bool) -> void:
+	for shape: Array in _faces.get("open", []):
+		(shape[0] as MeshInstance3D).visible = on
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var n := String(m.name).to_lower()
+		if "teeth" in n or "tongue" in n or "mouth" in n:
+			m.visible = on
 
 
 ## Hair and loose clothes swing on springs that the engine runs.

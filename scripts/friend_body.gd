@@ -30,7 +30,6 @@ var look_at_point := Vector3.ZERO
 var reach_point = null  # Vector3 while her right hand is reaching
 ## Between her thumb and two fingers: where you are, or null while that hand is free.
 var grasp = null
-var grasp_side := Vector3.ZERO  # which way her thumb is from you, flat; zero for wherever it comes easiest
 var grasp_close := 0.0  # 0 fingers open, 1 on you
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
@@ -39,6 +38,7 @@ var neck_speed := 5.0
 var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
 var talk := 0.0  # seconds left of moving her mouth
 var chewing := false
+var gape := 0.0  # how far her mouth is open, whatever she says
 var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
@@ -256,6 +256,14 @@ func soil(amount: float) -> void:
 
 func eye() -> Vector3:
 	return _head.global_position
+
+
+## Between her lips, looking out of her mouth along its z axis, in metres.
+func mouth() -> Transform3D:
+	var at := Transform3D(Basis(_head.quaternion), _head.position + _head.quaternion * Vector3(0, -1.6, -0.9))
+	if rig != null and rig.has_face("open"):
+		at = rig.mouth()
+	return global_transform * Transform3D(at.basis * Basis(Vector3.UP, PI), at.origin)
 
 
 func gaze() -> Vector3:
@@ -564,7 +572,10 @@ func _show_face(dt: float) -> void:
 		_mood[role] = lerpf(_mood.get(role, 0.0), want[role], minf(1.0, dt * 2.5))
 		rig.face(role, _mood[role])
 	rig.face("blink", clampf(closed, 0.0, 1.0) * (1.0 - _mood.wide))
-	rig.face("open", mouth)
+	var wide := rig.has_face("gape")
+	rig.face("open", mouth * (1.0 - gape) if wide else maxf(mouth, gape))
+	if wide:
+		rig.face("gape", gape)
 
 
 ## Relaxed fingers that close around what she reaches for, and toes that are never quite still.
@@ -592,7 +603,7 @@ func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vec
 		return -fwd
 	var to: Vector3 = target if grasp == null else grasp / K
 	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y)
-	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.55 - fwd * 0.15, high).normalized()
+	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).normalized()
 
 
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
@@ -606,14 +617,13 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	if grasp != null:
 		_held_at = grasp / K
 	var at := _held_at
-	# Her fingers go on where her forearm leads, which is easiest on her wrist.
-	var to := (at - shoulder).normalized() * (at - shoulder).length()
-	var elbow := Rig.bend(shoulder, shoulder + to, rig.arm[0], rig.arm[1] + 1.2, _elbows[1])
-	var fingers := (at - elbow).normalized()
-	var thumb := grasp_side
-	if thumb.is_zero_approx():
-		thumb = fingers.cross(Vector3.UP).cross(fingers) * 0.2 - _forward()
-	var want := rig.hand_turn(thumb, fingers).get_rotation_quaternion()
+	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
+	# like a flower: her hand below you on her right, her fingers behind you and only the tip
+	# of her thumb in front, so that you see her. In between her hand goes round your side.
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y)
+	var pitch := lerpf(-1.0, 1.05, high)
+	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
+	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
 	if _holds < 0.05 or dt >= 1.0:
 		_hand_turn = want
 	_hand_turn = _hand_turn.slerp(want, minf(1.0, dt * 7.0)).normalized()

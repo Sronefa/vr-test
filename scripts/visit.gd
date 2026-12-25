@@ -18,6 +18,8 @@ var what := ""
 var dest := ""  # where you end up
 var steps: Array[Array] = []  # what is left to do: a step's name and what it needs
 var _act_on := false
+var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where they were when this step began
+var _lays: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 
 static func needed(act: String, place: String) -> bool:
@@ -133,6 +135,8 @@ func _put_away(where: String) -> void:
 ## Just outside the opening of the sock or the boot.
 func _mouth(where: String) -> Vector3:
 	var line: PackedVector3Array = _game.kitchen.smells.line(where)
+	if line.size() < 2:
+		return _p.global_position
 	var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
 	return line[0] * Vector3(1, 0, 1) - way * 1.3 + Vector3(0, 0.05, 0)
 
@@ -140,6 +144,10 @@ func _mouth(where: String) -> Vector3:
 func _next() -> void:
 	_open = _game.kitchen.way_out(_p.global_position)
 	_fresh()
+	for i in 2:
+		_feet[i] = _f.body.feet[i]
+		_lays[i] = (_f.body.foot_lay[i] as Basis).get_rotation_quaternion() if _f.body.foot_lay[i] != null \
+			else Quaternion(Vector3.UP, _f.body.foot_yaw[i])
 	if steps.is_empty():
 		return
 	var now: Array = steps[0]
@@ -243,6 +251,7 @@ func _pull_out(where: String, dt: float) -> bool:
 	if absf(_f.body.crouch - 1.0) > 0.25 and time < 4.0:
 		_hand = _f.body.grip_point()
 		return false
+	_shuffle(move_toward(_in, _too_far(at), dt * 2.5 * Kitchen.K))
 	if _f.body.grasp == null:
 		_hand = _f.body.grip_point()
 		_speed = 0.0
@@ -275,6 +284,11 @@ func _push_in(where: String, dt: float) -> bool:
 	_f.body.grasp_close = 0.7
 	if time < SLIDE + 0.8:
 		return false
+	# Out from under there before she gets up.
+	if _in > 0.0:
+		_f.body.grasp = null
+		_shuffle(move_toward(_in, 0.0, dt * 2.5 * Kitchen.K))
+		return false
 	_f.rise()
 	return true
 
@@ -289,7 +303,7 @@ func _sit(dt: float) -> bool:
 	_f.body.lounge = t
 	for i in 2:
 		var out := clampf((t - 0.3 * i) / 0.7, 0.0, 1.0)
-		_f.body.feet[i] = _f._foot_home(i) + _forward() * DRAWN_UP * Kitchen.K * out + Vector3(0, sin(out * PI) * 1.2 * Kitchen.K, 0)
+		_f.body.feet[i] = _feet[i].lerp(_f._foot_home(i) + _forward() * DRAWN_UP * Kitchen.K, out) + Vector3(0, sin(out * PI) * 1.2 * Kitchen.K, 0)
 	put_head(head_now().lerp(_before_face(), minf(1.0, dt * 3.0)))
 	hold(dt)
 	return time > DOWN + 0.4
@@ -328,16 +342,15 @@ func _show_foot(dt: float, back: bool) -> bool:
 	if back:
 		_p.active = false
 		_p.is_pinned = true
-		t = 1.0 - t
 	else:
 		_f.body.bow = 1.0 - smoothstep(0.0, 0.8, time / SLIDE)
 	for i in 2:
-		var from := _f._foot_home(i) + _forward() * DRAWN_UP * Kitchen.K
 		var goal := _c.shown_foot(i, what != "tease")
-		var flat := Basis(Vector3.UP, _f.body.yaw).get_rotation_quaternion()
-		var turned := Basis(flat.slerp((goal.basis as Basis).get_rotation_quaternion(), smoothstep(0.0, 0.7, t)))
+		if back:
+			goal = Transform3D(Basis(Vector3.UP, _f.body.yaw), _f._foot_home(i) + _forward() * DRAWN_UP * Kitchen.K)
+		var turned := Basis(_lays[i].slerp((goal.basis as Basis).get_rotation_quaternion(), smoothstep(0.3, 1.0, t) if back else smoothstep(0.0, 0.7, t)))
 		_f.body.foot_lay[i] = turned
-		var at := from.lerp(goal.origin, t)
+		var at := _feet[i].lerp(goal.origin, t)
 		at.y = _f.body.lying_height(i, turned) + 0.02 + sin(t * PI) * 0.5 * Kitchen.K
 		_f.body.feet[i] = at
 	return time > SLIDE
