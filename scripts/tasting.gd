@@ -112,8 +112,7 @@ func _stroke_up(t: float) -> void:
 	var on := _along_you(smoothstep(0.12, 0.8, t))
 	# Coming, pressed on you, and gone over the top of your head.
 	var gap := 0.55 * (1.0 - smoothstep(0.0, 0.14, t)) + 0.6 * smoothstep(0.86, 1.0, t) + 0.14
-	var up := (Vector3.UP + out * lerpf(0.5, 0.05, smoothstep(0.1, 0.5, t))).normalized()
-	maw.lick_at(on - out * gap, up, out, 7.0)
+	maw.lick_at(on - out * gap, out, 7.0)
 	maw.ripple = 1.0 if t > 0.1 and t < 0.85 else 0.0
 
 
@@ -179,7 +178,7 @@ func _put_in(t: float, dt: float) -> void:
 	var inside := clampf((t - IN) / 0.8, 0.0, 1.0)
 	if t < 2.6:
 		# She runs it along her lips first.
-		maw.lick(Vector3(0.16 * sin(t * 4.0), 0.05 + 0.05 * cos(t * 4.0), 0.06) if t > 1.0 else Vector3(0, -0.2, -0.25), Vector3(sin(t * 4.0), 0.4, 0.5), Vector3.UP, 6.0)
+		maw.lick(Vector3(0.16 * sin(t * 4.0), 0.05 + 0.05 * cos(t * 4.0), 0.06) if t > 1.0 else Vector3(0, -0.2, -0.25), Vector3(sin(t * 4.0), 0.4, 0.5), 6.0)
 	elif t < 4.6:
 		_stroke_up((t - 2.6) / 2.0)
 		if t - dt < 2.9 and t >= 2.9:
@@ -218,7 +217,7 @@ func _wrap_legs(t: float) -> void:
 	maw.ripple = 1.0
 	var a := t * 2.3
 	maw.lick(Vector3(0.2 * sin(a), 0.03 + 0.17 * sin(a * 0.5) * sin(a * 0.5), 0.3 + 0.06 * cos(a)),
-		Vector3(0.8 * cos(a), 0.7, 0.5), Vector3(0.3 * sin(a), 0.6, -0.7), 5.0)
+		Vector3(0.8 * cos(a), 0.7, 0.5), 5.0)
 
 
 ## Under your chin, up both sides, and now and then flat over your face.
@@ -232,10 +231,10 @@ func _play_inside(t: float) -> void:
 		_buzz(1.0, 0.4)
 	if _slap > 0.0:
 		var up := sin((0.75 - _slap) / 0.75 * PI)
-		maw.lick(Vector3(0.05 * sin(t), lerpf(-0.2, 0.12, up), -0.36), Vector3(0, 0.9, 0.5), Vector3(0, 0.4, 0.9), 11.0)
+		maw.lick(Vector3(0.05 * sin(t), lerpf(-0.2, 0.12, up), -0.36), Vector3(0, 0.9, 0.5), 11.0)
 		return
 	var a := t * 1.7
-	maw.lick(Vector3(0.2 * sin(a), -0.16 + 0.07 * sin(a * 2.0), -0.42 + 0.05 * cos(a)), Vector3(-0.5 * sin(a), 0.45, 1.0), Vector3(0.6 * sin(a), 0.9, 0.3), 5.0)
+	maw.lick(Vector3(0.2 * sin(a), -0.16 + 0.07 * sin(a * 2.0), -0.42 + 0.05 * cos(a)), Vector3(-0.5 * sin(a), 0.45, 1.0), 5.0)
 
 
 ## Out again, wet from head to toe on that end.
@@ -248,7 +247,7 @@ func _spit_out(t: float, dt: float) -> void:
 	maw.gape = 1.0 - smoothstep(1.4, 2.4, t)
 	maw.ripple = 0.0
 	if t < 1.6:
-		maw.lick(Vector3(0, -0.06, lerpf(-0.2, 0.55, out)), Vector3(0, 0.1, 1.0), Vector3.UP, 7.0)
+		maw.lick(Vector3(0, -0.06, lerpf(-0.2, 0.55, out)), Vector3(0, 0.1, 1.0), 7.0)
 	else:
 		maw.rest(4.0)
 	if t > 0.7:
@@ -289,7 +288,7 @@ func _swallow(t: float, dt: float) -> void:
 	var deep := UNDER.lerp(Vector3(0, -0.16, -Maw.DEEP + 0.25), going)
 	deep.y += 0.09 * sin(going * PI)
 	_eyes_to(deep, dt, 9.0)
-	maw.lick(Vector3(0, -0.12 + 0.2 * smoothstep(0.2, 1.4, t), -0.25), Vector3(0, 0.9, 0.3), Vector3(0, 0.3, 0.9), 5.0)
+	maw.lick(Vector3(0, -0.12 + 0.2 * smoothstep(0.2, 1.4, t), -0.25), Vector3(0, 0.9, 0.3), 5.0)
 	_game.sfx.muffle(0.55 + 0.4 * going)
 	_p.fx.set_layer("mouth", minf(0.97, 0.25 + 0.75 * smoothstep(1.2, SLIDE + 0.8, t)), Color(0.2, 0.02, 0.04))
 	if t - dt < SLIDE - 0.7 and t >= SLIDE - 0.7:

@@ -16,7 +16,6 @@ uniform vec3 root = vec3(0.0, -0.3, -1.3);
 uniform vec3 lead = vec3(0.0, -0.1, -0.8);
 uniform vec3 hook = vec3(0.0, -0.2, -0.3);
 uniform vec3 tip = vec3(0.0, -0.2, -0.1);
-uniform vec3 top = vec3(0.0, 1.0, 0.0);  // which way its upper side faces at the tip
 uniform float wide = 0.25;
 uniform float ripple = 0.0;
 
@@ -44,10 +43,9 @@ void vertex() {
 		float t = UV.y;
 		vec3 at = curve(t);
 		vec3 along = normalize(curve(min(t + 0.03, 1.0)) - curve(min(t + 0.03, 1.0) - 0.06));
-		vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), top, smoothstep(0.2, 0.9, t)));
-		vec3 side = cross(along, up);
-		side = normalize(length(side) < 0.05 ? vec3(1.0, 0.0, 0.0) : side);
-		up = cross(side, along);
+		// It bends up, down and a little sideways, but it never twists.
+		vec3 side = normalize(vec3(-1.0, 0.0, 0.0) + along * along.x);
+		vec3 up = cross(side, along);
 		float a = UV.x * TAU;
 		// Round at the end, thicker toward the root.
 		float w = wide * mix(1.15, 0.82, t) * sqrt(max(0.004, 1.0 - pow(t, 7.0)));
@@ -73,6 +71,15 @@ void vertex() {
 	NORMAL = n;
 }
 
+// Soft round buds, one in every cell. From too far away to see them there are none.
+float bud(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 in_it = fract(p) - 0.5;
+	vec2 off = (fract(sin(vec2(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)))) * 4375.5) - 0.5) * 0.7;
+	vec2 step_ = fwidth(p);
+	return smoothstep(0.42, 0.05, length(in_it - off)) * smoothstep(0.7, 0.2, max(step_.x, step_.y));
+}
+
 void fragment() {
 	vec3 n = normalize(out_n);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
@@ -88,10 +95,10 @@ void fragment() {
 		// Tiny buds all over the top, bigger ones toward the back, and a line down the middle.
 		float upper = step(skin.x, 0.5);
 		vec2 on = vec2(cos(skin.x * TAU) * 1.2, skin.y * 5.0);
-		float buds = texture(speckle, on * 1.9).r;
-		float fine = texture(speckle, on * 6.0).r;
-		bump = (buds * 0.5 + fine * 0.5 - 0.5) * upper;
-		ground = mix(vec3(0.86, 0.36, 0.4), vec3(0.95, 0.53, 0.54), smoothstep(0.2, 0.85, fine) * upper);
+		float buds = bud(on * 11.0) * 0.7 + bud(on * 5.0 + 3.7) * 0.3;
+		float broad = texture(speckle, on * 0.12).r;
+		bump = (buds * 0.14 + (broad - 0.5) * 0.8) * upper;
+		ground = mix(vec3(0.86, 0.38, 0.42), vec3(0.93, 0.5, 0.52), (buds * 0.35 + broad * 0.6) * upper);
 		ground = mix(ground, vec3(0.74, 0.24, 0.3), exp(-on.x * on.x * 60.0) * upper * 0.6);
 		ground = mix(ground, vec3(0.7, 0.24, 0.32), (1.0 - upper) * 0.6);
 	} else if (kind == 1) {
@@ -128,7 +135,7 @@ void fragment() {
 	// Spit shines in hard little highlights that slide as you move.
 	vec3 facet = normalize(wn + (vec3(bump, bump * 0.6, -bump)) * 0.55);
 	vec3 shine = normalize(mix(normalize((MODEL_MATRIX * vec4(to_lips, 0.0)).xyz), normalize(vec3(0.3, 0.9, 0.2)), 1.0 - inside));
-	float glint = smoothstep(0.86, 0.93, dot(reflect(-eye, facet), shine));
+	float glint = smoothstep(0.91, 0.97, dot(reflect(-eye, facet), shine));
 	color = mix(color, vec3(1.0, 0.95, 0.93), glint * wet * 0.8 * mix(0.35, 1.0, reach));
 	float edge = pow(1.0 - max(0.0, dot(wn, eye)), 3.0);
 	color += vec3(0.3, 0.1, 0.1) * edge * mix(0.4, 1.0, reach) * 0.6;

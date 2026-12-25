@@ -11,14 +11,12 @@ var gape := 0.0  # how far her mouth opens
 var swallow := 0.0
 var tip := Vector3(0, -0.2, -0.25)  # where the tip of her tongue is, and
 var way := Vector3(0, 0, 1)  # which way it points
-var top := Vector3.UP  # which way its wet upper side faces there
 var ripple := 0.0
 var inside := false
 var _f: Friend
 var _camera: Camera3D
 var _goal := tip
 var _goal_way := way
-var _goal_top := top
 var _haste := 3.0
 var _speed := Vector3.ZERO
 var _cave := Node3D.new()
@@ -98,23 +96,22 @@ func at(spot: Vector3) -> Vector3:
 	return global_transform * spot
 
 
-## Sends her tongue somewhere: the spot and both directions in mouth space.
-func lick(spot: Vector3, point := Vector3.BACK, upper := Vector3.UP, haste := 3.0) -> void:
+## Sends her tongue somewhere: the spot and which way its tip points, in mouth space.
+func lick(spot: Vector3, point := Vector3.BACK, haste := 3.0) -> void:
 	_goal = spot
 	_goal_way = point.normalized()
-	_goal_top = upper.normalized()
 	_haste = haste
 
 
-## The same with a place and directions in the world.
-func lick_at(spot: Vector3, point: Vector3, upper: Vector3, haste := 3.0) -> void:
+## The same with a place and a direction in the world.
+func lick_at(spot: Vector3, point: Vector3, haste := 3.0) -> void:
 	var turn := global_basis.orthonormalized().inverse()
-	lick(global_transform.affine_inverse() * spot, turn * point, turn * upper, haste)
+	lick(global_transform.affine_inverse() * spot, turn * point, haste)
 
 
 ## Back behind her teeth.
 func rest(haste := 3.0) -> void:
-	lick(Vector3(0, -0.2, -0.25), Vector3.BACK, Vector3.UP, haste)
+	lick(Vector3(0, -0.2, -0.25), Vector3.BACK, haste)
 
 
 func tick(dt: float) -> void:
@@ -126,7 +123,6 @@ func tick(dt: float) -> void:
 	_speed += pull * dt
 	tip += _speed * dt
 	way = way.lerp(_goal_way, minf(1.0, dt * _haste)).normalized()
-	top = top.lerp(_goal_top, minf(1.0, dt * _haste))
 	var eye := to_local(_camera.global_position)
 	var past := absf(eye.x) < 0.7 and absf(eye.y) < 0.6 and eye.z > -DEEP - 1.0
 	_show_inside(past and eye.z < (0.0 if inside else -0.03))
@@ -138,7 +134,6 @@ func tick(dt: float) -> void:
 	_tell("lead", root + Vector3(0, 0.22 if inside else 0.0, 0.4 * far))
 	_tell("hook", tip - way * 0.36 * far)
 	_tell("tip", tip)
-	_tell("top", top)
 	_tell("ripple", ripple)
 	_tell("swallow", swallow)
 	_tell("open", clampf(gape, 0.0, 1.0))
