@@ -145,7 +145,7 @@ static func _rest(k: Kitchen) -> void:
 
 
 static func holds(p: Vector3) -> bool:
-	return p.x > 41.0 * Kitchen.K
+	return p.x > 41.0 * Kitchen.K and p.z < 31.0 * Kitchen.K
 
 
 static func supplies() -> Array:

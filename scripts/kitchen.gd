@@ -32,6 +32,10 @@ const TEAL := Color("5fb8a8")
 const STEEL := Color("c9d3e0")
 const PINK := Color("ff9eb5")
 
+## The rooms. The bathroom counts as part of the kitchen.
+enum { KITCHEN, BEDROOM, HALL, LIVING }
+const NEAR_DOOR := [18.0, 12.0, 12.0]  # you may see past a closed door from here, see _doors()
+
 ## Where she likes to stand, and what she faces there, in layout units.
 const SPOTS := [
 	{pos = Vector3(28, 0, -9), look = Vector3(30, 0, -30), text = "Hmm, what do I feel like..."},
@@ -45,6 +49,11 @@ const SPOTS := [
 	{pos = Vector3(-9, 0, 68), look = Vector3(-30, 0, 68), text = "I should really make this bed."},
 	{pos = Vector3(-3, 0, 45), look = Vector3(8, 0, 45), text = "A little perfume~"},
 	{pos = Vector3(-5, 0, 67), look = Vector3(8, 0, 67), text = "I have NOTHING to wear."},
+	{pos = Vector3(26, 0, 70), look = Vector3(16, 0, 70), text = "Looking good, me."},
+	{pos = Vector3(27, 0, 53), look = Vector3(16, 0, 53), text = "Phew. I need new shoes."},
+	{pos = Vector3(54, 0, 75), look = Vector3(44, 0, 80), text = "Ooh, this song."},
+	{pos = Vector3(92, 0, 67), look = Vector3(103, 0, 71), text = "Drink up, my hungry darlings~"},
+	{pos = Vector3(92, 0, 54), look = Vector3(104, 0, 53), text = "Grandma's chair. Creepy old thing."},
 ]
 
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
@@ -53,6 +62,10 @@ var dollhouse: Node3D
 var bars := Node3D.new()  # in its window
 var door: SwingDoor
 var bedroom := Bedroom.new()  # behind the south wall
+var hall := Hall.new()  # behind the door with the panels
+var living := Living.new()
+var her: Friend  # set by Friend, to leave her out while nobody can see her
+var evening := false
 var phone: Phone
 var laundry := Node3D.new()  # what lies in the basket
 ## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
@@ -69,8 +82,10 @@ var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
 var _blocked: Array[Rect2] = []
 var _floor: ShaderMaterial
-## Merged furniture of the kitchen side and of the bedroom, so that one can be left out.
-var _halves: Array[Node3D] = [Node3D.new(), Node3D.new()]
+## Merged furniture of each room, so that the others can be left out.
+var _halves: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new(), Node3D.new()]
+var _shown: Array[bool] = [true, true, true, true]
+var _since_items := 0
 var _shades := []  # what throws shade on the floor: rectangle and clearance, in layout units
 
 
@@ -87,6 +102,8 @@ func _ready() -> void:
 	_build_details()
 	var tiles := Bathroom.build(self)
 	bedroom.build(self)
+	hall.build(self)
+	living.build(self)
 	_build_hooks()
 	_scatter_specks()
 	for half in _halves:
@@ -95,15 +112,24 @@ func _ready() -> void:
 	door = SwingDoor.new()
 	add_child(door)
 	Bathroom.fill_basket(laundry)
-	add_child(laundry)
+	_halves[KITCHEN].add_child(laundry)
 	phone = Phone.new()
-	add_child(phone)
+	_halves[KITCHEN].add_child(phone)
 	phone.lay_scraps(self)
 	# Under the sink it is always wet, and there is a smear of oil beside the hob.
 	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
 	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))
 	add_child(bedroom)
+	add_child(hall)
+	add_child(living)
+	# The doors inside the house can be seen from both sides, so they belong to neither room.
+	for d: Array in _doors():
+		(d[2] as SwingDoor).reparent(self)
+	# What her wet umbrellas leave behind.
+	spill(Vector3(22.2, 0, 81.4) * K, 1.5 * K, 0.8, INF, Color("bfdfee"))
 	_paint_floor(_floor, Rect2(-40, -30, 80, 60), Vector2(-24, -3))
+	_paint_floor(hall.floor_paint, Hall.AREA)
+	_paint_floor(living.floor_paint, Living.AREA, Vector2(84, 46))
 	_paint_floor(tiles, Rect2(41, -14, 43, 44))
 	_paint_floor(bedroom.floor_paint, Bedroom.AREA, Vector2(-34, 35))
 	_build_dollhouse()
@@ -121,7 +147,7 @@ func supply_spawns() -> Array:
 		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 		["hair", Vector3(-6, 0, -19) * K + Vector3(0, 0.4, 0)],
-	] + Bathroom.supplies() + Bedroom.supplies()
+	] + Bathroom.supplies() + Bedroom.supplies() + Hall.supplies() + Living.supplies()
 
 
 ## Places where old crumbs turn up. The last two are fresh food, high up.
@@ -161,7 +187,7 @@ func slick_at(p: Vector3) -> float:
 ## Something wet on the floor that dries after `seconds`, or never if that is INF.
 func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Color) -> void:
 	var pool := Node3D.new()
-	add_child(pool)
+	_halves[room_of(pos)].add_child(pool)
 	pool.position = pos + Vector3(0, 0.02, 0)
 	# A few overlapping rounds with a darker rim, and window light on the surface.
 	var rim := Toon.mat(color.darkened(0.25))
@@ -190,6 +216,8 @@ func settle() -> void:
 	hot = 0.0
 	door.goal = 0.0
 	bedroom.settle()
+	hall.settle()
+	living.settle()
 	for h: Dictionary in hooks:
 		if h.rope != null:
 			h.rope.queue_free()
@@ -220,6 +248,8 @@ func dry(dt: float) -> void:
 func heat_at(p: Vector3) -> float:
 	if Bedroom.holds(p):
 		return bedroom.traps.heat_at(p)
+	if Living.holds(p):
+		return living.lounge.heat_at(p)
 	if hot <= 0.1:
 		return 0.0
 	for x: float in [2.0, 6.0]:
@@ -228,6 +258,38 @@ func heat_at(p: Vector3) -> float:
 	if absf(p.x - 4.0 * K) < 3.4 * K and absf(p.z - COUNTER_FRONT * K) < 1.6 and p.y > 3.0 * K and p.y < 14.5 * K:
 		return hot * 0.45
 	return 0.0
+
+
+## Which room a place belongs to, also inside the walls around it.
+static func room_of(p: Vector3) -> int:
+	if p.z < 31.5 * K:
+		return KITCHEN
+	return BEDROOM if p.x < 15.0 * K else (HALL if p.x < 40.5 * K else LIVING)
+
+
+## Fans, breath, draughts and basslines: air that drags at someone standing at `p`.
+func wind(p: Vector3) -> Vector3:
+	match room_of(p):
+		BEDROOM: return bedroom.wind(p)
+		HALL: return hall.wind(p)
+		LIVING: return living.wind(p)
+	return Vector3.ZERO
+
+
+## The worst smell of the things that lie about, see Smells.at().
+func smell_at(p: Vector3) -> Dictionary:
+	var out := smells.at(p)
+	if Hall.holds(p):
+		var shoes := hall.smell(p)
+		if shoes.strength > out.strength:
+			out = {strength = shoes.strength, from = shoes.from, inside = ""}
+	return out
+
+
+## She has reached one of her places. `add` puts an item into the world.
+func visited(spot: int, add: Callable) -> void:
+	bedroom.visited(spot)
+	living.visited(spot, self, add)
 
 
 ## True when furniture protects this spot from her feet.
@@ -308,7 +370,7 @@ func _nearest_free(p: Vector3) -> Vector2i:
 
 
 func _build_grid() -> void:
-	_grid.region = Rect2i(-28, -13, 70, 59)
+	_grid.region = Rect2i(-28, -13, 82, 59)
 	_grid.cell_size = Vector2(CELL, CELL)
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
@@ -319,15 +381,16 @@ func _build_grid() -> void:
 	# The same around the bedroom.
 	_keep_off(-60, -30, 19.5, 61)
 	_keep_off(-42, 29.5, 15, 3)
-	_keep_off(-14, 29.5, 100, 3)
-	_keep_off(15, 31, 72, 62)
-	for x in range(-28, 42):
-		for y in range(-13, 46):
-			var p := Vector2(x, y) * CELL
-			for r in _blocked:
-				if r.grow(2.6 * K).has_point(p):
-					_grid.set_point_solid(Vector2i(x, y))
-					break
+	# Around the door to the hallway; the rooms behind it keep their own walls.
+	_keep_off(-14, 29.5, 32, 3)
+	_keep_off(31, 29.5, 80, 3)
+	for r in _blocked:
+		var wide := r.grow(2.6 * K)
+		var from := Vector2i((wide.position / CELL).ceil())
+		var to := Vector2i((wide.end / CELL).ceil())
+		var cells := Rect2i(from, to - from).intersection(_grid.region)
+		if cells.has_area():
+			_grid.fill_solid_region(cells)
 
 
 ## A solid box standing on `base` (centre of its underside), in metres. Without a
@@ -384,9 +447,11 @@ func _build_room() -> void:
 	big(Vector3(0, -2, 0), Vector3(82, 2, 62), _floor)
 	var wall := Toon.room(Toon.Kind.PAINT, Color("f3d9bd"))
 	big(Vector3(0, 0, -31), Vector3(82, WALL, 2), wall)
-	# With the doorway to her bedroom.
+	# With the doorways to her bedroom and to the hallway.
 	big(Vector3(-34, 0, 31), Vector3(14, WALL, 2), wall)
-	big(Vector3(13.5, 0, 31), Vector3(55, WALL, 2), wall)
+	big(Vector3(2, 0, 31), Vector3(32, WALL, 2), wall)
+	big(Vector3(36.5, 0, 31), Vector3(11, WALL, 2), wall)
+	big(Vector3(24.5, 40, 31), Vector3(13, WALL - 40.0, 2), wall)
 	big(Vector3(-20.5, 40, 31), Vector3(13, WALL - 40.0, 2), wall)
 	# The doorway to the bathroom.
 	big(Vector3(41, 0, -7.5), Vector3(2, WALL, 45), wall)
@@ -400,7 +465,10 @@ func _build_room() -> void:
 	block(Vector3(x, 0, HALF_Z - south / 2.0), Vector3(1, WALL * K, south), wall)
 	block(Vector3(x, 2.4, HOME.z), Vector3(1, WALL * K - 2.4, 2.6), wall)
 	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.room(Toon.Kind.PAINT, Color("fff6e6")))
-	big(Vector3(24, 1.2, 29.8), Vector3(18, 41, 0.6), Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a")))
+	var frame := Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a"))
+	for side: float in [17.4, 31.6]:
+		deco(Toon.bevel(Vector3(1.4, 41, 0.5), frame), Vector3(side, 20.5, 29.8))
+	deco(Toon.bevel(Vector3(15.6, 1.6, 0.5), frame), Vector3(24.5, 41.2, 29.8))
 	deco(Toon.box(Vector3(24, 15, 0.3), _sky()), Vector3(-20, 33, -29.9))
 	for bar: float in [-32.0, -20.0, -8.0]:
 		deco(Toon.bevel(Vector3(0.8, 16, 0.6), Toon.room(Toon.Kind.PAINT, Color.WHITE)), Vector3(bar, 33, -29.7))
@@ -644,7 +712,7 @@ func hang_hair(i: int) -> void:
 		body.add_child(hair)
 	body.set_meta("mantle", top.y)
 	body.set_meta("inward", h.inward)
-	add_child(body)
+	_halves[KITCHEN].add_child(body)
 	h.rope = body
 
 
@@ -662,7 +730,7 @@ func _lay_gum() -> void:
 	for i in 3:
 		var node := Node3D.new()
 		node.position = places[i] * K
-		add_child(node)
+		_halves[KITCHEN].add_child(node)
 		var pink := Toon.mat(Color("ff8fc0"), 0.008)
 		for blob: Vector4 in [Vector4(0, 0, 0.5, 0.1), Vector4(0.42, 0.18, 0.26, 0.07), Vector4(-0.4, 0.22, 0.24, 0.06), Vector4(0.05, -0.45, 0.22, 0.07)]:
 			var m := Toon.ball(1.0, pink)
@@ -690,6 +758,9 @@ func take_gum(g: Dictionary) -> void:
 func set_sun(amount: float) -> void:
 	_floor.set_shader_parameter("sun", amount)
 	bedroom.set_sun(amount)
+	hall.set_sun(amount)
+	living.set_sun(amount)
+	evening = amount < 0.75
 	_motes.visible = amount > 0.2
 	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
 
@@ -773,13 +844,10 @@ func _build_details() -> void:
 	bulb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bulb.albedo_color = Color("fff1c4")
 	deco(Toon.ball(1.3, bulb), Vector3(12, 32.4, 10))
-	# Rails under the table, panels on the door, a clock, and the lid of the bin.
+	# Rails under the table, a clock, and the lid of the bin.
 	var rail := Toon.room(Toon.Kind.WOOD, Color("c98d52"), Color("8f5a30"))
 	for z: float in [3.6, 16.4]:
 		deco(Toon.bevel(Vector3(23, 1.6, 0.6), rail), Vector3(12, 13.2, z))
-	for y: float in [11.0, 30.0]:
-		deco(Toon.bevel(Vector3(12, 14, 0.3), Toon.room(Toon.Kind.WOOD, Color("e2ad75"), Color("b97a45"))), Vector3(24, y, 29.4))
-	deco(Toon.ball(0.8, brass), Vector3(17, 20, 28.8))
 	for part: Array in [[4.2, 0.6, dark, 39.8], [3.8, 0.7, white, 39.7]]:
 		var dial := Toon.cylinder(part[0], part[1], part[2])
 		dial.rotation.z = PI / 2.0
@@ -862,8 +930,8 @@ func _merge_meshes() -> void:
 		var at := node.transform
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at
-		# The mouse hole has its own lamp, and the bedroom is only drawn when you can see it.
-		var where := 1 if in_hole(at.origin, -1.0) else (2 if at.origin.z > 31.5 * K else 0)
+		# The mouse hole has its own lamp, and a room is only drawn when you can see it.
+		var where := -1 if in_hole(at.origin, -1.0) else room_of(at.origin)
 		var key := [node.material_override, where]
 		if not tools.has(key):
 			tools[key] = SurfaceTool.new()
@@ -872,19 +940,60 @@ func _merge_meshes() -> void:
 		node.queue_free()
 	for key: Array in tools:
 		var merged := Toon.mesh(tools[key].commit(), key[0])
-		if key[1] == 1:
+		if key[1] == -1:
 			merged.layers = Layers.BY_LAMP
-		_halves[1 if key[1] == 2 else 0].add_child(merged)
+		_halves[maxi(key[1], KITCHEN)].add_child(merged)
+	# What is drawn by itself goes with its room.
+	for loose: Node in get_children().filter(func(n: Node) -> bool: return n is CPUParticles3D or n is MultiMeshInstance3D):
+		loose.reparent(_halves[KITCHEN])
 
 
-## Leaves out the furniture behind a closed door. In the frame of the door you see both.
+## Each door inside the house: the rooms on both sides, the leaf, and the middle of the frame.
+func _doors() -> Array:
+	return [[KITCHEN, BEDROOM, bedroom.door, Vector3(-20.5, 0, 31)], [KITCHEN, HALL, hall.door, Vector3(24.5, 0, 31)],
+		[HALL, LIVING, living.door, Vector3(40, 0, 62.5)]]
+
+
+## Leaves out every room that no open door leads to. Close to a closed one you may see past
+## it, so there both sides are drawn. She and loose things go with the room they are in.
 func show_around(p: Vector3) -> void:
-	var inside := p.z > 31.0 * K
-	var near := p.distance_to(Vector3(-20.5, 0, 31) * K) < 18.0 * K
-	var both := near or bedroom.door.angle > 0.0
-	_halves[0].visible = both or not inside
-	_halves[1].visible = both or inside
-	bedroom.visible = _halves[1].visible
+	var here := room_of(p)
+	var show: Array[bool] = [false, false, false, false]
+	show[here] = true
+	var doors := _doors()
+	for turn in doors.size():
+		for i in doors.size():
+			var d: Array = doors[i]
+			if show[d[0]] == show[d[1]]:
+				continue
+			var near: bool = here in [d[0], d[1]] and p.distance_to(d[3] * K) < NEAR_DOOR[i] * K
+			if near or (d[2] as SwingDoor).angle > 0.0:
+				show[d[0]] = true
+				show[d[1]] = true
+	var changed := show != _shown
+	_shown = show
+	for i in _halves.size():
+		_halves[i].visible = show[i]
+	bedroom.visible = show[BEDROOM]
+	hall.visible = show[HALL]
+	living.visible = show[LIVING]
+	door.visible = show[KITCHEN]
+	smells.visible = show[KITCHEN]
+	# These belong to two rooms at once.
+	for d: Array in doors:
+		(d[2] as SwingDoor).visible = show[d[0]] or show[d[1]]
+	if her != null:
+		her.body.visible = shows(her.body.ground)
+	_since_items -= 1
+	if changed or _since_items <= 0:
+		_since_items = 20
+		for item: Item in get_tree().get_nodes_in_group("items"):
+			item.visible = item.holder != null or shows(item.global_position)
+
+
+## Whether the room around `p` is drawn at the moment.
+func shows(p: Vector3) -> bool:
+	return _shown[room_of(p)]
 
 
 ## Shadows (red) and sunlight (green) for the floor, drawn once from the furniture's outlines.
