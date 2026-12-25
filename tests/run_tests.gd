@@ -204,7 +204,8 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give a letter from "a" to "j" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "k" after -- to run one part, so they can run side by side.
+	# Every part also repeats _rules(), so the counts of the parts add up to more than one full run.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
@@ -230,6 +231,8 @@ func _run_scene() -> void:
 		await _games()
 	if part in ["", "j"]:
 		await _bedroom()
+	if part in ["", "k"]:
+		await _rooms()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -327,7 +330,7 @@ func _harm() -> void:
 	for mode: int in [Friend.Mode.CLUELESS]:
 		await fresh(mode, Kitchen.HOME)
 		fr.reset(mode)
-		game.clock = 0.65 * Needs.DAY  # between meals and bedtime
+		game.clock = 0.68 * Needs.DAY  # after the film, before bedtime
 		var visited := {}
 		var stretch := 0.0
 		for i in 72 * 150:
@@ -1891,7 +1894,8 @@ func _bathroom() -> void:
 	pl.flat = false
 	check(await _climb_front(pl, 48.0 * s, -3.9 * s + 0.1, 2.1 * s), "you climb the cloth into the cabinet (%.1f m)" % pl.global_position.y)
 	check(await _climb_front(pl, 49.0 * s, -9.05 * s, Bathroom.SHELF * s), "and the pipe to the shelf (%.1f m)" % pl.global_position.y)
-	var cure: Array = game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "ointment")
+	var cure: Array = game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "ointment" \
+		and Kitchen.room_of(i.global_position) == Kitchen.KITCHEN)
 	check(cure.size() == 1 and absf(cure[0].global_position.y - pl.global_position.y) < 0.6 \
 		and cure[0].global_position.distance_to(pl.global_position) < 18.0, "where the ointment stands")
 
@@ -2335,3 +2339,263 @@ func _climb_side(pl: Player, x: float, z: float, top: float, into: float) -> boo
 		h.let_go()
 	pl.flat = true
 	return pl.global_position.y > top - 0.1
+
+
+## The hallway and the living room: getting in, every danger sprung and cheated, and her.
+func _rooms() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var hall := k.hall
+	var living := k.living
+	var lounge := living.lounge
+	var s := Kitchen.K
+	var carpet := Vector3(27, 0, 62) * s + Vector3(0, 0.05, 0)
+	var rug := Vector3(90, 0, 57) * s + Vector3(0, 0.05, 0)
+
+	# Ways, for her and for you.
+	for spot in [Hall.AT_MIRROR, Hall.AT_SHOES, Living.AT_RECORD, Living.AT_PLANT, Living.AT_CHAIR]:
+		var to: Vector3 = Kitchen.SPOTS[spot].pos * s
+		check(k.can_stand(to), "she can stand at her place %d" % spot)
+		var way := k.path(Kitchen.SPOTS[0].pos * s, to)
+		check(not way.is_empty() and way[-1].distance_to(to) < 3.0 * s, "and there is a way to it (%s to %s)" % [way[-1] / s if not way.is_empty() else Vector3.INF, to / s])
+	for to: Vector3 in [Sofa.STAND * s, Friend.DOOR, Friend.AT_BOWL]:
+		check(k.can_stand(to) and k.path(Kitchen.SPOTS[9].pos * s, to)[-1].distance_to(to) < 3.0 * s, "there is a way from the bedroom to %s" % (to / s))
+	await fresh(Friend.Mode.HUNTER, Vector3(24.5, 0, 28) * s)
+	pl.toggle_prone()
+	await wait(0.2)
+	check(not pl.test_move(pl.global_transform, Vector3(0, 0, 6.0 * s)), "you can crawl under the door to the hallway")
+	pl.global_position = Vector3(38, 0.02, 62.5) * Vector3(s, 1, s)
+	await wait(0.2)
+	check(not pl.test_move(pl.global_transform, Vector3(5.0 * s, 0, 0)), "and under the one to the living room")
+	pl.global_position = Vector3(27.5, 0.02, 90) * Vector3(s, 1, s)
+	await wait(0.2)
+	check(pl.test_move(pl.global_transform, Vector3(0, 0, 6.0 * s)), "but not out of the house")
+
+	# What isn't in sight isn't drawn.
+	fr._place_at(Vector3(56, 0, 58) * s, 0.0)
+	fr.visible = true
+	k.hall.door.angle = 0.0
+	living.door.angle = 0.0
+	var stray: Item = game._add_item("sugar", Vector3(70, 1, 57) * s)
+	k.show_around(Vector3(0, 0, 0))
+	check(k._halves[0].visible and not hall.visible and not living.visible and not k.bedroom.visible, "from the kitchen only the kitchen is drawn")
+	check(not fr.body.visible and not stray.visible, "without her or things in other rooms")
+	check(hall.door.is_visible_in_tree(), "but with the doors that lead there")
+	k.show_around(Vector3(75, 0, 57) * s)
+	check(living.visible and fr.body.visible and stray.visible and not k._halves[0].visible and not hall.visible, "in the living room only that")
+	k.show_around(Vector3(24, 0, 80) * s)
+	check(hall.visible and not living.visible and not k._halves[0].visible, "in the hallway only that")
+	hall.door.angle = 1.0
+	living.door.angle = 1.0
+	k.show_around(Vector3(0, 0, 0))
+	check(hall.visible and living.visible and not k.bedroom.visible, "open doors show what is behind them")
+
+	# Climbs.
+	for climb: Array in [[22.15, 75.0, Hall.CONSOLE, "the table with the keys", -1.0], [21.4, 52.6, Hall.RACK + 0.4, "the shoe rack", -1.0],
+			[84.12, 65.4, Living.TABLE, "the coffee table", -1.0], [48.12, 74.4, Living.SIDEBOARD, "the sideboard", -1.0]]:
+		await fresh(Friend.Mode.HUNTER, Vector3(climb[0], 0, climb[1]) * s + Vector3(1.0, 0.05, 0))
+		var up := await _climb_side(pl, climb[0] * s, climb[1] * s, climb[2] * s, climb[4])
+		check(up, "you can climb onto %s (%.1f of %.1f m)" % [climb[3], pl.global_position.y, climb[2] * s])
+
+	# The post.
+	for place: Array in [["on the mat", Vector3(27.5, 0, 87.4)], ["beside it", Vector3(20, 0, 80)]]:
+		await fresh(Friend.Mode.HUNTER, Vector3(place[1].x, 0.05 / s, place[1].z) * s)
+		hall.deliver()
+		await wait(Hall.POST_WARNING)
+		check(not pl.health.dead and pl.health.hp[P.HEAD] == 35.0, "the flap opens before anything falls")
+		await wait(3.0)
+		check(pl.health.dead == (place[0] == "on the mat"), "the post kills %s: %s" % [place[0], pl.health.dead])
+
+	# Her keys.
+	await fresh(Friend.Mode.HUNTER, (Hall.BOWL + Vector3(1.0, 0.7, 1.0)) * s)
+	hall.toss_keys()
+	await wait(1.0)
+	check(pl.health.dead and pl.health.cause == "her keys", "her keys land on whoever is at the bowl")
+	await fresh(Friend.Mode.HUNTER, (Hall.BOWL + Vector3(1.0, 0.2, 5.5)) * s)
+	hall.toss_keys()
+	await wait(1.0)
+	check(not pl.health.dead, "and miss you at the end of the table")
+
+	# The umbrella.
+	for how: String in ["trodden", "thrown", "stolen"]:
+		await fresh(Friend.Mode.HUNTER, carpet)
+		check(hall.umbrella == Hall.LOADED and is_instance_valid(hall.bait), "the umbrella is loaded, with a sweet on its button")
+		if how == "trodden":
+			pl.global_position = (Hall.BUTTON + Vector3(0, 0.4, 0)) * s
+		elif how == "stolen":
+			hall.bait.holder = pl.hands[0]
+		else:
+			var stone: Item = game._add_item("sugar", (Hall.BUTTON + Vector3(0.2, 0.9, 0.2)) * s)
+			stone.linear_velocity = Vector3(0, -3, 0)
+		await wait(Hall.CLICK * 0.6)
+		check(hall.umbrella == Hall.CLICKED, "%s, it clicks" % how)
+		if how == "trodden":
+			pl.global_position = (Hall.UMBRELLA + Vector3(-2.0, 0, -3)) * s + Vector3(0, 0.05, 0)
+		await wait(1.0)
+		check(hall.umbrella == Hall.OPEN and (pl.health.hp[P.THORAX] < 85.0) == (how == "trodden"), "and opens, %s" % ("into you" if how == "trodden" else "without you"))
+		check(not pl.health.dead, "which you survive")
+		if how == "stolen" and is_instance_valid(hall.bait):
+			hall.bait.holder = null
+
+	# The mat, the draught, the shoes.
+	await fresh(Friend.Mode.HUNTER, Vector3(27, 0, 87) * s)
+	pl.velocity = Vector3(1.0, 0, 0)
+	hall._scratch = 0.0
+	hall._tread_mat(0.01, pl)
+	check(pl.health.hp.slice(5) == [65.0, 65.0], "slow steps through the bristles are safe")
+	pl.velocity = Vector3(4.0, 0, 0)
+	hall._tread_mat(0.01, pl)
+	check(pl.health.hp[P.L_LEG] + pl.health.hp[P.R_LEG] < 130.0, "running through them isn't")
+	hall.front.angle = 1.5
+	check(hall.wind(carpet).z < -3.0, "an open front door blows you down the hallway")
+	hall.front.angle = 0.0
+	check(hall.wind(carpet) == Vector3.ZERO, "a shut one doesn't")
+	check(k.smell_at(Vector3(18.7, 0.4, 53) * s).strength > 0.6 and k.smell_at(Vector3(27, 0.4, 84) * s).strength < 0.1, "it reeks under the shoe rack, and only there")
+
+	# The heater.
+	await fresh(Friend.Mode.HUNTER, rug)
+	lounge._clock = 1.0
+	check(k.heat_at((Lounge.HEATER + Vector3(4, 0, 0)) * s) == 0.0, "the heater is cold at first")
+	lounge._clock = Lounge.HEATER_CYCLE.x + 5.0
+	check(k.heat_at((Lounge.HEATER + Vector3(4, 0, 0)) * s) > 0.8 and k.heat_at((Lounge.HEATER + Vector3(14, 0, 0)) * s) == 0.0, "then it burns up close")
+
+	# The loudspeaker.
+	for on: bool in [false, true]:
+		await fresh(Friend.Mode.HUNTER, (Lounge.SPEAKER + Vector3(0, 0, -4)) * s + Vector3(0, 0.05, 0))
+		check(lounge.in_port(pl.global_position) and k.is_covered(pl.global_position), "you fit into the loudspeaker")
+		lounge.switch_tv(on)
+		await wait(Lounge.BEAT * 2.2)
+		check((pl.health.hp[P.THORAX] < 60.0) == on, "which %s" % ("shakes you apart during a film" if on else "is safe while it is quiet"))
+	lounge._clock = 0.1
+	check(lounge.wind((Lounge.SPEAKER + Vector3(0, 0, 3)) * s).z > 5.0, "in front of it the bass throws you")
+
+	# The record.
+	await fresh(Friend.Mode.HUNTER, (Lounge.DISC + Vector3(0.8, 0.1, 0)) * s)
+	await wait(1.0)
+	check((pl.global_position / s - Lounge.DISC).length() < 1.5, "you can stand on a still record")
+	k.visited(Living.AT_RECORD, game._add_item)
+	await wait(3.0)
+	check((pl.global_position / s - Lounge.DISC).length() > Lounge.DISC_RADIUS, "a turning one throws you off")
+
+	# The rocking chair.
+	for how: String in ["still", "standing", "lying"]:
+		await fresh(Friend.Mode.HUNTER, rug)
+		if how == "lying":
+			pl.toggle_prone()
+		pl.global_position = (Lounge.CHAIR + Vector3(-Lounge.RUNNERS, 0, -3.6)) * s + Vector3(0, 0.05, 0)
+		await wait(0.2)
+		if how != "still":
+			lounge.nudge(Lounge.ROCK)
+		await wait(4.0)
+		if how == "still":
+			check(pl.health.hp.min() == 35.0, "a still rocking chair is just a chair")
+		elif how == "standing":
+			check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL, "a rocking one takes your legs")
+		else:
+			check(pl.health.dead and pl.health.cause == "a rocking chair", "or all of you")
+
+	# The flytraps.
+	await fresh(Friend.Mode.HUNTER, rug)
+	var plant: Dictionary = lounge.plants[0]
+	pl.global_position = Lounge.hair(plant, 0) * s + Vector3(0, 0.05, 0)
+	await wait(0.1)
+	check(plant.touched == 0 and lounge.held < 0, "the first hair only trembles")
+	pl.global_position = Lounge.hair(plant, 1) * s + Vector3(0, 0.05, 0)
+	await wait(0.1)
+	check(lounge.held == 0 and pl.stuck > 0.5, "the second closes the trap")
+	var before: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+	await wait(3.0)
+	check(pl.stuck > 0.5 and pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b) < before - 9.0, "which starts to digest you")
+	pl.stuck = 0.0
+	await wait(0.5)
+	check(lounge.held < 0 and plant.shut > 0.0 and not pl.health.dead, "until you tear loose")
+
+	# The candle.
+	lounge.light_candle()
+	check(k.heat_at((Lounge.CANDLE + Vector3(1.2, 0, 0)) * s) > 0.5 and k.heat_at((Lounge.CANDLE + Vector3(3, 0, 0)) * s) == 0.0, "the candle burns up close")
+
+	# She watches television.
+	for place: String in ["away", "seat", "under", "under flat", "table"]:
+		await fresh(Friend.Mode.CLUELESS, rug)
+		fr.reset(Friend.Mode.CLUELESS)
+		fr._place_at(Vector3(56, 0, 62) * s, 0.0)
+		fr.film = true
+		if place == "under flat":
+			pl.toggle_prone()
+		pl.global_position = {"away": rug, "seat": Vector3(70, Living.CUSHION + 0.1, 83) * s, "under": Vector3(70, 0.02, 84) * s,
+			"under flat": Vector3(70, 0.02, 84) * s, "table": (Sofa.heel(0) + Vector3(0, 0.05, 0)) * s}[place]
+		var t := 0.0
+		while t < 25.0 and living.sofa.phase != Sofa.Phase.WATCHING:
+			await physics_frame
+			t += 1.0 / 72
+		await wait(0.2)
+		match place:
+			"away":
+				check(t < 25.0 and lounge.tv and fr.body.sit == 1.0, "she sits down and turns on the television (%.0f s)" % t)
+				check(lounge.drowns(fr.body.ground) > 0.5, "which drowns out what you do")
+				await wait(Sofa.UP_AT + 2.0)
+				check(living.sofa.feet_up == 1.0 and fr.body.feet[0].y > Living.TABLE * s, "she puts her feet up on the table")
+				check(fr.foot_smell((Sofa.heel(0) + Vector3(3, 0, 0)) * s) > 0.1, "where you can smell them")
+				await wait(Sofa.LASTS)
+				check(fr.state != Friend.State.SOFA and not lounge.tv and fr.body.foot_lay == [null, null], "when the film is over she gets up")
+				await wait(15.0)
+				check(fr.state == Friend.State.MEAL or fr.body.sit == 0.0 and k.can_stand(fr.body.ground), "and goes on with her day (%.2f, %s, state %d)" % [fr.body.sit, fr.body.ground / s, fr.state])
+			"seat": check(pl.health.dead and pl.health.cause == "her, sitting down", "she sits on whoever is on the sofa")
+			"under": check(not pl.health.dead and pl.health.hp[P.THORAX] < 60.0, "under the sofa the springs hit you if you stand")
+			"under flat": check(pl.health.hp[P.THORAX] == 85.0, "but not if you lie flat")
+			"table":
+				await wait(Sofa.UP_AT + 2.0)
+				check(pl.health.dead and "heels" in pl.health.cause, "her heels come down on the table (%s)" % pl.health.cause)
+
+	# Seen during a film.
+	await fresh(Friend.Mode.HUNTER, rug)
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(Vector3(56, 0, 62) * s, 0.0)
+	fr._set_state(Friend.State.SOFA)
+	living.sofa.go(fr)
+	pl.global_position = Kitchen.HOME
+	var gone := 0.0
+	while gone < 25.0 and living.sofa.phase != Sofa.Phase.WATCHING:
+		await physics_frame
+		gone += 1.0 / 72
+	fr.suspicion.see(1.0, rug, 5.0)
+	await wait(4.0)
+	check(fr.state != Friend.State.SOFA and not lounge.tv, "if she sees you she gets up at once")
+
+	# Out by the front door, and home again.
+	await fresh(Friend.Mode.CLUELESS, Kitchen.HOME)
+	fr.reset(Friend.Mode.CLUELESS)
+	fr._place_at(Vector3(27, 0, 66) * s, 0.0)
+	fr.errand = true
+	var widest := 0.0
+	gone = 0.0
+	while gone < 40.0 and not fr.away:
+		await physics_frame
+		gone += 1.0 / 72
+		widest = maxf(widest, hall.front.angle)
+	check(fr.away and widest > 1.2 and hall.front.angle == 0.0, "she leaves by the front door and shuts it (%.0f s)" % gone)
+	check(fr._back_in > 20.0, "and stays away for a while")
+	fr._back_in = 0.1
+	widest = 0.0
+	gone = 0.0
+	while gone < 30.0 and (fr.state != Friend.State.ROUTINE or fr.away):
+		await physics_frame
+		gone += 1.0 / 72
+		widest = maxf(widest, hall.front.angle)
+	check(not fr.away and widest > 1.2 and gone < 30.0, "she comes home through it (%.0f s)" % gone)
+	check(hall._keys.position.y < (Hall.CONSOLE + 1.0) * s, "and her keys are in the bowl")
+
+	# Caught in the living room: the doors open for her with you in her hand.
+	await fresh(Friend.Mode.HUNTER, rug)
+	fr.reset(Friend.Mode.HUNTER)
+	fr._place_at(rug + Vector3(0, 0, 8) * s, 0.0)
+	game._on_captured()
+	gone = 0.0
+	while gone < 240.0 and (game.captivity == null or game.captivity.trip != null):
+		await physics_frame
+		gone += 1.0 / 72
+		pl.health.hp.fill(60.0)
+	check(gone < 240.0 and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 4.0, "caught in here, she carries you to the dollhouse (%.0f s)" % gone)
+	game.to_menu()
+	await wait(0.2)

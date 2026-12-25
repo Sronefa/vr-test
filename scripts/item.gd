@@ -41,6 +41,7 @@ static func create(item_kind: String) -> Item:
 	var item := Item.new()
 	item.kind = item_kind
 	item.name = item_kind.capitalize()
+	item.add_to_group("items")
 	item.collision_layer = Layers.ITEM
 	item.collision_mask = Layers.WORLD | Layers.ITEM
 	item.bites = KINDS[item_kind].get("bites", 1)

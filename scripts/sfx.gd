@@ -16,6 +16,7 @@ var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
 var motor := AudioStreamPlayer3D.new()  # the vacuum cleaner
 var fan := AudioStreamPlayer3D.new()  # on the bedroom floor
+var tune := AudioStreamPlayer3D.new()  # her records, and the music of a film
 var room := AudioStreamPlayer.new()  # fridge and clock; you notice it when it stops
 
 
@@ -39,9 +40,11 @@ func _ready() -> void:
 	motor.unit_size = 16.0 * Kitchen.K
 	fan.stream = sounds.fan
 	fan.unit_size = 7.0 * Kitchen.K
+	tune.stream = sounds.tune
+	tune.unit_size = 12.0 * Kitchen.K
 	hum.unit_size = 14.0 * Kitchen.K
 	hum.volume_db = -8.0
-	for p: Node in [heart, breath, hum, room, motor, fan]:
+	for p: Node in [heart, breath, hum, room, motor, fan, tune]:
 		add_child(p)
 
 
@@ -79,6 +82,7 @@ func _make() -> Dictionary:
 		"breath": _synth(2.4, func(t: float) -> float:
 			return rng.randf_range(-0.5, 0.5) * pow(absf(sin(PI * t / 1.2)), 2.0) * (1.0 if t < 1.2 else 0.6), true),
 		"hum": _synth(4.0, _hum, true),
+		"tune": _synth(4.0, _tune, true),
 		"motor": _synth(1.0, func(t: float) -> float:
 			return rng.randf_range(-0.35, 0.35) + 0.3 * sin(TAU * 120.0 * t) + 0.15 * sin(TAU * 240.0 * t) + 0.1 * sin(TAU * 1130.0 * t), true),
 		"room": _synth(2.0, func(t: float) -> float:
@@ -125,6 +129,19 @@ func _hum(t: float) -> float:
 	var local := fmod(t, 0.5)
 	var env := minf(local * 12.0, 1.0) * minf((0.5 - local) * 12.0, 1.0)
 	return (sin(TAU * NOTES[i] * t) + 0.3 * sin(TAU * NOTES[i] * 2.0 * t)) * env * 0.35
+
+
+## Four bars of a slow waltz with a crackle.
+func _tune(t: float) -> float:
+	const BASS := [110.0, 146.8, 164.8, 110.0]
+	const LEAD := [440.0, 523.3, 659.3, 587.3, 523.3, 440.0, 493.9, 415.3, 329.6, 440.0, 523.3, 440.0]
+	var beat := t * 3.0
+	var into := fmod(beat, 1.0)
+	var env := minf(into * 20.0, 1.0) * (1.0 - into)
+	var low: float = BASS[int(t) % 4]
+	var high: float = LEAD[int(beat) % 12]
+	var pluck := sin(TAU * low * (1.0 if int(beat) % 3 == 0 else 3.0) * t) * env * 0.35
+	return pluck + sin(TAU * high * t + 0.5 * sin(TAU * high * 2.0 * t)) * env * 0.22 + (0.12 if hash(int(t * 900.0)) % 97 == 0 else 0.0)
 
 
 func _synth(length: float, f: Callable, loop := false) -> AudioStreamWAV:
