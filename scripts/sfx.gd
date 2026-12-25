@@ -10,8 +10,9 @@ const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
-const REACHES := {step_tile = 6.0, step_wood = 6.0, step_bath = 6.0, stomp = 12.0, creep = 2.5, creak = 5.0, cloth = 4.0,
+const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
 	joint = 4.0, sniff = 5.0, sigh = 6.0, munch = 6.0, door_open = 8.0, drip = 3.5}
+const SIDES := 1.8  # how far a sound leans to one ear; Godot's own 1 is hard to place
 const FULL := 3.0  # dB, the most that a sound may gain by being asked for loudly
 
 ## For sound the bathroom and the stairs outside count as rooms. The first four are Kitchen's.
@@ -56,6 +57,7 @@ func _ready() -> void:
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.max_distance = 158.0 * Kitchen.K
+		p.panning_strength = SIDES
 		add_child(p)
 		_pool.append(p)
 	heart.stream = sounds.heart
@@ -71,6 +73,8 @@ func _ready() -> void:
 	tune.unit_size = 12.0 * Kitchen.K
 	for p: Node in [heart, breath, hum, room, motor, fan, tune]:
 		add_child(p)
+		if p is AudioStreamPlayer3D:
+			p.panning_strength = SIDES
 
 
 ## Only once, because the world is built again when a setting changes.
@@ -100,7 +104,7 @@ static func _load() -> Dictionary:
 
 ## What you hear through one wall, and through more than one.
 static func _make_buses() -> void:
-	for wall: Array in [[WALLS[1], 750.0, -6.0], [WALLS[2], 420.0, -11.0]]:
+	for wall: Array in [[WALLS[1], 800.0, 2.0], [WALLS[2], 480.0, 0.0]]:
 		if AudioServer.get_bus_index(wall[0]) >= 0:
 			continue
 		var bus := AudioServer.bus_count

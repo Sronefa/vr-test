@@ -6,6 +6,7 @@ extends Node3D
 
 const FADE := 40.0  # dB a second
 const SILENT := -60.0
+const AIR_LEVEL := -13.0  # hardly there, so that it never hides a step
 const AIR := ["air_kitchen", "air_bedroom", "air_hall", "air_living", "air_bath", "air_hall"]
 ## In layout units. The bathroom has no window.
 const WINDOWS := {Sfx.KITCHEN: Vector3(-20, 33, -29), Sfx.BEDROOM: Vector3(-57, 31, 62), Sfx.LIVING: Vector3(108, 22, 60)}
@@ -48,6 +49,7 @@ func setup(sfx: Sfx, kitchen: Kitchen, friend: Friend) -> void:
 		p.stream = sfx.sounds[l[1]]
 		p.unit_size = l[2] * Kitchen.K
 		p.max_distance = 158.0 * Kitchen.K
+		p.panning_strength = Sfx.SIDES
 		add_child(p)
 		_loops[p] = SILENT
 
@@ -69,7 +71,7 @@ func _play_air(dt: float, on: bool) -> void:
 		return
 	var want: AudioStream = _sfx.sounds[AIR[Sfx.place_of(_sfx._ears)]]
 	var same: bool = _sfx.room.stream == want
-	_air = move_toward(_air, 0.0 if same else SILENT, dt * FADE)
+	_air = move_toward(_air, AIR_LEVEL if same else SILENT, dt * FADE)
 	if not same and _air <= SILENT + 10.0:
 		_sfx.room.stop()
 		_sfx.room.stream = want
@@ -87,7 +89,7 @@ func _play_house(dt: float, on: bool) -> void:
 	var cooling := fmod(_time, FRIDGE_ON + FRIDGE_OFF) < FRIDGE_ON
 	if cooling != (fmod(_time - dt, FRIDGE_ON + FRIDGE_OFF) < FRIDGE_ON):
 		_sfx.play("thud", FRIDGE * k, -16.0, 1.6)  # it shudders as it starts and stops
-	_loop(_fridge, _sfx.sounds.fridge, FRIDGE * k, 0.0 if cooling else SILENT, dt)
+	_loop(_fridge, _sfx.sounds.fridge, FRIDGE * k, -5.0 if cooling else SILENT, dt)
 	# Her alarm clock ticks in the bedroom, the one on the wall everywhere else.
 	var bedside := here == Sfx.BEDROOM
 	_stand(_clock, _sfx.sounds.clock, (Bed.CLOCK if bedside else WALL_CLOCK) * k, -8.0 if bedside else -3.0, dt)
@@ -96,7 +98,7 @@ func _play_house(dt: float, on: bool) -> void:
 	if here not in [Sfx.HALL, Sfx.OUTSIDE]:
 		outside = WINDOWS.get(here, WINDOWS[Sfx.KITCHEN])
 		stream = _sfx.sounds.night if _kitchen.evening else _sfx.sounds.street
-	_stand(_outside, stream, outside * k, 0.0, dt)
+	_stand(_outside, stream, outside * k, -4.0, dt)
 	_drip -= dt
 	if _drip <= 0.0:
 		_drip = randf_range(1.8, 6.0)
@@ -130,7 +132,7 @@ func _play_her(dt: float, about: bool) -> void:
 	_hum(dt, about, pretending)
 	if _sfx.hum.playing:
 		_sfx.carry(_sfx.hum, eye, -2.0)
-	if not about:
+	if not about or f.holds_breath():
 		return
 	_move(f)
 	if f.body.bed > 0.0:

@@ -114,8 +114,8 @@ def step(floor, weight=1.0):
     t = span(0.9)
     v = rng.uniform(0.93, 1.07)
     # Small speakers play little below 150 Hz, so the boom is overdriven to be heard there too.
-    boom = np.tanh(3.0 * glide(0.9, 135 * v, 46 * v, 16) * np.exp(-7.5 * t)) * 0.8
-    knock = band(hiss(0.9), 90, 420) * np.exp(-30 * t) * 2.2
+    boom = np.tanh(4.0 * glide(0.9, 175 * v, 58 * v, 13) * np.exp(-8.5 * t)) * 0.5
+    knock = band(hiss(0.9), 160, 800) * np.exp(-28 * t) * 3.2
     x = boom + knock
     sole = span(0.2)
     skin = band(hiss(0.2), 500, 3800) * np.exp(-42 * sole)
@@ -135,8 +135,8 @@ def step(floor, weight=1.0):
 
 def stomp():
     t = span(1.5)
-    boom = np.tanh(6.0 * glide(1.5, 170, 36, 13) * np.exp(-4.2 * t))
-    x = boom + band(hiss(1.5), 70, 700) * np.exp(-16 * t) * 2.4
+    boom = np.tanh(6.0 * glide(1.5, 210, 48, 9) * np.exp(-4.5 * t)) * 0.7
+    x = boom + band(hiss(1.5), 150, 1000) * np.exp(-13 * t) * 3.2
     x += band(hiss(1.5), 900, 6000) * np.exp(-34 * t) * 1.2
     # Everything in the cupboards jumps.
     for _ in range(14):
@@ -300,7 +300,7 @@ def hinge():
 
 def door_shut():
     t = span(1.0)
-    x = np.tanh(3 * glide(1.0, 150, 62, 20) * np.exp(-9 * t)) + band(hiss(1.0), 120, 1500) * np.exp(-32 * t) * 1.6
+    x = np.tanh(3 * glide(1.0, 190, 75, 16) * np.exp(-10 * t)) * 0.7 + band(hiss(1.0), 160, 1500) * np.exp(-26 * t) * 2.4
     x += struck(1.0, [(205, 16, 0.4), (330, 22, 0.3)])
     onto(x, struck(0.15, [(1100, 70, 0.4), (2600, 110, 0.3)]), 0.045)
     return walls(x, 0.5, 2500, 0.3)
@@ -442,7 +442,7 @@ def slap():
 
 def thud():
     t = span(0.8)
-    return np.tanh(3 * glide(0.8, 130, 44, 14) * np.exp(-7 * t)) + band(hiss(0.8), 80, 900) * np.exp(-26 * t) * 1.5
+    return np.tanh(3 * glide(0.8, 170, 55, 12) * np.exp(-7.5 * t)) * 0.7 + band(hiss(0.8), 140, 1000) * np.exp(-22 * t) * 2.2
 
 
 def bell():
