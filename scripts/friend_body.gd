@@ -69,6 +69,8 @@ var _roll: Array[float] = [0.0, 0.0]  # above 0 the heel is up, below 0 the toes
 var _weight := 0.0  # -1 all on her left foot, 1 on her right
 var _sway := 0.0  # sideways from the middle, from walking and from standing about
 var _dip := 0.0
+var palm_way := Vector3.ZERO  # set while her palm has to face somewhere, such as up under you
+var _palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _twist := 0.0  # turning a shoulder toward what she reaches for
 var _head_turn := 0.0
 var _hang: Array[Vector3] = [Vector3(0, -11, 0), Vector3(0, -11, 0)]  # hands, from the shoulders
@@ -79,6 +81,7 @@ var _toe_lift: Array[float] = [0.0, 0.0]
 var _ball := -1.2  # where a foot rolls over its toes, ahead of its middle
 var _mood := {}
 var _clock := 0.0
+var _step_dt := 1.0  # how much of the way to a new hand pose this tick goes
 var _blink := 3.0
 
 
@@ -206,6 +209,7 @@ func hand_rest() -> Vector3:
 
 
 func pose(dt: float, moving: bool) -> void:
+	_step_dt = minf(1.0, dt * 6.0)
 	_g = ground / K
 	_look = look_at_point / K
 	for i in 2:
@@ -374,9 +378,26 @@ func _move_digits(dt: float) -> void:
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
+## Flat on the floor when she leans or grabs there, and toward her face when she eats.
+func _turn_palms(hands: Array, kneel: float) -> void:
+	for i in 2:
+		var want := Vector3.DOWN * kneel
+		if i == 1 and reach_point != null:
+			var to_face: Vector3 = _head.position - Vector3(0, 1.6, 0) - hands[1]
+			if not palm_way.is_zero_approx():
+				want = palm_way
+			elif to_face.length() < 6.0 and kneel < 0.1:
+				want = to_face.normalized() * smoothstep(6.0, 3.5, to_face.length())
+			elif hands[1].y < 9.0:
+				want = Vector3.DOWN * smoothstep(9.0, 5.0, hands[1].y)
+		_palms[i] = _palms[i].lerp(want, _step_dt)
+		rig.palms[i] = _palms[i]
+
+
 ## A model kneels properly: knees under her hips, shins flat, face near the floor.
 func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: Array) -> void:
 	var kneel := smoothstep(0.55, 1.0, crouch)
+	_turn_palms(hands, kneel)
 	rig.neck = 0.4 * (1.0 - kneel)  # or it would lift her face off the floor
 	var toes := []
 	var balls := []

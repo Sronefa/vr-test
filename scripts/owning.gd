@@ -104,6 +104,7 @@ func clear() -> void:
 		if n != null:
 			n.queue_free()
 	_rope = null
+	_f.body.palm_way = Vector3.ZERO
 	_tool = null
 	for foot in _f._foot_bodies:
 		_p.remove_collision_exception_with(foot)
@@ -152,6 +153,7 @@ func _held(dt: float, ahead: float, up: float, from := 2.5) -> bool:
 
 
 func _in_her_palm() -> void:
+	_f.body.palm_way = Vector3.UP
 	_f.body.reach_point = _p.global_position + _c._before_her(-1.5, -0.35) - _f.body.eye() \
 		- _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
 
