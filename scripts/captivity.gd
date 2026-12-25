@@ -547,15 +547,18 @@ func choose() -> String:
 		var due := next
 		next = ""
 		return due
+	var level: Dictionary = _p.needs.level
+	var wants := minf(level.food, level.water) < 35.0
+	if rung and wants:
+		return _feed()  # you called her for that
 	if games.insists():
 		return Games.GAMES[randi() % Games.GAMES.size()]
 	if _since.tease >= TEASE_EVERY:
 		return "tease"
 	if filth.possible("housewarming") and randf() < 0.4:
 		return "housewarming"
-	var level: Dictionary = _p.needs.level
-	if (_since.food >= FEED_EVERY or rung) and minf(level.food, level.water) < 35.0:
-		return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
+	if _since.food >= FEED_EVERY and wants:
+		return _feed()
 	var mood := Mood.FINE
 	if anger > 0.55:
 		mood = Mood.ANGRY
@@ -563,6 +566,10 @@ func choose() -> String:
 		mood = Mood.BORED
 	var pool: Array = ACTS[mood].filter(func(a: String) -> bool: return a != last_act and _possible(a))
 	return pool[randi() % pool.size()]
+
+
+func _feed() -> String:
+	return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
 
 
 func _possible(what: String) -> bool:

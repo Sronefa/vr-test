@@ -1,7 +1,7 @@
 class_name Dollhouse
 extends Node3D
 ## Where she keeps you. A front bedroom that is always yours, a toy kitchen, a bathroom
-## without water, a living room with pictures you shouldn't look at, and a dark attic.
+## without water but with pictures you shouldn't look at, a living room with a television, and a dark attic.
 ## The middle of the bedroom floor is the origin, and everything is in metres. The house can
 ## stand in several places, see Kitchen.HOUSE_SPOTS. What she does with it is in housing.gd.
 
@@ -24,22 +24,28 @@ const DOORS := {
 }
 const BATH_WINDOW := 4.7  # x of its middle
 const TUB := Vector3(4.75, 0, 1.35)
-const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table below the biggest picture
+const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table in the living room
 const SCENES := preload("res://props/house_pictures.png")
 const FILTH := preload("res://props/filth_pictures.png")
 const FILTHY := 5  # the pictures from here on are in that one
 const THIRD := 1.0 / 3.0
 const CHANGING := 4  # this one is not the same when you look at it again
 const CHANGES := [Rect2(0.5, THIRD, 0.5, THIRD), Rect2(0, 2.0 * THIRD, 0.5, THIRD), Rect2(0.5, 2.0 * THIRD, 0.5, THIRD)]
-## Pictures in the living room: middle, the way they face, size, and which part of the image.
+## The pictures that eat your mind: middle, the way they face, size, and which part of the image.
+## They crowd the bathroom, because the living room is for the television.
 const PICTURES := [
-	[Vector3(0.0, 1.75, -4.84), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
-	[Vector3(-2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
-	[Vector3(2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
-	[Vector3(-3.14, 1.65, -3.6), Vector3.RIGHT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
-	[Vector3(3.14, 1.65, -3.6), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
-	[Vector3(2.05, 1.6, -2.41), Vector3.FORWARD, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
-	[Vector3(-0.85, 1.6, -2.41), Vector3.FORWARD, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
+	[Vector3(5.0, 2.36, -2.11), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
+	[Vector3(6.03, 1.3, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
+	[Vector3(6.03, 2.54, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
+	[Vector3(6.03, 1.36, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
+	[Vector3(6.03, 2.54, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
+	[Vector3(3.42, 2.52, 0.3), Vector3.RIGHT, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
+	[Vector3(3.42, 1.6, 1.68), Vector3.RIGHT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
+]
+## Pale paper in the living room where they hung first: middle and size.
+const HUNG := [
+	[Vector3(0.0, 1.75, -4.88), Vector3(2.0, 1.37, 0.012)], [Vector3(-2.05, 1.6, -4.88), Vector3(0.94, 1.22, 0.012)], [Vector3(2.05, 1.6, -4.88), Vector3(0.94, 1.22, 0.012)],
+	[Vector3(-3.18, 1.65, -3.6), Vector3(0.012, 1.1, 1.6)], [Vector3(3.18, 1.65, -3.6), Vector3(0.012, 1.1, 1.6)],
 ]
 const COLLECTION := Vector3(-2.3, 1.6, -2.41)  # her nail clippings, on the same wall
 const MOULD := Vector3(3.37, 1.35, 0.3)  # on the paper of the bathroom, next to the door
@@ -115,6 +121,7 @@ func _ready() -> void:
 	_build_kitchen()
 	_part = "bathroom"
 	_build_bathroom()
+	_build_pictures()
 	_part = ""
 	_build_living()
 	_build_mould()
@@ -137,7 +144,7 @@ func _ready() -> void:
 	Toon.fuse(bell)
 	Toon.fuse(console_box)
 	Toon.fuse(computer_box)
-	apart.assign(pans + [stuck_pad])
+	apart.assign(pans + _changing + [stuck_pad])
 	for part: Node3D in [bars, roof, puddle, bed, finger, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
 	for pan in pans:
@@ -323,9 +330,9 @@ func pull_tape(p: Player, dt: float) -> bool:
 
 ## The picture you are looking at, or -1. Walls hide them, so you have to be in there.
 func looked_at(eye: Vector3, way: Vector3) -> int:
-	if room_at(eye * Vector3(1, 0, 1) + Vector3(0, position.y + 1.0, 0)) != "living":
+	if room_at(Vector3(eye.x, position.y + 1.0 + (pulled_by.y if pulled == "bathroom" else 0.0), eye.z)) != "bathroom":
 		return -1
-	eye -= position
+	eye -= position + (pulled_by if pulled == "bathroom" else Vector3.ZERO)
 	for i in PICTURES.size():
 		var at: Vector3 = PICTURES[i][0]
 		var facing: Vector3 = PICTURES[i][1]
@@ -776,7 +783,32 @@ func _build_bathroom() -> void:
 		_put(Toon.ball(0.025 + 0.012 * (i % 3), _paint("ffffff")), TUB + Vector3(cos(i * 2.4) * 0.07 * i * 0.6, 0.185, sin(i * 2.4) * 0.05 * i * 0.6), puddle)
 
 
-## A pretty room, if it weren't for what hangs on the walls.
+static func _picture_paint(image: Texture2D) -> ShaderMaterial:
+	var m := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
+	m.set_shader_parameter("picture", image)
+	return m
+
+
+## There is no place in the bathroom from which you see none of them.
+func _build_pictures() -> void:
+	var gold := _paint("d9ae54")
+	var picture := _picture_paint(SCENES)
+	var filthy := _picture_paint(FILTH)
+	for p: Array in PICTURES:
+		var node := Node3D.new()
+		node.position = p[0]
+		node.basis = Basis.looking_at(-p[1])
+		_home().add_child(node)
+		var size: Vector2 = p[2]
+		_box(Vector3(0, 0, -0.02), Vector3(size.x + 0.16, size.y + 0.16, 0.06), gold, false, node)
+		if p == PICTURES[CHANGING]:
+			for part: Rect2 in CHANGES:
+				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
+			continue
+		_put(Toon.mesh(_canvas(size, p[3]), picture if PICTURES.find(p) < FILTHY else filthy), Vector3(0, 0, 0.016), node)
+
+
+## A pretty room, with the television.
 func _build_living() -> void:
 	var gold := _paint("d9ae54")
 	_box(Vector3(0, 0.02, -3.6), Vector3(6.4, 0.05, 2.6), _paint("6d3f3a"))
@@ -791,25 +823,11 @@ func _build_living() -> void:
 	_box(Vector3(0, 0.5, -4.885), Vector3(6.4, 0.06, 0.02), gold)
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(s * 3.185, 0.5, -3.6), Vector3(0.02, 0.06, 2.6), gold)
-	var picture := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
-	picture.set_shader_parameter("picture", SCENES)
-	var filthy := picture.duplicate() as ShaderMaterial
-	filthy.set_shader_parameter("picture", FILTH)
-	for p: Array in PICTURES:
-		var node := Node3D.new()
-		node.position = p[0]
-		node.basis = Basis.looking_at(-p[1])
-		add_child(node)
-		var size: Vector2 = p[2]
-		_box(Vector3(0, 0, -0.02), Vector3(size.x + 0.16, size.y + 0.16, 0.06), gold, false, node)
-		if p == PICTURES[CHANGING]:
-			for part: Rect2 in CHANGES:
-				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
-			continue
-		_put(Toon.mesh(_canvas(size, p[3]), picture if PICTURES.find(p) < FILTHY else filthy), Vector3(0, 0, 0.016), node)
-	_build_collection(filthy)
+	for patch: Array in HUNG:
+		_box(patch[0], patch[1], _paint("c08294"))
+	_build_collection(_picture_paint(FILTH))
 	_build_tv()
-	# The table with the snack stands right below the biggest one.
+	# The table with the snack.
 	_box(Vector3(0, 0.6, -4.3), Vector3(1.0, 0.06, 0.6), _paint("fff6ee"), true)
 	for x: float in [-0.42, 0.42]:
 		_box(Vector3(x, 0.3, -4.3), Vector3(0.07, 0.6, 0.5), _paint("fff6ee"))

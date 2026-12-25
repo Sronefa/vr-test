@@ -288,7 +288,7 @@ func close_doors() -> void:
 	if _c.anger > 0.55:
 		shut.assign(Dollhouse.DOORS.keys())
 		if randf() < 0.4:
-			shut.erase("living")  # she'd like you to go in there
+			shut.erase("bathroom")  # she'd like you to see the pictures
 	elif _c.anger > 0.35 or _c.boredom > 0.55:
 		shut.append(["kitchen", "bathroom", "living"][randi() % 3])
 	var was := _house.taped.values().count(true)
@@ -318,7 +318,7 @@ func check_tape() -> void:
 	_house.peeled.clear()
 
 
-## Plastic food on its shelves again. One piece may be real, and a treat lies below the pictures.
+## Plastic food on its shelves again. One piece may be real, and a treat lies in the living room.
 func lay_food() -> void:
 	for i in _food:
 		if is_instance_valid(i) and i.holder == null:
