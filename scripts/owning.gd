@@ -32,6 +32,7 @@ const MOCKERY := {
 	"": ["So tiny. So helpless. So mine.", "Try running. I like it when you try."],
 }
 const AGAIN := 7.0  # seconds between jokes
+const BUSY := ["snot", "bell", "collar", "dress", "slop", "nurse"]  # she talks you through these
 const ROPE := {"ankle": 3.2, "toe": 1.9}
 
 var tied_to := "ankle"
@@ -119,7 +120,8 @@ func clear() -> void:
 ## Laughing at you is worse than the mess itself.
 func mock(dt: float) -> void:
 	_wait -= dt
-	if _wait > 0.0 or _f.talking():
+	# Only in a silence, never between two lines about what she is doing.
+	if _wait > 0.0 or _c.act in BUSY or not _f.quiet(2.5):
 		return
 	_wait = AGAIN * randf_range(0.8, 1.4)
 	var about := [""]
@@ -174,13 +176,13 @@ func _run_snot(dt: float) -> void:
 	if _at(4.4, dt) or _at(5.9, dt):
 		_game.sfx.play("squelch", _p.head(), -10.0, 1.5)
 	if _at(4.5, dt):
-		_f.say("Ah...", 1.2)
+		_f.cut_in("Ah...", 1.2)
 	if _at(6.2, dt):
-		_f.say("Aah... aaah...", 1.4)
+		_f.cut_in("Aah... aaah...", 1.4)
 	if _at(BLAST - 0.65, dt):
 		_game.sfx.play("sneeze", _f.body.eye(), 3.0, 0.8)
 	if _at(BLAST, dt):
-		_f.say("CHOO!", 1.5)
+		_f.cut_in("CHOO!", 1.5)
 		_f.body.jolt(1, 0.8)
 		_sneeze.burst(_p.head())
 	if _at(BLAST + 0.12, dt):

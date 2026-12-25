@@ -205,7 +205,7 @@ func _run_music(dt: float) -> void:
 			_idle = _idle + dt if _p.motion() < 0.12 else 0.0
 			if _idle > 2.5:
 				_idle = 0.0
-				_f.say("Dance!", 1.5)
+				_f.cut_in("Dance!", 1.5)
 				_p.mind.hurt(3.0)
 			if _done():
 				_game.sfx.set_loop(_game.sfx.hum, false)
@@ -218,7 +218,7 @@ func _run_music(dt: float) -> void:
 				var other := COLORS.keys().filter(func(c: String) -> bool: return c != called)
 				called = other[randi() % other.size()]
 				forbidden = false
-				_f.say("I mean %s!" % called, 3.0)
+				_f.cut_in("I mean %s!" % called, 3.0)
 				_limit += 1.0
 			if _done():
 				_foot_at = _p.global_position if not safe() else _squares[_wrong_square()].position
@@ -237,10 +237,10 @@ func _run_music(dt: float) -> void:
 					if Footprint.coverage(_p.body_points(), under, _f.body.foot_yaw[1]).max() > 0.0:
 						_p.knock_down()
 						_hurt(17.0, "musical feet")
-						_f.say("Squish~", 2.0)
+						_f.cut_in("Squish~", 2.0)
 					else:
 						missed += 1
-						_f.say("Slippery little thing.", 2.0)
+						_f.cut_in("Slippery little thing.", 2.0)
 				else:
 					_f.say(["Oh, clever.", "Lucky.", "Faster, then."][randi() % 3], 2.0)
 			if _done():
@@ -271,7 +271,7 @@ func _call_square() -> void:
 	forbidden = round_ >= 1 and here != "" and randf() < 0.3
 	if forbidden:
 		called = here
-	_f.say("Anywhere but %s!" % called if forbidden else "%s!" % called.capitalize(), 3.0)
+	_f.cut_in("Anywhere but %s!" % called if forbidden else "%s!" % called.capitalize(), 3.0)
 	for name_: String in _squares:
 		(_squares[name_] as MeshInstance3D).scale = Vector3.ONE
 	_enter("run", _hurry(5.2, 3.4))
@@ -319,7 +319,7 @@ func _run_light(dt: float) -> void:
 			if _done():
 				round_ += 1
 				_game.sfx.set_loop(_game.sfx.hum, false)
-				_f.say("Red light!", 1.5)
+				_f.cut_in("Red light!", 1.5)
 				_enter("red", 0.55 + randf_range(1.8, 3.5))
 			elif not cheated and _clock > 0.8 and _finish_line.x - _p.global_position.x < START_LINE * 0.3:
 				# So close. She stops in the middle of a note.
@@ -332,7 +332,7 @@ func _run_light(dt: float) -> void:
 			# Half a second to stop. After that she sees everything.
 			if _clock > 0.55 and (_p.hand_speed() > 0.45 or Vector2(_p.velocity.x, _p.velocity.z).length() > 0.25):
 				_hurt(9.0, "red light")
-				_f.say(["I saw that!", "Moved again. Once more, and you'll be sorry.", ""][mini(missed, 3) - 1], 3.0)
+				_f.cut_in(["I saw that!", "Moved again. Once more, and you'll be sorry.", ""][mini(missed, 3) - 1], 3.0)
 				_game.sfx.play("slap", _p.head(), 2.0, 0.7)
 				if missed >= MISSES + 1:
 					_end(false)
@@ -341,7 +341,7 @@ func _run_light(dt: float) -> void:
 				_p.active = false
 				_enter("back", 1.4)
 			elif _done():
-				_f.say("Green light~", 1.5)
+				_f.cut_in("Green light~", 1.5)
 				_enter("green", randf_range(1.4, 3.4) * _hurry(1.1, 0.8))
 		"back":
 			# One finger pushes you all the way back to the start.
@@ -382,7 +382,7 @@ func _pick_order() -> void:
 	called = pool[randi() % pool.size()]
 	truly = round_ == 0 or randf() < 0.6
 	var text: String = ORDERS[called]
-	_f.say("Simon says %s!" % text if truly else "%s!" % text.capitalize(), 3.0)
+	_f.cut_in("Simon says %s!" % text if truly else "%s!" % text.capitalize(), 3.0)
 	_enter("do", _hurry(4.0, 2.2))
 
 
@@ -422,7 +422,7 @@ func _wrong(why: String) -> void:
 	_away_for = 0.0
 	_hurt(8.0, "Simon's finger")
 	_game.sfx.play("slap", _p.head(), 2.0, 0.7)
-	_f.say(why, 2.5)
+	_f.cut_in(why, 2.5)
 	round_ += 1
 	if missed >= MISSES or round_ >= ROUNDS + 3:
 		_end(missed < MISSES)
@@ -444,7 +444,7 @@ func _run_stare(dt: float) -> void:
 	for t: float in [6.0, 11.0, 15.0]:
 		if _at_clock(t, dt):
 			_drift = 1.0 if randf() < 0.5 else -1.0
-			_f.say("Fffffuuu~", 1.5)
+			_f.cut_in("Fffffuuu~", 1.5)
 			_game.sfx.play("sneeze", _p.head(), -8.0, 0.35)
 			for h in _p.hands:
 				h.buzz(0.6, 0.6)
@@ -458,7 +458,7 @@ func _run_stare(dt: float) -> void:
 	_away_for = 0.0 if looking else _away_for + dt
 	if _away_for > (0.6 if _clock > 2.5 else 2.5):
 		_hurt(6.0, "her fingers")
-		_f.say("You looked away~", 3.0)
+		_f.cut_in("You looked away~", 3.0)
 		_end(false)
 	elif _done():
 		_f.say("...Ow. My eyes. That doesn't count!", 3.0)

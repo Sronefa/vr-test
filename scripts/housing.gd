@@ -396,7 +396,7 @@ func _run_drawer(dt: float) -> void:
 	_f._crouch_goal = pose.crouch
 	var there := OUT + 1.8
 	if before < there and _pull >= there:
-		_f.say(["Found you~ Did you think a door would stop me?", "It comes out, see? Every room does. You can't hide in a toy."].pick_random(), 3.8)
+		_f.cut_in(["Found you~ Did you think a door would stop me?", "It comes out, see? Every room does. You can't hide in a toy."].pick_random(), 3.8)
 		_p.mind.hurt(6.0)
 		_game.sfx.play("heart", _p.head(), 0.0, 1.4)
 	if _pull > back + 1.6 + OUT:
@@ -435,7 +435,7 @@ func _run_spit(dt: float) -> void:
 			_spat = 0.0
 			_was_messy = _p.marks.snot + _p.marks.dirt
 			_game.sfx.play("slap", _p.head(), 0.0, 0.5)
-			_f.say("Ptoo.", 1.5)
+			_f.cut_in("Ptoo.", 1.5)
 			_p.marks.smear("saliva")
 			_p.mind.hurt(Marks.MOCKERY)
 			_house.puddle.visible = true
@@ -492,7 +492,7 @@ func _run_move(dt: float) -> void:
 			_f.body.yaw = rotate_toward(facing, _f.body.yaw, TURN * dt)
 			_follow(dt)
 			_line_in -= dt
-			if _line_in < 0.0 and not _f.talking():
+			if _line_in < 0.0 and _f.quiet():
 				_line_in = randf_range(8.0, 12.0)
 				_f.say(["Don't be sick in there. You'd have to clean it.", "You weigh less than my phone. House included.",
 					"Look out of the window! Isn't it pretty?", "Oops. Nearly dropped you."][randi() % 4], 3.5)

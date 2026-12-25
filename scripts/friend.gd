@@ -152,6 +152,9 @@ var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
 var _foot_bodies: Array[StaticBody3D] = []
 var _bubble := Speech.new()
 var _bubble_time := 0.0
+var _shown := 0.0  # seconds you have had for the line she is on
+var _silent := 99.0  # and since her last word
+var _waits: Array = []  # the lines that come after it: words and seconds
 
 
 func setup(k: Kitchen, p: Player, s: Sfx) -> void:
@@ -201,6 +204,7 @@ func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 
 
 func reset(new_mode: Mode) -> void:
+	hush()
 	mode = new_mode
 	hostile = mode == Mode.HUNTER or (mode == Mode.UNPREDICTABLE and rng.randf() < 0.5)
 	_mood_timer = rng.randf_range(90.0, 150.0)
@@ -308,15 +312,57 @@ func rise() -> void:
 	_crouch_goal = 0.0
 
 
+## Her next line. If you have not had time to read the last one, it waits for that.
 func say(text: String, time := 3.0) -> void:
-	_bubble.write(text, not talking())
+	if not _waits.is_empty() or _bubble_time > 0.0 and _shown < _reading():
+		_waits.append([text, time])
+		if _waits.size() > 2:
+			_waits.pop_front()  # too long ago to still make sense
+		return
+	_begin(text, time)
+
+
+## Something she can't hold back: a shout, a sneeze, an order in a game.
+func cut_in(text: String, time := 3.0) -> void:
+	_waits.clear()
+	_begin(text, time)
+
+
+func _begin(text: String, time: float) -> void:
+	_bubble.write(text, _bubble_time <= 0.0)
 	_bubble_time = time
+	_shown = 0.0
+	_silent = 0.0
 	if text.lstrip(".") != "":
 		body.talk = minf(time, 0.4 + text.length() * 0.06)
 
 
 func talking() -> bool:
-	return _bubble_time > 0.0
+	return _bubble_time > 0.0 or not _waits.is_empty()
+
+
+## Nothing to say, and nothing said just now. Remarks in passing are only for such moments.
+func quiet(pause := 1.5) -> bool:
+	return not talking() and _silent >= pause
+
+
+func hush() -> void:
+	_bubble_time = 0.0
+	_waits.clear()
+
+
+## Seconds it takes to read the line she is on.
+func _reading() -> float:
+	return minf(3.6, 0.9 + _bubble.text.length() * 0.05)
+
+
+func _speak(dt: float) -> void:
+	_silent = 0.0 if _bubble_time > 0.0 else _silent + dt
+	_bubble_time -= dt
+	_shown += dt
+	if not _waits.is_empty() and (_bubble_time <= 0.0 or _shown >= _reading()):
+		var next: Array = _waits.pop_front()
+		_begin(next[0], next[1])
 
 
 func hear(pos: Vector3, loudness: float) -> void:
@@ -355,7 +401,7 @@ func hear_fall(pos: Vector3) -> void:
 
 
 func _go_and_look() -> void:
-	say(["What was THAT?", "Something fell...", "Oh? That sounded like it hurt."][rng.randi() % 3] if not knows else ["Did you FALL? Oh, you poor thing~", "That was you, wasn't it?", "I heard that~"][rng.randi() % 3], 3.5)
+	cut_in(["What was THAT?", "Something fell...", "Oh? That sounded like it hurt."][rng.randi() % 3] if not knows else ["Did you FALL? Oh, you poor thing~", "That was you, wasn't it?", "I heard that~"][rng.randi() % 3], 3.5)
 	var seated := body.sit > 0.1
 	_path.clear()
 	_set_state(State.FELL)
@@ -481,11 +527,11 @@ func _physics_process(dt: float) -> void:
 		body.pose(dt, _speed > 0.5)
 	body.show_blood(soles)
 	_update_feet_nodes()
-	_bubble_time -= dt
+	_speak(dt)
 
 
 func _process(dt: float) -> void:
-	_bubble.visible = talking()
+	_bubble.visible = _bubble_time > 0.0
 	if _bubble.visible:
 		_bubble.place(player.camera.global_transform, body.eye(), dt)
 
@@ -560,15 +606,15 @@ func _react(before: int) -> void:
 	var level := suspicion.level
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
 		# No shout and no warning: everything just goes quiet.
-		_bubble_time = 0.0
+		hush()
 		_path.clear()
 		_set_state(State.NOTICED)
 		return
 	if level > before:
 		match level:
-			Suspicion.Level.CURIOUS: say("Hm? What was that?")
-			Suspicion.Level.SEARCHING: say("I know I heard something..." if knows else "Is there a bug in here?")
-			Suspicion.Level.HUNTING: say("FOUND YOU~!" if knows else "EW! A BUG!", 2.5)
+			Suspicion.Level.CURIOUS: cut_in("Hm? What was that?")
+			Suspicion.Level.SEARCHING: cut_in("I know I heard something..." if knows else "Is there a bug in here?")
+			Suspicion.Level.HUNTING: cut_in("FOUND YOU~!" if knows else "EW! A BUG!", 2.5)
 	if level == Suspicion.Level.HUNTING:
 		# On her knees she stays down to look, unless you are out in the open again.
 		if state != State.HUNT and (state != State.PEEK or level > before
@@ -751,7 +797,7 @@ func _search_on() -> void:
 func _recognise() -> void:
 	knows = true
 	_just_recognised = true
-	say("...wait.", 2.5)
+	cut_in("...wait.", 2.5)
 	_path.clear()
 	_set_state(State.NOTICED)
 
@@ -769,7 +815,7 @@ func _noticed(dt: float) -> void:
 		return
 	if _just_recognised:
 		_just_recognised = false
-		say("You're so... SMALL.", 3.0)
+		cut_in("You're so... SMALL.", 3.0)
 		_set_state(State.HUNT)
 	elif rng.randf() < pretend_chance:
 		_pretend_time = rng.randf_range(5.0, 9.0)
@@ -777,7 +823,7 @@ func _noticed(dt: float) -> void:
 		say("...")
 		_set_state(State.PRETEND)
 	else:
-		say(["There you are.", "Oh. It's you again.", "Don't run. It's more fun if you don't run."][rng.randi() % 3], 3.0)
+		cut_in(["There you are.", "Oh. It's you again.", "Don't run. It's more fun if you don't run."][rng.randi() % 3], 3.0)
 		_set_state(State.HUNT)
 
 
@@ -791,7 +837,7 @@ func _pretend(dt: float) -> void:
 	body.look_at_point = (spot.look + Vector3(0, 14, 0)) * K
 	_walk(dt, 0.0)
 	if _time > _pretend_time:
-		say("Did you think I didn't see you?", 3.0)
+		cut_in("Did you think I didn't see you?", 3.0)
 		_set_state(State.HUNT)
 
 
@@ -816,7 +862,7 @@ func _hunt(dt: float) -> void:
 		_face(goal, dt)
 		if (covered or player.global_position.y >= 1.5) and _facing(goal) and _swing_foot < 0:
 			if goal.y < 6.0 * K:
-				say("You can't hide from me~" if knows else "Don't you crawl under there!")
+				cut_in("You can't hide from me~" if knows else "Don't you crawl under there!")
 				_set_state(State.PEEK)
 				_crouch_goal = 1.0
 				return
@@ -836,7 +882,7 @@ func _start_stomp() -> void:
 	_stomp_from = body.feet[_stomp_foot]
 	_stomp_target = Footprint.landing(player.global_position, body.yaw, _stomp_foot)
 	_path.clear()
-	say((["Squish~!", "Hold still!", "Got you!"] if knows else ["Gross, gross, gross!", "Die, bug!", "Hold STILL!"])[rng.randi() % 3], 1.5)
+	cut_in((["Squish~!", "Hold still!", "Got you!"] if knows else ["Gross, gross, gross!", "Die, bug!", "Hold STILL!"])[rng.randi() % 3], 1.5)
 
 
 func _stomp(dt: float) -> void:
@@ -882,7 +928,7 @@ func _can_reach() -> bool:
 func _start_reach() -> void:
 	_set_state(State.REACH)
 	_hand = body.grip_point()
-	say("Gotcha... come here...")
+	cut_in("Gotcha... come here...")
 
 
 func _reach(dt: float) -> void:
@@ -900,7 +946,7 @@ func _reach(dt: float) -> void:
 		player.active = false
 		_set_state(State.GRAB)
 	elif _time > 7.0:
-		say("Tch. Slippery.")
+		cut_in("Tch. Slippery.")
 		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
 
@@ -913,28 +959,28 @@ func _pinning(dt: float) -> void:
 	body.feet[_stomp_foot] = body.feet[_stomp_foot].move_toward(settled, 4.0 * dt)
 	if hostile and not knows and pin.elapsed > 2.5:
 		knows = true
-		say("...that's not a bug. That's YOU?!", 4.0)
+		cut_in("...that's not a bug. That's YOU?!", 4.0)
 	var out := pin.tick(dt, player.struggle_speed())
 	if player.health.dead:
 		return
 	match out:
 		PinState.Outcome.ESCAPED:
-			say("Eh?! It slipped out!")
+			cut_in("Eh?! It slipped out!")
 			_lift_off()
 			_set_state(State.STUNNED)
 		PinState.Outcome.RELEASED:
 			if hostile:
-				say("Aww... already broken?")
+				cut_in("Aww... already broken?")
 				suspicion.calm()
 			else:
-				say("Did I step on something? ...Whatever.")
+				cut_in("Did I step on something? ...Whatever.")
 			_lift_off()
 			_set_state(State.ROUTINE)
 		PinState.Outcome.CAPTURED:
-			say("You're coming with me~")
+			cut_in("You're coming with me~")
 			_caught()
 		PinState.Outcome.KILLED:
-			say("Bye-bye, little bug.")
+			cut_in("Bye-bye, little bug.")
 			player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot, slowly")
 
 
@@ -1281,7 +1327,7 @@ func _feet_at_rest(dt: float) -> void:
 		var caught := _glance < -0.6 and _seen_under_table() > 0.12
 		if caught or suspicion.level >= Suspicion.Level.SEARCHING:
 			if _seat_offset(player.global_position).length() < 10.0 * K and player.global_position.y < 1.5:
-				say("There's a BUG under the table!" if not knows else "Oh, you came for dinner~", 2.5)
+				cut_in("There's a BUG under the table!" if not knows else "Oh, you came for dinner~", 2.5)
 				_bug_stomps = 3
 				_fidget = 0.0
 			elif suspicion.level >= Suspicion.Level.SEARCHING:
@@ -1550,9 +1596,9 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	if player.is_pinned:
 		pin = PinState.new(hostile, rng)
 		_set_state(State.PINNING)
-		say(("Mine now. Wriggle for me~" if knows else "Got it! Ew, ew, ew.") if hostile else "Huh? What did I step in?", 4.0)
+		cut_in(("Mine now. Wriggle for me~" if knows else "Got it! Ew, ew, ew.") if hostile else "Huh? What did I step in?", 4.0)
 	else:
-		say(("Aww. I wasn't finished with you." if knows else "Ew. Bug guts between my toes.") if hostile else "Huh? Something crunched.", 4.0)
+		cut_in(("Aww. I wasn't finished with you." if knows else "Ew. Bug guts between my toes.") if hostile else "Huh? Something crunched.", 4.0)
 
 
 func _update_feet_nodes() -> void:

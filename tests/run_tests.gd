@@ -255,7 +255,7 @@ func _words() -> void:
 			var her := fr.body.eye()
 			pl.camera.look_at(her)
 			pl.camera.global_basis = Basis(Vector3.UP, turn) * pl.camera.global_basis
-			fr.say("Well, well. What do we have here?", 9.0)
+			fr.cut_in("Well, well. What do we have here?", 9.0)
 			await wait(0.6)
 			her = fr.body.eye()
 			var eyes := pl.camera.global_transform
@@ -265,10 +265,29 @@ func _words() -> void:
 			var clear := head.angle_to(seen) - asin(minf(1.0, Speech.HEAD * k / eyes.origin.distance_to(her))) - words._half
 			if not (middle < 0.5 and clear > -0.02):
 				check(false, "her words are in view and off her face (%d away, turned %.1f: %.2f from the middle, %.2f clear)" % [gap, turn, middle, clear])
-			fr._bubble_time = 0.0
+			fr.hush()
 			await process_frame
 			await process_frame
 	check(not words.visible, "her words go when she has said them")
+	fr.set_physics_process(false)
+	fr.cut_in("Let me see what I can do with you.", 3.0)
+	fr._speak(0.5)
+	fr.say("You're all slimy~", 3.0)
+	fr.say("There. Now you know your place.", 2.0)
+	check(words.text.begins_with("Let me") and not fr.quiet(), "her next line waits for the one she is on")
+	for i in 30:
+		fr._speak(0.1)
+	check(words.text == "You're all slimy~", "and comes after it")
+	for i in 20:
+		fr._speak(0.1)
+	check(words.text.begins_with("There. Now"), "and so does the one after that")
+	fr.say("Hm.")
+	fr.cut_in("FOUND YOU~!", 1.0)
+	check(words.text == "FOUND YOU~!", "a shout cuts in")
+	for i in 12:
+		fr._speak(0.1)
+	check(not fr.talking() and not fr.quiet(), "what she was about to say is forgotten, and no joke comes right behind")
+	fr.set_physics_process(true)
 
 
 ## Feet, deaths, being seen, hunting and capture.
@@ -988,7 +1007,15 @@ func _kept() -> void:
 	c.start("order")
 	c._order = "still"
 	c.owning._wait = 0.0
-	fr._bubble_time = 0.0
+	fr.cut_in("Now, hold still for me.", 1.0)
+	calm = pl.mind.level
+	await wait(1.6)
+	check(fr._bubble.text == "Now, hold still for me." and c.owning._wait <= 0.0, "she doesn't insult you in the middle of what she is saying")
+	c._order = "still"
+	c.time = 0.0
+	fr.hush()
+	fr._silent = 99.0
+	c.owning._wait = 0.0
 	calm = pl.mind.level
 	await wait(0.2)
 	check(calm - pl.mind.level > Marks.MOCKERY * 0.8, "her laughing at you hurts more")
