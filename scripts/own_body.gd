@@ -278,7 +278,7 @@ func follow(player: Player, dt: float) -> void:
 	var down := 0.0 if player.prone else smoothstep(0.4, 0.95, head_turn.z.y)
 	_leaning = -heading * down * LEAN_BACK * rig.torso
 	head += _leaning
-	if player.prone:
+	if player.prone and not player.trampled:
 		# Looking back over a shoulder, it gets out of the way.
 		var look := player.facing()
 		var back := smoothstep(0.1, -0.7, look.dot(heading))
@@ -293,13 +293,17 @@ func follow(player: Player, dt: float) -> void:
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
 	if grounded and not player.prone and not player.is_pinned:
 		_measure(eye.origin.y - floor_y, dt)
-	if player.prone:
+	if player.trampled:
+		_lie_back(head, head_turn, floor_y)
+	elif player.prone:
 		_lie(player, head, head_turn, floor_y)
 	else:
 		_stand(player, head, head_turn, floor_y, grounded)
 	for k in 2:
 		_arm(player, k, dt)
-	if player.prone:
+	if player.trampled:
+		_stretch_legs(player, floor_y)
+	elif player.prone:
 		_trail_legs(player, floor_y, dt)
 	elif grounded:
 		_walk_legs(player, floor_y, dt)
@@ -335,7 +339,7 @@ func _breathe(player: Player, dt: float) -> void:
 
 func _turn_body(player: Player, dt: float) -> void:
 	if player.prone:
-		heading = player.prone_dir
+		heading = -player.prone_dir if player.trampled else player.prone_dir
 		return
 	var want := player.facing()
 	var off := heading.signed_angle_to(want, Vector3.UP)
@@ -410,6 +414,21 @@ func _lie(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 	_hang(head)
 
 
+## On your back, propped up on your shoulders: all of you lies in front of your eyes.
+func _lie_back(head: Vector3, head_turn: Basis, floor_y: float) -> void:
+	var hip_y := floor_y + rig.torso * 0.2
+	var rise := asin(clampf((head.y - hip_y) / rig.torso, 0.05, 0.75))
+	var side := heading.cross(Vector3.UP).normalized()
+	rig._turn("hips", _trunk(side, rise * 0.3 - PI / 2.0, 0.0))
+	var n := _spine.size()
+	for i in n:
+		rig._turn(_spine[i], _trunk(side, rise * lerpf(0.5, 1.6, float(i + 1) / n) + _chest * 0.5 - PI / 2.0, 0.0))
+	if n > 1:
+		rig._turn(_spine[n - 1], _trunk(side, rise * 1.6 - PI / 2.0, 0.0).slerp(head_turn, 0.4))
+	rig._turn("head", head_turn)
+	_hang(head)
+
+
 # --- Arms -----------------------------------------------------------------
 
 ## Shoulders rise a little with every breath.
@@ -460,7 +479,7 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	# The elbow hangs down and out, and swings with the way the hand is held.
 	var elbow: Vector3 = wrist - grip.x * lengths[1]
 	var pole := Vector3.DOWN + outward * 0.45 - heading * 0.35 + (elbow - (start + wrist) / 2.0) / reach * 1.6
-	if player.prone:
+	if player.prone and not player.trampled:
 		pole = outward - heading * 0.3 + Vector3.UP * 0.1
 	rig._reach(side + "UpperArm", side + "LowerArm", side + "Hand", wrist, lengths, pole, Vector3.BACK)
 	var turn := grip * _wrists[k].basis.inverse()
@@ -674,6 +693,25 @@ func _trail_legs(player: Player, floor_y: float, dt: float) -> void:
 		foot.yaw = atan2(-heading.x, -heading.z)
 		# Soles up, toes stretched back.
 		_leg(k, foot.at, Basis.looking_at(heading) * Basis(Vector3.RIGHT, -PI / 2.0 - 1.0), pole)
+
+
+## Straight out in front of you, toes up.
+func _stretch_legs(player: Player, floor_y: float) -> void:
+	var length: float = rig.leg[0] + rig.leg[1]
+	var side := heading.cross(Vector3.UP)
+	for k in 2:
+		var foot := _feet[k]
+		var out := side * (1.0 if k == 1 else -1.0)
+		var broken := player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.is_crushed(BodyHealth.Part.L_LEG + k)
+		var hip := _hip(k)
+		foot.at = hip + heading * length * (0.93 if broken else 0.97) + out * (0.2 if broken else 0.06)
+		foot.at.y = floor_y + 0.07
+		foot.time = 1.0
+		foot.drag = true
+		foot.yaw = atan2(-heading.x, -heading.z)
+		# A broken leg falls over to the side.
+		var toes := Basis(heading, (0.9 if broken else 0.25) * (1.0 if k == 1 else -1.0)) * Basis.looking_at(heading) * Basis(Vector3.RIGHT, 1.2)
+		_leg(k, foot.at, toes, Vector3.UP + out * (1.2 if broken else 0.2))
 
 
 func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:

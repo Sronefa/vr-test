@@ -153,3 +153,8 @@ static func way_out(p: Vector3, centre: Vector3, yaw: float, side := 1) -> Vecto
 			nearest = far
 			best = dir
 	return best * maxf(nearest, 0.01)
+
+
+## From her toes to her heel, for a foot facing `yaw`.
+static func heel_way(yaw: float) -> Vector3:
+	return Vector3.BACK.rotated(Vector3.UP, yaw)

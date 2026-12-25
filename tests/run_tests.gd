@@ -296,14 +296,11 @@ func _harm() -> void:
 
 	# Any other death leaves a few aware seconds.
 	await fresh(Friend.Mode.HUNTER, open)
-	pl.health.damage(P.L_LEG, 30.0, "stepped on")
-	pl.health.blood = BodyHealth.BLOOD_DEATH + 0.001
-	pl.health.bleed[P.L_LEG] = BodyHealth.Bleed.HEAVY
-	pl.health.clot[P.L_LEG] = 45.0
+	pl.health.damage(P.THORAX, 999.0, "her fingers")
 	await wait(3.0)
-	check(pl.health.dead and pl.limp and pl.prone and pl.fx.blackout < 0.1, "bleeding out: no control, still seeing")
+	check(pl.health.dead and pl.limp and pl.prone and pl.fx.blackout < 0.1, "dying slowly: no control, still seeing")
 	await wait(7.0)
-	check(game.phase == game.Phase.CARD and "Blood" in game._card.text, "then the card")
+	check(game.phase == game.Phase.CARD and "Fingers" in game._card.text, "then the card")
 
 	# Being seen.
 	for pretend: float in [0.0, 1.0]:

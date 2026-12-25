@@ -279,6 +279,26 @@ def splat():
     return x
 
 
+def splash():
+    n = span(1.6)
+    x = band(hiss(1.6), 300, 5200) * np.exp(-6.5 * n) * np.clip(n * 260, 0, 1)
+    x += band(hiss(1.6), 60, 240) * np.exp(-9 * n) * 2.2
+    return x + bubbles(1.6, 38, 260, 1100) * np.exp(-2.2 * n) * 0.8
+
+
+# A valve, a rush of water going round, and the gulp of the drain.
+def flush():
+    s = 9.0
+    n = span(s)
+    rush = np.clip(n / 0.5, 0, 1) * np.where(n < 5.2, 1.0, np.exp(-(n - 5.2) * 1.5))
+    turning = 1 + 0.35 * np.sin(2 * np.pi * (0.8 * n + 0.09 * n * n))
+    x = band(hiss(s), 180, 2600) * rush * turning
+    x += band(hiss(s), 45, 190) * rush * 1.6
+    x += bubbles(s, 30, 120, 620) * np.clip((n - 3.5) / 1.5, 0, 1) * np.exp(-np.clip(n - 6.5, 0, None) * 1.8) * 1.4
+    onto(x, thud()[: RATE // 3] * 0.6, 0.0)
+    return x
+
+
 def wipe():
     curve = swell(0.36, [(0, 0), (0.07, 1), (0.24, 0.7), (0.36, 0)])
     return (smear(0.36, 300, 2600, 28) + 0.35 * bubbles(0.36, 60, 400, 1800)) * curve
@@ -550,7 +570,7 @@ SOUNDS = {
     "hum_a": (lambda: hum(HUM_A, 0.46), BED, -18, 0), "hum_b": (lambda: hum(HUM_B, 0.52), BED, -18, 0),
     "hum_c": (lambda: hum(HUM_C, 0.5), BED, -18, 0),
     "snore": (snore, HIT, -3, 1), "sneeze": (sneeze, HIT, -1, 1), "burp": (burp, HIT, -3, 1),
-    "splat": (splat, HIT, -3, 2), "wipe": (wipe, HIT, -7, 2), "lick": (lick, HIT, -4, 2),
+    "splat": (splat, HIT, -3, 2), "wipe": (wipe, HIT, -7, 2), "splash": (splash, HIT, -3, 1), "flush": (flush, HIT, -3, 1), "lick": (lick, HIT, -4, 2),
     "gulp": (gulp, HIT, -3, 1), "squelch": (squelch, HIT, -5, 2),
     "munch": (munch, HIT, -4, 2), "joint": (joint, HIT, -8, 1), "cloth": (lambda: cloth(0.9, 250, 3000), HIT, -6, 2),
     "rustle": (lambda: cloth(0.45, 700, 6000), HIT, -7, 2),

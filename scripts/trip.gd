@@ -278,11 +278,12 @@ func _underfoot(dt: float, before: float) -> void:
 		if set_down(dt, _below(), DOWN - 0.1) or time + dt >= DOWN:
 			let_go()
 			_c._hold()
+			_p.lie_back(Footprint.heel_way(_f.body.yaw))
 		return
 	if over < 2.0:
 		return
 	var foot := _f.body.feet[1]
-	var above := Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.yaw, 1)
+	var above := _p.under_foot(_f.body.yaw)
 	var dirty := _f.dirt > 0.15
 	over -= 2.0
 	var high := 5.5 * Kitchen.K
@@ -343,8 +344,10 @@ func _rub(t: float, dirty: bool) -> Vector3:
 			_p.marks.smear("dirt", minf(0.35 + 0.65 * _f.dirt, 0.2 * _stroke))
 			_f.dirt *= 0.95
 		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, lerpf(1.5, 4.0, _c._struggle), "her bare foot, slowly")
+		_f.bloody(1, _p.under_middle(), 0.05)
 		buzz(0.8, 0.3)
-	return _forward() * sin(stroke) * 0.7 * Kitchen.K + Vector3(0, 0.06 * (1.0 + cos(stroke * 2.0)), 0)
+	# From your body down to your feet and back, never over your face.
+	return _forward() * (0.5 * cos(stroke) - 0.5) * 1.2 * Kitchen.K + Vector3(0, 0.06 * (1.0 + cos(stroke * 2.0)), 0)
 
 
 # --- There ----------------------------------------------------------------

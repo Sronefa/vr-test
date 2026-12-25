@@ -24,6 +24,10 @@ uniform vec4 dirt_area = vec4(0.0, 0.0, 1.0, 1.0);  // corner and size on the se
 uniform float dust = 0.0;  // 0 clean, 1 filthy; the patches spread as it grows
 uniform vec4 washed[12];  // rubbed clean: world position and radius
 uniform int washed_count = 0;
+uniform bool bloody = false;
+uniform vec4 blood[8];  // four spots on each sole: across, along, how wide, how much
+uniform mat4 left_sole;  // from the world to that foot, in layout units
+uniform mat4 right_sole;
 // In world space, set every frame by AnimeLook.
 uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
@@ -36,6 +40,39 @@ varying vec3 ball;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ball = (world_pos - head_centre) / head_size;
+}
+
+float b_hash(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float b_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(b_hash(i), b_hash(i + vec2(1.0, 0.0)), f.x), mix(b_hash(i + vec2(0.0, 1.0)), b_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// How much blood sticks here. Pressed flat, it is thin in the middle and stronger at its rim.
+float blood_here(vec3 p) {
+	vec3 l = (left_sole * vec4(p, 1.0)).xyz;
+	vec3 r = (right_sole * vec4(p, 1.0)).xyz;
+	bool right = abs(r.x) + abs(r.z) * 0.3 < abs(l.x) + abs(l.z) * 0.3;
+	vec2 at = right ? r.xz : l.xz;
+	float rough = b_noise(at * 5.0 + 9.0) * 0.55 + b_noise(at * 13.0) * 0.3 + b_noise(at * 31.0) * 0.15;
+	float most = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec4 spot = blood[right ? i + 4 : i];
+		if (spot.w > 0.0) {
+			float deep = 1.0 - distance(at, spot.xy) / spot.z + (rough - 0.5) * 1.3;
+			float edge = smoothstep(0.0, 0.08, deep) * (1.0 - 0.4 * smoothstep(0.1, 0.35, deep));
+			most = max(most, edge * spot.w * (0.55 + 0.9 * rough));
+		}
+	}
+	// Only what touches the floor, and a little up the sides.
+	return most * smoothstep(0.42, 0.12, right ? r.y : l.y);
 }
 
 // The same tones as in light(), turned toward whatever lights this spot.
@@ -130,6 +167,11 @@ void fragment() {
 					}
 				}
 				c = mix(c, c * vec3(0.38, 0.35, 0.34), cover);
+			}
+			if (bloody && foot > 0.01) {
+				// It fills the grooves between the ridges and leaves their tops paler.
+				float red = blood_here(world_pos) * foot * (0.8 + 0.35 * groove * seen);
+				c = mix(c, vec3(0.30, 0.03, 0.03), clamp(red, 0.0, 0.85));
 			}
 		}
 		NORMAL = n;

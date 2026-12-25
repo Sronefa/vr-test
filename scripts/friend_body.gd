@@ -230,6 +230,22 @@ func palm() -> Vector3:
 	return (sum / rig._curls.rightHand.size() - rig.joint("rightHand")) * K
 
 
+## From the world to a foot of hers: its middle on the floor, its toes along -Z.
+func sole_frame(i: int) -> Transform3D:
+	var frame := foot_frame(i)
+	return Transform3D(frame.basis.orthonormalized(), frame.origin * K).affine_inverse()
+
+
+func show_blood(soles: Array) -> void:
+	if rig == null or soles[0].is_empty() and soles[1].is_empty() and not _bloody:
+		return
+	_bloody = not (soles[0].is_empty() and soles[1].is_empty())
+	rig._look.bleed_on(soles, [sole_frame(0), sole_frame(1)], K)
+
+
+var _bloody := false
+
+
 ## Dirt on her bare soles, from 0 to 1.
 func soil(amount: float) -> void:
 	if rig != null:

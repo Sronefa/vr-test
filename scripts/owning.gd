@@ -291,7 +291,8 @@ func _run_wipe(dt: float) -> void:
 	var stroke := (_c.time - 6.0) * 2.4
 	_c._foot_down(lerpf(6.0, 0.5, down))
 	if _c.time > 6.0:
-		_f.body.feet[1] += Vector3(sin(stroke) * 0.9 * Kitchen.K, 0.08 * (1.0 + cos(stroke * 2.0)), 0)
+		var along := Footprint.heel_way(_f.body.foot_yaw[1]) * (0.5 - 0.5 * cos(stroke)) * 1.4 * Kitchen.K
+		_f.body.feet[1] += along + Vector3(0, 0.08 * (1.0 + cos(stroke * 2.0)), 0)
 	_p.fx.set_layer("goo", 0.5 * down * (0.7 + 0.3 * sin(stroke)), Color(0.12, 0.09, 0.07))
 	if _c.time > 6.0 and int(stroke / PI) != _step:
 		_step = int(stroke / PI)

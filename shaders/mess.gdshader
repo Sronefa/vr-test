@@ -113,19 +113,28 @@ void fragment() {
 	}
 	float dried = here(old_blood) * (1.0 - 0.7 * on_skin);
 	if (dried > 0.02) {
-		float a = smoothstep(0.8 - 0.4 * dried, 0.9 - 0.4 * dried, cloud(rest * vec3(12.0, 8.0, 12.0) + 60.0));
-		lay(ground, cover, vec3(0.2, 0.06, 0.045), a * 0.6);
+		// Dried stains are brown and thin, with a darker line where the wet edge once was.
+		float d = cloud(rest * vec3(12.0, 8.0, 12.0) + 60.0) - (0.8 - 0.4 * dried);
+		float a = smoothstep(0.0, 0.05, d);
+		lay(ground, cover, vec3(0.19, 0.07, 0.05), a * (0.42 + 0.35 * smoothstep(0.07, 0.03, d)));
 	}
 	float wound = here(blood);
 	float cloth = here(wrapped);
 	float soak = 0.0;
 	if (wound > 0.0 || cloth > 0.5) {
-		soak = cloud(rest * vec3(14.0, 9.0, 14.0));
+		// Runs down, and creeps along the threads at its edge.
+		soak = cloud(rest * vec3(13.0, 6.5, 13.0)) * 0.86 + noise(rest * vec3(70.0, 48.0, 70.0)) * 0.14;
 	}
 	if (wound > 0.0) {
-		float a = smoothstep(0.78 - 0.55 * wound, 0.86 - 0.52 * wound, soak);
-		lay(ground, cover, mix(vec3(0.42, 0.012, 0.03), vec3(0.24, 0.0, 0.02), smoothstep(0.45, 0.7, soak)), a * 0.92);
-		shine = a * 0.5;
+		float d = soak - (0.76 - 0.3 * wound);
+		// A pale damp edge in the cloth, then red, and nearly black where it is soaked through.
+		float damp = smoothstep(-0.05, 0.0, d) * (1.0 - on_skin);
+		float a = smoothstep(0.0, mix(0.045, 0.015, on_skin), d);
+		float deep = smoothstep(0.03, 0.22, d);
+		float drops = smoothstep(0.80, 0.83, noise(rest * vec3(46.0, 40.0, 46.0) + 17.0)) * smoothstep(-0.22, -0.05, d);
+		lay(ground, cover, vec3(0.42, 0.10, 0.09), damp * 0.4);
+		lay(ground, cover, mix(vec3(0.36, 0.02, 0.028), vec3(0.2, 0.004, 0.012), deep), max(a, drops) * mix(0.8, 0.95, deep));
+		shine = a * mix(0.15, 0.7, deep);
 	}
 	if (cloth > 0.5) {
 		// Above the elbow, above the knee, around the waist.

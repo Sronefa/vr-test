@@ -42,6 +42,7 @@ var games: Games
 var punishments: Punishments
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
+var finish: Finish  # when there is nothing left of you to keep
 var pinching := 1.0  # how tight her fingers are
 var next := ""  # what a lost game has earned you
 var boredom := 0.2
@@ -68,6 +69,7 @@ var _done := 0.0  # seconds of obeying
 var _struggle := 0.0
 var _hand := Vector3.ZERO
 var _fate := ""
+var doom := ""  # when set, how tasting you ends
 var _marks: Array[Node3D] = []
 var _coming := false  # her steps are coming back
 var _gone := false
@@ -97,6 +99,16 @@ func begin(woke := false) -> void:
 	_game.kitchen.dollhouse.visible = true
 	trip = Trip.new(self, _game)
 	trip.begin(woke)
+
+
+## You couldn't get up again, and she is not going to nurse you.
+func finish_off(how: String) -> void:
+	_f.knows = true
+	place = "hand"
+	act = "finish"
+	_game.kitchen.dollhouse.visible = true
+	finish = Finish.new(self, _game)
+	finish.begin(how)
 
 
 ## In the place she keeps you, awake and free to move.
@@ -139,6 +151,8 @@ func _exit_tree() -> void:
 	_p.fx.set_layer("tease", 0.0)
 	if trip != null:
 		trip.clear()
+	if finish != null:
+		finish.clear()
 	if visit != null:
 		visit.clear()
 	for p: Owning in [owning, games, punishments]:
@@ -293,7 +307,9 @@ func tick(dt: float) -> void:
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
 	(_part(act) if _part(act) != null else owning).mock(dt)
-	if trip != null:
+	if finish != null:
+		finish.run(dt)
+	elif trip != null:
 		trip.run(dt)
 	elif visit != null:
 		var now := visit  # it can end while it runs
@@ -603,7 +619,7 @@ func _hold() -> void:
 
 ## Whatever has you between its fingers now, or null.
 func fingers() -> InHand:
-	return trip if trip != null else visit
+	return finish if finish != null else trip if trip != null else visit
 
 
 func _let_go() -> void:
@@ -685,7 +701,7 @@ func _run_taste(dt: float) -> void:
 		_hold()
 		var luck := randf()
 		var deadly := 0.12 + 0.3 * anger
-		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and trip == null else "spat")
+		_fate = doom if doom != "" else "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and trip == null else "spat")
 	if _fate != "finished" or time < 12.0:
 		pass
 	var fx := _p.fx
@@ -834,6 +850,7 @@ func _run_crush(dt: float) -> void:
 		for limb: int in [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
 			_p.health.damage(limb, lerpf(1.5, 5.0, _struggle), "her bare foot, slowly")
 		_p.health.damage(BodyHealth.Part.THORAX, lerpf(2.0, 7.0, _struggle), "her bare foot, slowly")
+		_f.bloody(1, _p.under_middle(), 0.12)
 		_game.sfx.play("crack", _p.head(), -12.0, 0.9)
 		for h in _p.hands:
 			h.buzz(1.0, 0.5)
@@ -989,8 +1006,12 @@ func _stand_over() -> void:
 	_foot_down(6.0)
 
 
+## On your back under it, so that you see it lie on you.
 func _foot_down(height: float) -> void:
-	step_to(Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, height, 0))
+	var yaw: float = _f.body.foot_yaw[1]
+	if _p.is_pinned and not _p.trampled:
+		_p.lie_back(Footprint.heel_way(yaw))
+	step_to((_p.under_foot(yaw) if _p.trampled else Footprint.landing(_p.global_position * Vector3(1, 0, 1), yaw)) + Vector3(0, height, 0))
 
 
 ## Her right foot goes there. The first time it has to come over from where it stood.

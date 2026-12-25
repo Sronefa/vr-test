@@ -89,6 +89,7 @@ var _floor: ShaderMaterial
 var _halves: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new(), Node3D.new()]
 var _shown: Array[bool] = [true, true, true, true]
 var _since_items := 0
+var toilet_water: MeshInstance3D
 var _shades := []  # what throws shade on the floor: rectangle and clearance, in layout units
 
 
@@ -1008,7 +1009,7 @@ func _merge_meshes() -> void:
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.has_meta("apart"):
 			if node.get_parent() == self:
-				node.reparent(_halves[KITCHEN])
+				node.reparent(_halves[KITCHEN])  # the bathroom is drawn with it
 			continue
 		var at := node.transform
 		if node.get_parent() != self:

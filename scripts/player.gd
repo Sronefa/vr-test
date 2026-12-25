@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## The shrunken player: joystick movement, climbing, grabbing, crawling.
 ## Without a headset it falls back to mouse and keyboard for quick checks.
 
+signal bled(pos: Vector3, strength: float)  # hard enough to splash
+signal crashed(pos: Vector3)  # after a long fall, alive
 signal noise(pos: Vector3, loudness: float)
 signal pinned
 signal treated(kind: String, part: int)
@@ -29,6 +31,9 @@ var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
+var trampled := false  # on your back with her foot on you, so that you see what it does
+const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
+const UNDER := 0.62  # metres from your eyes to where the foot on you ends
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
@@ -64,6 +69,7 @@ var marks := Marks.new()  # what she has put on you
 var in_water := false  # set by the game
 var _rinsed: Array[float] = [0.0, 0.0]
 var lift := 0.0  # added to your real height, for playing seated or lying down
+var floored := 0.0  # seconds until you can move again after a long fall
 var limp := false  # dying: no control, but you can still look around
 
 var _shape := CollisionShape3D.new()
@@ -72,6 +78,8 @@ var _low := SphereShape3D.new()
 var _fall_speed := 0.0
 var _step_distance := 0.0
 var _blink := 0.0
+var _turning := false  # your view was turned, and your eyes are still closed
+var _under := {from = Vector4.INF, yaw = 0.0, at = Vector3.ZERO}
 var _eating := 0.0
 var _snap_ready := true
 var _look := 0.0  # how far the stick tilts the view, up is positive
@@ -82,6 +90,8 @@ var _no_run := ""  # why you can't run, once you have been told
 var _clicked := false
 var _winded := false
 var _wheeze_timer := 0.0
+const FLOORED := Vector2(24.0, 40.0)  # seconds on the floor after a long fall
+var _faint_in := 10.0
 const AIR := 8.0  # seconds you can hold your breath
 var air := AIR
 var out_of_breath := 0.0  # 0 calm, 1 gasping
@@ -92,7 +102,6 @@ var _board := Node3D.new()  # the little body on your left wrist
 var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
 var _gauge := Node3D.new()  # what the bars sit on
-var _blood: Array[MeshInstance3D] = []
 var _pitch := 0.0
 var _flat_pull := [0.0, 0.0]
 var _head_last := Vector3.ZERO
@@ -169,6 +178,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	_aid = [0.0, 0.0]
 	slick = 0.0
 	stuck = 0.0
+	floored = 0.0
+	trampled = false
 	sticky = 0.0
 	riding = false
 	glued = false
@@ -324,6 +335,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 	for h in hands:
 		h.buzz(1.0, 0.5)
 	health.crush(cover, force, source)
+	bled.emit(global_position, clampf(force / 300.0, 0.0, 1.0))
 	if health.dead:
 		return true
 	pinned_parts.clear()
@@ -333,10 +345,58 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 			health.compressed[i] = true
 	if not pinned_parts.is_empty():
 		is_pinned = true
+		lie_back(-prone_dir)
 		velocity = Vector3.ZERO
 		collision_mask = Layers.WORLD
 		pinned.emit()
 	return true
+
+
+## On your back, looking along your own body. `feet` is the way your legs point. Your view
+## turns behind closed eyes.
+func lie_back(feet: Vector3) -> void:
+	feet = (feet * Vector3(1, 0, 1)).normalized()
+	_set_prone(true, -feet)
+	trampled = true
+	var off := facing().signed_angle_to(feet, Vector3.UP)
+	if absf(off) > 0.35:
+		_blink = maxf(_blink, 1.6)
+		_turning = true
+		fx.blackout = 1.0
+		var pivot := _eyes()
+		origin.rotate_y(off)
+		var shift := pivot - _eyes()
+		origin.position += Vector3(shift.x, 0, shift.z)
+		_tilt()
+	if own != null:
+		own.settle(feet)
+
+
+## Where the middle of a foot has to be to lie on your body and not on your face.
+func under_foot(yaw: float, side := 1) -> Vector3:
+	var feet := -prone_dir if prone else facing()
+	var eye := head() * Vector3(1, 0, 1)
+	var from := Vector4(eye.x, eye.z, feet.x, feet.z)
+	if from.distance_to(_under.from) < 0.03 and absf(yaw - _under.yaw) < 0.01:
+		return _under.at
+	var across := feet.cross(Vector3.UP) * 0.22
+	var at := Footprint.landing(eye + feet * UNDER, yaw, side)
+	for i in 160:
+		var clear := true
+		for n in 5:
+			for off: float in [-1.0, 0.0, 1.0]:
+				if Footprint.under(eye + feet * UNDER * n / 4.0 + across * off, at, yaw, side) < OVERHEAD:
+					clear = false
+		if clear:
+			break
+		at += feet * 0.1
+	_under = {from = from, yaw = yaw, at = at}
+	return at
+
+
+## The middle of what lies under her foot then.
+func under_middle() -> Vector3:
+	return (head() - prone_dir * 1.1) * Vector3(1, 0, 1)
 
 
 func free_from_pin() -> void:
@@ -367,6 +427,9 @@ func _physics_process(dt: float) -> void:
 	if not active:
 		return
 	health.on_the_floor = prone
+	if floored > 0.0:
+		_lie_there(dt)
+		return
 	_update_grips(dt)
 	_craft(dt)
 	_gum(dt)
@@ -380,7 +443,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
-	if prone:
+	if trampled and (velocity * Vector3(1, 0, 1)).length() > 0.1:
+		_set_prone(true, facing())  # over onto your belly again
+	if prone and not trampled:
 		# Lying still, you can look back at your own legs without rolling over.
 		if prone_dir.dot(facing()) > 0.2 or Vector2(velocity.x, velocity.z).length() > 0.1:
 			prone_dir = prone_dir.slerp(facing(), minf(1.0, 2.0 * dt)).normalized() \
@@ -399,7 +464,7 @@ func _process(dt: float) -> void:
 	_tilt()
 	var fear := clampf((dread - 0.35) * 1.4, 0.0, 1.0)
 	cold = maxf(0.0, cold - dt / WARMS_UP)
-	tremor = move_toward(tremor, maxf(maxf(fear, cold), 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
+	tremor = move_toward(tremor, maxf(maxf(fear, maxf(cold, health.faint() * 0.8)), 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
 	weak = move_toward(weak, maxf(clampf(mind.broken_for / Mind.BLACKOUT * 4.0 - 3.0, 0.0, 1.0),
 		clampf(1.0 - needs.level.energy / 6.0, 0.0, 1.0)), dt * 0.5)
 	_update_body(dt)
@@ -512,6 +577,8 @@ func _too_much() -> String:
 		return "Your legs are too hurt to run"
 	if prone:
 		return "Stand up to run"
+	if health.faint() > 0.5:
+		return "You have lost too much blood to run"
 	if hauling():
 		return "Too heavy to run with"
 	return "Out of breath" if _winded else ""
@@ -637,6 +704,7 @@ func _walk(dt: float) -> void:
 		health.use_stamina(9.0 * dt)
 	if hauling():
 		speed *= 0.55
+	speed *= lerpf(1.0, 0.6, health.faint())
 	if stuck > 0.0:
 		speed = 0.0
 	if speed < SPRINT:
@@ -749,11 +817,36 @@ func _held_back(going: Vector3, axes: Vector3) -> Vector3:
 	return going - away * maxf(0.0, going.dot(away))
 
 
+## Everything a long fall leaves you is your eyes.
+func _lie_there(dt: float) -> void:
+	floored -= dt
+	_breathe(dt)
+	if not is_pinned and not held and not glued:
+		velocity = Vector3(push.x, velocity.y - GRAVITY * dt, push.z)
+		move_and_slide()
+	if floored <= 0.0:
+		floored = 0.0
+		hinted.emit("You can move again. Crawl.")
+
+
 func _land(speed: float) -> void:
 	noise.emit(global_position, clampf(speed / 14.0, 0.1, 0.8))
 	sfx.play("slap", global_position, -6.0)
 	var before := health.hp[BodyHealth.Part.L_LEG]
 	health.fall(speed)
+	if speed > BodyHealth.LONG_FALL and not health.dead:
+		for h in hands:
+			h.let_go()
+			h.drop(Vector3.ZERO)
+		if not prone:
+			_set_prone(true, facing())
+		velocity = Vector3.ZERO
+		floored = lerpf(FLOORED.x, FLOORED.y, smoothstep(BodyHealth.LONG_FALL, 30.0, speed))
+		_faint_in = 12.0
+		sfx.play("thud", global_position, 4.0, 1.5)
+		hinted.emit("You can't move.")
+		bled.emit(global_position, 0.6)
+		crashed.emit(global_position)
 	if health.hp[BodyHealth.Part.L_LEG] < before:
 		sfx.play("crack", head())
 		_blink = 0.8
@@ -793,6 +886,7 @@ func toggle_prone() -> void:
 
 func _set_prone(on: bool, dir: Vector3) -> void:
 	prone = on
+	trampled = false
 	prone_dir = dir
 	_apply_shape()
 
@@ -1169,10 +1263,20 @@ func _on_button(button: String, hand: int) -> void:
 # --- Feedback -------------------------------------------------------------
 
 func _update_effects(dt: float) -> void:
+	if _turning and not health.dead:
+		fx.blackout = _blink
+		_turning = _blink > 0.0
 	if not active:
 		return
 	fx.blackout = _blink
-	var blood_loss := clampf((3.9 - health.blood) / 1.9, 0.0, 1.0)
+	var blood_loss := health.faint()
+	if blood_loss > 0.6 or floored > 0.0:
+		# Your sight goes for a moment, again and again.
+		_faint_in -= dt
+		if _faint_in <= 0.0:
+			_faint_in = randf_range(9.0, 16.0)
+			_blink = 2.6
+	fx.set_layer("floored", 0.4 if floored > 0.0 else 0.0, Color(0.12, 0.0, 0.02))
 	fx.set_layer("blood", blood_loss * 0.75)
 	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
@@ -1205,12 +1309,6 @@ func _build_body() -> void:
 		m.top_level = true
 		add_child(m)
 		_body_parts.append(m)
-	for i in 2:
-		var pool := Toon.cylinder(0.5, 0.02, Toon.mat(Color("9c1023")))
-		pool.top_level = true
-		pool.visible = false
-		add_child(pool)
-		_blood.append(pool)
 
 
 ## What you see when you look down at yourself.
@@ -1247,11 +1345,6 @@ func _update_body(dt: float) -> void:
 		m.global_transform = Transform3D(basis_ * Basis.from_scale(Vector3(width, thick, a.distance_to(b) + 0.1)), centre)
 		m.material_override = Toon.mat(Color("7a1424") if crushed else (Color("4d7cff") if i < 2 else Color("39406b")), 0.01)
 		m.visible = not (i < 2 and prone)
-	for i in 2:
-		var part := BodyHealth.Part.L_LEG + i
-		var leg: PackedVector3Array = points[part]
-		_blood[i].visible = health.is_crushed(part) and is_on_floor()
-		_blood[i].global_position = Vector3(leg[2].x, global_position.y + 0.015, leg[2].z)
 
 
 func _build_wrist() -> void:

@@ -9,6 +9,9 @@ const TOP := -14.0
 const BOTTOM := 30.0
 const DRAIN := Vector3(76, 0.36, -4)
 const SHELF := 9.4  # where the ointment stands
+const BOWL := Vector3(63.5, 6.9, -7.0)  # the middle of the water in the toilet
+const WATER := Color(0.42, 0.68, 0.78, 0.5)
+const BUTTON := Vector3(63.5, 16.4, -12.0)
 const BASKET := Vector3(78, 0, 23)
 const AT_BASKET := Vector3(68, 0, 15.5)
 
@@ -84,12 +87,47 @@ static func _vanity(k: Kitchen) -> void:
 
 static func _toilet(k: Kitchen) -> void:
 	var white := Toon.room(Toon.Kind.PAINT, Color("fbfdff"))
-	k.big(Vector3(63.5, 0, -8.4), Vector3(4, 5.4, 7), white)
-	k.deco(Toon.cylinder(2.6, 2.6, white, 3.9), Vector3(63.5, 6.6, -7.6))
-	k.big(Vector3(63.5, 5.4, -8), Vector3(5.4, 2.6, 7), white)
-	k.deco(Toon.cylinder(4.1, 0.6, Toon.room(Toon.Kind.PAINT, Color("f7b7a3"))), Vector3(63.5, 8.2, -7.6))
+	var pink := Toon.room(Toon.Kind.PAINT, Color("f7b7a3"))
+	k.big(Vector3(63.5, 0, -8.4), Vector3(4, 4.6, 7), white)
+	k.big(Vector3(63.5, 4.0, -11.2), Vector3(5.4, 3.6, 1.6), white)
+	# She never closes the lid. Outside up to the rim, over it, and down to the drain.
+	var around := BOWL * Vector3(1, 0, 1)
+	var basin := _turned([[2.3, 4.0], [2.9, 5.2], [3.7, 6.9], [3.9, 7.9], [3.7, 8.1], [3.2, 7.9], [3.05, 7.0], [2.5, 5.7], [1.3, 4.9], [0.0, 4.7]], white)
+	k.deco(basin, around)
+	basin.create_trimesh_collision()
+	for body: StaticBody3D in basin.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = Layers.WORLD
+	k.deco(_turned([[4.05, 8.1], [4.05, 8.4], [3.9, 8.55], [3.0, 8.5], [2.9, 8.3], [3.0, 8.1]], pink), around)
+	var lid := Toon.cylinder(4.0, 0.5, pink)
+	lid.rotation.x = PI / 2.0 - 0.12
+	k.deco(lid, Vector3(63.5, 12.3, -10.7))
+	var wet := StandardMaterial3D.new()
+	wet.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.albedo_color = WATER
+	k.toilet_water = Toon.cylinder(3.02, 0.02, wet)
+	k.toilet_water.set_meta("apart", true)  # it goes down when she flushes
+	k.deco(k.toilet_water, BOWL)
 	k.big(Vector3(63.5, 7, -12.6), Vector3(8, 9, 2.8), white)
+	k.deco(Toon.cylinder(0.6, 0.3, Toon.room(Toon.Kind.METAL, Kitchen.STEEL)), Vector3(63.5, 16.1, -12.4))
 	k._keep_off(59.5, -14, 8, 10.5)
+
+
+## A ring for every [radius, height], joined into one surface and a little longer than wide.
+static func _turned(outline: Array, material: Material) -> MeshInstance3D:
+	const AROUND := 32
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var spot := func(i: int, n: int) -> Vector3:
+		var a := TAU * (n % AROUND) / AROUND
+		return Vector3(cos(a) * outline[i][0], outline[i][1], sin(a) * outline[i][0] * 1.12)
+	for i in outline.size() - 1:
+		for n in AROUND:
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0)]:
+				st.add_vertex(spot.call(i + c.x, n + c.y))
+	st.index()
+	st.generate_normals()
+	return Toon.mesh(st.commit(), material)
 
 
 ## A flat shower tray. The best hair in the house gathers at the drain.

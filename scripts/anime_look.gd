@@ -105,6 +105,20 @@ func soil(amount: float) -> void:
 		m.set_shader_parameter("detail_strength", 1.0 + 0.6 * amount)
 
 
+## Your blood under her feet: four spots for each, and where the feet are now.
+func bleed_on(soles: Array, frames: Array, unit: float) -> void:
+	var all := PackedVector4Array()
+	for side: Array in soles:
+		for i in 4:
+			all.append(side[i] if i < side.size() else Vector4.ZERO)
+	var on: bool = soles.any(func(side: Array) -> bool: return not side.is_empty())
+	for m in _sole_materials:
+		m.set_shader_parameter("bloody", on)
+		m.set_shader_parameter("blood", all)
+		for i in 2:
+			m.set_shader_parameter(["left_sole", "right_sole"][i], Projection(Transform3D(Basis.from_scale(Vector3.ONE / unit)) * (frames[i] as Transform3D)))
+
+
 ## Where the dirt has been rubbed off, for as long as the foot stays where it is.
 func wash(patches: Array) -> void:
 	var all := PackedVector4Array(patches.slice(0, 12))

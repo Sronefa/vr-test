@@ -16,7 +16,9 @@ const LEGS := [Part.L_LEG, Part.R_LEG]
 const ARMS := [Part.L_ARM, Part.R_ARM]
 
 const BLOOD_MAX := 5.0
-const BLOOD_DEATH := 2.0
+const BLOOD_LEAST := 2.0  # you never bleed dry, but down here you can hardly do anything
+const LONG_FALL := 15.0  # metres a second, from about the height of a chair
+const BARELY := 9.0  # what a long fall leaves of a chest that was well before
 const BLEED_RATE := [0.0, 0.006, 0.025]  # litres per second
 const CLOT_TIME := [0.0, 60.0, 45.0]  # heavy clots down to light, light to none
 ## A full-speed stomp is over at once. Anything weaker leaves a few seconds.
@@ -113,15 +115,30 @@ func crush(coverage: Array[float], force: float, source: String) -> void:
 		damage(i, coverage[i] * force, source, force >= INSTANT_FORCE)
 
 
+## A long fall leaves next to nothing of you. It only kills someone who was badly hurt already.
 func fall(speed: float) -> void:
 	var over := speed - 9.0
 	if over <= 0.0:
 		return
+	var had: Array[float] = hp.duplicate()
+	var weak := battered()
 	damage(Part.L_LEG, over * 7.5, "a long fall")
 	damage(Part.R_LEG, over * 7.0, "a long fall")
-	if speed > 15.0:
-		damage(Part.STOMACH, (speed - 15.0) * 6.0, "a long fall")
-		damage(Part.THORAX, (speed - 15.0) * 6.0, "a long fall")
+	if speed <= LONG_FALL:
+		return
+	for part: int in [Part.L_ARM, Part.R_ARM]:
+		damage(part, minf((speed - LONG_FALL) * 3.0, had[part] - 6.0), "a long fall")
+	for part: int in [Part.STOMACH, Part.THORAX]:
+		var hit := (speed - LONG_FALL) * 6.0
+		damage(part, hit if weak else minf(hit, had[part] - BARELY), "a long fall")
+
+
+## Too badly hurt to live through a long fall.
+func battered() -> bool:
+	var left := 0.0
+	for i in hp.size():
+		left += hp[i] / float(MAX_HP[i]) / hp.size()
+	return hp[Part.THORAX] < MAX_HP[Part.THORAX] * 0.4 or left < 0.45
 
 
 func tick(dt: float) -> void:
@@ -146,10 +163,14 @@ func tick(dt: float) -> void:
 			if infection[i] >= 1.0:
 				_die("an infected " + PART_NAMES[i])
 				return
-	if blood <= BLOOD_DEATH:
-		_die("blood loss after " + last_source)
-	elif not bleeding:
+	blood = maxf(BLOOD_LEAST, blood)
+	if not bleeding:
 		blood = minf(BLOOD_MAX, blood + 0.002 * dt)
+
+
+## 0 to 1: how faint losing blood has made you.
+func faint() -> float:
+	return clampf((4.0 - blood) / (4.0 - BLOOD_LEAST), 0.0, 1.0)
 
 
 func locomotion() -> Move:

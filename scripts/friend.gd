@@ -5,11 +5,12 @@ extends Node3D
 ## and grabs.
 
 signal captured
+signal found_helpless  # she stands over someone who can't get up any more
 signal stepped(pos: Vector3, weight: float)
 signal dropped_crumb(pos: Vector3)
 
 enum Mode { CLUELESS, HUNTER, UNPREDICTABLE }
-enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED, SOFA, HOME }
+enum State { ROUTINE, INVESTIGATE, PEEK, HUNT, STOMP, REACH, PINNING, STUNNED, GRAB, IDLE, NOTICED, PRETEND, MEAL, CLEAN, LEAVING, AWAY, SNACK, VACUUM, LAUNDRY, BED, SOFA, HOME, FELL }
 
 static var K: float:
 	get: return Kitchen.K
@@ -105,6 +106,8 @@ var _grace := 0.0
 var _since_hunt := INF
 var _pretend_time := 0.0
 var _patience := 0.0  # seconds of searching left, different every time
+const MOST_BLOOD := 0.65
+var soles: Array = [[], []]  # blood on each: across, along, how wide and how much, in layout units
 var alertness := 1.0  # grows by the day
 ## False until she gets a close look: before that, the player is just an insect.
 var knows := false
@@ -129,6 +132,8 @@ var sneak_chance := 0.4  # to fake giving up, then come back on tiptoe
 var quiet_feet := false  # half asleep or on tiptoe
 var _sneak_in := -1.0  # seconds until she creeps back, or -1
 var _lost_at := Vector3.ZERO
+var _fell_at := Vector3.ZERO  # where she heard something come down
+var _fell_wait := 0.0
 var crumbs: Array = []
 var _meal := 0.0  # seconds since she sat down, negative while walking there
 var _bite := 0.0
@@ -205,6 +210,7 @@ func reset(new_mode: Mode) -> void:
 	_since_hunt = INF
 	_patience = 0.0
 	alertness = 1.0
+	soles = [[], []]
 	knows = false
 	hungry = false
 	sleepy = false
@@ -273,6 +279,30 @@ func _kneel(dt: float) -> void:
 		_crouch_speed = 0.0
 
 
+## Your blood sticks to her sole, thinly, and wears off as she walks.
+func bloody(i: int, at: Vector3, amount: float) -> void:
+	var frame := body.sole_frame(i)
+	var p := frame * at / K
+	var spots: Array = soles[i]
+	for n in spots.size():
+		var s: Vector4 = spots[n]
+		if Vector2(s.x, s.y).distance_to(Vector2(p.x, p.z)) < s.z:
+			spots[n] = Vector4(s.x, s.y, minf(0.75, s.z + amount * 0.15), minf(MOST_BLOOD, s.w + amount))
+			return
+	if spots.size() >= 4:
+		spots.pop_front()
+	spots.append(Vector4(p.x, p.z, 0.3 + 0.3 * amount, minf(MOST_BLOOD, amount + 0.15)))
+
+
+## Every step leaves some of it on the floor.
+func _wear_off(i: int) -> void:
+	var spots: Array = soles[i]
+	for n in range(spots.size() - 1, -1, -1):
+		spots[n].w *= 0.97
+		if spots[n].w < 0.04:
+			spots.remove_at(n)
+
+
 ## Up from a crouch, at her own pace.
 func rise() -> void:
 	_crouch_goal = 0.0
@@ -300,6 +330,76 @@ func hear(pos: Vector3, loudness: float) -> void:
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
 		suspicion.hear(loudness * (1.0 - d / reach) + 0.05, pos)
+
+
+## Something fell from high up. She drops what she is doing and comes to look.
+func hear_fall(pos: Vector3) -> void:
+	if away or not enabled or player.health.dead or state in [State.PINNING, State.GRAB, State.VACUUM, State.LEAVING]:
+		return
+	if state == State.BED:
+		kitchen.bedroom.bed.hear(pos, 2.0)
+		return
+	var reach := 130.0 * K * float(traits.hearing) * (1.0 - kitchen.living.lounge.drowns(body.ground))
+	if _flat(pos).length() > reach:
+		return
+	_fell_at = pos
+	if not hostile:
+		if state == State.ROUTINE:
+			say("Hm? Did something fall?")
+			_path = kitchen.path(body.ground, kitchen.lookout(pos))
+		return
+	if state in [State.STOMP, State.REACH]:
+		return  # _hunt() takes it from there
+	suspicion.last_known = pos
+	_go_and_look()
+
+
+func _go_and_look() -> void:
+	say(["What was THAT?", "Something fell...", "Oh? That sounded like it hurt."][rng.randi() % 3] if not knows else ["Did you FALL? Oh, you poor thing~", "That was you, wasn't it?", "I heard that~"][rng.randi() % 3], 3.5)
+	var seated := body.sit > 0.1
+	_path.clear()
+	_set_state(State.FELL)
+	_fell_wait = 0.0
+	if seated:
+		_path = PackedVector3Array([Sofa.STAND * K if Kitchen.room_of(body.ground) == Kitchen.LIVING else STAND])
+
+
+## Straight to the noise. Whoever still lies there is hers.
+func _look_at_fall(dt: float) -> void:
+	const PAUSE := 1.4
+	if player.floored > 0.0:
+		_fell_at = player.global_position
+	body.look_at_point = _fell_at + Vector3(0, 0.5, 0)
+	if _time < PAUSE:
+		_walk(dt, 0.0)
+		return
+	var near := _flat(_fell_at).length() < 13.0 * K and Kitchen._between_walls(body.ground) == Kitchen._between_walls(_fell_at)
+	if not near or _fell_wait == 0.0:
+		_repath -= dt
+		if _repath <= 0.0 and body.sit < 0.1 and _flat(_fell_at).length() > 7.5 * K:
+			_repath = 1.0
+			_path = kitchen.path(body.ground, kitchen.lookout(_fell_at))
+		_walk(dt, 8.0 * K)
+		if not near or not _path.is_empty() and _flat(_fell_at).length() > 7.5 * K:
+			if _time > 60.0:
+				_set_state(State.ROUTINE)
+			return
+		_path.clear()
+	_fell_wait += dt
+	_walk(dt, 0.0)
+	_face(_fell_at, dt)
+	if not _facing(_fell_at) or _swing_foot >= 0 or _fell_wait < 0.8:
+		return
+	if player.floored > 0.0 and not Kitchen.in_hole(player.global_position):
+		found_helpless.emit()
+	elif _fell_wait > 3.0:
+		# You crawled off in time.
+		suspicion.last_known = _fell_at
+		suspicion.persistent = true
+		suspicion.value = Suspicion.SEARCH_AT + 15.0
+		suspicion.level = Suspicion.Level.SEARCHING
+		say("It was right here. It can't have gone far.")
+		_set_state(State.INVESTIGATE)
 
 
 ## How exposed the player is to her eyes right now, 0 to 1.
@@ -340,6 +440,7 @@ func dread() -> float:
 		State.HUNT, State.STOMP, State.REACH, State.PINNING, State.GRAB, State.CLEAN: return 0.7
 		State.PEEK: return 0.6
 		State.INVESTIGATE: return 0.3
+		State.FELL: return 0.8
 		State.MEAL: return 0.8 if _bug_stomps > 0 else 0.0
 	return 0.0  # PRETEND stays silent on purpose
 
@@ -378,6 +479,7 @@ func _physics_process(dt: float) -> void:
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
 	if not away:  # nobody sees her out there
 		body.pose(dt, _speed > 0.5)
+	body.show_blood(soles)
 	_update_feet_nodes()
 	_bubble_time -= dt
 
@@ -437,6 +539,7 @@ func _think(dt: float) -> void:
 		State.BED: _in_bed(dt)
 		State.SOFA: kitchen.living.sofa.tick(dt)
 		State.HOME: _come_home(dt)
+		State.FELL: _look_at_fall(dt)
 		State.STOMP: _stomp(dt)
 		State.REACH: _reach(dt)
 		State.PINNING: _pinning(dt)
@@ -451,6 +554,8 @@ func _react(before: int) -> void:
 	if state in [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.STUNNED,
 			State.NOTICED, State.PRETEND, State.MEAL, State.CLEAN,
 			State.LEAVING, State.AWAY, State.BED, State.SOFA]:
+		return
+	if state == State.FELL and player.floored > 0.0:
 		return
 	var level := suspicion.level
 	if knows and level == Suspicion.Level.HUNTING and state != State.HUNT and _since_hunt > NOTICE_AGAIN:
@@ -691,6 +796,10 @@ func _pretend(dt: float) -> void:
 
 
 func _hunt(dt: float) -> void:
+	if player.floored > 0.0:
+		_fell_at = player.global_position
+		_go_and_look()
+		return
 	var goal := suspicion.last_known
 	body.look_at_point = goal + Vector3(0, 0.5, 0)
 	_repath -= dt
@@ -799,6 +908,9 @@ func _reach(dt: float) -> void:
 func _pinning(dt: float) -> void:
 	_speed = 0.0
 	body.look_at_point = player.head()
+	# While your eyes are closed it settles on your body, off your face.
+	var settled := player.under_foot(body.foot_yaw[_stomp_foot], _stomp_foot)
+	body.feet[_stomp_foot] = body.feet[_stomp_foot].move_toward(settled, 4.0 * dt)
 	if hostile and not knows and pin.elapsed > 2.5:
 		knows = true
 		say("...that's not a bug. That's YOU?!", 4.0)
@@ -968,6 +1080,9 @@ func nearest_foot(pos: Vector3) -> Vector3:
 ## The rest of the house, where you don't see her. The dirtier she is, the likelier she washes.
 func pass_night() -> void:
 	dirt = 0.0 if rng.randf() < dirt * WASH_CHANCE else dirt + DIRT_PER_NIGHT
+	for side: Array in soles:
+		for n in side.size():
+			side[n].w = 0.0 if dirt == 0.0 else side[n].w * 0.6
 
 
 func _appear(pos: Vector3, quiet := false) -> void:
@@ -1418,12 +1533,16 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	body.jolt(i, 1.0 if heavy else 0.22)
 	var hush := quiet_feet and not heavy
 	dirt += DIRT_PER_STEP
+	_wear_off(i)
 	sfx.step(pos, heavy, hush)
 	stepped.emit(pos, 1.0 if heavy else (0.08 if hush else 0.6))
+	if state == State.FELL and player.floored > 0.0:
+		return  # she looks where she puts her feet, she wants you whole
 	if _grace > 0.0 or (accidents != null and accidents.foot_down(i)):
 		return
 	if not player.take_foot(pos, body.foot_yaw[i], force, "her bare foot" if heavy else "stepped on", i):
 		return
+	bloody(i, player.under_middle(), 0.3)
 	if accidents != null and accidents.sticks(i, heavy):
 		return
 	_stomp_foot = i

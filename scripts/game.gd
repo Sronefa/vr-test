@@ -24,6 +24,7 @@ var _cut_wait := 0.0
 const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
+var blood := Blood.new()
 var _groceries := false
 const VACUUM := 0.45  # every other day
 const FILMS := [0.13, 0.67]
@@ -122,12 +123,16 @@ func _ready() -> void:
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
 	player.noise.connect(friend.hear)
+	player.crashed.connect(friend.hear_fall)
+	friend.found_helpless.connect(_on_found_helpless)
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
 	player.consumed.connect(_on_consumed)
 	player.hinted.connect(hint)
 	add_child(accidents)
+	add_child(blood)
+	player.bled.connect(blood.burst)
 	accidents.setup(friend, player, kitchen, sfx)
 	friend.took_laundry.connect(_on_laundry)
 	friend.arrived.connect(func(spot: int) -> void: kitchen.visited(spot, _add_item))
@@ -284,6 +289,7 @@ func to_menu() -> void:
 	day = 1
 	clock = 0.0
 	_card.visible = false
+	blood.clear()
 	_end_captivity()
 	_menu.visible = true
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
@@ -385,6 +391,8 @@ func _process(dt: float) -> void:
 	_hint_time -= dt
 	_hint.visible = _hint_time > 0.0
 	friend.mind_hint(_hint.visible)
+	if phase != Phase.MENU:
+		blood.tick(dt, player)
 	if _hint.visible:
 		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
@@ -862,6 +870,12 @@ func _on_died(_cause: String) -> void:
 	_begin_ending("died")
 
 
+## You can't get up, and she stands over you. She doesn't keep what is broken.
+func _on_found_helpless() -> void:
+	if phase == Phase.PLAYING and not player.health.dead:
+		_be_taken(false, Finish.pick(self))
+
+
 func _on_captured() -> void:
 	if player.health.dead:
 		return  # you bled out in her fingers
@@ -869,7 +883,7 @@ func _on_captured() -> void:
 
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
-func _be_taken(woke: bool) -> void:
+func _be_taken(woke: bool, end := "") -> void:
 	accidents.release()
 	_end_captivity()
 	_erase_run()
@@ -878,7 +892,11 @@ func _be_taken(woke: bool) -> void:
 	captivity = Captivity.new(self)
 	add_child(captivity)
 	phase = Phase.KEPT
-	captivity.begin(woke)
+	player.floored = 0.0
+	if end != "":
+		captivity.finish_off(end)
+	else:
+		captivity.begin(woke)
 
 
 func _begin_ending(kind: String) -> void:
