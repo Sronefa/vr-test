@@ -112,6 +112,8 @@ func mock(_dt: float) -> void:
 func clear() -> void:
 	_p.fx.set_layer("goo", 0.0)
 	_p.fx.set_layer("carried", 0.0)
+	if _p.ground_layer != Layers.WORLD:
+		_aboard(false)
 
 
 ## You got away, or the run is over: the house stands in the kitchen again, empty.
@@ -426,6 +428,8 @@ func _shift(by: Vector3) -> void:
 			i.global_position += by
 	_house.position += by
 	Kitchen.house_carried = _house.position
+	for h in _p.hands:
+		h.anchor += by
 	for w in _c._walls:
 		w.position += by
 	if _c._weak != null:
@@ -433,8 +437,18 @@ func _shift(by: Vector3) -> void:
 	_p.global_position += by
 
 
+## Nothing outside can bump into you while the house is in the air.
+func _aboard(on: bool) -> void:
+	var layer := Layers.HOUSE if on else Layers.WORLD
+	_p.ground_layer = layer
+	for i: Item in _game._items:
+		if is_instance_valid(i) and i.holder == null and _house.room_at(i.global_position) != "":
+			i.collision_mask = layer if i.kind == "tiny" else layer | Layers.ITEM
+
+
 ## Whoever stands about without holding on falls over.
 func _jolt(up: bool) -> void:
+	_aboard(up)
 	_game.sfx.play("thud", _p.head(), 6.0, 1.2 if up else 0.9)
 	for h in _p.hands:
 		h.buzz(1.0, 0.4)

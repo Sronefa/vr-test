@@ -219,7 +219,7 @@ func _room(centre: Vector3, half: Vector2, height: float) -> void:
 
 func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.collision_layer = Layers.WORLD
+	body.collision_layer = Layers.WORLD | Layers.HOUSE
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

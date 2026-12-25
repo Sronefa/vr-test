@@ -65,6 +65,12 @@ var _rinsed: Array[float] = [0.0, 0.0]
 var lift := 0.0  # added to your real height, for playing seated or lying down
 var limp := false  # dying: no control, but you can still look around
 
+## What holds you up: the world, or only the walls around you while she carries the house.
+var ground_layer := Layers.WORLD:
+	set(value):
+		ground_layer = value
+		collision_mask = value | Layers.FOOT
+
 var _shape := CollisionShape3D.new()
 var _stand := CapsuleShape3D.new()
 var _low := SphereShape3D.new()
@@ -108,7 +114,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	flat = use_flat
 	sfx = sounds
 	collision_layer = Layers.PLAYER
-	collision_mask = Layers.WORLD | Layers.FOOT
+	collision_mask = ground_layer | Layers.FOOT
 	floor_snap_length = 0.15
 	_stand.radius = 0.22
 	_stand.height = 1.6
@@ -314,7 +320,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 		var out := Footprint.way_out(global_position, centre, yaw, side)
 		_blink = 1.0
 		_set_prone(true, out.normalized())
-		collision_mask = Layers.WORLD
+		collision_mask = ground_layer
 		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
 		# The body you see only gets there on the next frame.
 		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
@@ -332,7 +338,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 	if not pinned_parts.is_empty():
 		is_pinned = true
 		velocity = Vector3.ZERO
-		collision_mask = Layers.WORLD
+		collision_mask = ground_layer
 		pinned.emit()
 	return true
 
@@ -343,7 +349,7 @@ func free_from_pin() -> void:
 	legs_up = 0.0
 	pinned_parts.clear()
 	health.compressed.fill(false)
-	collision_mask = Layers.WORLD | Layers.FOOT
+	collision_mask = ground_layer | Layers.FOOT
 
 
 func _physics_process(dt: float) -> void:
@@ -723,7 +729,7 @@ func _over_edge(h: Hand) -> bool:
 	from.y = head().y - 0.3
 	if from.y <= h.anchor.y - 0.6:
 		return false
-	var ray := PhysicsRayQueryParameters3D.create(from, Vector3(from.x, h.anchor.y - 0.6, from.z), Layers.WORLD)
+	var ray := PhysicsRayQueryParameters3D.create(from, Vector3(from.x, h.anchor.y - 0.6, from.z), ground_layer)
 	ray.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty() or hit.normal.y < 0.7:
@@ -804,7 +810,7 @@ func _room_to_stand() -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _stand
 	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.87, 0))
-	q.collision_mask = Layers.WORLD
+	q.collision_mask = ground_layer
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
@@ -871,7 +877,9 @@ func _try_grab(h: Hand) -> void:
 	if is_pinned:
 		return
 	var mask := Layers.CLIMB
-	if prone or sticky > 0.0:
+	if ground_layer == Layers.HOUSE:
+		mask = Layers.HOUSE  # the rest of the world only passes by
+	elif prone or sticky > 0.0:
 		mask |= Layers.WORLD  # drag yourself along the floor
 	var best: Node3D = null
 	for hit in _touching(pos, 0.2, mask):
@@ -1139,7 +1147,7 @@ func _hop(p: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _stand
 	q.transform.origin = p + Vector3(0, 0.87, 0)
-	q.collision_mask = Layers.WORLD
+	q.collision_mask = ground_layer
 	if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 		return false
 	for other in hands:

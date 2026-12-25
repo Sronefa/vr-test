@@ -104,7 +104,7 @@ func tape(door: String, on: bool) -> void:
 	_tapes[door].scale = Vector3.ONE
 	_leaves[door].rotation.y = _turned(door) + (0.0 if on else 1.75)
 	if is_instance_valid(_door_bodies.get(door)):
-		_door_bodies[door].collision_layer = Layers.WORLD if on else 0
+		_door_bodies[door].collision_layer = Layers.WORLD | Layers.HOUSE if on else 0
 
 
 ## The way out of a room on foot, ending in the bedroom.
@@ -129,7 +129,7 @@ func wall_in(c: Captivity) -> void:
 		var thin := 0.16
 		var size := Vector3(thin, DOOR.y, DOOR.x) if (DOORS[d][1] as Vector3).x != 0.0 else Vector3(DOOR.x, DOOR.y, thin)
 		_door_bodies[d] = c._wall(position + at + Vector3(0, DOOR.y / 2.0, 0), size)
-		_door_bodies[d].collision_layer = Layers.WORLD if taped[d] else 0
+		_door_bodies[d].collision_layer = Layers.WORLD | Layers.HOUSE if taped[d] else 0
 
 
 func wall_in_attic(c: Captivity) -> void:
