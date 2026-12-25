@@ -26,8 +26,8 @@ const MILK := Color("fff6ee")
 const BIRCH := Color("e6c79c")
 const BIRCH_DARK := Color("bd9466")
 
-var door := SwingDoor.make(HINGE, -PI / 2.0, 12.4, 39.6, Color("f3e6f5"))
-var closet := SwingDoor.make(CLOSET_HINGE, PI, 9.4, 36.0, Color("f2e4ef"))
+var door := SwingDoor.new(HINGE, -PI / 2.0, 12.4, 39.6, Color("f3e6f5"))
+var closet := SwingDoor.new(CLOSET_HINGE, PI, 9.4, 36.0, Color("f2e4ef"))
 var bed := Bed.new()
 var traps := Traps.new()
 var floor_paint: ShaderMaterial
@@ -270,9 +270,9 @@ func _bed_frame(k: Kitchen) -> void:
 	for x: float in [-15.4, -44.6]:
 		var inward := Vector3(-1.7 if x > -30 else 1.7, 0, 0)
 		var low := 0.5 if x > -30 else 1.6
-		k.climb(Vector3(x, low, 60) * s, Vector3(0.24 * s, (Bed.TOP - 0.2 - low) * s, 11 * s), hang, top + 0.45 * s, inward)
+		k.climb(Vector3(x, low, 60) * s, Vector3(0.24 * s, (Bed.TOP + 0.55 - low) * s, 11 * s), hang, top + 0.5 * s, inward)
 		k.deco(Toon.bevel(Vector3(0.5, 6, 13), hang), Vector3(x, 7.2, 71.6))
-	k.climb(Vector3(-30, 2.0, 51.3) * s, Vector3(20 * s, (Bed.TOP - 2.2) * s, 0.24 * s), hang, top + 0.45 * s, Vector3(0, 0, 1.7))
+	k.climb(Vector3(-30, 2.0, 51.3) * s, Vector3(20 * s, (Bed.TOP - 1.45) * s, 0.24 * s), hang, top + 0.5 * s, Vector3(0, 0, 1.7))
 	# An old plush rabbit has been kicked into the corner of the bed.
 	var fur := _cloth(Color("f7e3d0"))
 	k.deco(Toon.ball(1.5, fur), Vector3(-42.4, 11.3, 88.6))

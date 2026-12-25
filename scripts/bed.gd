@@ -24,7 +24,7 @@ const WARNING := 2.4
 const TURN := 1.3
 const FORCE := 260.0
 const BREATH := 4.6
-const BLOWS := 13.0
+const BLOWS := 16.0
 const RINGS := 3.2
 const HOLDS := 1.3
 const CLOCK := Vector3(-13.3, STAND_TOP, 82.6)
@@ -440,9 +440,9 @@ func wind(at: Vector3) -> Vector3:
 	var power := 1.0 - d.length() / BLOWS
 	var flat := (d * Vector3(1, 0, 1)).normalized()
 	if _breath < 1.8:
-		return -flat * 4.2 * power * sin(_breath / 1.8 * PI)
+		return -flat * 7.0 * power * sin(_breath / 1.8 * PI)
 	if _breath > 2.1 and _breath < 4.0:
-		return flat * 5.5 * power * sin((_breath - 2.1) / 1.9 * PI)
+		return flat * 8.5 * power * sin((_breath - 2.1) / 1.9 * PI)
 	return Vector3.ZERO
 
 

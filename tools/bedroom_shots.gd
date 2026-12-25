@@ -30,7 +30,7 @@ func _room() -> void:
 	await shot("low_door", Vector3(-20, 0.6, 36) * k, Vector3(-28, 8, 74) * k)
 	await shot("tacks", Vector3(-3.5, 0.9, 61) * k, Vector3(3, 0.4, 56.5) * k)
 	await shot("trap", Vector3(-26.5, 0.9, 64.8) * k, Vector3(-30, 0.2, 67) * k)
-	await shot("fan", Vector3(-41, 1.0, 50) * k, Vector3(-52, 4.4, 58) * k)
+	await shot("fan", Vector3(-46, 0.9, 47.5) * k, Vector3(-52, 4.6, 58) * k)
 	await shot("cable", Vector3(1, 1.2, 80) * k, Vector3(-8, 5.5, 85) * k)
 	await shot("tower", Vector3(-47, 1.0, 66) * k, Vector3(-51, 5.4, 75) * k)
 	await shot("vanity", Vector3(3.4, 15.7, 51.6) * k, Vector3(11, 17, 42) * k)

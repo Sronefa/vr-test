@@ -1,6 +1,6 @@
 class_name SwingDoor
 extends AnimatableBody3D
-## A door between two rooms: the bathroom's, unless `make` says otherwise. It opens when
+## A door between two rooms: the bathroom's, unless told otherwise. It opens when
 ## she wants through and falls shut behind her. A crawling player fits under it; one who
 ## stands in its way gets hit.
 
@@ -11,27 +11,22 @@ const HINGE := Vector3(41, GAP, 27.8)
 const OPEN := 1.6  # radians
 const NEAR := 11.0
 
-var hinge := HINGE
-var turn := 0.0  # which way the closed leaf runs from its hinge: 0 is north
-var wide := WIDTH
-var tall := TALL
-var paint := Color("fdf3e4")
+var hinge: Vector3
+var turn: float  # which way the closed leaf runs from its hinge: 0 is north
+var wide: float
+var tall: float
+var paint: Color
 var angle := 0.0
 var goal := 0.0
 var _hurt := 0.0
 
 
-static func make(at: Vector3, yaw: float, width: float, height: float, color: Color) -> SwingDoor:
-	var d := SwingDoor.new()
-	d.hinge = at
-	d.turn = yaw
-	d.wide = width
-	d.tall = height
-	d.paint = color
-	return d
-
-
-func _ready() -> void:
+func _init(at := HINGE, yaw := 0.0, width := WIDTH, height := TALL, color := Color("fdf3e4")) -> void:
+	hinge = at
+	turn = yaw
+	wide = width
+	tall = height
+	paint = color
 	var k := Kitchen.K
 	position = hinge * k
 	rotation.y = turn

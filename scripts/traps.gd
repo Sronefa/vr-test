@@ -69,7 +69,6 @@ func _ready() -> void:
 func settle() -> void:
 	for t in snaps:
 		t.state = SET
-		t.bait = null
 		t.bar.rotation.z = 0.0
 	tower_time = -1.0
 	tower.rotation.x = 0.0

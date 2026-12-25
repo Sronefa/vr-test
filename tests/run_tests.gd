@@ -204,7 +204,7 @@ func _run_scene() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.5)
-	# Give a letter from "a" to "i" after -- to run one part, so they can run side by side.
+	# Give a letter from "a" to "j" after -- to run one part, so they can run side by side.
 	var part := "".join(OS.get_cmdline_user_args())
 	game.SAVE = "user://test_run_%s.cfg" % part
 	if part in ["", "a"]:
@@ -225,6 +225,8 @@ func _run_scene() -> void:
 		await _own_body()
 	if part in ["", "i"]:
 		await _games()
+	if part in ["", "j"]:
+		await _bedroom()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -530,13 +532,17 @@ func _life() -> void:
 	fr.reset(Friend.Mode.HUNTER)
 	fr.sleepy = true
 	var gone := 0.0
-	while gone < 40.0 and not fr.away:
+	while gone < 60.0 and not k.bedroom.bed.asleep():
 		await physics_frame
 		gone += 1.0 / 72
-	check(fr.away and not fr.visible, "she goes to bed")
+	check(k.bedroom.bed.asleep() and fr.body.bed == 1.0, "she goes to bed (%.0f s)" % gone)
 	fr.dirt = 0.0
 	fr.peckish = true
-	await wait(30.0)
+	gone = 0.0
+	while gone < 60.0 and not (fr.state == Friend.State.SNACK and fr._meal > 0.0):
+		await physics_frame
+		gone += 1.0 / 72
+	await wait(20.0)
 	check(fr.state == Friend.State.SNACK and fr.quiet_feet and fr._crumbs_left().size() > 2, "and comes down quietly, dropping food (%d)" % fr._crumbs_left().size())
 	check(fr.dirt > 0.0 and fr.dirt < 0.5, "picking up dirt as she walks (%.2f)" % fr.dirt)
 	fr._sneak_in = 0.5
@@ -1935,3 +1941,257 @@ func _tap(pl: Player, ph: Phone, key: String) -> void:
 			for up: float in [0.5, 0.05, 0.05, 0.5]:
 				pl.hands[1].global_position = ph.to_global(k.pos + Vector3(0, up, 0))
 				await physics_frame
+
+
+## Her bedroom: a night of hers, and every trap, sprung and cheated.
+func _bedroom() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k: Kitchen = game.kitchen
+	var room := k.bedroom
+	var bed := room.bed
+	var traps := room.traps
+	var s := Kitchen.K
+	var floor_ := Vector3(-22, 0, 47) * s + Vector3(0, 0.05, 0)
+
+	# Getting in, for her and for you.
+	for spot in [Bedroom.AT_BED, Bedroom.AT_VANITY, Bedroom.AT_CLOSET]:
+		var to: Vector3 = Kitchen.SPOTS[spot].pos * s
+		var way := k.path(Kitchen.SPOTS[0].pos * s, to)
+		check(not way.is_empty() and way[-1].distance_to(to) < 3.0 * s, "there is a way to her place %d in the bedroom" % spot)
+	await fresh(Friend.Mode.HUNTER, Vector3(-20.5, 0, 28) * s)
+	pl.toggle_prone()
+	await wait(0.2)
+	check(not pl.test_move(pl.global_transform, Vector3(0, 0, 6.0 * s)), "you can crawl under the bedroom door")
+	check(not game.at_home(), "which isn't home")
+	k.show_around(Vector3(0, 0, 0))
+	check(not room.visible and k._halves[0].visible, "a room behind a closed door isn't drawn")
+	k.show_around(Vector3(-20, 0, 80) * s)
+	check(room.visible and not k._halves[0].visible, "nor is the kitchen from her bed")
+
+	# Climbs.
+	for climb: Array in [[-15.4, 60.0, Bed.TOP, "her bed"], [2.9, 50.4, Bedroom.VANITY, "the vanity"], [3.4, 66.4, Bedroom.CLOSET_FLOOR, "the wardrobe"]]:
+		await fresh(Friend.Mode.HUNTER, Vector3(climb[0], 0, climb[1]) * s + Vector3(-1.0 if climb[0] > 0 else 1.0, 0.05, 0))
+		var up := await _climb_side(pl, climb[0] * s, climb[1] * s, climb[2] * s, 1.0 if climb[0] > 0 else -1.0)
+		check(up, "you can climb onto %s (%.1f of %.1f m)" % [climb[3], pl.global_position.y, climb[2] * s])
+
+	# The fan.
+	await fresh(Friend.Mode.HUNTER, floor_)
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, traps.fan_yaw())
+	check(room.wind((Traps.FAN + ahead * 5.0) * s).dot(ahead) > 4.0, "in front of the fan you are blown away")
+	check(room.wind((Traps.FAN - ahead * 3.0) * s).dot(ahead) > 1.5, "behind it you are drawn in")
+	pl.global_position = Traps.FAN * s + Vector3(0, 0.05, 0)
+	await wait(0.1)
+	check(pl.health.dead and pl.health.cause == "the fan", "and into the blades")
+	await fresh(Friend.Mode.HUNTER, Vector3(-22, 0, 47) * s)
+	pl.toggle_prone()
+	await wait(0.1)
+	check(not traps.in_blades(Traps.FAN + ahead * 0.2 + ahead.cross(Vector3.UP) * 0.6, 0.12) and traps.in_blades(Traps.FAN, 0.56), "flat on the floor you can pass under them")
+
+	# Tacks.
+	await fresh(Friend.Mode.HUNTER, floor_)
+	pl.global_position = traps.tacks[3] + Vector3(0, 0.05, 0)
+	pl.velocity = Vector3(0.8, 0, 0)
+	traps._prick(pl, game.sfx)
+	check(pl.health.hp[P.L_LEG] + pl.health.hp[P.R_LEG] == 130.0, "slow steps miss the tacks")
+	pl.velocity = Vector3(4.0, 0, 0)
+	traps._prick(pl, game.sfx)
+	check(pl.health.hp[P.L_LEG] + pl.health.hp[P.R_LEG] < 120.0 and pl.health.bleed.max() == BodyHealth.Bleed.HEAVY, "running drives one through your foot")
+
+	# Mouse traps.
+	for how: String in ["standing", "lying", "thrown"]:
+		await fresh(Friend.Mode.HUNTER, floor_)
+		var snap: Dictionary = traps.snaps[0]
+		check(snap.state == Traps.SET and is_instance_valid(snap.bait), "the mouse trap is baited")
+		if how == "thrown":
+			pl.global_position = snap.pos * s + Vector3(9, 0.05, 0)
+			var stone: Item = game._add_item("sugar", snap.pos * s + Vector3(0.3, 2.0, 0.3))
+			stone.linear_velocity = Vector3(0, -3, 0)
+		else:
+			if how == "lying":
+				pl.toggle_prone()
+			pl.global_position = snap.pos * s + Vector3(0, 0.05, 0.7)
+		await wait(1.0)
+		check(snap.state == Traps.SPRUNG, "%s springs it" % how)
+		if how == "standing":
+			check(not pl.health.dead and pl.health.locomotion() == BodyHealth.Move.CRAWL, "on your feet it takes your legs")
+		elif how == "lying":
+			check(pl.health.dead, "on your belly it takes everything")
+		else:
+			check(pl.health.hp[P.L_LEG] == 65.0 and is_instance_valid(snap.bait), "and the cheese is yours")
+
+	# Glue.
+	await fresh(Friend.Mode.HUNTER, floor_)
+	var glue := Traps.GLUE.get_center() * s
+	pl.global_position = Vector3(glue.x, 0.05, glue.y)
+	await wait(0.3)
+	check(pl.stuck > 0.5, "the glue board holds you")
+	pl.stuck = 0.0
+	await wait(0.3)
+	check(pl.stuck == 0.0, "until you tear loose")
+	pl.global_position.z += 2.5
+	await wait(0.3)
+	check(pl.stuck > 0.5, "for one step")
+
+	# The cable.
+	for live: bool in [false, true]:
+		await fresh(Friend.Mode.HUNTER, floor_)
+		traps._clock = Traps.SPARK_EVERY - 0.1 if live else 0.1
+		var hand := pl.hands[0]
+		pl.global_position = Vector3(Traps.CABLE.x * s + 0.6, 4.0 * s, Traps.CABLE.z * s)
+		hand.climbing = traps.cable
+		hand.gripping = true
+		hand.forced_grip = true
+		hand.anchor = hand.global_position
+		await wait(0.05)
+		check((pl.health.hp[P.THORAX] < 85.0) == live, "the bare wire %s" % ("throws you off while it sparks" if live else "can be passed between sparks"))
+		hand.forced_grip = false
+		hand.let_go()
+
+	# The tower.
+	await fresh(Friend.Mode.HUNTER, floor_)
+	pl.global_position = (Traps.TOWER - Vector3(0, 0, 6)) * s + Vector3(0, 0.05, 0)
+	traps.topple()
+	await wait(Traps.WOBBLE - 0.2)
+	check(not pl.health.dead, "the comics sway for a moment")
+	await wait(1.4)
+	check(pl.health.dead and "love story" in pl.health.cause, "then eight volumes come down")
+
+	# Perfume.
+	await fresh(Friend.Mode.HUNTER, Traps.MIST * s + Vector3(0, 0.05, 0))
+	room.visited(Bedroom.AT_VANITY)
+	var heard: Array[float] = []
+	var listen := func(_p: Vector3, loud: float) -> void: heard.append(loud)
+	pl.noise.connect(listen)
+	await wait(4.0)
+	pl.noise.disconnect(listen)
+	check(not heard.is_empty() and pl.health.hp[P.THORAX] < 85.0 and not pl.health.dead, "her perfume makes you cough")
+	check(k.heat_at(Traps.STRAIGHTENER[0] * s) > 0.8, "and the straighteners are hot")
+
+	# The wardrobe slams.
+	await fresh(Friend.Mode.HUNTER, floor_)
+	room.visited(Bedroom.AT_CLOSET)
+	await wait(3.0)
+	check(room.closet.angle > 1.5, "she opens the wardrobe")
+	await wait(4.0)
+	check(room.closet.angle == 0.0, "and slams it")
+	await wait(4.0)
+	check(room.closet.angle > 0.3, "but it never stays shut")
+
+	# A night.
+	await _to_bed(Friend.Mode.HUNTER)
+	check(bed.asleep() and is_equal_approx(fr.body.bed, 1.0), "she lies down and falls asleep")
+	check(game._items.any(func(i: Variant) -> bool: return is_instance_valid(i) and i.kind == "chocolate"), "with chocolates on the nightstand")
+	check(fr.visibility() == 0.0 and fr.body.eye().y > Bed.TOP * s and fr.body.eye().z > 80.0 * s, "her head is on the pillow, eyes shut (%s)" % (fr.body.eye() / s))
+	pl.global_position = Vector3(-38, Bed.TOP + 2, 66) * s
+	await wait(1.0)
+	check(Bed.on_bed(pl.global_position) and pl.is_on_floor(), "you can stand on the duvet")
+	var lump: Array = fr.body.lumps[0]
+	var over: Vector3 = (lump[0] + Vector3(0, 9, 0)) * s
+	pl.global_position = over
+	await wait(1.2)
+	check(pl.global_position.y > (Bed.TOP + 3.0) * s, "and on her, a hill under it (%.1f)" % (pl.global_position.y / s - Bed.TOP))
+
+	# Turning over.
+	pl.global_position = Vector3(-31, Bed.TOP + 1.4, 74) * s
+	await wait(0.4)
+	bed._warn("Mmh...")
+	await wait(Bed.WARNING - 0.3)
+	check(pl.health.hp[P.THORAX] == 85.0 and not pl.health.dead, "you get a warning before she turns")
+	bed.warning = -1.0
+	bed._turn_to(0)
+	await wait(Bed.TURN + 0.3)
+	check(pl.health.dead or pl.health.hp.min() <= 0.0, "being in her way crushes you (%s)" % pl.health.cause)
+
+	# Out of her way.
+	await _to_bed(Friend.Mode.HUNTER)
+	pl.global_position = Vector3(-41, Bed.TOP + 1.2, 58) * s
+	await wait(0.3)
+	bed._turn_to(1)
+	await wait(Bed.TURN + 0.3)
+	check(not pl.health.dead and pl.health.hp.min() > 30.0, "at the edge of the bed you live")
+
+	# The nightstand: breath, and the alarm.
+	await _to_bed(Friend.Mode.HUNTER)
+	var ledge := Vector3(-13.6, Bed.STAND_TOP, 80.0)
+	bed._breath = 0.9
+	check(bed.wind(ledge * s).x < -0.8, "breathing in, she draws you to the edge (%s)" % bed.wind(ledge * s))
+	bed._breath = 3.0
+	check(bed.wind(ledge * s).x > 0.8, "breathing out, she blows you across")
+	pl.global_position = Bed.CLOCK * s + Vector3(0.5, 0.1, 0.9)
+	bed.ringing = 0.0
+	bed._slapped = false
+	await wait(Bed.RINGS)
+	check(not pl.health.dead, "the alarm rings first")
+	pl.global_position = Bed.CLOCK * s + Vector3(0.5, 0.1, 0.9)
+	await wait(1.2)
+	check(pl.health.dead and pl.health.cause == "the snooze button", "then her hand lands on it (%s)" % pl.health.cause)
+
+	# Waking her.
+	await _to_bed(Friend.Mode.HUNTER)
+	pl.global_position = Vector3(-22, 0.05, 45) * Vector3(s, 1, s)
+	fr.hear(fr.body.eye() + Vector3(3, 0, 0), 0.5)
+	await wait(0.1)
+	check(bed.asleep() and bed.stir > 0.1, "one noise only disturbs her")
+	for i in 6:
+		fr.hear(fr.body.eye() + Vector3(3, 0, 0), 1.0)
+	var t := 0.0
+	while t < 12.0 and fr.state == Friend.State.BED:
+		await physics_frame
+		t += 1.0 / 72
+	check(fr.state != Friend.State.BED and fr.body.bed == 0.0 and fr.suspicion.level >= Suspicion.Level.SEARCHING, "more wakes her, and she comes looking (%.1f s)" % t)
+	check(fr.come_back_to_bed, "she will go back to bed later")
+
+	await _to_bed(Friend.Mode.CLUELESS)
+	for i in 6:
+		fr.hear(fr.body.eye() + Vector3(3, 0, 0), 1.0)
+	await wait(1.0)
+	check(bed.asleep() and bed.warning >= 0.0, "clueless, she only turns over")
+	game.to_menu()
+	await wait(0.2)
+	check(fr.body.bed == 0.0 and not bed.in_it(), "a new round finds her out of bed")
+
+
+## A new round, late, with her asleep and you out of the way.
+func _to_bed(mode: int) -> void:
+	await fresh(mode, Kitchen.HOME)
+	var fr: Friend = game.friend
+	var bed: Bed = game.kitchen.bedroom.bed
+	fr.reset(mode)
+	fr._place_at(Vector3(-9, 0, 62) * Kitchen.K, 0.0)
+	fr._go_to_bed()
+	var t := 0.0
+	while t < 20.0 and not bed.asleep():
+		await physics_frame
+		t += 1.0 / 72
+	bed._next_turn = 1000.0
+	bed._next_ring = 1000.0
+
+
+## Hand over hand up a cloth that hangs on the side facing you. `into` is the way in, along x.
+func _climb_side(pl: Player, x: float, z: float, top: float, into: float) -> bool:
+	pl.flat = false
+	pl.active = true
+	pl.origin.rotation.y = -into * PI / 2.0
+	pl.camera.position = Vector3(0, 1.6, 0)
+	pl.global_position = Vector3(x - into * 0.45, 0.05, z)
+	for i in 72 * 60:
+		var h := pl.hands[(i / 24) % 2]
+		var other := pl.hands[1 - h.index]
+		var phase := i % 24
+		if phase == 0:
+			h.global_position = Vector3(x, pl.head().y + 0.35, z)
+			h.forced_grip = true
+		elif phase == 3:
+			other.forced_grip = false
+		elif phase > 3:
+			h.global_position.y -= 0.05
+		pl.health.stamina = 100.0
+		await physics_frame
+		if pl.global_position.y > top - 0.1 and pl.hands[0].climbing == null and pl.hands[1].climbing == null:
+			break
+	for h in pl.hands:
+		h.forced_grip = false
+		h.let_go()
+	pl.flat = true
+	return pl.global_position.y > top - 0.1
