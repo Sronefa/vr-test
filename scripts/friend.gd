@@ -785,8 +785,9 @@ func _reach(dt: float) -> void:
 	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length() + 1.5 * K)
 	_hand.y = maxf(_hand.y, 0.1)
 	body.grasp = _hand
-	body.grasp_close = 0.0
-	if player.active and _hand.distance_to(target) < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH:
+	var left := _hand.distance_to(target)
+	body.grasp_close = 0.6 * smoothstep(2.5 * K, 0.2 * K, left)
+	if player.active and (left < 0.25 * K or left < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH):
 		player.active = false
 		_set_state(State.GRAB)
 	elif _time > 7.0:
@@ -828,7 +829,7 @@ func _pinning(dt: float) -> void:
 func _grab(dt: float) -> void:
 	_hand = _hand.move_toward(player.middle(), dt * 5.0 * K)
 	body.grasp = _hand
-	body.grasp_close = smoothstep(0.0, 0.5, _time) * 0.8
+	body.grasp_close = lerpf(0.6, 0.9, smoothstep(0.0, 0.5, _time))
 	body.look_at_point = player.head()
 	if _time > 0.7:
 		_caught()

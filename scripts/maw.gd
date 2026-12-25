@@ -44,14 +44,24 @@ func _init(friend: Friend, camera: Camera3D) -> void:
 	_cave.visible = false
 	_part(_walls(), 0, _cave)
 	_part(_teeth(), 1, _cave)
+	# The little one that hangs over her throat.
+	var bell := SphereMesh.new()
+	bell.radius = 0.055
+	bell.height = 0.3
+	bell.radial_segments = 14
+	bell.rings = 8
+	var st := SurfaceTool.new()
+	st.append_from(bell, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.16, -1.62)))
+	_part(st.commit(), 0, _cave)
 	_tongue = _part(_sheet(), 2, self)
 	_tongue.visible = false
+	_tell("within", 0.0)
 	var spit := StandardMaterial3D.new()
 	spit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	spit.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	spit.albedo_color = Color(0.95, 0.86, 0.88, 0.5)
-	for i in 5:
-		var strand := Toon.cylinder(0.008, 1.0, spit, 0.014)
+	for i in 3:
+		var strand := Toon.cylinder(0.0025, 1.0, spit, 0.006)
 		_cave.add_child(strand)
 		_strands.append(strand)
 
@@ -121,10 +131,11 @@ func tick(dt: float) -> void:
 	var past := absf(eye.x) < 0.7 and absf(eye.y) < 0.6 and eye.z > -DEEP - 1.0
 	_show_inside(past and eye.z < (0.0 if inside else -0.03))
 	_tongue.visible = inside or tip.z > -0.1
-	var root := Vector3(0, -0.34, -1.35)
+	# From outside it must not stick out under her chin.
+	var root := Vector3(0, -0.34, -1.35) if inside else Vector3(0, -0.06, -0.45)
 	var far := root.distance_to(tip)
 	_tell("root", root)
-	_tell("lead", Vector3(0, -0.12, -1.35 + 0.4 * far))
+	_tell("lead", root + Vector3(0, 0.22 if inside else 0.0, 0.4 * far))
 	_tell("hook", tip - way * 0.36 * far)
 	_tell("tip", tip)
 	_tell("top", top)
@@ -146,6 +157,7 @@ func _show_inside(on: bool) -> void:
 	if on == inside:
 		return
 	inside = on
+	_tell("within", 1.0 if on else 0.0)
 	_cave.visible = on
 	if _f.body.rig != null:
 		_f.body.rig.show_face(not on)
@@ -154,9 +166,9 @@ func _show_inside(on: bool) -> void:
 ## Threads of spit between her palate and her tongue.
 func _stretch_spit() -> void:
 	for i in _strands.size():
-		var x := (i - 2) * 0.17
-		var z := -0.5 - 0.22 * absf(i - 2) - 0.1 * sin(i * 5.0)
-		var a := Vector3(x, 0.36 - 0.05 * absf(i - 2), z)
+		var x: float = [-0.27, 0.06, 0.21][i]
+		var z: float = [-0.6, -1.0, -0.72][i]
+		var a := Vector3(x, 0.38 - 0.4 * x * x, z)
 		var b := Vector3(x * 0.8 + 0.03 * sin(_time * 1.3 + i), lerpf(-0.24, tip.y * 0.4, 0.4), z + 0.06 * sin(_time * 1.7 + i * 2.0))
 		var y := (b - a).normalized()
 		var side := y.cross(Vector3.BACK).normalized()
@@ -212,8 +224,8 @@ static func _teeth() -> ArrayMesh:
 	var tooth := SphereMesh.new()
 	tooth.radius = 0.5
 	tooth.height = 1.0
-	tooth.radial_segments = 12
-	tooth.rings = 6
+	tooth.radial_segments = 24
+	tooth.rings = 14
 	var shape := tooth.get_mesh_arrays()
 	var count := 0
 	for row in 2:
@@ -228,7 +240,7 @@ static func _teeth() -> ArrayMesh:
 			for v in shape[Mesh.ARRAY_VERTEX].size():
 				var p: Vector3 = shape[Mesh.ARRAY_VERTEX][v] * 2.0
 				# A ball pushed out to a block with soft corners.
-				var q := Vector3(signf(p.x) * pow(absf(p.x), 0.5), signf(p.y) * pow(absf(p.y), 0.6), signf(p.z) * pow(absf(p.z), 0.5)) * 0.5
+				var q := Vector3(signf(p.x) * pow(absf(p.x), 0.72), signf(p.y) * pow(absf(p.y), 0.72), signf(p.z) * pow(absf(p.z), 0.72)) * 0.5
 				st.set_normal((turn * (shape[Mesh.ARRAY_NORMAL][v] / size)).normalized())
 				st.set_uv(Vector2(0, 0.5 + q.y * (1.0 if row == 0 else -1.0)))
 				st.add_vertex(spot + turn * (q * size))

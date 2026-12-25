@@ -9,6 +9,8 @@ extends Owning
 
 const EACH := ["taste", "smear"]
 const LICKS := 3
+const UNDER := Vector3(0, 0.03, -0.24)  # your eyes with your head in there, between her front teeth
+const WATCH := Vector3(0, 0.22, 0.3)  # and with your legs in there
 const IN := 6.2  # seconds until you are in
 const CHEWS := 6.5  # seconds in there
 
@@ -51,9 +53,12 @@ func run(what: String, dt: float) -> void:
 	if maw == null:
 		return
 	maw.tick(dt)
+	_p.goo.shade(Color(0.85, 0.55, 0.56) if maw.inside else Color.WHITE)
 	_slap -= dt
 	# Her lips level with you, not her eyes.
-	_f.body.look_at_point = _p.head() + (_f.body.eye() - maw.global_position).project(Vector3.UP)
+	var level: Vector3 = _p.head() + (_f.body.eye() - maw.global_position).project(Vector3.UP)
+	var ahead := _f.body.eye() + _f._forward() * 20.0 * Kitchen.K
+	_f.body.look_at_point = level.lerp(ahead, smoothstep(1.0, 2.4, _c.time)) if _fell == 0.0 else _p.head()
 	if what == "smear":
 		_run_licks(dt)
 	else:
@@ -70,6 +75,7 @@ func clear() -> void:
 		maw.close()
 		maw.queue_free()
 		maw = null
+	_p.goo.shade(Color.WHITE)
 	_p.dive = 0.0
 	_p.legs_up = 0.0
 	_f.body.chewing = false
@@ -160,7 +166,7 @@ func _run_bite(dt: float) -> void:
 
 func _put_in(t: float, dt: float) -> void:
 	var near := Vector3(0, 0.12, lerpf(1.35, 0.95, smoothstep(1.0, 2.6, t)))
-	var there := Vector3(0, 0.3, 0.52) if legs else Vector3(0, 0.03, -0.24)
+	var there := WATCH if legs else UNDER
 	var going := smoothstep(4.6, IN, t)
 	if legs:
 		_p.legs_up = 1.0 if t > 3.6 else 0.0
@@ -217,7 +223,7 @@ func _play_inside(t: float) -> void:
 	maw.ripple = 1.0
 	if _slap <= -2.4:
 		_slap = 0.75
-		_p.goo.soak(0.55)
+		_p.goo.soak(0.3)
 		_p.goo.splat("saliva", 0.35)
 		_sound("squelch", 0.0, 0.9)
 		_buzz(1.0, 0.4)
@@ -235,7 +241,7 @@ func _spit_out(t: float, dt: float) -> void:
 		_fall(dt)
 		return
 	var out := smoothstep(0.0, 1.5, t)
-	_eyes_to(Vector3(0, 0.03, -0.24).lerp(Vector3(0, 0.15, 1.1), out) if not legs else Vector3(0, 0.3, 0.52).lerp(Vector3(0, 0.15, 1.1), out), dt, 8.0)
+	_eyes_to((WATCH if legs else UNDER).lerp(Vector3(0, 0.15, 1.1), out), dt, 8.0)
 	maw.gape = 1.0 - smoothstep(1.4, 2.4, t)
 	maw.ripple = 0.0
 	if t < 1.6:
@@ -277,7 +283,7 @@ func _swallow(t: float, dt: float) -> void:
 	maw.swallow = smoothstep(0.5, 1.5, t)
 	maw.gape = 1.0 - 0.95 * smoothstep(0.3, 1.6, t)
 	var going := smoothstep(0.6, SLIDE, t)
-	var deep := Vector3(0, 0.03, -0.24).lerp(Vector3(0, -0.16, -Maw.DEEP + 0.25), going)
+	var deep := UNDER.lerp(Vector3(0, -0.16, -Maw.DEEP + 0.25), going)
 	deep.y += 0.09 * sin(going * PI)
 	_eyes_to(deep, dt, 9.0)
 	maw.lick(Vector3(0, -0.12 + 0.2 * smoothstep(0.2, 1.4, t), -0.25), Vector3(0, 0.9, 0.3), Vector3(0, 0.3, 0.9), 5.0)

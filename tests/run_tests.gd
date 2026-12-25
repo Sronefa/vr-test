@@ -12,6 +12,7 @@ var game: Node3D
 
 func _initialize() -> void:
 	Rig.use_packed = false  # tools/pack_check.gd looks at those
+	Captivity.hurry = true  # tests/visit_tests.gd has every step in between
 	_rules()
 	_run_scene()
 
@@ -844,11 +845,17 @@ func _kept() -> void:
 		c = await _capture()
 		c.start("taste")
 		await wait(4.0)
-		check(pl.limp and not pl.active, "nothing you do matters in her hand")
+		check(pl.held and not pl.active, "nothing you do matters in her hand")
 		c._fate = fate
 		await wait(2.0)
 		check(_face_to_face(), "you see her face up close")
-		await wait(13.0)
+		for i in 72 * 30:
+			if c.act == "" or pl.health.dead:
+				break
+			if c.time > 9.0 and c.time < 9.1 and not c.tasting.legs:
+				check(c.tasting.maw.inside and c.tasting.maw.to_local(pl.head()).z < -0.1, "your head is behind her lips")
+			await physics_frame
+		await wait(0.2)
 		if fate == "spat":
 			check(not pl.health.dead and c.act == "" and pl.active, "she spits you out")
 		else:
@@ -1102,9 +1109,9 @@ func _carried() -> void:
 			fastest = maxf(fastest, pl.global_position.distance_to(was) * 72.0 / k)
 			was = pl.global_position
 			if trip.step in [Trip.Step.LIFT, Trip.Step.WALK] and trip.time > 1.0:
-				far = maxf(far, (fr.body.reach_point as Vector3).distance_to(pl.global_position) / k)
+				far = maxf(far, (fr.body.grasp as Vector3).distance_to(pl.middle()))
 				low = minf(low, pl.global_position.y) if trip.step == Trip.Step.WALK else low
-			turned += float(absf(angle_difference(view, pl.origin.rotation.y)) > 0.01)
+			turned = maxf(turned, absf(angle_difference(view, pl.origin.rotation.y)))
 			view = pl.origin.rotation.y
 			if start[2] == "underfoot" and trip.stops > 0 and trip.step == Trip.Step.WALK and trip.time > 1.5 and trip._room_below():
 				trip._start("underfoot")  # wherever there is room for it on the way
@@ -1113,8 +1120,8 @@ func _carried() -> void:
 		check(trip.step == Trip.Step.HOME, "%s: she gets you to the dollhouse (%.0f s, %s)" % [start[0], t, Trip.Step.keys()[trip.step]])
 		check(dark == 0.0, "%s: and nothing goes dark on the way (%.2f)" % [start[0], dark])
 		check(did == start[2], "%s: she stops to do something with you (%s)" % [start[0], did])
-		check(far < 3.2 and low > 15.0 * k, "%s: you are in her hand (%.1f), up high (%.0f)" % [start[0], far, low / k])
-		check(fastest < 16.0 and turned <= 1, "%s: calm enough for the stomach (%.1f, turned %d times)" % [start[0], fastest, turned])
+		check(far < 0.4 and low > 15.0 * k, "%s: you are between her fingers (%.2f m off), up high (%.0f)" % [start[0], far, low / k])
+		check(fastest < 16.0 and turned < 0.07, "%s: calm enough for the stomach (%.1f, turned %.2f in a frame)" % [start[0], fastest, turned])
 		await wait(2.0)
 		check(pl.active and not pl.is_pinned and game.kitchen.bars.visible and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5,
 			"%s: awake in there, behind bars" % start[0])
@@ -1126,7 +1133,7 @@ func _carried() -> void:
 	await wait(6.0)
 	game.to_menu()
 	await wait(0.2)
-	check(fr.body.reach_point == null and fr.body.palm_way == Vector3.ZERO and game.kitchen.bars.visible and pl.fx.narrow_of("carried") == 0.0,
+	check(fr.body.reach_point == null and fr.body.grasp == null and not pl.held and game.kitchen.bars.visible and pl.fx.narrow_of("carried") == 0.0,
 		"back in the menu she holds nothing")
 
 
@@ -1304,6 +1311,7 @@ func _games() -> void:
 		if g.missed > 0:
 			break
 		await physics_frame
+	await wait(1.6)
 	check(g.missed == 1 and pl.global_position.distance_to(g._start_at) < 0.5, "moving on red sends you back to the start")
 
 	# Simon says.

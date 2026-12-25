@@ -556,7 +556,10 @@ func _show_face(dt: float) -> void:
 		_mood[role] = lerpf(_mood.get(role, 0.0), want[role], minf(1.0, dt * 2.5))
 		rig.face(role, _mood[role])
 	rig.face("blink", clampf(closed, 0.0, 1.0) * (1.0 - _mood.wide))
-	rig.face("open", maxf(mouth, gape))
+	var wide := rig.has_face("gape")
+	rig.face("open", mouth * (1.0 - gape) if wide else maxf(mouth, gape))
+	if wide:
+		rig.face("gape", gape)
 
 
 ## Relaxed fingers that close around what she reaches for, and toes that are never quite still.

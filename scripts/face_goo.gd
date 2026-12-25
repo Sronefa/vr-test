@@ -89,6 +89,11 @@ func soak(amount: float) -> void:
 	_changed = true
 
 
+## The light it is in.
+func shade(color: Color) -> void:
+	_mat.set_shader_parameter("around", color)
+
+
 func rinse(amount: float) -> void:
 	for i in _snot.size():
 		_snot[i] = maxf(0.0, _snot[i] - amount)

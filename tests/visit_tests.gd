@@ -1,0 +1,187 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+## What she does with you while she keeps you, with every step in between: nobody jumps from
+## one place to another, she holds you with her fingertips, you face her, and her feet stay
+## out of the floor. Names of acts after -- run only those, "all" runs every one.
+
+const SOME := ["squeeze", "taste", "snot", "tease", "crush", "redlight", "ice", "shoe"]
+const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "crush", "wipe", "music",
+	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe"]
+const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
+
+var _failed := 0
+var _count := 0
+var game: Node3D
+var pl: Player
+var fr: Friend
+
+
+func _initialize() -> void:
+	Rig.use_packed = false
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	_failed += int(not ok)
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func _run() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.3)
+	pl = game.player
+	fr = game.friend
+	var acts: Array = OS.get_cmdline_user_args()
+	game.SAVE = "user://visit_run_%s.cfg" % "".join(acts).left(20)
+	if acts.is_empty():
+		await _check_goo()
+		await _check_sneeze()
+	for what: String in SOME if acts.is_empty() else (ALL if acts[0] == "all" else acts):
+		await _check_visit(what)
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _kept() -> Captivity:
+	game.start(Friend.Mode.HUNTER)
+	pl.health = BodyHealth.new()
+	fr.dirt = 0.6
+	game._on_captured()
+	game.captivity.trip.arrive()
+	game.captivity.trip_over()
+	await wait(0.5)
+	game.captivity._at_the_window()
+	return game.captivity
+
+
+## From the dollhouse out to wherever she wants you, all of it, and back in.
+func _check_visit(what: String) -> void:
+	var c := await _kept()
+	if what in ["scrub", "lick"]:
+		fr.dirt = 0.8
+	pl.marks.collar = what == "leash"
+	c.start(what)
+	var was := pl.head()
+	var she := fr.body.ground
+	var feet: Array[Vector3] = [fr.body.feet[0], fr.body.feet[1]]
+	var fastest := 0.0
+	var where := ""
+	var strode := 0.0
+	var kicked := 0.0
+	var gap := 0.0
+	var away := 0.0
+	var turned := 0.0
+	var view := pl.facing()
+	var sunk := 0.0
+	var t := 0.0
+	var held := 0.0
+	while t < 170.0 and c.act != "" and not pl.health.dead:
+		await physics_frame
+		t += 1.0 / 72
+		if c._fate in ["swallowed", "finished"]:
+			c._fate = "spat"
+		if c.act == "ice" and pl.cold > 0.6:
+			pl.cold = 0.3
+		var now := pl.head()
+		if now.distance_to(was) > fastest:
+			fastest = now.distance_to(was)
+			where = "%s %s at %.1f s" % [c.act, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", t]
+		was = now
+		strode = maxf(strode, fr.body.ground.distance_to(she))
+		she = fr.body.ground
+		for i in 2:
+			kicked = maxf(kicked, fr.body.feet[i].distance_to(feet[i]))
+			feet[i] = fr.body.feet[i]
+			if fr.body.foot_lay[i] != null:
+				sunk = maxf(sunk, fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y)
+		if pl.held:
+			held += 1.0 / 72
+			turned = maxf(turned, view.angle_to(pl.facing()))
+			if held > 1.5 and fr.body.grasp_close > 0.95 and fr.body.rig != null:
+				gap = maxf(gap, pl.gap_to(fr.body.fingertips()))
+			var to := (fr.body.ground - now) * Vector3(1, 0, 1)
+			if held > 1.5 and to.length() > 3.0:
+				away = maxf(away, pl.facing().angle_to(to.normalized()))
+		else:
+			held = 0.0
+		view = pl.facing()
+	check(c.act == "", "%s: comes to an end (%.0f s)" % [what, t])
+	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
+	check(strode < 0.6 and kicked < 1.6, "%s: neither does she (%.2f), nor her feet (%.2f)" % [what, strode, kicked])
+	check(turned < deg_to_rad(4.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
+	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
+	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off)" % [what, gap])
+	check(sunk < 0.03, "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
+	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
+	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")
+	check(pl.health.dead or c.place == there, "%s: and you are in the %s (%s)" % [what, there, c.place])
+	if what == "shoe":
+		# Out of there again by her hand.
+		await wait(3.0)
+		c._vanish()
+		c.time = c.alone_for - 11.0
+		c.next = "squeeze"
+		t = 0.0
+		while t < 60.0 and c.act != "squeeze":
+			await physics_frame
+			t += 1.0 / 72
+			var far := pl.head().distance_to(was)
+			was = pl.head()
+			fastest = maxf(fastest if t > 0.1 else 0.0, far)
+		check(c.act == "squeeze" and fastest < JUMP, "she walks up to the boot and pulls you out (%.0f s, %.2f m in a frame)" % [t, fastest])
+
+
+## Spit wipes off, snot leaves a film until you wash.
+func _check_goo() -> void:
+	game.start(Friend.Mode.HUNTER)
+	fr.enabled = false
+	pl.flat = false
+	var goo := pl.goo
+	goo.clean()
+	await wait(0.1)
+	check(not goo.visible, "a clean face to begin with")
+	goo.splat("snot", 0.75)
+	await wait(0.1)
+	var full := goo.covered()
+	check(goo.visible and full > 0.25 and full < 0.95, "snot covers part of your view (%.2f)" % full)
+	await wait(4.0)
+	check(goo.covered() > full * 0.7, "and stays there by itself (%.2f)" % goo.covered())
+	var h := pl.hands[1]
+	for i in 72 * 9:
+		h.position = pl.camera.position + pl.camera.basis * Vector3(0.2 * sin(i * 0.12), 0.16 * sin(i * 0.017), -0.13)
+		await physics_frame
+	check(goo.covered() < 0.05 and goo.wiped > 0.2, "wiping with your hand clears it (%.2f left)" % goo.covered())
+	check(goo.visible, "but for a thin film")
+	goo.rinse(1.0)
+	h.position = Vector3(0.3, 1.0, -0.3)
+	await wait(0.1)
+	check(not goo.visible, "that water takes off")
+	goo.soak(0.85)
+	await wait(FaceGoo.DRIES + 5.0)
+	check(not goo.visible, "spit dries on its own")
+	pl.flat = true
+
+
+func _check_sneeze() -> void:
+	game.start(Friend.Mode.HUNTER)
+	fr.enabled = false
+	pl.global_position = Vector3(-28, 0.05, 0)
+	fr.stage(Vector3(-28, 0, 9), pl.head(), 0.0)
+	await wait(0.3)
+	var s := Sneeze.new(game)
+	game.add_child(s)
+	s.burst(pl.head() + Vector3(0, 1.0, 0))
+	await wait(3.0)
+	var stuck := 0
+	for r in s._rests:
+		stuck += int(r == 1)
+	check(stuck > 20, "what misses you sticks to the floor and the walls (%d)" % stuck)
+	await wait(Sneeze.STAYS)
+	check(not is_instance_valid(s), "and is gone after a while")

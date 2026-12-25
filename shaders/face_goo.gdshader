@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, shad
 // milky, uneven, with bright rims.
 uniform sampler2D thick : filter_linear, repeat_disable;  // snot and spit
 uniform sampler2D speckle : filter_linear_mipmap, repeat_enable;
+uniform vec3 around : source_color = vec3(1.0);  // the light where you are
 uniform vec2 span = vec2(1.12, 0.98);
 
 void vertex() {
@@ -34,11 +35,11 @@ void fragment() {
 	float film = smoothstep(0.02, 0.15, has.r + has.g);
 	float rim = lump * smoothstep(0.75, 0.3, h);
 	vec3 jelly = mix(vec3(0.8, 0.88, 0.92), mix(vec3(0.42, 0.68, 0.1), vec3(0.72, 0.86, 0.28), smoothstep(0.35, 1.0, h)), green);
-	vec3 color = mix(jelly, jelly * mix(vec3(0.75, 0.8, 0.86), vec3(0.5, 0.55, 0.3), green), rim * 0.75);
+	vec3 color = mix(jelly, jelly * mix(vec3(0.62, 0.7, 0.78), vec3(0.5, 0.55, 0.3), green), rim * 0.75);
 	color *= 0.88 + 0.35 * clamp(slope.y * 0.5 - slope.x * 0.25, -0.5, 0.5);
 	float glint = smoothstep(0.55, 0.8, slope.y - slope.x * 0.6) * lump;
-	color = mix(color, vec3(1.0), glint * 0.85);
-	float body = mix(0.42, 0.72, green) + 0.16 * smoothstep(0.4, 0.9, h);
-	ALBEDO = color;
-	ALPHA = clamp(max(lump * body, film * mix(0.2, 0.22, green)) + glint * 0.2, 0.0, 0.93);
+	color = mix(color, vec3(1.0), glint * 0.9);
+	float body = mix(0.2, 0.72, green) + 0.16 * smoothstep(0.4, 0.9, h);
+	ALBEDO = color * around;
+	ALPHA = clamp(max(lump * body, film * mix(0.07, 0.22, green)) + glint * mix(0.55, 0.2, green), 0.0, 0.93);
 }

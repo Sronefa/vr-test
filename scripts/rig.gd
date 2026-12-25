@@ -33,6 +33,7 @@ const FACE := {
 	"angry": ["eyes angry", "fcl_brw_angry", "angry", "怒り"],
 	"smile": ["mouth smile", "fcl_mth_fun", "smile", "にやり"],
 	"open": ["a", "aa", "fcl_mth_a", "あ"],
+	"gape": [],  # as wide as it goes, if "open" is only for talking
 }
 
 static var last_error := ""
@@ -865,8 +866,9 @@ func _find_faces() -> void:
 func mouth_from_head() -> Vector3:
 	if _mouth != Vector3.ZERO or not _faces.has("open"):
 		return _mouth
-	var m: MeshInstance3D = _faces.open[0][0]
-	var shape: int = _faces.open[0][1]
+	var widest: Array = _faces.get("gape", _faces.open)[0]
+	var m: MeshInstance3D = widest[0]
+	var shape: int = widest[1]
 	if m.skin == null:
 		return _mouth
 	var turn := Transform3D.IDENTITY

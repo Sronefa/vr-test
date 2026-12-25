@@ -7,6 +7,7 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // house), with z pointing out between her lips.
 uniform int kind = 0;  // 0 gums and palate, 1 teeth, 2 tongue
 uniform float open = 1.0;  // how far her jaw is down
+uniform float within = 1.0;  // 0 while you see it from outside
 uniform float swallow = 0.0;  // her throat works
 uniform sampler2D speckle : filter_linear_mipmap, repeat_enable;
 
@@ -49,8 +50,8 @@ void vertex() {
 		up = cross(side, along);
 		float a = UV.x * TAU;
 		// Round at the end, thicker toward the root.
-		float w = wide * mix(1.15, 0.82, t) * sqrt(max(0.0, 1.0 - pow(t, 7.0)));
-		float h = mix(0.17, 0.075, t) * sqrt(max(0.0, 1.0 - pow(t, 9.0)));
+		float w = wide * mix(1.15, 0.82, t) * sqrt(max(0.004, 1.0 - pow(t, 7.0)));
+		float h = mix(0.17, 0.075, t) * sqrt(max(0.004, 1.0 - pow(t, 9.0)));
 		float x = cos(a);
 		float y = sin(a);
 		float groove = y > 0.0 ? 0.35 * exp(-x * x * 14.0) : 0.0;
@@ -90,18 +91,21 @@ void fragment() {
 		float buds = texture(speckle, on * 1.9).r;
 		float fine = texture(speckle, on * 6.0).r;
 		bump = (buds * 0.5 + fine * 0.5 - 0.5) * upper;
-		ground = mix(vec3(0.86, 0.36, 0.4), vec3(0.95, 0.53, 0.54), smoothstep(0.35, 0.65, fine) * upper);
+		ground = mix(vec3(0.86, 0.36, 0.4), vec3(0.95, 0.53, 0.54), smoothstep(0.2, 0.85, fine) * upper);
 		ground = mix(ground, vec3(0.74, 0.24, 0.3), exp(-on.x * on.x * 60.0) * upper * 0.6);
 		ground = mix(ground, vec3(0.7, 0.24, 0.32), (1.0 - upper) * 0.6);
 	} else if (kind == 1) {
-		ground = mix(vec3(0.97, 0.95, 0.88), vec3(0.86, 0.72, 0.6), smoothstep(0.55, 1.0, skin.y));
+		ground = mix(vec3(0.97, 0.95, 0.88), vec3(0.88, 0.66, 0.55), smoothstep(0.5, 1.0, skin.y));
 	} else {
 		float folds = texture(speckle, vec2(skin.x * 3.0, skin.y * 2.0)).r;
-		bump = folds - 0.5;
+		bump = (folds - 0.5) * 0.5;
 		// Ridges across the roof of her mouth.
 		float roof = smoothstep(0.15, 0.6, n.y * -1.0) * smoothstep(-0.9, -0.3, spot.z);
 		bump += 0.35 * roof * sin(spot.z * 42.0 + sin(spot.x * 6.0) * 1.5);
-		ground = mix(vec3(0.72, 0.24, 0.27), vec3(0.88, 0.42, 0.43), smoothstep(0.3, 0.7, folds));
+		ground = mix(vec3(0.8, 0.3, 0.32), vec3(0.88, 0.42, 0.43), smoothstep(0.25, 0.75, folds));
+		// Fine veins, and gums above her teeth.
+		ground = mix(ground, vec3(0.62, 0.14, 0.2), smoothstep(0.03, 0.0, abs(texture(speckle, skin * vec2(2.0, 1.3) + 0.3).r - 0.5)) * 0.4);
+		ground = mix(ground, vec3(0.96, 0.56, 0.56), smoothstep(-0.75, -0.3, spot.z) * smoothstep(0.1, 0.3, abs(spot.y)) * 0.5);
 		ground = mix(ground, vec3(0.94, 0.5, 0.5), smoothstep(-0.12, -0.02, spot.z));  // the lips from inside
 		wet = 0.8;
 	}
@@ -110,7 +114,10 @@ void fragment() {
 	vec3 to_lips = normalize(vec3(0.0, 0.05, 0.25) - spot);
 	float wrap = dot(n, to_lips) * 0.5 + 0.5;
 	float tones = mix(0.55, 1.0, smoothstep(0.36, 0.5, wrap)) * mix(1.0, 1.16, smoothstep(0.62, 0.72, wrap));
-	float reach = mix(0.1, 1.0, exp(min(0.0, spot.z + 0.15) * 1.35)) * mix(0.35, 1.0, open);
+	float reach = mix(0.14, 1.15, exp(min(0.0, spot.z + 0.45) * 1.25)) * mix(0.35, 1.0, open);
+	reach = mix(max(reach, 0.75), reach, within);
+	// Down there is nothing but dark.
+	reach *= mix(1.0, 0.25, smoothstep(-1.55, -2.1, spot.z));
 	vec3 cave = mix(vec3(0.75, 0.32, 0.36), vec3(1.0), reach) * reach * tones;
 	vec3 lit = cave;
 	int room = k_room(world / house_unit);

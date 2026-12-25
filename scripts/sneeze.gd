@@ -174,8 +174,8 @@ func _show_strand() -> void:
 	for i in 9:
 		var s := i / 8.0
 		line.append(from + Vector3(0, -_long * s, 0) + side * 0.12 * _long * s * s * sin(t * 2.6 - s))
-	_drip.mesh = Carry.tube(line, 0.035)
-	_drop.global_transform = Transform3D(Basis.from_scale(Vector3(0.085, 0.13, 0.085)), line[8])
+	_drip.mesh = Carry.tube(line, 0.055)
+	_drop.global_transform = Transform3D(Basis.from_scale(Vector3(0.13, 0.19, 0.13)), line[8])
 
 
 func _fly(dt: float) -> void:
