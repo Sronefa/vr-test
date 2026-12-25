@@ -105,6 +105,7 @@ var _crouch_speed := 0.0
 var _grace := 0.0
 var _since_hunt := INF
 var _pretend_time := 0.0
+var _sidelong := 0.0  # when she peeks at you while she pretends
 var _patience := 0.0  # seconds of searching left, different every time
 const MOST_BLOOD := 0.65
 var soles: Array = [[], []]  # blood on each: across, along, how wide and how much, in layout units
@@ -333,8 +334,7 @@ func _begin(text: String, time: float) -> void:
 	_bubble_time = time
 	_shown = 0.0
 	_silent = 0.0
-	if text.lstrip(".") != "":
-		body.talk = minf(time, 0.4 + text.length() * 0.06)
+	body.living.say(text, time)
 
 
 func talking() -> bool:
@@ -348,6 +348,7 @@ func quiet(pause := 1.5) -> bool:
 
 func hush() -> void:
 	_bubble_time = 0.0
+	body.living.hush()
 	_waits.clear()
 
 
@@ -516,18 +517,44 @@ func _physics_process(dt: float) -> void:
 	_kneel(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
 	body.stare = move_toward(body.stare, 1.0 if state == State.NOTICED else 0.0, dt * 1.5)
-	body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
+	if enabled:
+		body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
+		body.sullen = false
 	body.lunge = move_toward(body.lunge, 1.0 if state == State.REACH else 0.0, dt * 1.2)
 	body.drowsy = 1.0 if state == State.SNACK else 0.0
 	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0 or state == State.SOFA and kitchen.living.sofa.phase == Sofa.Phase.WATCHING
 	for i in 2:
 		body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
+	body.hostile = hostile
+	body.watching = _watched()
 	if not away:  # nobody sees her out there
 		body.pose(dt, _speed > 0.5)
+	if not enabled:
+		body.smug = 0.0  # a scene asks for it again every tick
 	body.show_blood(soles)
 	_update_feet_nodes()
 	_speak(dt)
+
+
+## Where you are if her eyes are on you, or null. They only are when she really sees you: from
+## a hiding place you can trust that she looks at something else.
+func _watched() -> Variant:
+	if not player.active or away or in_bed():
+		return null
+	var you := player.head()
+	if enabled:
+		if state == State.PRETEND:
+			# One look out of the corner of her eye, while her head stays with the chores.
+			return you if sees_player > 0.0 and absf(_time - _sidelong) < 0.35 else null
+		var after_you := state in [State.HUNT, State.NOTICED, State.STOMP, State.REACH, State.GRAB, State.PEEK]
+		return you if after_you and sees_player > 0.0 else null
+	# In a scene she looks your way, if nothing is in between.
+	var eye := body.eye()
+	if (body.look_at_point - eye).angle_to(you - eye) > 0.5:
+		return null
+	var ray := PhysicsRayQueryParameters3D.create(eye, you, Layers.WORLD | Layers.HOUSE)
+	return you if get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else null
 
 
 func _process(dt: float) -> void:
@@ -819,6 +846,7 @@ func _noticed(dt: float) -> void:
 		_set_state(State.HUNT)
 	elif rng.randf() < pretend_chance:
 		_pretend_time = rng.randf_range(5.0, 9.0)
+		_sidelong = rng.randf_range(2.0, _pretend_time - 1.5)
 		_wait = 0.0
 		say("...")
 		_set_state(State.PRETEND)
