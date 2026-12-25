@@ -1286,7 +1286,7 @@ func _games() -> void:
 		if c.act == "":
 			break
 		await physics_frame
-	check(c.act == "" and g.streak == 0 and c.next in Punishments.LIST, "standing still loses, and losing costs (%s)" % c.next)
+	check(c.act == "" and g.streak == 0 and c.next in Games.FORFEITS, "standing still loses, and losing costs (%s)" % c.next)
 	check(pl.health.hp[P.THORAX] < bold and not pl.health.dead, "her foot came down on you")
 	var due := c.next
 	check(c.choose() == due and c.next == "", "the punishment comes next")
