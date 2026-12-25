@@ -328,11 +328,11 @@ func _begin_walk() -> void:
 	tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
 	var k := Kitchen.K
 	if Captivity.hurry:
-		var from := Vector3(-25, 0, Captivity.LAY.z) * k
+		var from := (Captivity.LAY - Vector3(15, 0, 0)) * k
 		_c._clear_walls()
 		_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
 		_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
-	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
+	_f._path = PackedVector3Array([(Captivity.LAY + Vector3(12, 0, 0)) * k, (Captivity.LAY + Vector3(-12, 0, 1)) * k, (Captivity.LAY + Vector3(12, 0, 0)) * k])
 	for foot in _f._foot_bodies:
 		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
 		_p.add_collision_exception_with(foot)

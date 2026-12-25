@@ -21,7 +21,16 @@ static var CELL: float:
 static var HOME: Vector3:
 	get: return Vector3(-HALF_X - 4.5, 0.0, 15.0 * K)
 static var DOLLHOUSE: Vector3:
-	get: return Vector3(-30.0 * K, COUNTER_TOP, -23.0 * K)
+	get: return house_carried if house_carried != Vector3.INF else house_stands(house_at)
+## Where the dollhouse can stand, always with its windows to the south, and the clear floor
+## beside it where she shows you her feet. In layout units.
+const HOUSE_SPOTS := {
+	"kitchen": {at = Vector3(-30, 18, -23), lay = Vector3(-10, 0, -12)},
+	"bedroom": {at = Vector3(-42.6, Bedroom.STAND, 38.6), lay = Vector3(-12, 0, 47.5)},
+	"living": {at = Vector3(73.7, Living.TABLE, 65.4), lay = Vector3(80, 0, 74)},
+}
+static var house_at := "kitchen"
+static var house_carried := Vector3.INF  # while she has it in her hands
 ## Clearance under skirting boards and litter: 4 cm in the real kitchen.
 static var GAP: float:
 	get: return 0.807 * K
@@ -59,8 +68,9 @@ const SPOTS := [
 
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
-var dollhouse: Node3D
-var bars := Node3D.new()  # in its window
+var dollhouse := Dollhouse.new()
+var bars: Node3D:  # in its window
+	get: return dollhouse.bars
 var door: SwingDoor
 var bedroom := Bedroom.new()  # behind the south wall
 var hall := Hall.new()  # behind the door with the panels
@@ -142,7 +152,9 @@ func _ready() -> void:
 	_paint_floor(living.floor_paint, Living.AREA, Vector2(84, 46))
 	_paint_floor(tiles, Rect2(41, -14, 43, 44))
 	_paint_floor(bedroom.floor_paint, Bedroom.AREA, Vector2(-34, 35))
-	_build_dollhouse()
+	add_child(dollhouse)
+	dollhouse.visible = false
+	house_to("kitchen")
 	_build_grid()
 
 
@@ -728,53 +740,18 @@ func _build_home() -> void:
 	add_child(lamp)
 
 
-## Where she keeps you: one pretty room, a barred window and a door that is
-## only paint. Set dressing for the capture ending, so it has no collision.
-func _build_dollhouse() -> void:
-	dollhouse = Node3D.new()
-	dollhouse.position = DOLLHOUSE
-	add_child(dollhouse)
-	var paper := Toon.mat(Color("ffc2d1"))
-	var trim := Toon.mat(Color("fff6ee"))
-	var wood := Toon.mat(WOOD)
-	_prop(Vector3(0, 0.02, 0), Vector3(6.4, 0.04, 4.4), Toon.mat(Color("e9b98a")))
-	_prop(Vector3(0, 3.25, 0), Vector3(6.6, 0.1, 4.6), trim)
-	_prop(Vector3(0, 1.6, -2.25), Vector3(6.6, 3.2, 0.1), paper)
-	_prop(Vector3(-3.25, 1.6, 0), Vector3(0.1, 3.2, 4.4), paper)
-	_prop(Vector3(3.25, 1.6, 0), Vector3(0.1, 3.2, 4.4), paper)
-	# Window wall: a 2.8 by 1.7 opening from 0.75 up.
-	_prop(Vector3(0, 0.375, 2.25), Vector3(2.8, 0.75, 0.1), paper)
-	_prop(Vector3(0, 2.825, 2.25), Vector3(2.8, 0.75, 0.1), paper)
-	for s: float in [-1.0, 1.0]:
-		_prop(Vector3(s * 2.35, 1.6, 2.25), Vector3(1.9, 3.2, 0.1), paper)
-		_prop(Vector3(s * 1.4, 1.6, 2.18), Vector3(0.1, 1.8, 0.1), trim)
-		_prop(Vector3(0, 1.6 + s * 0.85, 2.18), Vector3(2.9, 0.1, 0.1), trim)
-	dollhouse.add_child(bars)
-	for i in 4:
-		var bar := Toon.box(Vector3(0.05, 1.7, 0.05), Toon.mat(Color("5a6272")))
-		bar.position = Vector3(-0.84 + 0.56 * i, 1.6, 2.22)
-		bars.add_child(bar)
-	# The painted door, to the left of the window as you face it.
-	_prop(Vector3(2.35, 1.05, 2.195), Vector3(1.0, 2.1, 0.01), Toon.mat(Color("8c5a3c")))
-	for y: float in [0.6, 1.5]:
-		_prop(Vector3(2.35, y, 2.187), Vector3(0.7, 0.65, 0.01), wood)
-	_prop(Vector3(2.75, 1.05, 2.18), Vector3(0.08, 0.08, 0.01), Toon.mat(Color("ffd166")))
-	# Doll bed and tea table.
-	_prop(Vector3(-2.35, 0.25, 0.6), Vector3(1.2, 0.3, 2.2), wood)
-	_prop(Vector3(-2.35, 0.47, 0.6), Vector3(1.1, 0.16, 2.1), Toon.mat(PINK))
-	_prop(Vector3(-2.35, 0.6, 1.4), Vector3(0.8, 0.14, 0.4), trim)
-	_prop(Vector3(1.3, 0.62, 1.2), Vector3(0.9, 0.06, 0.7), trim)
-	_prop(Vector3(1.3, 0.3, 1.2), Vector3(0.12, 0.6, 0.12), trim)
-	var cup := Toon.cylinder(0.05, 0.08, Toon.mat(PINK), 0.07)
-	cup.position = Vector3(1.2, 0.69, 1.15)
-	dollhouse.add_child(cup)
-	dollhouse.visible = false
+## Puts the dollhouse somewhere else. While she still carries it, only what stands in the
+## way is cleared.
+func house_to(where: String, carried := false) -> void:
+	house_at = where
+	if not carried:
+		house_carried = Vector3.INF
+		dollhouse.position = DOLLHOUSE
+	living.clear_table(where == "living")
 
 
-func _prop(pos: Vector3, size: Vector3, mat: Material) -> void:
-	var m := Toon.box(size, mat)
-	m.position = pos
-	dollhouse.add_child(m)
+static func house_stands(where: String) -> Vector3:
+	return HOUSE_SPOTS[where].at * K
 
 
 # --- Hair and gum ---------------------------------------------------------
@@ -1066,6 +1043,7 @@ func _merge_meshes() -> void:
 		if key[1] == -1:
 			merged.layers = Layers.BY_LAMP
 		_halves[maxi(key[1], KITCHEN)].add_child(merged)
+	living._on_table.reparent(_halves[LIVING])
 	# What is drawn by itself goes with its room.
 	for loose: Node in get_children().filter(func(n: Node) -> bool: return n is CPUParticles3D or n is MultiMeshInstance3D):
 		loose.reparent(_halves[KITCHEN])

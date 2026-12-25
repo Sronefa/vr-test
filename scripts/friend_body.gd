@@ -31,6 +31,7 @@ var reach_point = null  # Vector3 while her right hand is reaching
 ## Between her thumb and two fingers: where you are, or null while that hand is free.
 var grasp = null
 var grasp_close := 0.0  # 0 fingers open, 1 on you
+var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
 var stare := 0.0  # pinprick pupils on a blank face
@@ -604,7 +605,7 @@ func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vec
 	if not busy:
 		return -fwd
 	var to: Vector3 = target if grasp == null else grasp / K
-	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y)
+	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y) * float(not grasp_above)
 	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).normalized()
 
 
@@ -622,8 +623,8 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
 	# like a flower: her hand below you on her right, her fingers behind you and only the tip
 	# of her thumb in front, so that you see her. In between her hand goes round your side.
-	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y)
-	var pitch := lerpf(-1.0, 1.05, high)
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above)
+	var pitch := -1.35 if grasp_above else lerpf(-1.0, 1.05, high)
 	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
 	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
 	if _holds < 0.05 or dt >= 1.0:
