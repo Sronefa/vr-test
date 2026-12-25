@@ -19,6 +19,8 @@ const NAMES := {
 	"Hand": ["hand", "wrist"],
 }
 const MAX_TEXTURE := 1024
+const CLOTH_THICK := 0.04  # how far a skirt stays off your legs, as part of the torso's length
+const TRAIL := 0.22  # pull on your clothes for every metre a second
 const HEAD_SIZE := 0.17  # radius of the head, as part of the torso's length
 ## Words in the names of bones that hang loose, for files without VRM information.
 ## A tie lies on her chest and moves with it. Swinging, it went through her.
@@ -58,6 +60,8 @@ var _mouth := Vector3.ZERO
 var _sway: SpringBoneSimulator3D
 var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
+var _inside := false  # you look out of this body, see `wear`
+var _ground: SpringBoneCollisionPlane3D
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
 var _look := AnimeLook.new()
 var _who: Character
@@ -921,15 +925,19 @@ func show_face(on: bool) -> void:
 func _add_sway() -> void:
 	var chains := []
 	for i in skeleton.get_bone_count():
-		if not _is_loose(i) or _is_loose(skeleton.get_bone_parent(i)):
+		if not _is_loose(i) or _is_loose(skeleton.get_bone_parent(i)) or _inside and _is_under(i, bones.head):
 			continue
 		_collect_chains(i, i, chains)
 	if chains.is_empty():
 		return
 	_sway = SpringBoneSimulator3D.new()
-	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
+	# Your own body is posed with every picture. Springs that ran with the physics were
+	# overwritten right after, so that nothing you wore ever moved.
+	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE if _inside \
+		else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
 	skeleton.add_child(_sway)
-	add_child(_center)
+	if _center.get_parent() == null:
+		add_child(_center)
 	_sway.setting_count = chains.size()
 	for c in chains.size():
 		_sway.set_root_bone(c, chains[c][0])
@@ -943,6 +951,61 @@ func _add_sway() -> void:
 		_set_swing(c, on_head)
 		_sway.set_radius(c, 0.0)
 	_add_bumpers.call_deferred()
+
+
+## This body is yours: its clothes keep off its legs and the floor, and hair that you never
+## see doesn't swing.
+func wear() -> void:
+	_inside = true
+	if _sway != null:
+		_sway.free()
+		_sway = null
+	_long.clear()
+	_add_sway()
+	if _sway == null:
+		return
+	for c in _sway.setting_count:
+		if _is_skirt(c):
+			_sway.set_radius(c, CLOTH_THICK * torso / _to_rig.basis.get_scale().y)
+			_sway.set_drag(c, 0.35)
+	for side: String in ["left", "right"]:
+		var hip: Vector3 = _rest[side + "UpperLeg"].origin
+		var knee: Vector3 = _rest[side + "LowerLeg"].origin
+		var ankle: Vector3 = _rest[side + "Foot"].origin
+		_bump(side + "UpperLeg", hip.lerp(knee, 0.12), knee, 0.15 * torso)
+		_bump(side + "LowerLeg", knee, ankle, 0.12 * torso)
+	_ground = SpringBoneCollisionPlane3D.new()
+	_sway.add_child(_ground)
+
+
+## `floor_y` is the height of the floor in the world. Clothes trail behind when you move.
+func blow(floor_y: float, going: Vector3) -> void:
+	if _ground == null:
+		return
+	_ground.global_transform = Transform3D(Basis.IDENTITY, Vector3(global_position.x, floor_y, global_position.z))
+	_sway.external_force = -going.limit_length(6.0) * TRAIL
+
+
+func _is_skirt(c: int) -> bool:
+	return "skirt" in skeleton.get_bone_name(_sway.get_root_bone(c)).to_lower()
+
+
+## A capsule on a bone that swinging parts can't enter, given as the model stands at rest.
+func _bump(bone_role: String, from: Vector3, to: Vector3, radius: float) -> void:
+	var bone: int = bones[bone_role]
+	var bumper := SpringBoneCollisionCapsule3D.new()
+	_sway.add_child(bumper)
+	bumper.bone = bone
+	var scale_ := _to_rig.basis.get_scale().y
+	bumper.radius = radius / scale_
+	bumper.height = (from.distance_to(to) + radius * 2.0) / scale_
+	var middle := _to_rig.affine_inverse() * ((from + to) / 2.0)
+	var y := (to - from).normalized()
+	var x := y.cross(Vector3.BACK).normalized()
+	var along := _to_rig.basis.orthonormalized().inverse() * Basis(x, y, x.cross(y))
+	var frame := skeleton.get_bone_global_rest(bone).affine_inverse() * Transform3D(along, middle)
+	bumper.position_offset = frame.origin
+	bumper.rotation_offset = frame.basis.get_rotation_quaternion()
 
 
 ## For someone who always stands on the same floor: ribbons end up lying on it.
@@ -972,22 +1035,15 @@ func _add_bumpers() -> void:
 				radius = minf(radius, p.distance_to(Geometry3D.get_closest_point_to_segment(p, from, to)) * 0.95)
 		if radius < 0.1 * torso:
 			continue
-		var bone: int = bones[part[0]]
-		var bumper := SpringBoneCollisionCapsule3D.new()
-		_sway.add_child(bumper)
-		bumper.bone = bone
-		var scale_ := _to_rig.basis.get_scale().y
-		bumper.radius = radius / scale_
-		bumper.height = (from.distance_to(to) + radius * 2.0) / scale_
-		var middle := _to_rig.affine_inverse() * ((from + to) / 2.0)
-		var upright := (_to_rig.basis.orthonormalized().inverse())
-		var frame := skeleton.get_bone_global_rest(bone).affine_inverse() * Transform3D(upright, middle)
-		bumper.position_offset = frame.origin
-		bumper.rotation_offset = frame.basis.get_rotation_quaternion()
+		_bump(part[0], from, to, radius)
 
 
 ## Long ribbons hang down a little. Hair and everything short keeps its shape.
 func _set_swing(c: int, on_head: bool) -> void:
+	if _inside and _is_skirt(c):
+		_sway.set_stiffness(c, 2.2)
+		_sway.set_gravity(c, 1.5)
+		return
 	_sway.set_stiffness(c, 1.5 if _long[c] else 5.0)
 	_sway.set_gravity(c, 2.0 if _long[c] else 0.4)
 

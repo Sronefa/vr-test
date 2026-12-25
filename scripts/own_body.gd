@@ -13,6 +13,12 @@ const SLACK := 0.985  # legs of someone standing at ease
 const STEP_AT := 0.16  # how far a foot may trail before it steps
 const TURN_AT := 0.6  # radians the head turns before the body follows
 const STEP_TIME := 0.26
+const STROLL := 0.3  # m/s from which your legs swing in a rhythm
+const STRIDE := {0.0: 0.7, 2.2: 1.5, 5.5: 2.7}  # metres from one landing of a foot to its next, by speed
+const PLANTED := Vector2(0.6, 0.36)  # how much of that a foot is on the floor, walking and running
+const HEEL_UP := Vector2(0.85, 1.0)  # radians just before the toes push off, walking and running
+const TOES_UP := Vector2(0.38, 0.12)  # and as the heel lands
+const KICK := Vector2(0.11, 0.3)  # metres the ankle comes up behind you
 const LIMBS := [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]
 const BARS_AT := 0.13  # from the wrist up the arm, for someone 1.6 m tall
 const SIDES := ["left", "right"]
@@ -34,6 +40,10 @@ var _air := 0.0  # where you are in a breath, in radians
 var _chest := 0.0  # radians your ribs are lifted
 var _leaning := Vector3.ZERO  # how far looking down pushes the trunk back
 var _crawl := 0.0
+var _gait := 0.0  # where you are between two landings of your left foot, 0 to 1
+var _pace := 0.0  # 0 standing, 1 walking
+var _rush := 0.0  # 0 walking, 1 running
+var _hips := Vector3.ZERO  # how walking moves your pelvis: roll, turn and drop
 var _low_time := 0.0
 var _crushed: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _shapes := {}  # limb index: [[mesh, shape index]]
@@ -47,6 +57,9 @@ var _bell: Node3D
 var _collar: Node3D
 var _frills: Node3D
 var _started := false
+var _shoes: Array[Array] = [[], []]  # meshes that are a shoe, left and right
+var _bare: Array[Array] = [[], []]  # what is under it, if the model keeps that apart
+var _loose: Array[Node3D] = []  # the same shoes off your feet
 var _was_prone := false
 var _hang_lean := 0.12
 var _kick := 0.0  # 1 with your legs stretched out in front of you
@@ -62,6 +75,8 @@ class Foot:
 	var yaw_from := 0.0
 	var yaw_to := 0.0
 	var time := 1.0  # 0 to 1 through a step
+	var pitch := 0.0  # radians: the heel comes up below zero, the toes above
+	var lift := 0.0
 	var drag := false
 
 
@@ -106,7 +121,9 @@ func _learn() -> void:
 	_fold_head()
 	_find_shapes()
 	_find_clothes()
+	_find_shoes()
 	_fit()
+	rig.wear()
 	for k in 2:
 		_over[k] = _sleeve(k)
 
@@ -288,13 +305,18 @@ func follow(player: Player, dt: float) -> void:
 	var floor_y := under if under != INF else player.global_position.y
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
+	var sits := player.rest.on
+	_stride(player, grounded and not player.prone and not sits, dt)
+	head.y -= _hips.z
 	# Picked up from the floor, your legs swing down under you.
 	_hang_lean = move_toward(_hang_lean, lerpf(0.12, 1.5, player.dive) - 0.75 * player.legs_up, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
-	if grounded and not player.prone and not player.is_pinned:
+	if grounded and not player.prone and not player.is_pinned and not sits:
 		_measure(eye.origin.y - floor_y, dt)
 	if player.trampled:
 		_lie_back(head, head_turn, floor_y)
+	elif sits:
+		_sit(player, head, head_turn, floor_y)
 	elif player.prone:
 		_lie(player, head, head_turn, floor_y)
 	else:
@@ -303,16 +325,20 @@ func follow(player: Player, dt: float) -> void:
 		_arm(player, k, dt)
 	if player.trampled:
 		_stretch_legs(player, floor_y)
+	elif sits:
+		_fold_legs(player)
 	elif player.prone:
 		_trail_legs(player, floor_y, dt)
 	elif grounded:
 		_walk_legs(player, floor_y, dt)
 	else:
 		_dangle_legs(player, dt)
+	_show_shoes(player.rest)
 	rig.hide_head()
 	rig._follow()
 	rig._center.position = rig.joint("hips")
 	rig._center.rotation.y = lerp_angle(rig._center.rotation.y, atan2(-heading.x, -heading.z), minf(1.0, dt * 12.0))
+	rig.blow(floor_y, player.velocity * Vector3(1, 0, 1))
 	if not _started:
 		rig.settle(atan2(-heading.x, -heading.z))
 	_parts = []
@@ -341,6 +367,9 @@ func _turn_body(player: Player, dt: float) -> void:
 	if player.prone:
 		heading = -player.prone_dir if player.trampled else player.prone_dir
 		return
+	if player.rest.on:
+		heading = player.rest.way
+		return
 	var want := player.facing()
 	var off := heading.signed_angle_to(want, Vector3.UP)
 	var going := Vector2(player.velocity.x, player.velocity.z).length()
@@ -363,6 +392,20 @@ func _stand(player: Player, head: Vector3, head_turn: Basis, floor_y: float, gro
 	var lean := acos(clampf((y - hip_y) / rig.torso, 0.2, 1.0))
 	if not grounded:
 		lean = _hang_lean
+	lean += 0.1 * _rush * _pace
+	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
+	_bend_back(head, head_turn, lean, twist)
+
+
+## From your hip joints to your eyes with a straight back.
+func sitting_height() -> float:
+	return rig.torso + _eye.y
+
+
+## On the floor, bending from the hips when you lean toward your feet.
+func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> void:
+	var hip_y := floor_y + Rest.SEAT * tall / 1.6
+	var lean := acos(clampf((head.y - hip_y) / rig.torso, 0.25, 1.0))
 	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
 	_bend_back(head, head_turn, lean, twist)
 
@@ -370,12 +413,13 @@ func _stand(player: Player, head: Vector3, head_turn: Basis, floor_y: float, gro
 ## Leans the trunk forward, rounded like a real back, and hangs it under the head.
 func _bend_back(head: Vector3, head_turn: Basis, lean: float, twist: float) -> void:
 	var side := heading.cross(Vector3.UP).normalized()
-	rig._turn("hips", _trunk(side, lean * 0.7, 0.0))
+	rig._turn("hips", Basis(Vector3.UP, _hips.y) * Basis(heading, _hips.x) * _trunk(side, lean * 0.7, 0.0))
 	var n := _spine.size()
 	for i in n:
 		var share := float(i + 1) / n
-		# The belly gives while the ribs come up.
-		rig._turn(_spine[i], _trunk(side, lean * lerpf(0.75, 1.3, share) + _chest * (1.0 - 2.6 * share), twist * share))
+		# Your chest turns against your hips. The belly gives while the ribs come up.
+		var swing := Basis(Vector3.UP, _hips.y * (1.0 - 1.6 * share)) * Basis(heading, _hips.x * (1.0 - 1.3 * share))
+		rig._turn(_spine[i], swing * _trunk(side, lean * lerpf(0.75, 1.3, share) + _chest * (1.0 - 2.6 * share), twist * share))
 	if n > 1:
 		# The neck bridges chest and head.
 		var chest := _trunk(side, lean * 1.2, twist)
@@ -574,6 +618,36 @@ func _hip(k: int) -> Vector3:
 	return rig.joint(SIDES[k] + "UpperLeg")
 
 
+## Keeps the rhythm of your steps and moves your pelvis with it.
+func _stride(player: Player, on_feet: bool, dt: float) -> void:
+	var speed := Vector2(player.velocity.x, player.velocity.z).length() if on_feet else 0.0
+	var walking := speed > STROLL
+	if walking and _pace <= 0.0:
+		_gait = _planted()  # the left foot goes first
+	_pace = move_toward(_pace, smoothstep(0.0, Player.WALK, speed), dt * 5.0)
+	_rush = move_toward(_rush, smoothstep(Player.WALK * 1.2, Player.SPRINT, speed), dt * 4.0)
+	if walking:
+		_gait = fposmod(_gait + speed / _stride_length(speed) * dt, 1.0)
+	var a := _gait * TAU
+	# Walking, you are lowest with both feet down. Running, you sink into every landing.
+	var dip := lerpf(cos(a * 2.0), cos(a * 2.0 - _planted() * TAU), _rush)
+	var want := Vector3(0.05 * sin(a), -0.11 * cos(a), 0.035 + 0.014 * dip + 0.02 * _rush) * _pace
+	_hips = _hips.lerp(want, minf(1.0, dt * 20.0)) if _started else want
+
+
+func _planted() -> float:
+	return lerpf(PLANTED.x, PLANTED.y, _rush)
+
+
+func _stride_length(speed: float) -> float:
+	var last := 0.0
+	for at: float in STRIDE:
+		if speed <= at:
+			return lerpf(STRIDE[last], STRIDE[at], inverse_lerp(last, at, speed) if at > last else 1.0) * tall / 1.6
+		last = at
+	return STRIDE[last] * tall / 1.6
+
+
 func _walk_legs(player: Player, floor_y: float, dt: float) -> void:
 	var yaw := atan2(-heading.x, -heading.z)
 	var side := heading.cross(Vector3.UP)
@@ -583,56 +657,117 @@ func _walk_legs(player: Player, floor_y: float, dt: float) -> void:
 	# Leaning forward puts the hips behind the feet, not the feet under the hips.
 	middle += -_leaning + heading * clampf((rig._hip_height() - (middle.y - floor_y)) * 0.35, 0.0, 0.3)
 	var length: float = rig.leg[0] + rig.leg[1]
-	var time := STEP_TIME / clampf(speed / 1.6, 1.0, 2.2)
 	var width: float = absf(rig._rest.rightUpperLeg.origin.x - rig._rest.leftUpperLeg.origin.x) * 0.55 + 0.02
 	for k in 2:
 		var foot := _feet[k]
-		var other := _feet[1 - k]
-		var hurt := player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.is_crushed(BodyHealth.Part.L_LEG + k)
-		var home := middle + side * width * (1.0 if k == 1 else -1.0)
+		var part: int = BodyHealth.Part.L_LEG + k
+		var hurt := player.health.fractured[part] or player.health.is_crushed(part)
+		var out := side * (1.0 if k == 1 else -1.0)
+		# Feet come closer together the faster you go.
+		var home := middle + out * width * (1.0 - 0.45 * _pace)
 		home.y = floor_y
-		if not _started or foot.drag or foot.at.distance_to(home) > length:
+		if not _started or foot.drag or foot.at.distance_to(home) > length * 1.3:
 			foot.at = home
 			foot.yaw = yaw
 			foot.time = 1.0
+			foot.pitch = 0.0
+			foot.lift = 0.0
 			foot.drag = false
-		if foot.time >= 1.0:
-			var gap := Vector2(foot.at.x - home.x, foot.at.z - home.z).length()
-			var turned := absf(angle_difference(foot.yaw, yaw))
-			var late := gap > length * 0.55
-			if (gap > maxf(STEP_AT * 0.6, speed * time * 0.3) or turned > 0.7 or speed < 0.05 and gap > STEP_AT * 0.5) and (other.time >= 0.75 or late):
-				foot.from = foot.at
-				foot.yaw_from = foot.yaw
-				foot.time = 0.0
-		if foot.time < 1.0:
-			foot.time = minf(1.0, foot.time + dt / time)
-			foot.yaw_to = yaw + (0.12 if k == 0 else -0.12)
-			# Land ahead of the hips, by about as much as the body moves until the next step.
-			foot.to = home + going.limit_length(3.2) * time * 0.5
-			var ground := _floor_under(foot.to, 0.3)
-			foot.to.y = ground if ground != INF else floor_y
-			var t := smoothstep(0.0, 1.0, foot.time)
-			foot.at = foot.from.lerp(foot.to, t)
-			foot.at.y += sin(foot.time * PI) * (0.03 if hurt else 0.07 + 0.03 * minf(speed, 5.0) / 2.0)
-			foot.yaw = lerp_angle(foot.yaw_from, foot.yaw_to, t)
-		var pitch := 0.0
-		if foot.time < 1.0 and not hurt:
-			# Heel up behind, toes up in front.
-			pitch = sin(foot.time * TAU) * -0.5 * minf(1.0, 0.3 + speed / 3.0)
-		var turn := Basis(Vector3.UP, foot.yaw) * Basis(Vector3.RIGHT, pitch)
+		var roll := Vector2.ZERO  # pitch and lift
+		if speed > STROLL:
+			roll = _swing_foot(k, home, going, yaw, floor_y)
+		else:
+			roll = _shuffle_foot(k, home, going, yaw, floor_y, length, dt)
+		if hurt:
+			roll = Vector2(roll.x * 0.2, minf(roll.y, 0.03))
+		foot.pitch = lerpf(foot.pitch, roll.x, minf(1.0, dt * 28.0))
+		foot.lift = lerpf(foot.lift, roll.y, minf(1.0, dt * 28.0))
+		var turn := Basis(Vector3.UP, foot.yaw)
+		var ankle := foot.at + _roll_foot(k, turn, foot.pitch) + Vector3(0, foot.lift, 0)
+		turn = turn * Basis(Vector3.RIGHT, foot.pitch)
 		# When the leg can't reach, the heel comes off the floor.
-		var ankle := foot.at + Vector3(0, rig.ankle_height + absf(minf(pitch, 0.0)) * 0.12, 0)
 		var hip := _hip(k)
 		var far := hip.distance_to(ankle) - length * STRETCH * 0.998
 		if far > 0.0:
 			ankle = ankle.move_toward(hip, far)
 			turn = turn * Basis(Vector3.RIGHT, -minf(far * 4.0, 0.7))
-		var knees := Vector3.FORWARD.rotated(Vector3.UP, foot.yaw) + side * (0.15 if k == 1 else -0.15) * (1.0 + 2.0 * clampf(1.0 - hip.distance_to(ankle) / length, 0.0, 1.0))
-		if player.health.fractured[BodyHealth.Part.L_LEG + k] or player.health.crooked[BodyHealth.Part.L_LEG + k]:
+		var knees := Vector3.FORWARD.rotated(Vector3.UP, foot.yaw) + out * 0.15 * (1.0 + 2.0 * (1.0 - _pace) * clampf(1.0 - hip.distance_to(ankle) / length, 0.0, 1.0))
+		if player.health.fractured[part] or player.health.crooked[part]:
 			# The shin gave way: the knee falls in and the foot points out.
-			knees -= side * (0.7 if k == 1 else -0.7)
+			knees -= out * 0.7
 			turn = Basis(Vector3.UP, -0.4 if k == 1 else 0.4) * turn
 		_leg(k, ankle, turn, knees)
+		if rig.bones.has(SIDES[k] + "Toes"):
+			# The toes stay on the floor while the heel leaves it.
+			var flat := Basis(Vector3.RIGHT, clampf(-foot.pitch, 0.0, 0.6) * (1.0 if foot.time >= 1.0 else 0.4))
+			rig._turn(SIDES[k] + "Toes", turn * flat)
+
+
+## From the point under the ankle to the ankle: the foot rolls over its heel and off its ball.
+func _roll_foot(k: int, turn: Basis, pitch: float) -> Vector3:
+	var up := Vector3(0, rig.ankle_height, 0)
+	var on := Vector3(0, -rig.ankle_height, 0.03 * tall)
+	if pitch < 0.0:
+		on = rig._rest[SIDES[k] + "Toes"].origin - rig._rest[SIDES[k] + "Foot"].origin if rig.bones.has(SIDES[k] + "Toes") \
+			else Vector3(0, -rig.ankle_height, -0.08 * tall)
+		on.x = 0.0
+	return up + turn * (on - Basis(Vector3.RIGHT, pitch) * on)
+
+
+## One foot while you walk or run. On the floor it stays where it landed. In the air it bends
+## up behind you and reaches for the place you will be over halfway through its next stand.
+func _swing_foot(k: int, home: Vector3, going: Vector3, yaw: float, floor_y: float) -> Vector2:
+	var foot := _feet[k]
+	var p := fposmod(_gait + 0.5 * k, 1.0)
+	var planted := _planted()
+	var ahead := clampf(going.normalized().dot(heading), -0.4, 1.0) * _pace  # backwards you hardly roll
+	var heel_up := lerpf(HEEL_UP.x, HEEL_UP.y, _rush)
+	var toes_up := lerpf(TOES_UP.x, TOES_UP.y, _rush)
+	if p < planted:
+		foot.time = 1.0
+		var u := p / planted
+		return Vector2((toes_up * (1.0 - smoothstep(0.0, 0.22, u)) - heel_up * smoothstep(0.5, 1.0, u)) * ahead, 0.0)
+	var t := (p - planted) / (1.0 - planted)
+	if foot.time >= 1.0:
+		foot.from = foot.at
+		foot.yaw_from = foot.yaw
+	foot.time = minf(t, 0.99)
+	foot.yaw_to = yaw + (0.08 if k == 0 else -0.08)
+	var stride := _stride_length(going.length())
+	foot.to = home + going.normalized() * stride * (1.0 - p + planted * 0.46)
+	var ground := _floor_under(foot.to, 0.3)
+	foot.to.y = ground if ground != INF else floor_y
+	var by := smoothstep(0.0, 1.0, t)
+	foot.at = foot.from.lerp(foot.to, by)
+	foot.yaw = lerp_angle(foot.yaw_from, foot.yaw_to, by)
+	# Highest early on, then a low glide until the heel lands.
+	var up := sin(PI * pow(t, 0.65)) * lerpf(KICK.x, KICK.y, _rush) * maxf(_pace, 0.5) * (1.0 if ahead > 0.0 else 0.6)
+	var pitch := lerpf(-heel_up, toes_up, smoothstep(0.1, 0.85, t))
+	return Vector2(pitch * ahead, up)
+
+
+## Standing, a foot only moves once you have shifted or turned far enough.
+func _shuffle_foot(k: int, home: Vector3, going: Vector3, yaw: float, floor_y: float, length: float, dt: float) -> Vector2:
+	var foot := _feet[k]
+	var other := _feet[1 - k]
+	var gap := Vector2(foot.at.x - home.x, foot.at.z - home.z).length()
+	if foot.time >= 1.0:
+		var turned := absf(angle_difference(foot.yaw, yaw))
+		if (gap > STEP_AT * 0.5 or turned > 0.7) and (other.time >= 0.75 or gap > length * 0.55):
+			foot.from = foot.at
+			foot.yaw_from = foot.yaw
+			foot.time = 0.0
+	if foot.time >= 1.0:
+		return Vector2.ZERO
+	foot.time = minf(1.0, foot.time + dt / STEP_TIME)
+	foot.yaw_to = yaw + (0.12 if k == 0 else -0.12)
+	foot.to = home + going * STEP_TIME * 0.5
+	var ground := _floor_under(foot.to, 0.3)
+	foot.to.y = ground if ground != INF else floor_y
+	var t := smoothstep(0.0, 1.0, foot.time)
+	foot.at = foot.from.lerp(foot.to, t)
+	foot.yaw = lerp_angle(foot.yaw_from, foot.yaw_to, t)
+	return Vector2(sin(foot.time * TAU) * -0.35, sin(foot.time * PI) * 0.06)
 
 
 func _dangle_legs(player: Player, dt: float) -> void:
@@ -695,6 +830,26 @@ func _trail_legs(player: Player, floor_y: float, dt: float) -> void:
 		_leg(k, foot.at, Basis.looking_at(heading) * Basis(Vector3.RIGHT, -PI / 2.0 - 1.0), pole)
 
 
+## Sitting: soles together and knees out, or a leg stretched along the floor, toes up.
+func _fold_legs(player: Player) -> void:
+	var rest := player.rest
+	for k in 2:
+		var foot := _feet[k]
+		var out := rest.side(k)
+		var straight := rest.stretch(k)
+		foot.at = player.global_position + rest.ankles[k]
+		foot.time = 1.0
+		foot.drag = true
+		foot.yaw = atan2(-heading.x, -heading.z)
+		var folded := Basis.looking_at(heading, out)
+		var along := (rest.hip(k) - rest.ankles[k]).normalized()
+		var upright := Basis.looking_at(Vector3.UP, along)
+		var toes := Basis(folded.get_rotation_quaternion().slerp(upright.get_rotation_quaternion(), straight))
+		if rest.bare[k]:
+			toes = toes * Basis(Vector3.RIGHT, _tiptoe(k))
+		_leg(k, foot.at, toes, out * (1.0 - 0.7 * straight) + Vector3.UP * (0.25 + straight))
+
+
 ## Straight out in front of you, toes up.
 func _stretch_legs(player: Player, floor_y: float) -> void:
 	var length: float = rig.leg[0] + rig.leg[1]
@@ -724,6 +879,76 @@ func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
 	rig._reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankle, [rig.leg[0] * stretch, rig.leg[1] * stretch],
 		knees, Vector3.FORWARD)
 	rig._turn(side + "Foot", toes)
+	if rig.bones.has(side + "Toes"):
+		rig._turn(side + "Toes", toes)
+
+
+# --- Shoes ----------------------------------------------------------------
+
+## Models that can take their shoes off keep each in a mesh of its own.
+func _find_shoes() -> void:
+	for k in 2:
+		for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+			var named := String(m.name).to_lower()
+			if named.begins_with("shoe" + SIDES[k]):
+				_shoes[k].append(m)
+			elif named.begins_with("bare" + SIDES[k]):
+				_bare[k].append(m)
+				m.visible = false
+
+
+func has_shoes() -> bool:
+	return not _shoes[0].is_empty() and not _shoes[1].is_empty()
+
+
+## How far a foot tips up from lying flat, in shoes with a heel. Between ankle and ball, a
+## flat foot slopes down by about a third of a radian.
+func _tiptoe(k: int) -> float:
+	if not rig.bones.has(SIDES[k] + "Toes"):
+		return 0.0
+	var ball: Vector3 = rig._rest[SIDES[k] + "Toes"].origin - rig._rest[SIDES[k] + "Foot"].origin
+	return maxf(0.0, atan2(-ball.y, -ball.z) - 0.333)
+
+
+func _show_shoes(rest: Rest) -> void:
+	if not has_shoes() or not rest.on and _loose.is_empty():
+		return
+	for k in 2:
+		var off := rest.on and rest.bare[k]
+		for m: MeshInstance3D in _shoes[k]:
+			m.visible = not off
+		for m: MeshInstance3D in _bare[k]:
+			m.visible = off
+		if off and _loose.is_empty():
+			for i in 2:
+				_loose.append(_empty_shoe(i))
+		if not _loose.is_empty():
+			_loose[k].visible = off
+			if off:
+				_loose[k].global_transform = rest.shoe_at(k)
+
+
+## A stiff copy of a shoe as it stands on the floor, with the middle of its sole at zero.
+func _empty_shoe(k: int) -> Node3D:
+	var out := Node3D.new()
+	var foot: Vector3 = rig._rest[SIDES[k] + "Foot"].origin
+	var model := Transform3D(rig._to_rig.basis, rig._to_rig.origin - Vector3(foot.x, 0, foot.z - 0.03 * tall))
+	for m: MeshInstance3D in _shoes[k]:
+		var copy := MeshInstance3D.new()
+		# Only its skin and shapes are left out, which nothing moves any more.
+		var plain := ArrayMesh.new()
+		for i in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(i)
+			a[Mesh.ARRAY_BONES] = null
+			a[Mesh.ARRAY_WEIGHTS] = null
+			plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0)
+			plain.surface_set_material(i, m.get_active_material(i))
+		copy.mesh = plain
+		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		copy.transform = model
+		out.add_child(copy)
+	add_child(out)
+	return out
 
 
 # --- Wounds and filth -----------------------------------------------------

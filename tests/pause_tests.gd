@@ -102,6 +102,7 @@ func _run() -> void:
 	await _check_tilted()
 	await _check_flight()
 	await _check_holds()
+	await _check_poses()
 	await _check_height()
 	await _check_leaving()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SETTINGS))
@@ -182,7 +183,7 @@ func _check_flight() -> void:
 	var eye := pl.head()
 	var hp := pl.health.hp.duplicate()
 	await press(0, "menu_button")
-	await pull(1, 1)
+	await pull(1, 2)
 	check(menu.page == Pause.Page.FLYING, "FREE CAMERA starts the flight")
 	hands[0].set_input("primary", Vector2(0, 1))
 	await step(72)
@@ -259,6 +260,32 @@ func _check_holds() -> void:
 	check(pl.hands[0].climbing == null, "and letting go lets go")
 
 
+func _check_poses() -> void:
+	at = [Vector3(-0.25, 1.1, -0.35), Vector3(0.25, 1.1, -0.35)]
+	await fresh(Vector3(-10, 0.05, 20))
+	await press(0, "ax_button")
+	check(menu.page == Pause.Page.POSES and paused, "X opens the poses")
+	await shot("poses")
+	await press(1, "by_button")
+	check(not menu.is_open() and not pl.prone, "B closes them again, and nothing else")
+	await press(0, "menu_button")
+	await pull(1, 1)
+	check(menu.page == Pause.Page.POSES, "they are in the pause menu too")
+	await pull(1, 0)
+	await step(60)
+	check(not paused and pl.rest.on, "SIT DOWN sits you down")
+	var eye := pl.head()
+	await press(0, "menu_button")
+	check(menu.camera.global_position.distance_to(eye) < 0.03, "a pause while sitting keeps the view low")
+	await press(0, "menu_button")
+	await step(20)
+	check(pl.rest.on and pl.head().distance_to(eye) < 0.03, "and you still sit afterwards")
+	await press(0, "ax_button")
+	await pull(1, 0)
+	await step(60)
+	check(not pl.rest.on and absf(pl.head().y - pl.global_position.y - Player.EYES) < 0.05, "GET UP gets you up")
+
+
 func _check_height() -> void:
 	# Lying on a bed in the real world.
 	head = Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0))
@@ -290,7 +317,7 @@ func _check_height() -> void:
 	await step(60)
 	check(absf(pl.head().y - pl.global_position.y - Player.EYES) < 0.03, "and up again")
 	await press(0, "menu_button")
-	await pull(1, 2)
+	await pull(1, 3)
 	await pull(1, 0)
 	check(menu.page == Pause.Page.HEIGHT, "the height is in the pause menu too")
 	var lift := pl.lift
@@ -362,9 +389,9 @@ func _check_leaving() -> void:
 				await step(72 * 12)
 		await press(0, "menu_button")
 		check(menu.is_open(), "a pause while %s" % way)
-		await pull(1, 3)
+		await pull(1, 4)
 		check(menu.is_open(), "MAIN MENU asks first")
-		await pull(1, 3)
+		await pull(1, 4)
 		await step(10)
 		check(game.phase == game.Phase.MENU and not paused and game._menu.visible and game.captivity == null
 			and not pl.limp and not pl.is_pinned and pl.global_position.distance_to(Kitchen.HOME) < 0.3, "then leaves")
