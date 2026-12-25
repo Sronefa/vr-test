@@ -20,7 +20,14 @@ for i in $(seq 400); do
 		gone=0
 		start
 	fi
-	[ $gone -gt 5 ] && echo "The app is gone." && break
+	if [ $gone -gt 5 ]; then
+		echo "The app is gone."
+		adb shell dumpsys activity exit-info $app | head -40
+		adb logcat -d -b crash | tail -80
+		pid=$(grep "BROWSER" /tmp/log.txt | tail -1 | awk '{print $3}')
+		grep -nE "lowmemorykiller|lmkd|libc    :|DEBUG   :|tombstone|Process $pid| $pid " /tmp/log.txt | grep -v "PICTURE" | tail -60 | cut -c1-300
+		break
+	fi
 done
 grep "BROWSER" /tmp/log.txt
 grep -oE "PICTURE .*" /tmp/log.txt
