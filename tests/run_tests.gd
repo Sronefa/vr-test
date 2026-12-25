@@ -1949,7 +1949,7 @@ func _bathroom() -> void:
 
 
 func _food_count() -> int:
-	return game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and not i.is_queued_for_deletion() and i.is_food()).size()
+	return game._items.filter(func(i: Variant) -> bool: return is_instance_valid(i) and not i.is_queued_for_deletion() and i.is_food() and i.kind != "tiny").size()
 
 
 ## Holding on to her, sticking to her, her sneezes, laundry day and her phone.

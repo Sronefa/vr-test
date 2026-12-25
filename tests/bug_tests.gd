@@ -64,7 +64,9 @@ func _run() -> void:
 		t.set_pose("grip", Transform3D(Basis.IDENTITY, Vector3(-0.25 + 0.5 * i, 1.1, -0.35)), Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	await build(3.0)
 	pl.camera.position.y = 1.6
+	_check_floor()
 	await _check_saving()
+	await _check_scraps()
 	await _check_passing_out()
 	await _check_dying_in_her_hand()
 	await _check_her_ways()
@@ -75,6 +77,7 @@ func _run() -> void:
 	for size: float in [6.0, 8.5]:
 		await build(size)
 		await _check_doors()
+	await _check_bars()
 	for file: String in [game.SAVE, game.SETTINGS]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
@@ -181,6 +184,42 @@ func _check_her_ways() -> void:
 
 
 ## Picked up from under or behind something, you don't pass through it.
+## Every doorway has floor from one room to the next, across its whole width.
+func _check_floor() -> void:
+	var space := pl.get_world_3d().direct_space_state
+	for way: Array in [["kitchen and hallway", Vector3(24.5, 0, 31), Vector3.BACK], ["kitchen and bedroom", Vector3(-20.5, 0, 31), Vector3.BACK],
+			["hallway and living room", Vector3(40, 0, 62.5), Vector3.RIGHT], ["kitchen and bathroom", Vector3(41, 0, 21.5), Vector3.RIGHT],
+			["hallway and doorstep", Vector3(27.5, 0, 93), Vector3.BACK]]:
+		var along: Vector3 = way[2]
+		var holes := 0
+		for step in range(-24, 25):
+			for side: float in [-5.0, -2.5, 0.0, 2.5, 5.0]:
+				var p: Vector3 = way[1] + along * step * 0.125 + along.cross(Vector3.UP) * side
+				var ray := PhysicsRayQueryParameters3D.create((p + Vector3.UP * 0.15) * Kitchen.K, (p - Vector3.UP * 0.1) * Kitchen.K, Layers.WORLD)
+				ray.hit_from_inside = true
+				holes += int(space.intersect_ray(ray).is_empty())
+		check(holes == 0, "there is floor between %s (%d holes)" % [way[0], holes])
+
+
+## The bars lie on the back of your sleeve and face away from it.
+func _check_bars() -> void:
+	Rig.use_packed = true
+	await build(3.0)
+	await fresh(Vector3(-28, 0.05, 0))
+	pl.camera.position.y = 1.6
+	await wait(1.0)
+	check(pl.own != null, "you have a body")
+	if pl.own == null:
+		return
+	var wrist: Vector3 = pl.own.rig.joint("leftHand")
+	var up_arm: Vector3 = (pl.own.rig.joint("leftLowerArm") - wrist).normalized()
+	for bar in pl._bars:
+		var off := bar.global_position - wrist
+		off -= up_arm * off.dot(up_arm)
+		var out := bar.global_basis.z.normalized()
+		check(absf(out.dot(up_arm)) < 0.1 and off.dot(out) > 0.03, "a bar on your wrist is outside the sleeve (%.0f mm from the bone)" % (off.dot(out) * 1000.0))
+
+
 ## Hiding while she knows exactly where you are: she kneels once and stays down, and if her
 ## arm is too short she tries again from nearer by.
 func _check_kneeling() -> void:
@@ -284,3 +323,58 @@ func _check_doors() -> void:
 		var middle := (door.hinge * Vector3(1, 0, 1) - Vector3(0, 0, door.wide / 2.0).rotated(Vector3.UP, door.turn)) * Kitchen.K
 		var from := Transform3D(Basis.IDENTITY, middle - through * 2.0 * Kitchen.K + Vector3(0, 0.03, 0))
 		check(not pl.test_move(from, through * 4.0 * Kitchen.K), "%.1f cm: you can crawl under the door of the %s" % [Kitchen.size_cm, d[0]])
+
+
+## The sculpted food: every one different, the tiny crumbs edible, and never too many.
+func _check_scraps() -> void:
+	await fresh(Kitchen.HOME, Friend.Mode.CLUELESS)
+	var spot := Vector3(-14, 0, 7) * Kitchen.K
+	pl.put(spot, 0.0)
+	var seen := {}
+	for i in 40:
+		var one := Item.create("crumb")
+		seen[one._size.snapped(Vector3.ONE * 0.001)] = true
+		one.free()
+	check(seen.size() > 35, "hardly two crumbs are the same (%d of 40)" % seen.size())
+	var a := Item.create("stale", 1234)
+	var b := Item.create("stale", 1234)
+	check(a._size == b._size, "a scrap can be made again as it was")
+	a.free()
+	b.free()
+	var lying: Array = get_nodes_in_group("tiny").filter(func(t: Item) -> bool: return not t.is_queued_for_deletion())
+	check(lying.size() >= 8 and lying.size() <= game.TINY_MOST, "tiny crumbs lie around the food (%d)" % lying.size())
+	await wait(2.0)
+	check(lying.all(func(t: Item) -> bool: return t.global_position.y > -0.05), "and none fell through the floor")
+	var sunk := 0
+	for kind: String in Item.LOOKS:
+		for n in 4:
+			var item: Item = game._add_item(kind, spot + Vector3(n * 1.6 - 2.4, 0.6, 2.5))
+			await wait(1.0)
+			var low := item.global_position.y - item._size.y / 2.0
+			if absf(low) > 0.05 and item.global_basis.y.y > 0.99:
+				sunk += 1
+			item.queue_free()
+	check(sunk == 0, "every kind of scrap lies on the floor (%d do not)" % sunk)
+	for t: Item in get_nodes_in_group("tiny"):
+		t.queue_free()
+	await wait(0.1)
+	var tiny: Item = game._add_item("tiny", pl.head())
+	var hand: Hand = pl.hands[0]
+	tiny.grab(hand)
+	hand.item = tiny
+	hand.forced_grip = true
+	pl.needs.level.food = 40.0
+	for n in 72:
+		hand.global_position = pl.head() - Vector3(0, 0.08, 0)
+		await physics_frame
+	hand.forced_grip = false
+	check(not is_instance_valid(tiny) and absf(pl.needs.level.food - 43.0) < 0.5, "a tiny crumb feeds you very little (%.1f)" % pl.needs.level.food)
+	for n in 40:
+		friend_drops(spot + Vector3(0, 0.5, 0))
+	await wait(0.1)
+	lying = get_nodes_in_group("tiny").filter(func(t: Item) -> bool: return not t.is_queued_for_deletion())
+	check(lying.size() == game.TINY_MOST, "after many meals the oldest tiny ones are gone (%d left)" % lying.size())
+
+
+func friend_drops(at: Vector3) -> void:
+	fr.dropped_crumb.emit(at)

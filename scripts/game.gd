@@ -4,6 +4,14 @@ extends Node3D
 enum Phase { MENU, PLAYING, KEPT, ENDING, CARD }
 
 static var SETTINGS := "user://settings.cfg"  # tests keep their own
+const TINY_MOST := 48  # tiny crumbs lying around in the whole house
+const TINY_FROM := {  # which of the tiny ones come off what
+	"crumb": [0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 16, 19, 20, 21, 22],
+	"stale": [1, 2, 4, 23, 23, 23],
+	"cheese": [17, 18, 17, 18, 4],
+	"chocolate": [12, 13],
+	"biscuit": [8, 9, 10, 11, 12, 13],
+}
 const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
 const RECORD := "user://record.cfg"
 static var made_up_headset := false  # tests move controllers of their own
@@ -136,7 +144,9 @@ func _ready() -> void:
 	friend.dropped_crumb.connect(func(pos: Vector3) -> void:
 		var crumb := _add_item("biscuit" if randf() < 0.1 else "crumb", pos)
 		if Kitchen.room_of(pos) == Kitchen.KITCHEN:
-			friend.crumbs.append(crumb))  # she only ever wipes the kitchen floor
+			friend.crumbs.append(crumb)  # she only ever wipes the kitchen floor
+		_scatter(crumb, 2))
+	Scraps.versions("tiny")  # loads them now, not in the middle of a game
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
 		best = record.get_value("best", _record_key(), 0)
@@ -401,12 +411,27 @@ func _clear_items() -> void:
 	_items.clear()
 
 
-func _add_item(kind: String, pos: Vector3) -> Item:
-	var item := Item.create(kind)
+func _add_item(kind: String, pos: Vector3, look := -1) -> Item:
+	var item := Item.create(kind, look)
 	item.position = pos
 	add_child(item)
 	_items.append(item)
 	return item
+
+
+## Tiny crumbs jump off a scrap in all directions. Past TINY_MOST the oldest ones go.
+func _scatter(from: Item, count: int) -> void:
+	if not TINY_FROM.has(from.kind):
+		return
+	for i in count:
+		var version: int = TINY_FROM[from.kind].pick_random()
+		var tiny := _add_item("tiny", from.position, version + Item.TINY * (randi() % 40000))
+		tiny.rotation.y = randf() * TAU
+		tiny.linear_velocity = Vector3(randf_range(0.8, 3.2), randf_range(0.0, 1.5), 0).rotated(Vector3.UP, randf() * TAU)
+	var loose := _items.filter(func(i: Variant) -> bool:
+		return is_instance_valid(i) and not i.is_queued_for_deletion() and i.kind == "tiny" and not _stays(i))
+	for i in loose.size() - TINY_MOST:
+		loose[i].queue_free()
 
 
 ## Each day brings new crumbs and drips. Whatever you stored at home stays.
@@ -435,6 +460,9 @@ func _lay_out_food() -> void:
 		_add_item("water", p)
 	for f: Array in Bedroom.food() + Hall.food() + Living.food():
 		_add_item(f[0], f[1])
+	for i: Item in _items.duplicate():
+		if not i.is_queued_for_deletion() and i.holder == null and i.position.y < 0.7 and not Kitchen.in_hole(i.position, 0.0):
+			_scatter(i, randi_range(2, 5))
 	kitchen.bedroom.settle()
 	kitchen.hall.settle()
 	kitchen.living.settle()
@@ -464,7 +492,7 @@ func _on_consumed(kind: String) -> void:
 	if sick:
 		hint("That was rotten. Your stomach turns.", 4.0)
 		return
-	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet."}.get(kind, "Crunchy."), 2.0)
+	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste."}.get(kind, "Crunchy."), 2.0)
 
 
 func at_home() -> bool:
@@ -735,7 +763,7 @@ func _lying_about() -> Array:
 	var out := []
 	for i in _items:
 		if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
-			out.append([i.kind, i.global_position, i.bites])
+			out.append([i.kind, i.global_position, i.bites, i.look])
 	return out
 
 
@@ -776,15 +804,16 @@ func resume() -> void:
 			if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
 				i.queue_free()
 		for thing: Array in f.get_value("run", "things"):
-			var item := _add_item(thing[0], thing[1])
+			var item := _add_item(thing[0], thing[1], thing[3] if thing.size() > 3 else -1)
 			while item.bites > thing[2]:
 				item.bite()
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
+	var looks: Array = carried.get("looks", [])
 	for i in carried.kinds.size():
 		if carried.kinds[i] != "":
-			player.carry.put(_add_item(carried.kinds[i], player.head()), player.carry.slots[i])
+			player.carry.put(_add_item(carried.kinds[i], player.head(), looks[i] if i < looks.size() else -1), player.carry.slots[i])
 	hint("DAY %d" % day, 4.0)
 
 
@@ -1121,7 +1150,7 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
+	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
 	if player.flat:
 		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nEsc: pause"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))

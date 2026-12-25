@@ -7,6 +7,7 @@ const PER_DAY := {"food": 70.0, "water": 100.0, "energy": 80.0}
 const DESPERATE := 120.0  # seconds at zero food or water before it kills
 const GIVES := {
 	"crumb": {"food": 25.0},
+	"tiny": {"food": 3.0},
 	"stale": {"food": 18.0},
 	"sugar": {"food": 25.0, "energy": 10.0},
 	"cheese": {"food": 60.0},

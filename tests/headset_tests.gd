@@ -57,6 +57,8 @@ func _run() -> void:
 	await step(100)
 	_check_hands()
 	await _check_view()
+	await _check_run()
+	await _check_look()
 	await _check_climb()
 	await _check_throw()
 	print("%d checks, %d failed" % [_count, _failed])
@@ -112,6 +114,134 @@ func _check_view() -> void:
 	await step(30)
 	check(player.global_position.distance_to(before) < 0.05 and player.facing().dot(way) > 0.99,
 		"recentring the headset leaves you where you are (%.2f m)" % player.global_position.distance_to(before))
+
+
+func stick(k: int, to: Vector2) -> void:
+	hands[k].set_input("primary", to)
+
+
+func pace() -> float:
+	return Vector2(player.velocity.x, player.velocity.z).length()
+
+
+func rested() -> void:
+	head = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+	held = [Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)]
+	at = [Vector3(-0.25, 1.1, -0.35), Vector3(0.25, 1.1, -0.35)]
+	player.camera.transform = head
+	player.look_level()
+	player.reset(Vector3(-10, 0.05, 20), 0.0)
+	await step(30)
+
+
+func _check_run() -> void:
+	var said: Array[String] = []
+	var listen := func(text: String) -> void: said.append(text)
+	player.hinted.connect(listen)
+	await rested()
+	stick(0, Vector2(0, 1))
+	await step(10)
+	check(absf(pace() - Player.WALK) < 0.2, "the left stick walks (%.1f m/s)" % pace())
+	hands[0].set_input("primary_click", true)
+	await step(5)
+	check(absf(pace() - Player.SPRINT) < 0.3, "a click runs (%.1f m/s)" % pace())
+	hands[0].set_input("primary_click", false)
+	await step(20)
+	check(absf(pace() - Player.SPRINT) < 0.3, "and goes on without holding it in")
+	stick(0, Vector2.ZERO)
+	await step(5)
+	stick(0, Vector2(0, 1))
+	await step(5)
+	check(absf(pace() - Player.WALK) < 0.2, "until the stick is let go")
+	hands[0].set_input("trigger", 1.0)
+	await step(5)
+	check(absf(pace() - Player.SPRINT) < 0.3, "the left trigger runs too")
+	hands[0].set_input("trigger", 0.0)
+	await step(5)
+	check(absf(pace() - Player.WALK) < 0.2, "while it is held")
+	check(said.is_empty(), "nothing to complain about")
+	hands[0].set_input("trigger", 1.0)
+	player.health.stamina = 6.0
+	await step(30)
+	check(absf(pace() - Player.WALK) < 0.2 and said == ["Out of breath"], "no running without breath, and it says so once (%.1f m/s, %s)" % [pace(), said])
+	await step(90)
+	check(absf(pace() - Player.SPRINT) < 0.3, "until you have some again")
+	hands[0].set_input("trigger", 0.0)
+	player.health.fractured[BodyHealth.Part.L_LEG] = true
+	player.health.adrenaline = 0.0
+	hands[0].set_input("primary_click", true)
+	await step(5)
+	hands[0].set_input("primary_click", false)
+	check(pace() < Player.WALK and said.size() == 2, "a broken leg doesn't run, and it says so (%.1f m/s, %s)" % [pace(), said])
+	stick(0, Vector2.ZERO)
+	player.hinted.disconnect(listen)
+
+
+func gaze() -> float:
+	return rad_to_deg(asin(clampf(-player.camera.global_basis.orthonormalized().z.y, -1.0, 1.0)))
+
+
+func flick(to: Vector2, frames := 4) -> void:
+	stick(1, to)
+	await step(frames)
+	stick(1, Vector2.ZERO)
+	await step(4)
+
+
+func _check_look() -> void:
+	await rested()
+	var eye := player.head()
+	var way := player.facing()
+	await flick(Vector2(0.2, -1))
+	check(absf(gaze() + 15.0) < 0.5, "the right stick looks down one step (%.0f)" % gaze())
+	check(player.head().distance_to(eye) < 0.01 and player.facing().dot(way) > 0.999, "around your eyes, without turning")
+	await flick(Vector2(0, -1), 30)
+	check(absf(gaze() + 45.0) < 0.5, "holding it goes on (%.0f)" % gaze())
+	head.basis = Basis(Vector3.UP, 1.2)
+	await step(3)
+	check(absf(gaze() + 45.0) < 0.5 and absf(player.camera.global_basis.x.y) < 0.01, "the horizon stays level when you turn your head")
+	await flick(Vector2(1, 0.2))
+	check(absf(gaze() + 45.0) < 0.5 and absf(player.camera.global_basis.x.y) < 0.01, "and when you turn with the stick")
+	check(player.head().distance_to(eye) < 0.02, "still on the same spot (%.3f m)" % player.head().distance_to(eye))
+	head.basis = Basis.IDENTITY
+	await step(3)
+	way = player.facing()
+	var from := player.global_position
+	stick(0, Vector2(0, 1))
+	await step(36)
+	stick(0, Vector2.ZERO)
+	await step(5)
+	var gone := player.global_position - from
+	check(gone.normalized().dot(way) > 0.99 and absf(gone.y) < 0.05 and gone.length() > 0.8, "walking stays level (%.2f m)" % gone.length())
+	check(absf(player.head().y - player.global_position.y - 1.6) < 0.02, "at the same height")
+	# Leaning and stepping about in the real room.
+	head.origin += Vector3(0.3, 0, -0.2)
+	await step(5)
+	check(absf(player.head().y - player.global_position.y - 1.6) < 0.02 and ((player.head() - player.global_position) * Vector3(1, 0, 1)).length() < 0.03, "a real step takes the body along")
+	head.basis = Basis(Vector3.RIGHT, deg_to_rad(-60))
+	await step(3)
+	check(gaze() < -80.0 and player.facing().dot(way) > 0.99, "looking down yourself as well never turns the view over (%.0f)" % gaze())
+	head.basis = Basis.IDENTITY
+	await flick(Vector2(0, 1), 100)
+	check(absf(gaze() - 45.0) < 0.5, "up works the same (%.0f)" % gaze())
+	hands[1].set_input("primary_click", true)
+	await step(3)
+	hands[1].set_input("primary_click", false)
+	check(absf(gaze()) < 0.5 and player.neck.transform == Transform3D.IDENTITY, "a click looks straight again")
+	# On your back in bed, with your feet the way you faced.
+	await rested()
+	head = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0, 0.4, 0))
+	await step(30)
+	check(gaze() > 89.0, "on your back you see the ceiling")
+	await flick(Vector2(0, -1), 105)
+	check(absf(gaze()) < 1.0, "the stick brings the room in front of you (%.0f)" % gaze())
+	check(player.facing().dot(Vector3.FORWARD) > 0.99, "with your feet ahead")
+	var level := gaze()
+	head.basis = Basis(Vector3.FORWARD, 0.5) * Basis(Vector3.RIGHT, PI / 2.0)
+	await step(3)
+	check(absf(gaze() - level) < 4.0 and absf(player.facing().angle_to(Vector3.FORWARD) - 0.5) < 0.05 and absf(player.camera.global_basis.x.y) < 0.15,
+		"and turning your head on the pillow looks aside (%.0f, %.2f)" % [gaze(), player.facing().angle_to(Vector3.FORWARD)])
+	await rested()
 
 
 ## Hand over hand up the towel by the oven, with trembling hands and arms of a normal length.

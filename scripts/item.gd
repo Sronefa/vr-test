@@ -4,13 +4,14 @@ extends RigidBody3D
 
 const KINDS := {
 	"crumb": {food = true, label = "fresh crumb"},
+	"tiny": {food = true, label = "tiny crumb, hardly a bite"},
 	"stale": {food = true, label = "old crumb, smells off"},
 	"sugar": {food = true, label = "sugar cube"},
 	"cheese": {food = true, label = "cheese"},
 	"chocolate": {food = true, label = "chocolate from her nightstand"},
 	"water": {food = true, label = "bead of water"},
 	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
-	"biscuit": {food = true, label = "piece of biscuit, needs both arms", bites = 3, heavy = true},
+	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
 	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
@@ -24,6 +25,20 @@ const KINDS := {
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
 }
+## What food can look like, the likelier ones more than once, and how large next to the sculpture.
+const LOOKS := {
+	"crumb": [["bread", 1.1], ["bread", 1.1], ["bread", 1.1], ["toast", 1.1], ["cornflake", 0.95], ["rice", 1.0], ["crisp", 0.7], ["lettuce", 0.45]],
+	"tiny": [["tiny", 1.0]],
+	"stale": [["mouldy", 0.62], ["mouldy", 0.62], ["trodden", 0.65]],
+	"cheese": [["cheese", 0.85]],
+	"chocolate": [["chocolate", 0.8]],
+	"grape": [["grape", 0.9]],
+	"biscuit": [["biscuit", 1.0], ["biscuit", 1.0], ["pepperoni", 0.85], ["spaghetti", 0.8], ["lettuce", 0.9]],
+	"grime": [["grime", 0.85]],
+	"leftover": [["chewed", 0.75]],
+	"solecrumb": [["trodden", 0.65]],
+}
+const TINY := 24  # versions of the tiny ones, see Scraps
 
 var kind := ""
 var holder: Node3D
@@ -33,53 +48,43 @@ var stowed := false:
 	set(value):
 		stowed = value
 		visible = true
-		_visual.scale = Vector3.ONE * (0.55 if value else 1.0)
+		_resize()
+var look := 0  # decides version and size of a scrap, so that it is the same one after a break
 var _visual: MeshInstance3D
+var _below: Node3D  # its shadow and its spit, only there while it lies on something
+var _tall := 0.0  # of a scrap
+var _size := Vector3.ZERO  # of its solid box
 
 
-static func create(item_kind: String) -> Item:
+## `as_look` is an earlier item's `look`, or -1 for any.
+static func create(item_kind: String, as_look := -1) -> Item:
 	var item := Item.new()
 	item.kind = item_kind
+	item.look = as_look if as_look >= 0 else randi() % 1000000
 	item.name = item_kind.capitalize()
 	item.add_to_group("items")
 	item.collision_layer = Layers.ITEM
 	item.collision_mask = Layers.WORLD | Layers.ITEM
+	if item_kind == "tiny":
+		item.collision_layer = Layers.TINY  # nothing trips over it
+		item.collision_mask = Layers.WORLD
+		item.add_to_group("tiny")
 	item.bites = KINDS[item_kind].get("bites", 1)
-	item.mass = 12.0 if item.is_heavy() else 2.0
+	item.mass = 12.0 if item.is_heavy() else (0.3 if item_kind == "tiny" else 2.0)
 	item.continuous_cd = true
 	var size := Vector3(0.35, 0.35, 0.35)
 	var visual: MeshInstance3D
 	match item_kind:
-		"crumb", "stale":
-			var tone := Color("d99a50") if item_kind == "crumb" else Color("8a9a68")
-			visual = Toon.cylinder(0.25, 0.2, Toon.mat(tone, 0.015))
-			size = Vector3(0.45, 0.2, 0.45)
+		_ when LOOKS.has(item_kind):
+			visual = item._scrap()
+			size = (visual.get_child(0) as MeshInstance3D).mesh.get_aabb().size * visual.get_child(0).scale
+			item._tall = size.y
+			size = size.max(Vector3(0.05, 0.05, 0.05) if item_kind == "tiny" else Vector3(0.2, 0.1, 0.2))
+			visual.position.y = -size.y / 2.0
 		"sugar":
 			visual = Toon.box(Vector3(0.38, 0.38, 0.38), Toon.mat(Color("ffffff"), 0.015))
-		"cheese":
-			var prism := PrismMesh.new()
-			prism.size = Vector3(0.45, 0.3, 0.35)
-			visual = Toon.mesh(prism, Toon.mat(Color("ffc93c"), 0.015))
-			size = Vector3(0.45, 0.3, 0.35)
-		"chocolate":
-			visual = Toon.box(Vector3(0.36, 0.16, 0.36), Toon.mat(Color("5a2f22"), 0.015))
-			var swirl := Toon.ball(0.13, Toon.mat(Color("8a4a32")))
-			swirl.position.y = 0.08
-			visual.add_child(swirl)
-			size = Vector3(0.36, 0.2, 0.36)
 		"water":
 			visual = Toon.ball(0.19, Toon.mat(Color("8fdcff"), 0.01))
-		"grape":
-			visual = Toon.ball(0.42, Toon.mat(Color("8a5bd0"), 0.015))
-			visual.scale = Vector3(0.95, 1.1, 0.95)
-			size = Vector3(0.7, 0.8, 0.7)
-		"biscuit":
-			visual = Toon.cylinder(0.5, 0.16, Toon.mat(Color("d9a35c"), 0.015))
-			for p: Vector2 in [Vector2(0.2, 0.1), Vector2(-0.15, 0.25), Vector2(-0.2, -0.2), Vector2(0.15, -0.25)]:
-				var chip := Toon.ball(0.06, Toon.mat(Color("5a3322")))
-				chip.position = Vector3(p.x, 0.08, p.y)
-				visual.add_child(chip)
-			size = Vector3(0.9, 0.16, 0.9)
 		"hair":
 			visual = Toon.mesh(_ring(0.24, 0.05), Toon.mat(Color("d8b86a"), 0.01))
 			size = Vector3(0.5, 0.12, 0.5)
@@ -96,25 +101,6 @@ static func create(item_kind: String) -> Item:
 			size = Vector3(0.34, 0.2, 0.34)
 		"sweat":
 			visual = Toon.ball(0.19, Toon.mat(Color("e3dc9c"), 0.01))
-		"grime":
-			visual = Toon.cylinder(0.24, 0.12, Toon.mat(Color("5a4338"), 0.015))
-			size = Vector3(0.45, 0.14, 0.45)
-		"leftover":
-			visual = Toon.ball(0.15, Toon.mat(Color("c9b27a"), 0.01))
-			visual.scale = Vector3(1.4, 0.7, 1.0)
-			for p: Vector3 in [Vector3(0.1, 0.05, 0.05), Vector3(-0.1, 0.03, -0.06), Vector3(0.0, 0.08, 0.08)]:
-				var bit := Toon.ball(0.08, Toon.mat(Color("7f9a4a") if p.x < 0.0 else Color("b5794a")))
-				bit.position = p
-				visual.add_child(bit)
-			size = Vector3(0.42, 0.22, 0.3)
-		"solecrumb":
-			visual = Toon.cylinder(0.25, 0.09, Toon.mat(Color("a87c4c"), 0.015))
-			for i in 7:
-				var speck := Toon.ball(0.045, Toon.mat(FriendBody.DIRT.darkened(0.1 * (i % 3))))
-				speck.position = Vector3(0.17, 0.045, 0).rotated(Vector3.UP, i * 2.4) * (1.0 if i % 2 == 0 else 0.6)
-				speck.scale.y = 0.5
-				visual.add_child(speck)
-			size = Vector3(0.45, 0.12, 0.45)
 		"saliva":
 			visual = Toon.ball(0.2, Toon.mat(Color("dfe8e6"), 0.01))
 			visual.scale = Vector3(1.1, 0.85, 1.0)
@@ -141,10 +127,37 @@ static func create(item_kind: String) -> Item:
 	var shape := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = size
+	item._size = size
 	shape.shape = b
 	item.add_child(shape)
 	Toon.by_lamp(item)
 	return item
+
+
+## One of the sculpted scraps, turned and sized its own way, standing on its origin.
+func _scrap() -> MeshInstance3D:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = look
+	var choice: Array = LOOKS[kind][luck.randi() % LOOKS[kind].size()]
+	var version: int = look % TINY if kind == "tiny" else luck.randi()
+	var scrap := Scraps.create(choice[0], version)
+	scrap.scale = Vector3.ONE * choice[1] * luck.randf_range(0.88, 1.12)
+	var base := MeshInstance3D.new()
+	base.add_child(scrap)
+	if kind == "tiny":
+		scrap.visibility_range_end = 14.0
+		return base
+	_below = Node3D.new()
+	base.add_child(_below)
+	var box := scrap.mesh.get_aabb().size * scrap.scale
+	var shade := Scraps.shade(Vector2(box.x, box.z))
+	shade.position.y = 0.006
+	_below.add_child(shade)
+	for spit: MeshInstance3D in scrap.get_children():
+		scrap.remove_child(spit)
+		spit.scale = scrap.scale
+		_below.add_child(spit)
+	return base
 
 
 func is_food() -> bool:
@@ -184,6 +197,13 @@ static func _crescent() -> Mesh:
 				st.add_vertex(v)
 	st.generate_normals()
 	return st.commit()
+
+
+## How far `p` is from its surface.
+func gap_to(p: Vector3) -> float:
+	var half := _size / 2.0
+	var at := to_local(p)
+	return at.distance_to(at.clamp(-half, half))
 
 
 func is_heavy() -> bool:
@@ -226,11 +246,20 @@ func release(velocity: Vector3) -> void:
 ## One bite. True when nothing is left.
 func bite() -> bool:
 	bites -= 1
-	_visual.scale = Vector3.ONE * lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
+	_resize()
 	return bites <= 0
 
 
+## Smaller after a bite, but still on the floor, and smaller on the belt.
+func _resize() -> void:
+	var left := 0.55 if stowed else lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
+	_visual.scale = Vector3.ONE * left
+	_visual.position.y = 0.0 if stowed else (left - 1.0) * _tall / 2.0
+
+
 func _physics_process(_dt: float) -> void:
+	if _below != null:
+		_below.visible = holder == null and linear_velocity.length_squared() < 0.5 and global_basis.y.y > 0.95
 	if holder == null:
 		return
 	if not is_heavy():
