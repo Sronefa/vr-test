@@ -17,4 +17,6 @@ grep "BROWSER" /tmp/log.txt
 grep -oE "PICTURE .*" /tmp/log.txt
 echo "--- everything else that may matter"
 grep -iE "HouseBrowser|AndroidRuntime|FATAL|SCRIPT ERROR|USER ERROR|chromium|godot|DEBUG  " /tmp/log.txt | grep -vE "PICTURE|BROWSER" | tail -150 | cut -c1-300
+# The emulator sometimes doesn't stop when it is asked to.
+nohup setsid bash -c "sleep 90; pkill -9 -f qemu-system" > /dev/null 2>&1 < /dev/null &
 grep -q "BROWSER DONE failed=0" /tmp/log.txt

@@ -37,7 +37,6 @@ import android.widget.FrameLayout;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.UsedByGodot;
-import org.json.JSONObject;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -257,14 +256,17 @@ public class HouseBrowser extends GodotPlugin {
 	@UsedByGodot
 	public void type(String text) {
 		withPage(() -> {
-			KeyEvent[] keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray());
-			if (keys != null) {
+			KeyCharacterMap keyboard = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+			for (char letter : text.toCharArray()) {
+				KeyEvent[] keys = keyboard.getEvents(new char[] { letter });
+				if (keys == null) {
+					// No key of this keyboard makes it, such as an accent. It must still go the way
+					// of the keys: a script would overtake those that are on their way.
+					keys = new KeyEvent[] { new LetterKey(KeyEvent.ACTION_DOWN, letter), new LetterKey(KeyEvent.ACTION_UP, letter) };
+				}
 				for (KeyEvent key : keys) {
 					page.dispatchKeyEvent(key);
 				}
-			} else {
-				// No key of this keyboard makes it, such as an accent.
-				page.evaluateJavascript("document.execCommand('insertText', false, " + JSONObject.quote(text) + ")", null);
 			}
 		});
 	}
@@ -543,6 +545,26 @@ public class HouseBrowser extends GodotPlugin {
 		@Override
 		public void onHideCustomView() {
 			endFilm();
+		}
+	}
+
+	/** A key that makes a letter which Android's own keyboard doesn't have. */
+	private static final class LetterKey extends KeyEvent {
+		private final char letter;
+
+		LetterKey(int action, char letter) {
+			super(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), action, KEYCODE_UNKNOWN, 0);
+			this.letter = letter;
+		}
+
+		@Override
+		public int getUnicodeChar() {
+			return letter;
+		}
+
+		@Override
+		public int getUnicodeChar(int meta) {
+			return letter;
 		}
 	}
 }

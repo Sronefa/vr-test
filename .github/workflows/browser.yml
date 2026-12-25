@@ -84,6 +84,7 @@ jobs:
 
       # An old web engine and a newer one. The other software drivers can't run Godot's 3D shaders.
       - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
         with:
           api-level: ${{ matrix.api }}
           target: google_apis

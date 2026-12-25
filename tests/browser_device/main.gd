@@ -127,6 +127,12 @@ func _run() -> void:
 	web.type("é")
 	check(await until(func() -> bool: return web.title() == "Hi, youé", 30.0), "so do backspace and accents: " + web.title())
 	print("BROWSER that took %d ms" % (Time.get_ticks_msec() - typed))
+	# Accents, letters and erasing in one go: nothing may overtake anything.
+	for i in 12:
+		for letter: String in ["a", "\b", "é", "\b", "ç", "b", "\b", "è"]:
+			web.type(letter)
+	var mixed := "Hi, youé" + "çè".repeat(12)
+	check(await until(func() -> bool: return web.title() == mixed, 30.0), "fast typing stays in order: " + web.title())
 	await send("typed")
 	web.scroll(Vector2(0.7, 0.8), -3.0)
 	await wait(1.5)
