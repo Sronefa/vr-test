@@ -131,7 +131,7 @@ static func _rest(k: Kitchen) -> void:
 	k.deco(Toon.bevel(Vector3(2.4, 0.12, 1.2), Toon.room(Toon.Kind.METAL, Color("2b3a34"))), Vector3(66, 1.36, 22.2))
 	k._cover(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s), Kitchen.GAP, Vector3(-1, 0, 0))
 	k._blocked.append(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s))
-	k._tunnel(Vector3(53, 0, 9), Vector2(11, 7), Color("a7e3c4"), true)
+	k._tunnel(Vector3(53, 0, 9), Vector2(11, 7), Color("a7e3c4"), true, "soap")
 	var paper := Toon.room(Toon.Kind.PAPER, Color("ffffff"))
 	var roll := Toon.cylinder(1.1, 2.0, paper)
 	roll.rotation.z = PI / 2.0
@@ -162,16 +162,17 @@ static func supplies() -> Array:
 
 
 ## Soft heaps of clothes. Hiding between them is warm, dark and a bad idea on laundry day.
-static func fill_basket(pile: Node3D) -> void:
+static func fill_basket(pile: Node3D, cloth: Cloth) -> void:
 	var k := Kitchen.K
 	pile.position = BASKET * k
-	var colors := [Color("ff9eb5"), Color("7cc6b8"), Color("8fb7ff"), Color("ffd36a"), Color("f4f6ff"), Color("b59cff")]
-	for i in 9:
-		var a := i * 2.4
-		var heap := Toon.ball(1.0, Toon.room(Toon.Kind.CLOTH, colors[i % 6], Color.WHITE, 0.6 if i % 3 == 0 else 0.0))
-		heap.scale = Vector3(1.9, 0.9 + 0.3 * (i % 3), 1.7) * k
-		heap.position = Vector3(1.6 + 1.3 * cos(a), 0.4 + 0.28 * i, 2.4 * sin(a)) * k
-		pile.add_child(heap)
+	var weave := Cloth.paint(Cloth.Mode.SHEET)
+	weave.set_shader_parameter("stitch", 0.1)
+	var node := Cloth.heap(4.35 * k, [Color("f4f6ff"), Color("ff9eb5"), Color("7cc6b8"), Color("8fb7ff"), Color("ffd36a"), Color("b59cff"), Color("ff9eb5")])
+	node.material_override = weave
+	pile.add_child(node)
+	var box := node.mesh.get_aabb()
+	box.position += pile.position
+	cloth.add(weave, box)
 
 
 static func in_basket(p: Vector3) -> bool:

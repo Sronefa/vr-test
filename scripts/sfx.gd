@@ -59,6 +59,8 @@ func _make() -> Dictionary:
 			var snap := exp(-60.0 * t) + 0.8 * exp(-70.0 * absf(t - 0.09)) + 0.6 * exp(-50.0 * absf(t - 0.2))
 			return rng.randf_range(-1.0, 1.0) * snap + sin(TAU * 90.0 * t) * exp(-12.0 * t) * 0.5),
 		"slap": _synth(0.25, func(t: float) -> float: return rng.randf_range(-1.0, 1.0) * exp(-22.0 * t)),
+		"rustle": _synth(0.45, func(t: float) -> float:
+			return rng.randf_range(-0.45, 0.45) * pow(sin(PI * t / 0.45), 2.0) * (0.6 + 0.4 * sin(TAU * 9.0 * t))),
 		"pop": _synth(0.15, func(t: float) -> float: return sin(TAU * (500.0 + 1500.0 * t) * t) * exp(-20.0 * t) * 0.6),
 		"sneeze": _synth(0.9, func(t: float) -> float:
 			return rng.randf_range(-1.0, 1.0) * exp(-5.0 * t) + sin(TAU * (320.0 - 180.0 * t) * t) * exp(-9.0 * t) * 0.6),

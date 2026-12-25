@@ -74,8 +74,6 @@ var traits := PLAIN:
 		sneak_chance = value.sneak
 ## Chance that she acts as if she had not seen you, and comes for you later.
 var pretend_chance := 0.35
-## Where her words appear when her head is out of view, or INF for above her head.
-var bubble_at := Vector3.INF
 
 var _time := 0.0  # time spent in the current state
 var _mood_timer := 0.0
@@ -146,7 +144,7 @@ var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
 		dirt = clampf(value, 0.0, 1.0)
 		body.soil(dirt)
 var _foot_bodies: Array[StaticBody3D] = []
-var _bubble := Label3D.new()
+var _bubble := Speech.new()
 var _bubble_time := 0.0
 
 
@@ -193,12 +191,6 @@ func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 		foot.add_child(shape)
 		add_child(foot)
 		_foot_bodies.append(foot)
-	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.font_size = 96
-	_bubble.outline_size = 28
-	_bubble.pixel_size = 0.022
-	_bubble.modulate = Color("fff7fb")
-	_bubble.outline_modulate = Color("5a1840")
 	add_child(_bubble)
 
 
@@ -207,7 +199,6 @@ func reset(new_mode: Mode) -> void:
 	hostile = mode == Mode.HUNTER or (mode == Mode.UNPREDICTABLE and rng.randf() < 0.5)
 	_mood_timer = rng.randf_range(90.0, 150.0)
 	suspicion = Suspicion.new()
-	bubble_at = Vector3.INF
 	pin = null
 	_grace = 0.0
 	_since_hunt = INF
@@ -253,7 +244,6 @@ func roll_traits() -> void:
 ## Put her somewhere at once, for scenes such as the dollhouse.
 func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	enabled = false
-	bubble_at = Vector3.INF
 	pin = null
 	var d := look - pos
 	away = false
@@ -286,7 +276,7 @@ func rise() -> void:
 
 
 func say(text: String, time := 3.0) -> void:
-	_bubble.text = text
+	_bubble.write(text, not talking())
 	_bubble_time = time
 	if text.lstrip(".") != "":
 		body.talk = minf(time, 0.4 + text.length() * 0.06)
@@ -387,10 +377,17 @@ func _physics_process(dt: float) -> void:
 		body.pose(dt, _speed > 0.5)
 	_update_feet_nodes()
 	_bubble_time -= dt
-	_bubble.visible = _bubble_time > 0.0
-	var indoors := bubble_at != Vector3.INF
-	_bubble.position = bubble_at if indoors else body.eye() + Vector3(0, 5.5, 0) * K
-	_bubble.pixel_size = 0.0024 if indoors else 0.022 * K
+
+
+func _process(dt: float) -> void:
+	_bubble.visible = talking()
+	if _bubble.visible:
+		_bubble.place(player.camera.global_transform, body.eye(), dt)
+
+
+## A hint is showing in the middle of the view, so her words keep clear of it.
+func mind_hint(on: bool) -> void:
+	_bubble.hint = on
 
 
 func _think(dt: float) -> void:

@@ -389,9 +389,9 @@ func _floor_things(k: Kitchen) -> void:
 		for side: float in [-1.0, 1.0]:
 			k.deco(Toon.bevel(Vector3(0.9, 0.05, 0.16), _paint(CREAM), 0.02), Vector3(74 + side * 20.4, 0.04, 54.6 + 0.77 * i))
 	# Things to run to.
-	k._tunnel(Vector3(56, 0, 47), Vector2(9, 12), Color("ff9a6b"), false)  # a magazine on its face
+	k._tunnel(Vector3(56, 0, 47), Vector2(9, 12), Color("ff9a6b"), false, "magazine")  # a magazine on its face
 	k._tunnel(Vector3(71, 0, 48), Vector2(12, 8), Color("9fd0e8"), true)  # the case of a game
-	k._tunnel(Vector3(87, 0, 49.5), Vector2(9, 9), Color("ffe08a"), true)  # a bag of crisps
+	k._tunnel(Vector3(87, 0, 49.5), Vector2(9, 9), Color("ffe08a"), true, "crisps")  # a bag of crisps
 	k._tunnel(Vector3(56.5, 0, 82.5), Vector2(8, 11), Color("b7e08a"), false)  # a record sleeve
 	k._tunnel(Vector3(92.5, 0, 74), Vector2(10, 8), Color("ffb3c4"), true)  # a pizza flyer
 	# A controller with its cable across the floor: two hills and a rope.

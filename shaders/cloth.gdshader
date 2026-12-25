@@ -1,0 +1,173 @@
+shader_type spatial;
+render_mode specular_disabled, cull_disabled;
+
+// Cloth that gives way to bodies. Bodies are a list of balls. For every point of the cloth
+// this works out how far the balls push it along one line, so that the cloth always ends up
+// on the right side of them: it hangs over them like a tent and never cuts through.
+// The list also holds slower copies of the balls, which let the cloth sink back behind you.
+//
+// COLOR.rgb is the yarn and COLOR.a is 1 on the lining. UV runs along the cloth in metres.
+// MODE 0, a tube on the floor along x: UV2 is z and height of its middle here.
+// MODE 1, a sheet lying on the floor: UV2.x is how far it stays above what is under it.
+// MODE 2, hanging: UV2 is the height it hangs from, and how freely it swings.
+uniform int mode = 0;
+const int MOST = 48;
+uniform vec4 balls[MOST];  // in the world, with the radius in w
+uniform int count = 0;
+uniform bool inside = false;
+uniform float thick = 0.06;
+uniform float unit = 2.85;
+uniform float sun = 1.0;
+uniform float breeze = 1.0;
+uniform vec4 bands = vec4(-1.0);  // from and to, twice, along UV.x
+uniform float check = 0.0;  // size of a checked pattern in metres
+uniform vec3 band_color : source_color = vec3(1.0);
+uniform sampler2D knit : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform float stitch = 0.11;  // width of one, in metres
+uniform vec3 half_shadow : source_color = vec3(0.85, 0.8, 0.93);
+uniform vec3 deep_shadow : source_color = vec3(0.68, 0.6, 0.82);
+
+// A ball leaves the cloth at an angle of 35 degrees.
+const float SLOPE_SIN = 0.574;
+const float SLOPE_COS = 0.819;
+
+varying vec3 place;
+varying float lift;
+varying float layer;
+
+float over(float a, float b, float k) {
+	float h = max(k - abs(a - b), 0.0) / k;
+	return max(a, b) + h * h * k * 0.25;
+}
+
+// How far the cloth over a ball sticks out, `away` from the line through its middle.
+float tent(float away, float radius) {
+	return away < radius * SLOPE_SIN ? sqrt(radius * radius - away * away) : (radius - away * SLOPE_SIN) / SLOPE_COS;
+}
+
+vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
+	pushed = 0.0;
+	if (mode == 2) {
+		float low = max(0.0, extra.x - p.y);
+		float swing = extra.y * low;
+		p.x += swing * 0.022 * breeze * sin(TIME * 0.9 + p.z * 0.35);
+		p.z += swing * 0.022 * breeze * sin(TIME * 1.15 + p.x * 0.3 + p.y * 0.12);
+		for (int i = 0; i < count; i++) {
+			// Pushed out of the way, to whichever side it hangs of the ball.
+			vec3 d = p - balls[i].xyz;
+			float r = balls[i].w + 0.1;
+			float away = length(d);
+			if (away < r) {
+				p += vec3(0.0, 0.0, d.z < 0.0 ? -1.0 : 1.0) * (sqrt(max(0.0, r * r - dot(d.xy, d.xy))) - abs(d.z)) * min(1.0, extra.y * 40.0);
+				pushed = max(pushed, r - away);
+			}
+		}
+		return p;
+	}
+	vec3 from = mode == 0 ? vec3(p.x, extra.y, extra.x) : vec3(p.x, 0.0, p.z);
+	float outer = (1.0 - lining) * thick;
+	if (mode == 0 && inside) {
+		// Look from where the body is, or it could hide from the middle of the tube.
+		vec2 sum = vec2(from.z, 1.0) * 0.02;
+		for (int i = 0; i < count; i++) {
+			float dx = p.x - balls[i].x;
+			float w = exp(-dx * dx * 1.5) * step(abs(balls[i].z - from.z), 6.0);
+			sum += vec2(balls[i].z, 1.0) * w;
+		}
+		from.z = sum.x / sum.y;
+	}
+	vec3 along = p - from;
+	float r = length(along);
+	if (r < 0.0001) {
+		return p;
+	}
+	along /= r;
+	float now = r;
+	if (inside) {
+		float most = -100.0;
+		for (int i = 0; i < count; i++) {
+			vec3 to = balls[i].xyz - from;
+			float t = dot(to, along);
+			float away = sqrt(max(0.0, dot(to, to) - t * t));
+			float reach = balls[i].w + outer + (mode == 1 ? extra.x : 0.0);
+			most = over(most, t + tent(away, reach), 0.08);
+		}
+		now = over(r, most, 0.12);
+	} else {
+		for (int i = 0; i < count; i++) {
+			vec3 to = balls[i].xyz - from;
+			float t = dot(to, along);
+			if (t > 0.0) {
+				float away = sqrt(max(0.0, dot(to, to) - t * t));
+				now = -over(-now, tent(away, balls[i].w - outer) - t, 0.1);
+			}
+		}
+		now = max(now, r * (0.3 + 0.03 * outer / thick));
+		now = min(now, r);
+	}
+	pushed = now - r;
+	vec3 q = from + along * now;
+	// The floor stops whatever is pushed down.
+	float ground = min(p.y, mix(0.004, 0.03, lining));
+	if (q.y < ground && along.y < 0.0) {
+		q = from + along * min(now, (from.y - ground) / -along.y);
+	}
+	return q;
+}
+
+void vertex() {
+	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	vec3 t = normalize(mat3(MODEL_MATRIX) * TANGENT);
+	vec3 b = cross(n, t);
+	layer = COLOR.a;
+	float unused;
+	float pushed;
+	vec3 q = give(p, UV2, layer, pushed);
+	lift = pushed;
+	if (count > 0 || mode == 2) {
+		// The new slope, from two neighbours close by.
+		vec3 qt = give(p + t * 0.06, UV2, layer, unused);
+		vec3 qb = give(p + b * 0.06, UV2, layer, unused);
+		vec3 m = cross(qt - q, qb - q);
+		n = length(m) > 0.0000001 ? normalize(m) : n;
+	}
+	place = q;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(q, 1.0)).xyz;
+	NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * n);
+}
+
+void fragment() {
+	vec3 c = COLOR.rgb;
+	float row = (floor(UV.x / (stitch * 0.5)) + 0.5) * stitch * 0.5;
+	if ((row > bands.x && row < bands.y) || (row > bands.z && row < bands.w)) {
+		c = band_color * mix(1.0, 0.72, layer);
+	}
+	if (check > 0.0) {
+		vec2 s = step(0.5, fract(UV / (check * 2.0)));
+		c = mix(c, band_color, 0.5 * (s.x + s.y));
+	}
+	vec2 loops = UV.yx / stitch;
+	float yarn = texture(knit, loops).r;
+	// Far away the loops melt into one tone.
+	float near = 1.0 - smoothstep(0.25, 0.9, max(fwidth(loops.x), fwidth(loops.y)));
+	float tight = clamp(lift * 1.2, 0.0, 1.0);
+	c *= mix(1.0, mix(0.74, 1.08, smoothstep(0.02, 0.75, yarn)), near);
+	c *= 0.94 + 0.12 * texture(noise, UV * 0.11).r;
+	// Daylight gets through between the loops where the cloth is stretched thin and high up.
+	float up = smoothstep(0.25, 1.1, place.y);
+	float through = layer * up * sun * (0.16 + 0.3 * tight * (1.0 - yarn * near));
+	c = c * mix(1.0, 0.86, layer) + COLOR.rgb * vec3(1.0, 0.72, 0.5) * through;
+	c *= mix(vec3(0.88, 0.83, 0.9), vec3(1.0), smoothstep(0.0, 6.0, place.y / unit));
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	float wrap = dot(normalize(NORMAL), LIGHT) * 0.5 + 0.5;
+	float lit = smoothstep(0.62, 0.74, wrap);
+	float mid = smoothstep(0.34, 0.46, wrap);
+	vec3 band = mix(mix(deep_shadow, half_shadow, mid), vec3(1.0), lit);
+	DIFFUSE_LIGHT += band * LIGHT_COLOR * ATTENUATION / PI;
+}

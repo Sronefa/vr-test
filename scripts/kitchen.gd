@@ -76,6 +76,7 @@ var _hot_shown := -1.0
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
+var cloth := Cloth.new()  # what is soft and gives way
 var smells := Smells.new()  # her boots and sock by the door
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
@@ -97,6 +98,8 @@ func _ready() -> void:
 	_build_fridge()
 	_build_table()
 	_build_clutter()
+	add_child(cloth)
+	cloth.smells = smells
 	smells.build(self)
 	_build_home()
 	_build_details()
@@ -111,7 +114,7 @@ func _ready() -> void:
 	_merge_meshes()
 	door = SwingDoor.new()
 	add_child(door)
-	Bathroom.fill_basket(laundry)
+	Bathroom.fill_basket(laundry, cloth)
 	_halves[KITCHEN].add_child(laundry)
 	phone = Phone.new()
 	_halves[KITCHEN].add_child(phone)
@@ -433,6 +436,17 @@ func climb(base: Vector3, size: Vector3, mat: Material, mantle := -1.0, inward :
 		body.set_meta("inward", inward)
 
 
+## Checked cloth in front of something to climb, in metres. `check` is in layout units.
+func _hang(top: Vector3, size: Vector2, color: Color, second: Color, check: float) -> void:
+	var weave := Cloth.paint(Cloth.Mode.HANGING)
+	weave.set_shader_parameter("check", check * K)
+	weave.set_shader_parameter("band_color", second)
+	weave.set_shader_parameter("stitch", 0.07)
+	var node := Cloth.towel(top, size, weave, color, 0.08)
+	add_child(node)
+	cloth.add(weave, node.mesh.get_aabb())
+
+
 ## Floor area in layout units that she walks around.
 func _keep_off(x: float, z: float, w: float, d: float) -> void:
 	_blocked.append(Rect2(x * K, z * K, w * K, d * K))
@@ -509,8 +523,8 @@ func _build_counter() -> void:
 	# A towel over the oven door handle: the way up.
 	var face := COUNTER_FRONT * K
 	deco(Toon.bevel(Vector3(7, 0.4, 0.4), Toon.room(Toon.Kind.METAL, STEEL)), Vector3(4, 14.8, COUNTER_FRONT + 0.3))
-	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25),
-		Toon.room(Toon.Kind.CLOTH, PINK, Color("fff0f3"), 0.85))
+	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25), null)
+	_hang(Vector3(4.0 * K, 17.1 * K, face + 0.55), Vector2(3.4 * K, 17.1 * K - 0.8), PINK, Color("fff0f3"), 0.85)
 	# The edge of the worktop, all the way along.
 	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.room(Toon.Kind.WOOD, Color("e8d3ae"), Color("c79f6c")),
 		COUNTER_TOP, Vector3(0, 0, -1.2))
@@ -547,10 +561,11 @@ func _build_table() -> void:
 	_cover(Rect2(-2.0 * K, 2.0 * K, 28.0 * K, 16.0 * K), 14.0 * K, Vector3(0, 0, 1))
 	_keep_off(-2, 2, 28, 16)
 	# Tablecloth corner you can climb, then hop onto the table.
-	var cloth := Toon.room(Toon.Kind.CLOTH, Color("ff6f91"), Color("fff5f7"), 1.6)
 	var side := 18.0 * K
-	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), cloth)
-	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5), cloth, 15.0 * K, Vector3(0, 0, -1.4))
+	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), null)
+	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5),
+		Toon.room(Toon.Kind.CLOTH, Color("ff6f91"), Color("fff5f7"), 1.6), 15.0 * K, Vector3(0, 0, -1.4))
+	_hang(Vector3(4.0 * K, 14.3 * K, side + 0.28), Vector2(5.0 * K, 14.3 * K - 0.9), Color("ff6f91"), Color("fff5f7"), 1.6)
 	deco(Toon.cylinder(3.0, 0.3, Toon.room(Toon.Kind.PAINT, Color.WHITE), 3.6), Vector3(18, 15.15, 10))
 	# A chair pushed in on the south side.
 	var chair := Toon.room(Toon.Kind.WOOD, Color("b5713c"), Color("7d4722"))
@@ -567,26 +582,21 @@ func _build_clutter() -> void:
 	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.room(Toon.Kind.METAL, Color("8d9bb5")))
 	_keep_off(-34.5, 20.5, 7, 7)
 	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
-	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true)   # cereal box
-	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false)   # folded card
-	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true)     # sweet wrapper
-	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false)   # tea packet
-	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true)      # chocolate box
-	_tunnel(Vector3(20, 0, -6), Vector2(9, 9), Color("ffd98a"), true)      # receipt
-	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false)     # bottle label
+	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true, "cereal")
+	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false, "card")
+	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true, "crisps")
+	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false, "tea")
+	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true, "chocolate")
+	_tunnel(Vector3(20, 0, -6), Vector2(9, 9), Color("ffd98a"), true, "receipt")
+	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false, "label")
 
 
-## An open-ended box. `at` is in layout units, `size` in metres for a 3 cm player.
-func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
+## Something low and open at both ends. `at` is in layout units, `size` in metres for a
+## 3 cm player. `kind` is one of Litter.KINDS, or empty for a plain box.
+func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool, kind := "") -> void:
 	var c := at * K
 	size *= K / 2.85
-	var mat := Toon.room(Toon.Kind.PAPER, color, color.lerp(Color.WHITE, 0.45), 3.0)
-	block(c + Vector3(0, GAP, 0), Vector3(size.x, 0.2, size.y), mat)
-	for s: float in [-1.0, 1.0]:
-		if along_x:
-			block(c + Vector3(0, 0, s * (size.y / 2.0 - 0.1)), Vector3(size.x, GAP, 0.2), mat)
-		else:
-			block(c + Vector3(s * (size.x / 2.0 - 0.1), 0, 0), Vector3(0.2, GAP, size.y), mat)
+	Litter.drop(self, c, size, color, along_x, kind)
 	var rect := Rect2(Vector2(c.x, c.z) - size / 2.0, size)
 	_shades.append([Rect2(rect.position / K, rect.size / K), GAP / K])
 	_cover(rect, GAP, Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1))
@@ -758,6 +768,7 @@ func take_gum(g: Dictionary) -> void:
 func set_sun(amount: float) -> void:
 	_floor.set_shader_parameter("sun", amount)
 	bedroom.set_sun(amount)
+	cloth.set_sun(amount)
 	hall.set_sun(amount)
 	living.set_sun(amount)
 	evening = amount < 0.75
@@ -927,6 +938,10 @@ func _scatter_specks() -> void:
 func _merge_meshes() -> void:
 	var tools := {}
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if node.has_meta("apart"):
+			if node.get_parent() == self:
+				node.reparent(_halves[KITCHEN])
+			continue
 		var at := node.transform
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at

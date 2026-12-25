@@ -87,7 +87,6 @@ func begin(woke: bool) -> void:
 	_f.pin = null
 	_f._path.clear()
 	_f._set_state(Friend.State.IDLE)
-	_f.bubble_at = Vector3.INF
 	_hand = _f.body.hand_rest()
 	var gap := _f._flat(at).length() / Kitchen.K
 	if at.y >= LOW * Kitchen.K or gap > 5.5 and gap < 13.0:

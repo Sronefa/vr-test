@@ -1,0 +1,171 @@
+extends SceneTree
+## The sock has to make room for you: no part of you may poke through the cloth.
+## godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
+
+const SIN := 0.574  # as in the shader
+const COS := 0.819
+
+var game: Node3D
+var failed := 0
+var mesh: Array  # of the sock at rest
+
+
+func _initialize() -> void:
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	print("  %s  %s" % ["ok  " if ok else "FAIL", what])
+	failed += int(not ok)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+	await process_frame
+
+
+func _run() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.3)
+	game.start(Friend.Mode.CLUELESS)
+	game.friend.enabled = false
+	var pl: Player = game.player
+	var smells: Smells = game.kitchen.smells
+	var cloth: Cloth = game.kitchen.cloth
+	var k := Kitchen.K
+	mesh = (smells.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool:
+		return m.material_override == smells._yarn)[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+
+	# From outside it is as low as it looks.
+	pl.global_position = Vector3(-4, 0, 22.5) * k + Vector3(0, 0.05, 0)
+	for i in 150:
+		pl.velocity = Vector3(0, -2, 3)
+		pl.move_and_slide()
+		await physics_frame
+	var side: float = pl.global_position.z - smells._sock_form(-4.0).z
+	check(not smells.sock_open and side < -1.6 and side > -2.6, "you walk up against its side (%.2f m from the middle)" % side)
+
+	# In through the opening, all the way, then up.
+	for lane: float in [0.0, 0.9, -0.9]:
+		pl.global_position = Vector3(-8.2, 0.02, 25.2) * k
+		pl._set_prone(true, Vector3.RIGHT)
+		await wait(0.2)
+		var worst := 0
+		var tested := 0
+		for x: float in [-7.0, -5.5, -4.0, -2.5, -1.0, 0.3]:
+			var goal := Vector3(x * k, 0, smells._sock_form(x).z + lane)
+			for i in 200:
+				var way := (goal - pl.global_position) * Vector3(1, 0, 1)
+				if way.length() < 0.15:
+					break
+				pl.velocity = way.normalized() * 3.0 + Vector3(0, -2, 0)
+				pl.move_and_slide()
+				await physics_frame
+			await process_frame
+			tested += 1
+			worst += _through(cloth, smells)
+		check(smells.sock_open and tested == 6, "you crawl in, %.1f m off the middle" % lane)
+		check(worst == 0, "nothing of you pokes through the cloth (%d of your points)" % worst)
+	pl._set_prone(false, Vector3.RIGHT)
+	await wait(1.0)
+	check(_through(cloth, smells) == 0, "not when you stand up in it either (eyes at %.2f m)" % pl.head().y)
+	for h in pl.hands:
+		h.position = Vector3(0.6 * (h.index * 2 - 1), 1.9, -0.3)
+	await wait(0.2)
+	check(_through(cloth, smells) == 0, "or push at it with both hands")
+	pl.global_position = Vector3(-10, 0.02, 25) * k
+	await wait(0.2)
+	check(not smells.sock_open, "outside again, it is back as it was")
+
+	# What all this costs each frame on the processor.
+	pl.global_position = Vector3(-3, 0.02, 25.6) * k
+	pl._set_prone(true, Vector3.RIGHT)
+	await wait(0.5)
+	var from := Time.get_ticks_usec()
+	for i in 200:
+		cloth._process(1.0 / 72)
+	print("  %.2f ms per frame for you in the sock, %d balls, %d points of cloth" % [(Time.get_ticks_usec() - from) / 200000.0, cloth.balls.size(), mesh[Mesh.ARRAY_VERTEX].size()])
+	print("%d failed" % failed)
+	quit(mini(failed, 1))
+
+
+## How many of your points can't be reached from the middle of the sock without crossing its lining.
+func _through(cloth: Cloth, smells: Smells) -> int:
+	cloth._process(0.0001)
+	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var extra: PackedVector2Array = mesh[Mesh.ARRAY_TEX_UV2]
+	var colors: PackedColorArray = mesh[Mesh.ARRAY_COLOR]
+	var index: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
+	var low := INF
+	var high := -INF
+	for b in cloth.balls:
+		low = minf(low, b.x)
+		high = maxf(high, b.x)
+	var moved := {}
+	var faces := PackedVector3Array()
+	for t in range(0, index.size(), 3):
+		if colors[index[t]].a < 0.5 or colors[index[t + 1]].a < 0.5 or colors[index[t + 2]].a < 0.5:
+			continue
+		if points[index[t]].x < low - 1.0 or points[index[t]].x > high + 1.0:
+			continue
+		for c in 3:
+			var i := index[t + c]
+			if not moved.has(i):
+				moved[i] = _give(points[i], extra[i], cloth.balls)
+			faces.append(moved[i])
+	var lining := TriangleMesh.new()
+	lining.create_from_faces(faces)
+	var out := 0
+	var pl: Player = game.player
+	var skin := PackedVector3Array([pl.head() + Vector3(0, 0.15, 0), pl.hands[0].global_position, pl.hands[1].global_position])
+	var parts := pl.body_points()
+	for part in range(1, parts.size()):
+		var thick: float = Footprint.THICK[part]
+		var line: PackedVector3Array = parts[part]
+		for i in line.size() - 1:
+			for step in 4:
+				var p := line[i].lerp(line[i + 1], step / 4.0)
+				for off: Vector3 in [Vector3(0, thick, 0), Vector3(0, 0, thick), Vector3(0, 0, -thick)]:
+					skin.append(p + off)
+	var mouth: float = smells.line("sock")[0].x
+	for p in skin:
+		if p.x < mouth + 0.05 or p.y < 0.1:
+			continue
+		var middle := Vector3(p.x, 0.12, _middle(Vector3(p.x, 0, smells._sock_form(p.x / Kitchen.K).z), cloth.balls))
+		if not lining.intersect_segment(middle, p).is_empty():
+			out += 1
+	return out
+
+
+func _middle(at: Vector3, balls: PackedVector4Array) -> float:
+	var sum := Vector2(at.z, 1.0) * 0.02
+	for b in balls:
+		sum += Vector2(b.z, 1.0) * exp(-(at.x - b.x) * (at.x - b.x) * 1.5) * float(absf(b.z - at.z) <= 6.0)
+	return sum.x / sum.y
+
+
+static func _over(a: float, b: float, by: float) -> float:
+	var h := maxf(by - absf(a - b), 0.0) / by
+	return maxf(a, b) + h * h * by * 0.25
+
+
+## The same sums as give() in shaders/cloth.gdshader, for the lining of a tube you are in.
+func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array) -> Vector3:
+	var from := Vector3(p.x, extra.y, _middle(Vector3(p.x, 0, extra.x), balls))
+	var r := from.distance_to(p)
+	var along := (p - from) / r
+	var most := -100.0
+	for b in balls:
+		var to := Vector3(b.x, b.y, b.z) - from
+		var t := to.dot(along)
+		var away := sqrt(maxf(0.0, to.length_squared() - t * t))
+		var tent := sqrt(b.w * b.w - away * away) if away < b.w * SIN else (b.w - away * SIN) / COS
+		most = _over(most, t + tent, 0.08)
+	var now := _over(r, most, 0.12)
+	var q := from + along * now
+	var ground := minf(p.y, 0.03)
+	if q.y < ground and along.y < 0.0:
+		q = from + along * minf(now, (from.y - ground) / -along.y)
+	return q

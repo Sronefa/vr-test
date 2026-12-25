@@ -240,7 +240,6 @@ func _stick_down() -> void:
 	_p.glued = true
 	_p._set_prone(true, Vector3.FORWARD)
 	_f.stage(at + Vector3(-9.0 * Kitchen.K, 0, -2.0 * Kitchen.K), at, 0.3)
-	_f.bubble_at = _p.head() + Vector3(-2.0, 1.2, 0)
 
 
 ## Tearing loose takes skin with it. Waiting takes the day.

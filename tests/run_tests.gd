@@ -226,6 +226,7 @@ func _run_scene() -> void:
 		await _mishaps()
 	if part in ["", "h"]:
 		await _own_body()
+		await _words()
 	if part in ["", "i"]:
 		await _games()
 	if part in ["", "j"]:
@@ -234,6 +235,37 @@ func _run_scene() -> void:
 		await _rooms()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+## What she says is never behind her head, never outside your view and never behind a table.
+func _words() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k := Kitchen.K
+	await fresh(Friend.Mode.HUNTER, Vector3(0, 0.05, 6) * k)
+	var words := fr._bubble
+	check(words.no_depth_test, "nothing in the room is drawn over her words")
+	for gap: float in [40.0, 12.0, 5.0, 3.0]:
+		for turn: float in [0.0, 0.7, 2.5, -1.6]:
+			fr.stage(Vector3(0, 0, 6.0 - gap) * k, pl.head(), 0.0)
+			await wait(0.3)
+			var her := fr.body.eye()
+			pl.camera.look_at(her)
+			pl.camera.global_basis = Basis(Vector3.UP, turn) * pl.camera.global_basis
+			fr.say("Well, well. What do we have here?", 9.0)
+			await wait(0.6)
+			her = fr.body.eye()
+			var eyes := pl.camera.global_transform
+			var seen := (words.global_position - eyes.origin).normalized()
+			var head := (her - eyes.origin).normalized()
+			var middle := (-eyes.basis.z).angle_to(seen)
+			var clear := head.angle_to(seen) - asin(minf(1.0, Speech.HEAD * k / eyes.origin.distance_to(her))) - words._half
+			if not (middle < 0.5 and clear > -0.02):
+				check(false, "her words are in view and off her face (%d away, turned %.1f: %.2f from the middle, %.2f clear)" % [gap, turn, middle, clear])
+			fr._bubble_time = 0.0
+			await process_frame
+			await process_frame
+	check(not words.visible, "her words go when she has said them")
 
 
 ## Feet, deaths, being seen, hunting and capture.

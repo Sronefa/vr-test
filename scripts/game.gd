@@ -97,6 +97,9 @@ func _ready() -> void:
 	pause.setup(self, player)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	kitchen.cloth.player = player
+	kitchen.cloth.friend = friend
+	kitchen.cloth.sfx = sfx
 	player.noise.connect(friend.hear)
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
@@ -326,6 +329,7 @@ func _process(dt: float) -> void:
 		player.own.wear = clampf((day - 1) / 14.0, 0.0, 1.0)
 	_hint_time -= dt
 	_hint.visible = _hint_time > 0.0
+	friend.mind_hint(_hint.visible)
 	if _hint.visible:
 		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
@@ -918,7 +922,6 @@ func wake_in_dollhouse() -> void:
 func stage_at_window() -> void:
 	var pose := window_pose()
 	friend.stage(pose.at, pose.look, pose.crouch)
-	friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
 
 
 ## Where she stands and how far she bends for that. Working it out moves her, so it is done
