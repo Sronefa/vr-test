@@ -306,6 +306,31 @@ func _harm() -> void:
 		check(visited.size() >= 4 and visited.values().max() < 8.0, "she walks her routine (%s)" % [visited])
 		check(stretch < 8.0 * Kitchen.K, "her feet stay under her (max %.1f m)" % stretch)
 
+	# A walk in a straight line: both legs do the same, and a foot never lifts high.
+	fr.stage(Vector3(-34, 0, -12) * Kitchen.K, Vector3(40, 0, -12) * Kitchen.K, 0.0)
+	fr._path = PackedVector3Array([Vector3(34, 0, -12) * Kitchen.K])
+	var front := [0.0, 0.0]
+	var back := [0.0, 0.0]
+	var both := 0
+	var high := 0.0
+	for i in 420:
+		fr._walk(1.0 / 72, 8.0 * Kitchen.K)
+		await physics_frame
+		if i < 190:
+			continue
+		both += 1 if fr._swing_foot < 0 else 0
+		for f in 2:
+			var ahead := (fr.body.feet[f] - fr.body.ground).dot(fr._forward()) / Kitchen.K
+			front[f] = maxf(front[f], ahead)
+			back[f] = maxf(back[f], -ahead)
+			high = maxf(high, fr.body.feet[f].y / Kitchen.K)
+	check(absf(front[0] - front[1]) < 0.5 and absf(back[0] - back[1]) < 0.5 and front[0] > 3.0 and back[0] > 3.0,
+		"her steps are even (%s ahead, %s behind)" % [front, back])
+	check(both > 40 and high < 1.2, "she walks with both feet down part of the time and barely lifts them (%d, %.1f)" % [both, high])
+	if fr.body.rig != null and fr.body.rig._sway != null:
+		var unit := fr.body.rig._center.global_basis.get_scale().y / fr.body.rig.skeleton.global_basis.get_scale().y
+		check(absf(unit - 1.0) < 0.01, "her hair swings at her own size (%.3f)" % unit)
+
 	# Hunting a player who stands still in the open.
 	await fresh(Friend.Mode.HUNTER, open)
 	fr.reset(Friend.Mode.HUNTER)

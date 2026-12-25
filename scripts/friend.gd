@@ -76,10 +76,15 @@ var _path := PackedVector3Array()
 var _repath := 0.0
 var _spot := 0
 var _wait := 0.0
+const ANKLE_BACK := 1.1  # from the middle of a foot, where it is placed, to the ankle
+const TOES_OUT := 0.1  # radians a foot turns outward
 const HEEL_DOWN := 0.86  # share of a step after which the heel is on the floor
 var _swing_foot := -1
 var _swing_t := 0.0
 var _swing_len := 0.55
+var _pace := 1.0  # below 1 while she waits for a foot in a corner
+var _reach_on := -1.0  # for a step in a walk: seconds from the landing until she stands over the foot
+var _both_down := 0.0  # seconds since the last foot landed
 var _swing_from := Vector3.ZERO
 var _swing_to := Vector3.ZERO
 var _last_foot := 1
@@ -1237,14 +1242,20 @@ func _walk(dt: float, speed: float) -> void:
 		_speed = 0.0  # still getting up from the chair
 		return
 	var want := 0.0 if _path.is_empty() else speed
-	_speed = move_toward(_speed, want, dt * 14.0 * K)
+	_speed = move_toward(_speed, want, dt * (9.0 if want > 0.0 else 14.0) * K)
 	if not _path.is_empty() and speed > 0.0:
 		_face(_path[0], dt)
 		if not _facing(_path[0]):
 			_speed = minf(_speed, speed * 0.35)
 		# In corners a planted foot can lag, so she waits for it to catch up.
-		var lag := maxf(_flat(body.feet[0]).length(), _flat(body.feet[1]).length())
-		var pace := _speed * clampf(1.0 - (lag - 5.5 * K) / (2.0 * K), 0.0, 1.0)
+		var way := _flat(_path[0]).normalized()
+		var lag := 0.0
+		for n in 2:
+			if n != _swing_foot:
+				var f := _flat(body.feet[n])
+				lag = maxf(lag, (f - way * maxf(0.0, f.dot(way))).length())
+		_pace = clampf(1.0 - (lag - 6.3 * K) / (1.5 * K), 0.0, 1.0)
+		var pace := _speed * _pace
 		body.ground = body.ground.move_toward(_path[0], pace * dt)
 		if _flat(_path[0]).length() < 1.2 * K:
 			_path.remove_at(0)
@@ -1254,36 +1265,60 @@ func _walk(dt: float, speed: float) -> void:
 		var t := minf(_swing_t, 1.0)
 		# The heel arrives first; the sole comes down after it, and that is what crushes.
 		var fly := minf(t / HEEL_DOWN, 1.0)
+		if _reach_on >= 0.0 and fly < 0.6 and not _path.is_empty():
+			var to := _landing(i, (1.0 - fly) * _swing_len * HEEL_DOWN, _reach_on)
+			_swing_to = _swing_to.lerp(Vector3(to.x, 0, to.z), minf(1.0, dt * 12.0))
 		var p := _swing_from.lerp(_swing_to, smoothstep(0.0, 1.0, fly))
-		p.y = maxf(sin(fly * PI) * 2.6 * K, 0.06)
+		# People barely clear the floor. What you see come up is the heel, see FriendBody.
+		p.y = maxf(sin(fly * PI) * 0.9 * K, 0.06)
 		body.step[i] = t
 		body.feet[i] = p
-		body.foot_yaw[i] = lerp_angle(body.foot_yaw[i], body.yaw, minf(1.0, dt * 9.0))
+		body.foot_yaw[i] = lerp_angle(body.foot_yaw[i], body.yaw + (TOES_OUT if i == 0 else -TOES_OUT), minf(1.0, dt * 9.0))
 		if t >= 1.0:
 			p.y = 0.0
 			body.feet[i] = p
 			_swing_foot = -1
 			body.step[i] = -1.0
 			_last_foot = i
+			_both_down = 0.0
 			_land_foot(i, WALK_FORCE, "footstep")
 		return
+	_both_down += dt
 	var i := 1 - _last_foot
 	var off := _foot_home(i).distance_to(body.feet[i])
 	if _speed <= K and off < 1.2 * K:
 		# The other foot may be the one out of place.
 		i = _last_foot
 		off = _foot_home(i).distance_to(body.feet[i])
-	if off > 1.2 * K:
-		var length := 0.42 if _speed > 9.0 * K else 0.55
-		var lead := Vector3.ZERO
-		if not _path.is_empty():
-			var stride := minf(_speed * length * 1.3, _flat(_path[_path.size() - 1]).length())
-			lead = _flat(_path[0]).normalized() * stride
-		_begin_swing(i, _foot_home(i) + lead, length)
+	if off <= 1.2 * K:
+		return
+	if _path.is_empty() or _speed <= K:
+		_begin_swing(i, _foot_home(i), 0.55)
+		return
+	# People take longer steps rather than hurried ones. This follows how length and
+	# rhythm go together in someone of her height.
+	var rhythm := 0.87 * pow(maxf(_speed / (8.0 * K), 0.8), -0.58)
+	var length := minf(0.75 * rhythm, 0.7)
+	if _both_down < rhythm - length:
+		return
+	var half := rhythm - length * HEEL_DOWN / 2.0
+	_begin_swing(i, _landing(i, length * HEEL_DOWN, half), length)
+	_reach_on = half
+
+
+## Where a foot comes down that is in the air for `fly` more seconds. Her heel lands as far
+## ahead of her as the foot will be behind her when it leaves, `half` seconds of walking.
+func _landing(i: int, fly: float, half: float) -> Vector3:
+	var ahead := _speed * (_pace * fly + half) + ANKLE_BACK * K
+	var way := _flat(_path[0]).normalized()
+	var to := _foot_home(i) + way * minf(ahead, _flat(_path[_path.size() - 1]).length())
+	# Feet pass close to each other in a walk, closer than when she stands.
+	return to - (_foot_home(i) - body.ground) * 0.4
 
 
 func _begin_swing(i: int, to: Vector3, length: float) -> void:
 	_swing_foot = i
+	_reach_on = -1.0
 	_swing_t = 0.0
 	_swing_len = length
 	_swing_from = body.feet[i]

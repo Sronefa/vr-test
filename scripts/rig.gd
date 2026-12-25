@@ -21,6 +21,8 @@ const NAMES := {
 const MAX_TEXTURE := 1024
 const HEAD_SIZE := 0.17  # radius of the head, as part of the torso's length
 ## Words in the names of bones that hang loose, for files without VRM information.
+## A tie lies on her chest and moves with it. Swinging, it went through her.
+const TIES := ["necktie", "neck_tie", "领带"]
 const LOOSE := ["hair", "bang", "ponytail", "coat", "cape", "skirt", "ribbon", "necktie", "earring", "j_sec",
 	"发", "刘海", "外套", "领带", "耳坠"]
 ## Names that face shapes go by, in lower case. A role can use several at once.
@@ -52,6 +54,7 @@ var _curled := {}
 var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
 var _sway: SpringBoneSimulator3D
+var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
 var _look := AnimeLook.new()
@@ -630,6 +633,9 @@ func _measure() -> void:
 	arm = [_apart("leftUpperArm", "leftLowerArm"), _apart("leftLowerArm", "leftHand")]
 	torso = _rest.head.origin.y - _hip_height()
 	ankle_height = _rest.leftFoot.origin.y
+	# The springs count in the units of this node. Without its scale she was a hundred metres
+	# tall to them, and everything trailed far behind her when she bent down.
+	_center.scale = Vector3.ONE * _to_rig.basis.get_scale().y
 
 
 func _apart(a: String, b: String) -> float:
@@ -691,10 +697,66 @@ func _add_sway() -> void:
 		_sway.set_center_from(c, SpringBoneSimulator3D.CENTER_FROM_NODE)
 		_sway.set_center_node(c, _sway.get_path_to(_center))
 		var on_head := _is_under(chains[c][0], bones.head)
-		_sway.set_stiffness(c, 6.0 if on_head else 9.0)
 		_sway.set_drag(c, 0.5)
-		_sway.set_gravity(c, 0.7)
+		_long.append(_is_long(chains[c][0], chains[c][1]))
+		_set_swing(c, on_head)
 		_sway.set_radius(c, 0.0)
+	_add_bumpers.call_deferred()
+
+
+## For someone who always stands on the same floor: ribbons end up lying on it.
+func add_floor() -> void:
+	if _sway == null:
+		return
+	var plane := SpringBoneCollisionPlane3D.new()
+	_sway.add_child(plane)
+	plane.global_transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.1, 0))
+
+
+## Two simple shapes inside her chest and hips, so that ribbons lie on her body
+## and don't swing through it. They are never bigger than what the loose parts leave free.
+func _add_bumpers() -> void:
+	if spine.size() < 3 or _sway == null:
+		return
+	var chest_at: Vector3 = _rest[spine[-3]].origin
+	for part: Array in [[spine[-3], -0.34, -0.08, 0.23], ["hips", -0.16, 0.24, 0.25]]:
+		var from: Vector3 = Vector3(0, part[1] * torso, 0) + _rest[part[0]].origin
+		var to: Vector3 = Vector3(0, part[2] * torso, 0) + _rest[part[0]].origin
+		from.z = chest_at.z * 0.5
+		to.z = from.z
+		var radius: float = part[3] * torso
+		for c in _sway.setting_count:
+			for j in _sway.get_joint_count(c):
+				var p := (_to_rig * skeleton.get_bone_global_rest(_sway.get_joint_bone(c, j))).origin
+				radius = minf(radius, p.distance_to(Geometry3D.get_closest_point_to_segment(p, from, to)) * 0.95)
+		if radius < 0.1 * torso:
+			continue
+		var bone: int = bones[part[0]]
+		var bumper := SpringBoneCollisionCapsule3D.new()
+		_sway.add_child(bumper)
+		bumper.bone = bone
+		var scale_ := _to_rig.basis.get_scale().y
+		bumper.radius = radius / scale_
+		bumper.height = (from.distance_to(to) + radius * 2.0) / scale_
+		var middle := _to_rig.affine_inverse() * ((from + to) / 2.0)
+		var upright := (_to_rig.basis.orthonormalized().inverse())
+		var frame := skeleton.get_bone_global_rest(bone).affine_inverse() * Transform3D(upright, middle)
+		bumper.position_offset = frame.origin
+		bumper.rotation_offset = frame.basis.get_rotation_quaternion()
+
+
+## Long ribbons hang down a little. Hair and everything short keeps its shape.
+func _set_swing(c: int, on_head: bool) -> void:
+	_sway.set_stiffness(c, 1.5 if _long[c] else 5.0)
+	_sway.set_gravity(c, 2.0 if _long[c] else 0.4)
+
+
+func _is_long(from: int, to: int) -> bool:
+	var name_of := skeleton.get_bone_name(from).to_lower()
+	var length := (_to_rig * skeleton.get_bone_global_rest(from)).origin.distance_to((_to_rig * skeleton.get_bone_global_rest(to)).origin)
+	if not ["ribbon", "发带", "发髻亲", "strap"].any(func(w: String) -> bool: return w in name_of):
+		return false
+	return length > 0.2 * torso
 
 
 ## In bed, coats and hair fall straight down into the mattress instead of keeping the
@@ -705,8 +767,11 @@ func lie_down(on: bool) -> void:
 	_lying = on
 	for c in _sway.setting_count:
 		var on_head := _is_under(_sway.get_root_bone(c), bones.head)
-		_sway.set_stiffness(c, (3.0 if on_head else 0.6) if on else (6.0 if on_head else 9.0))
-		_sway.set_gravity(c, (4.0 if on_head else 12.0) if on else 0.7)
+		if on:
+			_sway.set_stiffness(c, 1.0 if on_head else 0.2)
+			_sway.set_gravity(c, 2.0 if on_head else 4.0)
+		else:
+			_set_swing(c, on_head)
 
 
 ## After a jump to another place, so that hair and clothes do not whip after her.
@@ -720,6 +785,8 @@ func _is_loose(bone: int) -> bool:
 	if bone < 0 or bone in bones.values():
 		return false
 	var bone_name := skeleton.get_bone_name(bone).to_lower()
+	if TIES.any(func(w: String) -> bool: return w in bone_name):
+		return false
 	return (LOOSE + _who.loose).any(func(w: String) -> bool: return w in bone_name)
 
 

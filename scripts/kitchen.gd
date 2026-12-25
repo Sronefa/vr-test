@@ -525,7 +525,9 @@ func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
 func _build_home() -> void:
 	var dark := Toon.mat(Color("8a6a55"))
 	var h := HOME + Vector3(-0.5, 0, 0)
-	block(h + Vector3(0, -1, 0), Vector3(8, 1, 6), dark)
+	# Up to the kitchen floor, not under it: two floors at one height flicker.
+	var in_wall := -HALF_X - K - (h.x - 4.0)
+	block(Vector3(h.x - 4.0 + in_wall / 2.0, -1, h.z), Vector3(in_wall, 1, 6), dark)
 	block(h + Vector3(0, 2.6, 0), Vector3(8, 0.4, 6), dark)
 	block(h + Vector3(-3.7, 0, 0), Vector3(0.6, 2.6, 6), dark)
 	for s: float in [-1.0, 1.0]:
