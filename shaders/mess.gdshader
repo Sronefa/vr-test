@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, cull_back, depth_draw_never;
 
+#include "house_light.gdshaderinc"
+
 // What sticks to your own skin and clothes, drawn as a second coat over the model.
 // The model says where every point sits when standing at rest, in metres:
 // UV2 is across and up, CUSTOM0.x is front to back. CUSTOM0.y is -1 on the left arm
@@ -21,10 +23,12 @@ uniform float dirt = 0.0;
 
 varying vec3 rest;
 varying vec2 limb;
+varying vec3 place;
 
 void vertex() {
 	rest = vec3(UV2.x, UV2.y, CUSTOM0.x);
 	limb = CUSTOM0.yz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / kitchen_unit;
 }
 
 float hash(vec3 p) {
@@ -174,6 +178,10 @@ void fragment() {
 		discard;
 	}
 	NORMAL = n;
+	if (in_kitchen(place)) {
+		EMISSION = ground * k_loose(place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz));
+		ground = vec3(0.0);
+	}
 	ALBEDO = ground;
 	ALPHA = cover;
 	ROUGHNESS = 1.0;

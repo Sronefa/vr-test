@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled, cull_disabled;
 
+#include "house_light.gdshaderinc"
+
 // The look of recent anime games in one cheap pass: three flat tones with coloured
 // shadows, a clean face, a ring of light on the hair, painted metal and a bright rim.
 // KIND: 0 cloth, 1 skin, 2 face, 3 hair, 4 metal, 5 eyes.
@@ -34,6 +36,39 @@ varying vec3 ball;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ball = (world_pos - head_centre) / head_size;
+}
+
+// The same tones as in light(), turned toward whatever lights this spot.
+vec3 in_kitchen_light(vec3 p, vec3 n, vec3 to_eye) {
+	vec4 seen;
+	vec3 soft = k_soft(p, vec3(0.0, 0.5, 0.0), seen);
+	vec3 to_lamp = normalize(K_LAMP - p);
+	vec3 to_window = normalize(K_WINDOW - p);
+	float lamp_here = k_lamplight(p + n * 0.3);
+	float pull = kitchen_lamp_level * 1.5;
+	vec3 key = normalize(to_lamp * pull + to_window * (1.0 - 0.8 * kitchen_lamp_level) + vec3(0.0, 0.35, 0.0));
+	float wrap = dot(n, key) * 0.5 + 0.5;
+	float width = kind == 2 ? 0.012 : 0.02;
+	float lit = smoothstep(0.52 - width, 0.52 + width, wrap);
+	float mid = smoothstep(0.34 - width, 0.34 + width, wrap);
+	if (kind == 5) {
+		return soft * 1.25 + kitchen_lamp * lamp_here * 0.6;
+	}
+	vec3 l = soft * mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit);
+	l += soft * edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit);
+	l += kitchen_lamp * lamp_here * lit * 0.75;
+	float slope = dot(n, -normalize(K_BEAM));
+	if (slope > 0.0) {
+		float s = k_sunbeam(p);
+		l += (kitchen_sun * s * 0.8 + kitchen_fringe * s * (1.0 - s) * 3.0) * smoothstep(0.06, 0.1, slope);
+	}
+	// A bright rim on the side of the window, in the colour of what shines through it.
+	float edge = 1.0 - max(0.0, dot(n, to_eye));
+	float line = smoothstep(0.66, 0.72, edge);
+	l += (kitchen_sun * 0.55 + kitchen_sky * 0.3) * line * rim * 2.2 * smoothstep(0.0, 0.25, dot(n, to_window)) * seen.g;
+	l += kitchen_lamp * lamp_here * line * rim * 2.6 * smoothstep(-0.3, 0.1, dot(n, to_lamp));
+	l += kitchen_screen * line * rim * smoothstep(0.1, 0.35, dot(n, normalize(K_SCREEN - p))) * seen.r * 0.6;
+	return l;
 }
 
 void fragment() {
@@ -94,6 +129,11 @@ void fragment() {
 		}
 	}
 	NORMAL = n;
+	vec3 place = world_pos / kitchen_unit;
+	if (in_kitchen(place)) {
+		EMISSION = c * in_kitchen_light(place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz), normalize(CAMERA_POSITION_WORLD - world_pos));
+		c = vec3(0.0);
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 }

@@ -25,6 +25,89 @@ anti_aliasing/quality/msaa_3d=1
 lights_and_shadows/directional_shadow/size=1024
 environment/defaults/default_clear_color=Color(0.02, 0.02, 0.03, 1)
 
+[shader_globals]
+
+kitchen_on={
+"type": "float",
+"value": 0.0
+}
+kitchen_unit={
+"type": "float",
+"value": 0.0
+}
+kitchen_beam_map={
+"type": "sampler2D",
+"value": ""
+}
+kitchen_lamp_map={
+"type": "sampler2D",
+"value": ""
+}
+kitchen_probe={
+"type": "sampler3D",
+"value": ""
+}
+kitchen_her_map={
+"type": "sampler2D",
+"value": ""
+}
+kitchen_her_view={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+kitchen_her_side={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+kitchen_her_on={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+kitchen_feet={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+kitchen_lamp_level={
+"type": "float",
+"value": 0.0
+}
+kitchen_sun={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_sky={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_shade={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_deep={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_bounce={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_lamp={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_neon={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_screen={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+kitchen_fringe={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+
 [xr]
 
 openxr/enabled=true

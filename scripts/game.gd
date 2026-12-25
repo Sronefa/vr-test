@@ -97,6 +97,7 @@ func _ready() -> void:
 	pause.setup(self, player)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	kitchen.light.her = friend
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
@@ -727,6 +728,8 @@ func _set_daylight() -> void:
 	_env.ambient_light_energy = lerpf(0.4, 0.24, t)
 	_env.fog_light_color = Color("ffe3c4").lerp(Color("3a3560"), t)
 	kitchen.set_sun(1.0 - t)
+	if HouseLight.on:
+		_env.fog_light_color = kitchen.light.fog
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
