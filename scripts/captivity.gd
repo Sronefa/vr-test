@@ -133,6 +133,19 @@ func finish_off(how: String) -> void:
 	finish.begin(how)
 
 
+## She found you in one of her socks and tied it shut. There you stay for now.
+func tied() -> void:
+	_f.knows = true
+	_f.enabled = false
+	_f.pin = null
+	_f._path.clear()
+	_f._set_state(Friend.State.IDLE)
+	_game.kitchen.dollhouse.visible = true
+	_p.prone_dir = -_game.kitchen.smells.sock.way()
+	settle("sock")
+	_leave()
+
+
 ## In the place she keeps you, awake and free to move.
 func settle_in() -> void:
 	settle("dollhouse")
@@ -170,6 +183,7 @@ func _part(what: String) -> Owning:
 
 
 func _exit_tree() -> void:
+	_game.kitchen.smells.sock.knot = 0.0
 	_p.fx.set_layer("tease", 0.0)
 	if trip != null:
 		trip.clear()
@@ -241,7 +255,9 @@ func _wall_in(where: String) -> void:
 		_:
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
-			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K))
+			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K)).rotation.y = atan2(-way.z, way.x)
+			if where == "sock":
+				_game.kitchen.smells.sock.knot = 1.0
 			_weak_spot(line[0] * Vector3(1, 0, 1) + Vector3(0, 0.7, 0) + way * 0.9, Vector3(0.1, 0.4, 0.12), Color("e0405a"))
 
 
@@ -320,6 +336,7 @@ func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 
 
 func _clear_walls() -> void:
+	_game.kitchen.smells.sock.knot = 0.0
 	for w in _walls:
 		w.free()
 	_walls.clear()

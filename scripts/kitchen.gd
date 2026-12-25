@@ -88,7 +88,7 @@ var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
 var cloth := Cloth.new()  # what is soft and gives way
-var smells := Smells.new()  # her boots and sock by the door
+var smells := Smells.new()  # her boots by the door, and her socks
 var light := HouseLight.new()
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
@@ -1081,6 +1081,8 @@ func show_around(p: Vector3) -> void:
 	living.visible = show[LIVING]
 	door.visible = show[KITCHEN]
 	smells.visible = show[KITCHEN]
+	for sock in smells.socks:
+		sock.visible = show[sock.room] or sock.carried
 	# These belong to two rooms at once.
 	for d: Array in doors:
 		(d[2] as SwingDoor).visible = show[d[0]] or show[d[1]]

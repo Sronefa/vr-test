@@ -115,6 +115,7 @@ func _ready() -> void:
 	add_child(_frames)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	friend.tricks.append(SockTrick.new(self))
 	kitchen.light.her = friend
 	sfx.setup(kitchen)
 	add_child(soundscape)
@@ -562,6 +563,12 @@ func _smell(dt: float) -> void:
 ## Wet floors, hot metal and the vacuum cleaner.
 func _hazards(dt: float) -> void:
 	kitchen.dry(dt)
+	if player.held:
+		# In her sock, far from everything that lies about.
+		InHand.swing_doors(self, dt)
+		kitchen.hall.front.watch(friend)
+		player.push = Vector3.ZERO
+		return
 	player.slick = kitchen.slick_at(player.global_position)
 	player.in_water = kitchen.in_water(player.global_position)
 	accidents.tick(dt)
@@ -896,6 +903,19 @@ func _on_captured() -> void:
 	_be_taken(false)
 
 
+## In her sock, with a knot in it. That is where she keeps you now.
+func tied_in_sock() -> void:
+	accidents.release()
+	_end_captivity()
+	_erase_run()
+	_hint_time = 0.0
+	sfx.set_loop(sfx.hum, false)
+	captivity = Captivity.new(self)
+	add_child(captivity)
+	phase = Phase.KEPT
+	captivity.tied()
+
+
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
 	accidents.release()
@@ -1050,7 +1070,7 @@ func _get_away() -> void:
 		player.put(outside, PI)
 	else:
 		var line := kitchen.smells.line(place)
-		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), PI / 2.0)
+		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), atan2(line[1].x - line[0].x, line[1].z - line[0].z))
 	phase = Phase.PLAYING
 	hint("OUT. Before she notices, run.", 5.0)
 

@@ -282,6 +282,8 @@ func _run_step(now: Array, dt: float) -> bool:
 func _pull_out(where: String, dt: float) -> bool:
 	const SLIDE := 2.4
 	var at := _mouth(where)
+	if where == "sock":
+		_game.kitchen.smells.sock.knot = 0.0
 	if _f.body.grasp == null and time < 0.5:
 		_p.active = false
 		_p.is_pinned = true
