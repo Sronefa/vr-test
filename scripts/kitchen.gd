@@ -31,6 +31,7 @@ const CREAM := Color("fff3dc")
 const TEAL := Color("5fb8a8")
 const STEEL := Color("c9d3e0")
 const PINK := Color("ff9eb5")
+const LAMPSHADE := Color("ff8a5c")
 
 ## The rooms. The bathroom counts as part of the kitchen.
 enum { KITCHEN, BEDROOM, HALL, LIVING }
@@ -78,6 +79,7 @@ var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
 var cloth := Cloth.new()  # what is soft and gives way
 var smells := Smells.new()  # her boots and sock by the door
+var light := HouseLight.new()
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
@@ -91,6 +93,7 @@ var _shades := []  # what throws shade on the floor: rectangle and clearance, in
 
 
 func _ready() -> void:
+	add_child(light)
 	_floor = Toon.room(Toon.Kind.TILES, Color("f6e0c4"), Color("e2ab88"), 8.0)
 	_floor.set_shader_parameter("grounded", 1.0)
 	_build_room()
@@ -538,7 +541,8 @@ func _build_room() -> void:
 	for side: float in [17.4, 31.6]:
 		deco(Toon.bevel(Vector3(1.4, 41, 0.5), frame), Vector3(side, 20.5, 29.8))
 	deco(Toon.bevel(Vector3(15.6, 1.6, 0.5), frame), Vector3(24.5, 41.2, 29.8))
-	deco(Toon.box(Vector3(24, 15, 0.3), _sky()), Vector3(-20, 33, -29.9))
+	_sky()
+	deco(Toon.box(Vector3(24, 15, 0.3), pane(KITCHEN)), Vector3(-20, 33, -29.9))
 	for bar: float in [-32.0, -20.0, -8.0]:
 		deco(Toon.bevel(Vector3(0.8, 16, 0.6), Toon.room(Toon.Kind.PAINT, Color.WHITE)), Vector3(bar, 33, -29.7))
 	_build_skirting()
@@ -828,7 +832,17 @@ func set_sun(amount: float) -> void:
 	living.set_sun(amount)
 	evening = amount < 0.75
 	_motes.visible = amount > 0.2
+	light.set_evening(1.0 - amount)
 	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
+
+
+## What you see through the window of a room.
+func pane(room: int) -> Material:
+	return light.window_paint(room) if HouseLight.on else _window
+
+
+func shows_room(room: int) -> bool:
+	return _shown[room]
 
 
 func _sky() -> Material:
@@ -905,11 +919,12 @@ func _build_details() -> void:
 		deco(magnet, Vector3(30.0 + 2.9 * i, 30.0 - 1.6 * (i % 2), -16.85))
 	# A lamp over the table.
 	deco(Toon.cylinder(0.08, 14, dark), Vector3(12, 43, 10))
-	deco(Toon.cylinder(4.5, 4, Toon.room(Toon.Kind.PAINT, Color("ff8a5c")), 1.0), Vector3(12, 34, 10))
-	var bulb := StandardMaterial3D.new()
-	bulb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bulb.albedo_color = Color("fff1c4")
-	deco(Toon.ball(1.3, bulb), Vector3(12, 32.4, 10))
+	deco(Toon.cylinder(4.5, 4, Toon.room(Toon.Kind.PAINT, LAMPSHADE), 1.0), Vector3(12, 34, 10))
+	deco(Toon.ball(1.3, light.bulb), HouseLight.ROOMS[KITCHEN].lamp)
+	if HouseLight.on:
+		# A display in the door of the fridge.
+		deco(Toon.bevel(Vector3(3.4, 2.2, 0.1), dark), Vector3(35, 27, -16.95))
+		deco(Toon.box(Vector3(2.6, 1.4, 0.1), light.screen), Vector3(35, 27, -16.88))
 	# Rails under the table, a clock, and the lid of the bin.
 	var rail := Toon.room(Toon.Kind.WOOD, Color("c98d52"), Color("8f5a30"))
 	for z: float in [3.6, 16.4]:
@@ -941,7 +956,7 @@ func _dust() -> CPUParticles3D:
 	dust.preprocess = 14.0
 	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	dust.emission_box_extents = Vector3(12, 3, 9) * K
-	dust.position = Vector3(-10, 3.2, 7) * K
+	dust.position = (Vector3(-13, 5, 9) if HouseLight.on else Vector3(-10, 3.2, 7)) * K
 	dust.gravity = Vector3.ZERO
 	dust.direction = Vector3(1, 0.3, 0.4)
 	dust.spread = 180.0
@@ -976,14 +991,12 @@ func _scatter_specks() -> void:
 		var at := Vector3(x * (HALF_X - 0.3), 0.02, z * (HALF_Z - 0.3))
 		var turn := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, 0))
 		many.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * rng.randf_range(0.4, 1.9) * K / 2.85), at))
-		many.set_instance_color(i, shades[rng.randi() % shades.size()])
+		many.set_instance_color(i, shades[rng.randi() % shades.size()].srgb_to_linear())
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = Toon.SHADER
+	mat.set_shader_parameter("painted", true)
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)

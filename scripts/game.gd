@@ -60,6 +60,7 @@ var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
 var _card := Label3D.new()
 var _hint := Label3D.new()
+var _frames := FrameCounter.new()
 var _hint_time := 0.0
 var _ending := 0.0
 var _ending_kind := ""
@@ -80,6 +81,8 @@ func _ready() -> void:
 		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
 		Character.chosen = settings.get_value("friend", "character", "")
 		Character.outfit = settings.get_value("player", "outfit", "")
+		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
+		_frames.visible = settings.get_value("graphics", "frame_counter", false)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
 	var in_headset := xr != null and xr.is_initialized()
@@ -100,8 +103,10 @@ func _ready() -> void:
 	player.setup(not (in_headset or made_up_headset), sfx)
 	add_child(pause)
 	pause.setup(self, player)
+	add_child(_frames)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	kitchen.light.her = friend
 	sfx.setup(kitchen)
 	add_child(soundscape)
 	soundscape.setup(sfx, kitchen, friend)
@@ -213,6 +218,21 @@ func set_outfit(id: String) -> void:
 	Character.outfit = id
 	_remember("player", "outfit", id)
 	get_tree().reload_current_scene()
+
+
+## How much work goes into shadows: one of HouseLight.LEVELS.
+func set_shadows(level: int) -> void:
+	kitchen.light.set_shadows(level)
+	_remember("graphics", "shadows", HouseLight.shadows)
+
+
+func show_frames(yes: bool) -> void:
+	_frames.visible = yes
+	_remember("graphics", "frame_counter", yes)
+
+
+func counting() -> bool:
+	return _frames.visible
 
 
 func remember_lift(metres: float) -> void:
@@ -778,6 +798,10 @@ func _set_daylight() -> void:
 	_env.ambient_light_energy = lerpf(0.4, 0.24, t)
 	_env.fog_light_color = Color("ffe3c4").lerp(Color("3a3560"), t)
 	kitchen.set_sun(1.0 - t)
+	if HouseLight.on:
+		_env.fog_light_color = kitchen.light.fog
+		# Seen through the gaps around a door, when the room behind it is not drawn.
+		_env.background_color = kitchen.light.fog.darkened(0.5)
 
 
 func _on_step(pos: Vector3, weight: float) -> void:
@@ -1086,7 +1110,7 @@ func _build_menu() -> void:
 	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
 	var worn := Character.wearing()
 	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
-	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "set\nyour height", 8)
+	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height,\nshadows", 8)
 	_options_button.position.z = Kitchen.HOME.z + 0.84
 	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"

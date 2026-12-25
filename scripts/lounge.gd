@@ -279,6 +279,17 @@ func switch_tv(on: bool) -> void:
 		_screen.albedo_color = Color("12141d")
 
 
+## Switched off, it can still show a dim picture of the city, from 0 to 1. Does nothing to a
+## running film.
+func idle(amount: float) -> void:
+	var picture: Texture2D = preload("res://props/light/street_night.png") if amount > 0.0 and not tv else null
+	if _screen.albedo_texture != picture:
+		_screen.albedo_texture = picture
+		_screen.uv1_scale = Vector3(3, 2, 1)  # each side of a box uses a part of the picture
+	if not tv:
+		_screen.albedo_color = Color("12141d").lerp(Color.WHITE, minf(amount * 2.0, 1.0))
+
+
 # --- The record -----------------------------------------------------------
 
 func play_record() -> void:
