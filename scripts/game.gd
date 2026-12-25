@@ -21,6 +21,7 @@ const MEALS := [0.04, 0.3, 0.6]
 const BEDTIME := 0.8
 const SNACK := 0.9
 var _cut_wait := 0.0
+var _drop_in := 0.0
 const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
@@ -156,6 +157,10 @@ func _ready() -> void:
 		if Kitchen.room_of(pos) == Kitchen.KITCHEN:
 			friend.crumbs.append(crumb)  # she only ever wipes the kitchen floor
 		_scatter(crumb, 2))
+	friend.laid_bait.connect(func(kind: String, pos: Vector3) -> void:
+		var bait := _add_item(kind, pos)
+		bait.laid = pos
+		friend.wits.baits.append(bait))
 	Scraps.versions("tiny")  # loads them now, not in the middle of a game
 	var record := ConfigFile.new()
 	if record.load(RECORD) == OK:
@@ -340,6 +345,7 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.printed = {"keyboard": Console.HIDDEN, "mouse": Console.HIDDEN, "smartphone": Console.HIDDEN}
 	Browser.get_one().close()
 	Browser.get_one().visited.clear()
+	friend.wits = Wits.new()
 	kitchen.dollhouse.loft.reset()
 	friend.roll_traits()
 	friend.reset(mode)
@@ -358,6 +364,8 @@ func _physics_process(dt: float) -> void:
 			_check_menu()
 		Phase.PLAYING:
 			survived += dt
+			friend.wits.hour = clock / Needs.DAY
+			_leave_blood(dt)
 			player.health.tick(dt)
 			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
 			player.health.stamina_modifiers["needs"] = player.needs.strength()
@@ -532,6 +540,8 @@ func _on_consumed(kind: String) -> void:
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
 	player.needs.consume(kind)
+	if phase == Phase.PLAYING and not at_home():
+		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
 		captivity.owning.swallowed(kind)
 	var sick := player.needs.risk(kind, randf())
@@ -546,6 +556,16 @@ func _on_consumed(kind: String) -> void:
 		return
 	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste.",
 		"real_apple": "It is real!", "real_cheese": "It is real!", "real_cake": "It is real!", "real_egg": "It is real!"}.get(kind, "Crunchy."), 2.0)
+
+
+## A wound marks where you have been.
+func _leave_blood(dt: float) -> void:
+	_drop_in -= dt
+	if _drop_in > 0.0:
+		return
+	_drop_in = 4.0
+	if player.health.bleed.max() > BodyHealth.Bleed.NONE and player.is_on_floor() and not at_home():
+		friend.wits.trace("blood", player.global_position)
 
 
 func at_home() -> bool:
@@ -691,6 +711,7 @@ func _sticky_and_sharp(dt: float) -> void:
 			var hook := kitchen.hook_at(i.global_position)
 			if hook >= 0:
 				kitchen.hang_hair(hook)
+				friend.wits.trace("hair", i.global_position)
 				i.queue_free()
 				sfx.play("pop", i.global_position, -4.0, 0.8)
 				hint("The hair caught. Climb!")
@@ -785,6 +806,7 @@ func _wake_up() -> void:
 		return
 	var knows := friend.knows
 	friend.reset(friend.mode)
+	friend.wits.sleep()
 	friend.pass_night()
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
@@ -802,6 +824,7 @@ func _save_run() -> void:
 	f.set_value("run", "knows", friend.knows)
 	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "traits", friend.traits)
+	f.set_value("run", "habits", friend.wits.to_dict())
 	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "code", kitchen.phone.code)
 	f.set_value("run", "carry", player.carry.to_dict())
@@ -851,6 +874,7 @@ func resume() -> void:
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	player.marks.from_dict(f.get_value("run", "marks", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
+	friend.wits.from_dict(f.get_value("run", "habits", {}))
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
 		kitchen.hang_hair(i)
