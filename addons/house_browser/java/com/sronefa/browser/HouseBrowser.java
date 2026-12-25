@@ -38,7 +38,7 @@ import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.UsedByGodot;
 
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * One web page, drawn by Android's own WebView onto a display that nobody sees, which ends in
@@ -53,7 +53,7 @@ public class HouseBrowser extends GodotPlugin {
 
 	// The render thread's.
 	private SurfaceTexture texture;
-	private final AtomicBoolean fresh = new AtomicBoolean();
+	private final AtomicInteger fresh = new AtomicInteger();  // pictures waiting
 	private final float[] matrix = new float[16];
 
 	// The UI thread's.
@@ -107,7 +107,7 @@ public class HouseBrowser extends GodotPlugin {
 		open = true;
 		final SurfaceTexture target = new SurfaceTexture(name);
 		target.setDefaultBufferSize(width, height);
-		target.setOnFrameAvailableListener(t -> fresh.set(true), ui);
+		target.setOnFrameAvailableListener(t -> fresh.incrementAndGet(), ui);
 		texture = target;
 		ui.post(() -> {
 			try {
@@ -130,7 +130,7 @@ public class HouseBrowser extends GodotPlugin {
 		canBack = false;
 		final SurfaceTexture old = texture;
 		texture = null;
-		fresh.set(false);
+		fresh.set(0);
 		if (old != null) {
 			// Only once nothing draws into it any more.
 			old.setOnFrameAvailableListener(null);
@@ -147,11 +147,15 @@ public class HouseBrowser extends GodotPlugin {
 	 */
 	@UsedByGodot
 	public float[] update() {
-		if (texture == null || !fresh.getAndSet(false)) {
+		int waiting = fresh.getAndSet(0);
+		if (texture == null || waiting == 0) {
 			return new float[0];
 		}
 		try {
-			texture.updateTexImage();
+			// Each call takes one picture. A page that then stands still would stay behind for good.
+			for (int i = 0; i < waiting; i++) {
+				texture.updateTexImage();
+			}
 			texture.getTransformMatrix(matrix);
 			return new float[] { matrix[0], matrix[5], matrix[12], matrix[13] };
 		} catch (RuntimeException e) {
