@@ -5,6 +5,7 @@ extends RefCounted
 
 const FILE := "res://props/scraps.glb"
 const SHADER := preload("res://shaders/scrap.gdshader")
+const OUTLINE := preload("res://shaders/scrap_outline.gdshader")
 
 static var _meshes := {}
 static var _mat: ShaderMaterial
@@ -19,8 +20,11 @@ static func get_mesh(name: String) -> Mesh:
 		file.free()
 		_mat = ShaderMaterial.new()
 		_mat.shader = SHADER
-		_mat.set_shader_parameter("colors", load("res://props/scraps_colors.png"))
-		_mat.set_shader_parameter("normals", load("res://props/scraps_normals.png"))
+		_mat.next_pass = ShaderMaterial.new()
+		_mat.next_pass.shader = OUTLINE
+		for m: ShaderMaterial in [_mat, _mat.next_pass]:
+			m.set_shader_parameter("colors", load("res://props/scraps_colors.png"))
+			m.set_shader_parameter("normals", load("res://props/scraps_normals.png"))
 	return _meshes[name]
 
 

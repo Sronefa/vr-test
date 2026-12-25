@@ -73,7 +73,15 @@ def _flat(p):
     return np.ascontiguousarray(p.reshape(-1, 3).astype(np.float64))
 
 
+# Drawn like anime: no fine grain in the shapes, and colours that change at a clean edge.
+FINE = 8.0
+painting = False
+
+
 def fbm(p, freq, octaves=3, seed=0):
+    if freq >= FINE:
+        return np.zeros(p.shape[:-1])
+    octaves = min(octaves, 2)
     return _fbm(_flat(p), float(freq), octaves, seed).reshape(p.shape[:-1])
 
 
@@ -96,6 +104,8 @@ def flat(p):
 
 
 def step(a, b, x):
+    if painting:
+        a, b = (a + b) / 2 - (b - a) * 0.05, (a + b) / 2 + (b - a) * 0.05
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
 
@@ -173,7 +183,8 @@ def ramp(t, *stops):
     c = np.tile(rgb(stops[0][1]), (len(t), 1))
     for (a, _), (b, s) in zip(stops[:-1], stops[1:]):
         c = mix(c, rgb(s), step(a, b, t))
-    return c
+    # Tones of one thing stay close, or it looks like camouflage.
+    return mix(np.mean([rgb(s) for _, s in stops], axis=0), c, np.full(len(t), 0.5))
 
 
 SCRAPS = {}
@@ -187,42 +198,60 @@ def scrap(size, box, tris=1100, cavity=1.0):
 
 
 def pores(p, d, freq, seed, big, rare=0.0):
+    if freq >= FINE:
+        return d
     a, _, who = cells(p * np.array([1, 1.25, 1]), freq, seed)
     return smax(d, np.where(who > rare, big * (0.45 + 0.55 * who) / freq - a, -9.0), 0.015)
 
 
+def holes(p, freq, seed, big, rare):
+    """How deep inside a bubble of the dough; below 0 is outside."""
+    a, _, who = cells(p * np.array([1, 1.2, 1]), freq, seed)
+    return np.where(who > rare, big * (0.45 + 0.55 * who) / freq - a, -9.0)
+
+
+def loaf(p, seed, thick, torn=0.2):
+    """A torn piece of a slice: its crust to the right, bubbles everywhere else."""
+    x, y, z = xyz(p)
+    q = flat(p)
+    crust = np.hypot(x + 0.35, z * 0.9) - 1.2
+    rip = np.maximum(np.maximum(-x - 0.72, z - 0.72), -z - 0.7) + torn * fbm(q, 3.2, 2, seed)
+    d = smax(np.abs(y) - thick - 0.05 * step(-0.2, 0.0, crust), smax(crust, rip, 0.05), 0.09)
+    bubbles = np.maximum(holes(p, 3.3, seed + 1, 0.5, 0.25), holes(p, 6.5, seed + 2, 0.42, 0.45))
+    bubbles = np.where(crust > -0.2, -9.0, bubbles)
+    return smax(d, bubbles, 0.02), crust, bubbles
+
+
+def crumb_colors(p, seed, thick, light, tan, brown, torn=0.3):
+    _, crust, bubbles = loaf(p, seed, thick, torn)
+    c = np.tile(rgb(light), (len(p), 1))
+    c = mix(c, rgb(tan), step(-0.04, 0.0, bubbles))
+    c = mix(c, rgb(tan) * 0.5 + rgb(light) * 0.5, step(-0.26, -0.2, crust))
+    return mix(c, rgb(brown), step(-0.13, -0.09, crust))
+
+
 # Every scrap gives its shape, its colours, and thin things that stick to it.
 
-@scrap(0.27, (1.05, 0.75, 1.0))
+@scrap(0.27, (1.0, 0.55, 1.0))
 def bread(p):
-    x, y, z = xyz(p)
-    crust = z + 0.62 - 0.28 * x * x + 0.05 * fbm(p, 3, 2, 9)
-    d = ball(p, (0, 0, 0), (0.95, 0.5, 0.95)) + 0.34 * fbm(p, 2.2, 3, 4) + 0.1 * fbm(p, 8, 2, 5)
-    inner = pores(p, pores(p, d, 3.6, 11, 0.62, 0.25), 9, 12, 0.6, 0.2)
-    d = np.where(crust > 0.1, inner, smax(d, 0.0 * d - 9, 0.01))
-    d = smax(d, -crust, 0.04)
+    d, _, _ = loaf(p, 4, 0.34, 0.3)
 
     def paint(p, n, cav):
-        s = p[:, 2] + 0.62 - 0.28 * p[:, 0] ** 2 + 0.05 * fbm(p, 3, 2, 9)
-        c = ramp(fbm(p, 5, 3, 3) + 0.5, (0.25, "deb06a"), (0.75, "f7dfa8"))
-        c = mix(c, rgb("b87a3c"), step(0.5, 0.85, cav) * 0.9)
-        c = mix(c, ramp(fbm(p, 7, 3, 1) + 0.5, (0.3, "8a4a1e"), (0.6, "b96a2b"), (0.9, "d68d42")), step(0.17, 0.08, s))
-        return c, 0.05 * np.ones(len(p))
+        return crumb_colors(p, 4, 0.34, "ffeec2", "e3b679", "b9692c"), np.zeros(len(p))
     return d, paint, []
 
 
-@scrap(0.25, (1.05, 0.4, 1.05), 900)
+@scrap(0.25, (1.0, 0.4, 1.0), 1000)
 def toast(p):
-    x, y, z = xyz(p)
-    h = 0.12 * fbm(flat(p), 2, 2, 3) + 0.1 * x
-    d = np.maximum(np.abs(y - h) - 0.15 - 0.09 * fbm(p, 6, 3, 8), chipped(p, 21, 0.95, 6, 0.24))
-    d = pores(p, pores(p, d, 5.0, 31, 0.6, 0.3), 12, 32, 0.6, 0.3)
+    d, _, _ = loaf(p, 23, 0.15, 0.3)
 
     def paint(p, n, cav):
-        t = fbm(p, 2.6, 3, 5) + 0.55 * n[:, 1] + 0.2
-        c = ramp(t, (-0.2, "f0cf90"), (0.25, "cf8f45"), (0.6, "8d4f22"), (0.95, "43271c"))
-        c = mix(c, rgb("f3d9a0"), step(0.42, 0.25, cav) * 0.35)
-        return mix(c, rgb("5b2f1d"), step(0.6, 0.9, cav) * 0.7), 0.04 * np.ones(len(p))
+        c = crumb_colors(p, 23, 0.15, "f2b863", "b06a2c", "4d2a1c")
+        burnt = fbm(flat(p), 1.7, 2, 5) + 0.5 * p[:, 0]
+        top = step(0.03, 0.05, p[:, 1])
+        c = mix(c, c * np.array([0.66, 0.5, 0.42]), step(0.02, 0.06, burnt) * top)
+        c = mix(c, rgb("4d2a1c"), step(0.3, 0.34, burnt) * top)
+        return c, np.zeros(len(p))
     return d, paint, []
 
 
@@ -264,10 +293,9 @@ def rice(p):
 
     def paint(p, n, cav):
         c = ramp(fbm(p, 3, 3, 9) + 0.5, (0.3, "e9d6a6"), (0.6, "fbf3da"), (0.9, "fffdf2"))
-        c = mix(c, rgb("d1a660"), step(-0.2, -0.32, p[:, 1]) * 0.75)
-        c = mix(c, rgb("b87f3c"), step(0.05, 0.4, fbm(p, 2.2, 3, 33)) * 0.55)
+        c = mix(c, rgb("d1a660"), step(-0.2, -0.26, p[:, 1]) * 0.45)
         s, _, who = cells(p, 7, 3)
-        c = mix(c, rgb("5b3a26"), step(0.032, 0.02, s) * (who > 0.7))
+        c = mix(c, rgb("5b3a26"), step(0.032, 0.02, s) * (who > 0.88))
         return mix(c, rgb("b98a55"), step(0.6, 0.95, cav) * 0.8), 0.55 * np.ones(len(p))
     return d, paint, [("hair", curve([(-0.95, -0.28, 0.5), (-0.4, 0.1, 0.12), (0.1, 0.34, 0.1), (0.5, 0.12, -0.2), (0.95, -0.26, -0.75)]), 0.014, "3b2a22")]
 
@@ -281,21 +309,19 @@ def cheese(p):
     out = smax(out, 0.36 - np.hypot(x - 0.42, z - 0.92), 0.04)
     out = smax(out, 0.3 - np.hypot(x + 0.12, z - 1.02), 0.04)  # tooth marks
     d = smax(np.abs(y - h) - 0.17 + 0.03 * fbm(p, 5, 3, 2), out, 0.05)
-    for c, r in [((-0.45, 0.17, -0.12), 0.21), ((0.1, 0.1, -0.35), 0.15), ((0.3, -0.02, 0.18), 0.12), ((-0.72, 0.1, 0.35), 0.13), ((-0.2, -0.05, 0.42), 0.09), ((0.63, -0.1, -0.08), 0.07)]:
+    dents = [((-0.45, 0.17, -0.12), 0.21), ((0.1, 0.1, -0.35), 0.15), ((0.3, -0.02, 0.18), 0.12), ((-0.72, 0.1, 0.35), 0.13), ((-0.2, 0.1, 0.38), 0.1), ((0.63, -0.1, -0.08), 0.09)]
+    for c, r in dents:
         d = smax(d, -ball(p, c, r), 0.03)
-    split = np.abs(z + 0.5 * x + 0.32 + 0.12 * fbm(q, 5, 2, 8)) - 0.014 * step(-0.3, -0.85, x)
-    d = smax(d, -np.where(x < -0.3, split, 9), 0.015)
-    drops = np.minimum.reduce([ball(p, c, (r, r * 0.6, r)) for c, r in [((-0.1, 0.17, 0.05), 0.06), ((0.02, 0.15, 0.2), 0.04), ((-0.62, 0.27, -0.35), 0.05), ((0.42, 0.02, -0.12), 0.045)]])
-    d = smin(d, drops, 0.015)
-
     def paint(p, n, cav):
         x, y, z = xyz(p)
         rim = np.maximum(np.maximum(z * 0.86 + x * 0.42 - 0.66, -z * 0.94 + x * 0.3 - 0.7), -x - 0.88)
-        c = ramp(fbm(p, 3, 4, 2) + 0.5, (0.2, "ffbf2e"), (0.55, "ffd84f"), (0.9, "ffee94"))
-        c = mix(c, rgb("e08a1e"), step(-0.16, 0.05, rim + 0.12 * fbm(p, 6, 3, 9)) * 0.85)
-        c = mix(c, rgb("8f4512"), step(-0.05, 0.06, rim + 0.1 * fbm(p, 9, 3, 5)) * 0.6)
-        c = mix(c, rgb("d07c1c"), step(0.55, 0.9, cav) * 0.8)
-        return c, np.clip(0.55 - 0.6 * step(-0.15, 0.0, rim), 0.05, 1)
+        c = np.tile(rgb("ffd23f"), (len(p), 1))
+        c = mix(c, rgb("ffe681"), step(-0.02, 0.02, fbm(p, 1.6, 2, 2)) * step(0.4, 0.5, n[:, 1]))
+        c = mix(c, rgb("f0a02a"), step(0.5, 0.45, n[:, 1]))
+        c = mix(c, rgb("d97f1e"), step(-0.04, 0.0, rim + 0.1 * fbm(p, 3, 2, 5)))
+        inside = np.minimum.reduce([ball(p, k, r) for k, r in dents])
+        c = mix(c, rgb("d98a1c"), step(0.03, 0.02, inside))
+        return c, np.zeros(len(p))
     return d, paint, []
 
 
@@ -393,21 +419,25 @@ def chocolate(p):
     d = smax(smax(y - top, -y - 0.28, 0.03), smax(bx, broke, 0.02), 0.03)
     # Her fingertip was here.
     f = np.hypot(x - 0.18, (z + 0.45) * 1.2)
-    ridges = 0.012 * np.sin(np.hypot(x - 0.1, z + 0.75) * 75)
+    ridges = 0.012 * np.sin(np.hypot(x - 0.1, z + 0.75) * 48)
     d = smax(d, -(ball(p, (0.15, 0.5, -0.42), 0.4) + ridges), 0.03)
     d = np.maximum(smin(d, melt, 0.1), -(y + 0.32)) + 0.012 * fbm(p, 6, 3, 3)
 
     def paint(p, n, cav):
         x, y, z = xyz(p)
         broke = x * 0.92 + z * 0.3 - 0.5 + 0.14 * fbm(p, 3, 3, 4)
-        c = ramp(fbm(p, 3, 3, 5) + 0.5, (0.2, "4a2317"), (0.6, "6d3823"), (0.95, "8a4c30"))
-        bloom = step(0.02, 0.35, fbm(p, 4, 4, 40)) * step(0.0, 0.7, n[:, 1])
-        c = mix(c, rgb("b9927c"), bloom * 0.55)
-        c = mix(c, rgb("a76a45"), step(0.42, 0.25, cav) * 0.5)
-        c = mix(c, rgb("2b120d"), step(0.6, 0.9, cav) * 0.8)
-        s, _, who = cells(p, 6, 3)
-        c = mix(c, rgb("d9c6a8"), step(0.035, 0.022, s) * (who > 0.72) * (y < 0.0))
-        return c, 0.35 + 0.6 * step(-0.1, -0.22, y) - 0.3 * bloom
+        bx = np.maximum(np.abs(x + 0.05) - 0.82, np.abs(z) - 0.7)
+        u, w = z / 0.34, -(x + 0.27) / 0.34
+        heart = np.abs(np.hypot(u, w * 1.1 - 0.75 * np.sqrt(np.abs(u)) + 0.25) - 0.95) * 0.34 - 0.05
+        solid = (broke < 0.02) & (y > -0.24)
+        c = np.tile(rgb("5e2f1f"), (len(p), 1))
+        c = mix(c, rgb("8a4b30"), step(-0.2, -0.18, bx) * step(-0.01, -0.03, bx) * (y > -0.05) * solid)
+        c = mix(c, rgb("9a5a3a"), step(0.01, -0.01, heart) * (y > 0.1) * solid)
+        melted = step(-0.02, 0.02, broke)
+        c = mix(c, rgb("74402a"), melted)
+        print_ = np.sin(np.hypot(x - 0.1, z + 0.75) * 48) * (np.hypot(x - 0.18, (z + 0.45) * 1.2) < 0.3)
+        c = mix(c, rgb("3b1a12"), step(0.3, 0.4, print_) * (y > -0.05))
+        return c, 0.9 * melted
     return d, paint, [("lint", curve([(0.55, -0.2, 0.62), (0.8, -0.1, 0.4), (0.7, 0.02, 0.15), (0.95, -0.14, 0.0)]), 0.013, "e88aa6")]
 
 
@@ -421,7 +451,7 @@ def pepperoni(p):
     out = r - 0.96 - 0.03 * fbm(q, 4, 2, 5)
     for c, k in [((0.98, 0.55), 0.3), ((0.72, 0.86), 0.28), ((0.32, 1.02), 0.27)]:
         out = smax(out, k - np.hypot(x - c[0], z - c[1]) - 0.02 * fbm(q, 9, 2, 6), 0.02)
-    a1, b1, who = cells(q, 5.5, 90)
+    a1, b1, who = cells(q, 4.0, 90)
     d = sheet(p, h - 0.02 * step(0.07, 0.03, a1) * (who > 0.5), 0.065 + 0.018 * fbm(p, 9, 3, 2), out, 0.04)
     drops = [ball(p, (cx, cy, cz), (k, k * 0.4, k)) for cx, cy, cz, k in [(-0.2, -0.09, 0.1, 0.13), (0.15, -0.09, -0.25, 0.09), (-0.42, -0.08, -0.22, 0.07), (0.1, -0.09, 0.32, 0.06), (0.36, -0.085, 0.02, 0.05)]]
     d = smin(d, np.minimum.reduce(drops), 0.02)
@@ -430,11 +460,8 @@ def pepperoni(p):
         x, y, z = xyz(p)
         r = np.hypot(x, z)
         c = ramp(fbm(p, 4, 4, 3) + 0.5, (0.2, "96200f"), (0.5, "c23a1c"), (0.85, "e0592c"))
-        a1, b1, who = cells(flat(p) + 0.03 * fbm(p, 9, 2, 1)[:, None], 5.5, 90)
-        c = mix(c, rgb("f3ab74"), step(0.075, 0.045, a1) * (who > 0.5) * 0.9)
-        a2, b2, w2 = cells(p, 12, 91)
-        c = mix(c, rgb("e88a55"), step(0.036, 0.022, a2) * (w2 > 0.4) * 0.8)
-        c = mix(c, rgb("2f0d0a"), step(0.032, 0.02, a2) * (w2 < 0.13))
+        a1, b1, who = cells(flat(p) + 0.03 * fbm(p, 9, 2, 1)[:, None], 4.0, 90)
+        c = mix(c, rgb("f3ab74"), step(0.1, 0.06, a1) * (who > 0.45) * 0.9)
         c = mix(c, rgb("5c140c"), step(0.78, 0.98, r + 0.2 * fbm(p, 5, 3, 8)) * 0.9)
         c = mix(c, rgb("260d0b"), step(0.16, 0.36, fbm(p, 2.4, 3, 55)) * step(0.7, 1.0, r) * 0.9)
         grease = step(0.62, 0.3, r + 0.35 * fbm(p, 3, 3, 9)) * (n[:, 1] > 0)
@@ -498,17 +525,17 @@ def lettuce(p):
         x, y, z = xyz(p)
         q = flat(p)
         r = np.hypot(x / 1.0, z / 0.85)
-        c = ramp(fbm(q, 3, 4, 4) + 0.5, (0.2, "4c7f22"), (0.55, "7fb03a"), (0.9, "b4d765"))
+        c = ramp(fbm(q, 3, 4, 4) + 0.5, (0.2, "5fa52c"), (0.55, "86c844"), (0.9, "aee066"))
         rib = np.abs(z + 0.12 * np.sin(2.2 * x)) - 0.1 * (0.75 - 0.6 * x) * step(1.0, 0.2, x)
         c = mix(c, rgb("e9efc0"), step(0.09, -0.03, rib) * 0.9)
         for t in [(-0.55, 1), (-0.2, -1), (0.1, 1), (0.35, -1)]:
             c = mix(c, rgb("cfe39a"), step(0.05, 0.0, np.abs((x - t[0]) - 0.8 * t[1] * z) - 0.01) * (z * t[1] > 0) * 0.7)
         a1, b1, _ = cells(q, 5, 31)
         c = mix(c, rgb("3b6a1c"), step(0.05, 0.0, b1 - a1) * 0.45)
-        rot = step(0.62, 1.02, r + 0.55 * fbm(q, 2.6, 4, 13))
+        rot = step(0.8, 1.1, r + 0.4 * fbm(q, 2.6, 4, 13))
         c = mix(c, rgb("b39a35"), rot * 0.75)
         c = mix(c, rgb("5a3714"), step(0.55, 1.0, rot) * 0.9)
-        slime = step(0.1, 0.32, fbm(q, 2.2, 3, 66))
+        slime = step(0.1, 0.32, fbm(q, 2.2, 3, 66)) * step(0.5, 0.6, r)
         return mix(c, rgb("4f3d16"), slime * 0.7), 0.35 + 0.6 * np.maximum(slime, rot * 0.7)
     return d, paint, []
 
@@ -555,49 +582,31 @@ def grape(p):
     return d, paint, [("hair", curve([(0.9, -0.42, 0.75), (0.72, -0.08, 0.3), (0.45, 0.3, 0.12), (0.15, 0.4, -0.35), (0.3, -0.1, -0.85), (0.5, -0.45, -0.98)]), 0.008, "d9b66c")]
 
 
-@scrap(0.60, (1.05, 0.45, 1.0), 1900)
+@scrap(0.58, (1.0, 0.45, 1.0), 1900)
 def mouldy(p):
-    x, y, z = xyz(p)
-    q = flat(p)
-    crust = z + 0.72 - 0.2 * x * x + 0.05 * fbm(q, 3, 2, 9)
-    out = np.maximum(chipped(p, 44, 0.98, 6, 0.2), -crust)
-    d = smax(np.abs(y + 0.05 - 0.09 * fbm(q, 1.8, 2, 2)) - 0.2 - 0.05 * fbm(p, 6, 3, 3), out, 0.06)
-    inner = pores(p, pores(p, d, 4.2, 101, 0.6, 0.3), 10, 102, 0.62, 0.25)
-    d = np.where(crust > 0.12, inner, d)
-    m = -9.0 * np.ones_like(x)
-    for (cx, cz), r in MOULD:
-        m = np.maximum(m, r - np.hypot(x - cx, z - cz) + 0.13 * fbm(q, 4, 3, 7))
-    fur = smax(y - 0.13 - 0.12 * np.clip(m, 0, 0.4) / 0.4 - 0.05 * fbm(p, 11, 3, 8), np.maximum(-m, -y + 0.0), 0.05)
-    d = smin(d, smax(fur, out - 0.02, 0.05), 0.03)
+    d, _, _ = loaf(p, 44, 0.2, 0.3)
+    m = mould(p)
+    d = smin(d, smax(np.abs(p[..., 1] - 0.18) - 0.07, -m, 0.06), 0.03)
 
     def paint(p, n, cav):
-        x, y, z = xyz(p)
-        q = flat(p)
-        crust = z + 0.72 - 0.2 * x * x + 0.05 * fbm(q, 3, 2, 9)
-        c = ramp(fbm(p, 5, 3, 3) + 0.5, (0.2, "c9b27c"), (0.6, "e3d2a0"), (0.9, "f1e6c0"))
-        c = mix(c, rgb("9a7a48"), step(0.55, 0.9, cav) * 0.8)
-        c = mix(c, ramp(fbm(p, 7, 3, 1) + 0.5, (0.3, "6b3c1e"), (0.8, "a3642f")), step(0.18, 0.08, crust))
-        m = np.full(len(p), -9.0)
-        for (cx, cz), r in MOULD:
-            m = np.maximum(m, r - np.hypot(x - cx, z - cz) + 0.13 * fbm(q, 4, 3, 7))
-        up = step(-0.02, 0.1, y)
-        c = mix(c, rgb("8a9a62"), step(-0.22, -0.02, m) * up * 0.6)
-        c = mix(c, rgb("f2f4ec"), step(-0.04, 0.03, m) * up)
-        g = ramp(fbm(p, 10, 3, 5) + 0.5 + 0.4 * (0.5 - cav), (0.2, "2f5d4e"), (0.55, "5a8f73"), (0.9, "9cc3a0"))
-        c = mix(c, g, step(0.07, 0.17, m) * up)
-        c = mix(c, rgb("23383a"), step(0.26, 0.4, m) * up * 0.7)
-        c = mix(c, rgb("d98a92"), step(0.24, 0.42, fbm(q, 2.1, 2, 90)) * step(0.0, -0.2, m) * 0.6)
-        return c, 0.0 * x
-    g = np.random.default_rng(8)
-    fuzz = []
-    for (cx, cz), r in MOULD:
-        for _ in range(int(420 * r)):
-            a, k = g.uniform(0, 6.28), r * np.sqrt(g.uniform(0, 0.8))
-            fuzz.append(("fuzz", (cx + np.cos(a) * k, cz + np.sin(a) * k), g.uniform(0.05, 0.11), g.uniform(-0.05, 0.05, 2), "dfe9dc" if g.random() < 0.6 else "31504a"))
-    return d, paint, fuzz
+        c = crumb_colors(p, 44, 0.2, "e6d8a4", "b79a5e", "85522c")
+        m = mould(p)
+        up = step(0.0, 0.03, p[:, 1])
+        c = mix(c, rgb("b9b877"), step(-0.16, -0.13, m) * up)
+        c = mix(c, rgb("e9efdc"), step(-0.03, 0.0, m) * up)
+        c = mix(c, rgb("8dbb95"), step(0.05, 0.08, m) * up)
+        a, _, who = cells(flat(p), 6.5, 12)
+        c = mix(c, rgb("4f8a74"), step(0.055, 0.045, a) * (who > 0.3) * step(0.09, 0.11, m) * up)
+        return c, np.zeros(len(p))
+    return d, paint, []
 
 
-MOULD = [((-0.28, 0.12), 0.42), ((0.42, -0.2), 0.3), ((0.3, 0.52), 0.2), ((-0.7, -0.35), 0.17)]
+def mould(p):
+    x, _, z = xyz(p)
+    return np.maximum.reduce([r - np.hypot(x - cx, z - cz) for (cx, cz), r in MOULD]) + 0.2 * fbm(flat(p), 3.5, 2, 7)
+
+
+MOULD = [((-0.3, 0.2), 0.36), ((-0.02, 0.3), 0.24), ((0.3, -0.3), 0.27), ((-0.5, -0.42), 0.17)]
 
 
 @scrap(0.34, (1.05, 0.55, 0.95), 1500)
@@ -758,24 +767,28 @@ def strand(line, r, sides=3, tip=True):
 
 
 def build(name):
+    global painting
+    painting = False
     s = SCRAPS[name]
     p, h = grid(s["box"])
     d, paint, extras = s["make"](p.astype(np.float32).astype(np.float64))
-    d = np.pad(d.astype(np.float32), 2, constant_values=0.1)
+    d = gaussian_filter(np.pad(d.astype(np.float32), 2, constant_values=0.1), 0.9)
     v, f, _, _ = marching_cubes(d, 0.0)
     v, f = keep_large(v, f)
     solid = (d < 0).astype(np.float32)
     # How deep in a dent each point lies: 0.5 on a plain, more in a hollow, less on an edge.
     cav = 0.55 * map_coordinates(gaussian_filter(solid, 3), v.T, order=1) + 0.45 * map_coordinates(gaussian_filter(solid, 8), v.T, order=1)
-    soft = gaussian_filter(d, 0.8)
+    soft = gaussian_filter(d, 2.4)
     n = np.stack([map_coordinates(np.gradient(soft, axis=i), v.T, order=1) for i in range(3)], -1)
     n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
     v = (v - 2) * h - np.array(s["box"])
     if (np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * n[f[:, 0]]).sum() < 0:
         f = f[:, ::-1]
     thin = np.clip(cav / 0.5, 0, 2)
+    painting = True
     col, wet = paint(v, n, np.clip((cav - 0.12) / 0.66, 0, 1))
-    col = col * (1.1 - 0.32 * s["cavity"] * step(0.45, 1.35, thin))[:, None]
+    col = col * mix(np.ones(3), np.array([0.72, 0.6, 0.68]), step(1.1, 1.3, thin) * s["cavity"])
+    col = np.clip(mix(col, col * 1.12 + 0.05, step(0.74, 0.7, thin)), 0, 1)  # edges catch the light
     # The low mesh follows the shape with its pores filled; the pictures show those.
     close = {"bread": 6, "toast": 6, "mouldy": 6, "biscuit": 5, "grime": 4}.get(name, 2)
     full = binary_fill_holes(solid > 0)
@@ -789,14 +802,14 @@ def build(name):
     if (a * np.cross(b, c)).sum() < 0:
         lf = lf[:, ::-1]
     lv, lf = fast_simplification.simplify(lv.astype(np.float32), np.ascontiguousarray(lf).astype(np.int32), target_count=s["tris"], agg=1.5)
-    vm, lf, uv = xatlas_unwrap(lv, lf)
-    lv = lv[vm]
-    tree = cKDTree(v)
     fn = np.cross(lv[lf[:, 1]] - lv[lf[:, 0]], lv[lf[:, 2]] - lv[lf[:, 0]])
     ln = np.zeros_like(lv)
     for i in range(3):
         np.add.at(ln, lf[:, i], fn)
     ln /= np.linalg.norm(ln, axis=1)[:, None] + 1e-12
+    vm, lf, uv = xatlas_unwrap(lv, lf)
+    lv, ln = lv[vm], ln[vm]  # the same on both sides of a seam, or the outline would tear
+    tree = cKDTree(v)
 
     def sink(q, m):
         """From just above the low surface straight down to the real one."""
