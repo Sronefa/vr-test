@@ -54,6 +54,9 @@ func _run() -> void:
 func _kept() -> Captivity:
 	game.start(Friend.Mode.HUNTER)
 	pl.health = BodyHealth.new()
+	# Worn down by one visit after another, you would faint in the next smelly place.
+	pl.mind.from_dict(Mind.new().to_dict())
+	pl.mind.broken = false
 	fr.dirt = 0.6
 	game._on_captured()
 	game.captivity.trip.arrive()
