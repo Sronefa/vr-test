@@ -10,6 +10,7 @@ signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
 signal hinted(text: String)
+signal drew(drawing: Drawing)  # and left it lying on the floor
 
 const EYE_PRONE := 0.35
 const PRONE_RANGE := Vector2(0.2, 0.5)  # how low and high your eyes can go while lying down
@@ -99,6 +100,8 @@ var _look_way := Vector3.FORWARD  # the way it tilts, in your real room
 var _look_wait := 0.0
 var playing := false  # your left stick and the jump button go to the game on the television
 var pressed := false  # you pushed that button
+var _limber := 0.0  # seconds
+var _spent := false  # the push that got you up doesn't also walk you off an edge
 var _running := false  # one click keeps you running until you let go of the stick
 var _no_run := ""  # why you can't run, once you have been told
 var _clicked := false
@@ -455,7 +458,11 @@ func _physics_process(dt: float) -> void:
 		rest.leave()
 	if not active:
 		return
-	health.on_the_floor = prone or rest.on
+	if _limber > 0.0:
+		_limber -= dt
+		if _limber <= 0.0:
+			health.stamina_modifiers.erase("limber")
+	health.on_the_floor = prone or rest.low()
 	if floored > 0.0:
 		_lie_there(dt)
 		return
@@ -549,9 +556,9 @@ func _update_height(dt: float) -> void:
 	var low := is_low()
 	if low:
 		if not _was_low:
-			_sunk = (rest.eye() if rest.on else EYE_PRONE) - camera.position.y
+			_sunk = (rest.eye() if rest.low() else EYE_PRONE) - camera.position.y
 		var eye := camera.position.y + _sunk
-		var most := Rest.EYES if rest.on else PRONE_RANGE
+		var most := rest.eyes() if rest.low() else PRONE_RANGE
 		_sunk += clampf(eye, most.x, most.y) - eye
 		target = _sunk
 	_was_low = low
@@ -559,7 +566,13 @@ func _update_height(dt: float) -> void:
 
 
 func is_low() -> bool:
-	return (prone or is_pinned or rest.on) and not held
+	return (prone or is_pinned or rest.low()) and not held
+
+
+## More stamina for a while.
+func limber(by: float, seconds: float) -> void:
+	health.stamina_modifiers["limber"] = by
+	_limber = seconds
 
 
 ## Down on the floor for a break, see Rest.
@@ -574,6 +587,7 @@ func sat_down() -> void:
 
 
 func stood_up() -> void:
+	_spent = raw_stick().length() >= 0.2
 	_blink = maxf(_blink, 0.7)
 	if not prone and not held and not is_pinned and is_inside_tree() and active and not _room_to_stand():
 		_set_prone(true, facing())
@@ -600,7 +614,9 @@ func wake_from_pause(eye: Vector3, way: Vector3) -> void:
 
 
 func _stick() -> Vector2:
-	return Vector2.ZERO if playing else raw_stick()
+	if _spent and raw_stick().length() < 0.2:
+		_spent = false
+	return Vector2.ZERO if playing or _spent else raw_stick()
 
 
 func raw_stick() -> Vector2:
@@ -696,6 +712,26 @@ func _look_up_or_down(dt: float) -> void:
 ## Back to the view your own head gives you.
 func look_level() -> void:
 	_look = 0.0
+	_tilt()
+
+
+## Tilts your view by `angle` for a pose. The next push of the stick goes on from there.
+func look_by(angle: float) -> void:
+	_look_way = _real_way(_look_way)
+	_look = clampf(angle, -LOOK_MOST, LOOK_MOST)
+	_tilt()
+
+
+func look_tilt() -> float:
+	return _look
+
+
+## Turns you on the spot, eyes and all.
+func turn_to(dir: Vector3) -> void:
+	var pivot := _eyes()
+	origin.rotate_y(facing().signed_angle_to(dir, Vector3.UP))
+	var shift := pivot - _eyes()
+	origin.position += Vector3(shift.x, 0, shift.z)
 	_tilt()
 
 
@@ -930,7 +966,7 @@ func collapse() -> void:
 
 func jump() -> void:
 	if rest.on:
-		rest.leave()
+		rest.rise()
 		return
 	if active and not playing and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
 			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
@@ -942,7 +978,7 @@ func toggle_prone() -> void:
 	if not active or is_pinned:
 		return
 	if rest.on:
-		rest.leave()
+		rest.rise()
 		return
 	if prone:
 		if health.locomotion() == BodyHealth.Move.CRAWL or not _room_to_stand():
@@ -962,7 +998,7 @@ func _set_prone(on: bool, dir: Vector3) -> void:
 
 
 func _apply_shape() -> void:
-	var low := prone or rest.on
+	var low := prone or rest.low()
 	_shape.shape = _low if low else _stand
 	_shape.position.y = 0.24 if low else 0.82
 

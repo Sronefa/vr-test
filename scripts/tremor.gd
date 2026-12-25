@@ -71,7 +71,7 @@ static func passes(p: Player) -> float:
 		return HANGING
 	if p.is_pinned or p.prone:
 		return LYING
-	if not p.is_on_floor() and p.active:
+	if not p.is_on_floor() and p.active and not p.rest.on:
 		return 0.0
 	return RAISED if p.global_position.y > 3.0 * Kitchen.K else 1.0
 

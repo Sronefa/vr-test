@@ -9,6 +9,22 @@ enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION }
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
 const AWAY := 0.8
+const PANE := Vector2(0.14, 0.164)  # of a card with a picture
+const PANES := 5  # in a row
+const PANE_GAP := Vector2(0.148, 0.172)
+const POSES_AT := Vector2(0.74, -0.31)  # ahead and down, below what you look at
+const POSE_CARDS := [  # in the order of Rest.Kind
+	["SIT", "Stretch your legs, rub your sore feet"],
+	["LIE BACK", "Hands behind your head: the fastest rest"],
+	["HUG KNEES", "Hold your shins: small, and safer from fear and smell"],
+	["EDGE", "At an edge: swing your legs, feel her steps"],
+	["MEDITATE", "Hands on your knees, breathe with the ring"],
+	["TIDY UP", "Comb your hair, rub off dried spit"],
+	["LEAN", "By a wall: cross your arms and hum"],
+	["DRAW", "Crayons and paper. She may find your drawing"],
+	["STRETCH", "Follow your shadow: more stamina for a while"],
+]
+const PANE_PICTURE := preload("res://props/pose_card.png")
 const TOUCH := 0.05
 const FLY := 5.0  # layout units per second with the stick all the way
 const FAST := 3.0  # times as fast with a grip held
@@ -36,6 +52,8 @@ var _title: Label3D
 var _shade: MeshInstance3D
 var _beams: Array[MeshInstance3D] = []
 var _you := Label3D.new()  # above your body while you fly
+var _note: Label3D  # what the pose you point at is for
+var _pictures: Texture2D
 var _tip: Label3D
 var _tip_time := 0.0
 var _click := AudioStreamPlayer.new()
@@ -78,6 +96,8 @@ func setup(game: Node3D, player: Player) -> void:
 	add_child(_board)
 	_title = _label("", 0.0013, 112)
 	_board.add_child(_title)
+	_note = _label("", 0.00048, 112)
+	_board.add_child(_note)
 	_tip = _label("", 0.0011, 112)
 	_tip.position = Vector3(0, -0.4, -1.3)
 	camera.add_child(_tip)
@@ -181,12 +201,14 @@ func open_poses() -> void:
 		_show(Page.POSES)
 
 
-func sit_down() -> void:
+## The pose you are in already gets you up.
+func take_pose(kind: int) -> void:
+	var up := _player.rest.kind() == kind
 	close()
-	if _player.rest.on:
-		_player.rest.leave()
+	if up:
+		_player.rest.rise()
 	else:
-		_player.rest.sit()
+		_player.rest.begin(kind)
 
 
 func leave() -> void:
@@ -263,23 +285,26 @@ func _show(to: Page) -> void:
 	_does.clear()
 	var in_menu := to != Page.FLYING
 	_board.visible = in_menu
-	_shade.visible = in_menu
+	_shade.visible = in_menu and to != Page.POSES  # there you want to see where you are
+	_title.visible = to != Page.POSES
+	_note.visible = to == Page.POSES
 	_you.visible = not in_menu
 	_tip_time = 0.0
 	if to == Page.PAUSED:
 		_title.text = "PAUSED\nDay %d" % _game.day
 		_add("RESUME", "Back to it", Color("55c9a0"), close)
-		_add("POSES", "Sit down for a break", Color("ff9ec4"), _show.bind(Page.POSES))
+		_add("POSES", "Take a break", Color("ff9ec4"), _show.bind(Page.POSES))
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
 		_add("OPTIONS", "Height, shadows,\nvibration", Color("c58bff"), _show.bind(Page.OPTIONS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
 	elif to == Page.POSES:
-		_title.text = "POSES"
-		if _player.rest.on:
-			_add("GET UP", "Shoes back on", Color("55c9a0"), sit_down)
-		else:
-			_add("SIT DOWN", "Stretch your legs,\nrub your sore feet", Color("55c9a0"), sit_down)
-		_add("BACK", "", Color("ff5470"), back)
+		var file := "res://props/poses_%s.png" % (Character.wearing().id if Character.wearing() != null else "")
+		_pictures = load(file if ResourceLoader.exists(file) else "res://props/poses_everyday.png")
+		for i in POSE_CARDS.size():
+			var here: bool = _player.rest.kind() == i
+			_add_pane("GET UP" if here else POSE_CARDS[i][0], i, Color("3fd6a0") if here else Color("a08cf0"), take_pose.bind(i))
+		_add_pane("BACK", -1, Color("ff7f96"), back)
+		_say_note()
 	elif to == Page.OPTIONS:
 		_title.text = "OPTIONS"
 		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
@@ -328,9 +353,44 @@ func _add(heading: String, note: String, color: Color, does: Callable) -> void:
 	_write(cards.size() - 1, _numbered(cards.size() - 1, heading), note)
 
 
+## A see-through card with a picture of you.
+func _add_pane(heading: String, picture: int, color: Color, does: Callable) -> void:
+	var i := cards.size()
+	var c := Node3D.new()
+	c.set_meta("size", PANE)
+	c.position = Vector3((i % PANES - (PANES - 1) / 2.0) * PANE_GAP.x, (0.5 - floorf(float(i) / PANES)) * PANE_GAP.y, 0)
+	c.add_child(_picture(PANE_PICTURE, PANE, color, 104))
+	var name_ := _label(_numbered(i, heading), 0.00042, 112)
+	name_.position = Vector3(0, -PANE.y * 0.39 if picture >= 0 else 0.0, 0.004)
+	c.add_child(name_)
+	if picture >= 0:
+		var m := _picture(_pictures, Vector2.ONE * 0.124, Color.WHITE, 106)
+		var paint := m.material_override as StandardMaterial3D
+		paint.uv1_scale = Vector3(1.0 / PANES, 0.5, 1)
+		paint.uv1_offset = Vector3(float(picture % PANES) / PANES, 0.5 * (picture / PANES), 0)
+		m.position = Vector3(0, 0.014, 0.002)
+		c.add_child(m)
+	_board.add_child(c)
+	cards.append(c)
+	_does.append(does)
+
+
+func _picture(what: Texture2D, size: Vector2, color: Color, priority: int) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = size
+	var paint := _paint(color, priority)
+	paint.albedo_texture = what
+	return Toon.mesh(quad, paint)
+
+
+func _say_note() -> void:
+	_note.position = Vector3(0, PANE_GAP.y + 0.025, 0.004)
+	_note.text = POSE_CARDS[_lit][1] if _lit >= 0 and _lit < POSE_CARDS.size() else "Point at a pose"
+
+
 ## On a PC the number keys choose a card.
 func _numbered(i: int, heading: String) -> String:
-	return ("%d  " % (i + 1) if _player.flat else "") + heading
+	return ("%d  " % (i + 1) if _player.flat and i < 9 else "") + heading
 
 
 func _write(i: int, heading: String, note: String) -> void:
@@ -341,6 +401,10 @@ func _write(i: int, heading: String, note: String) -> void:
 ## In front of you and upright, whatever way your head hangs.
 func _place_board() -> void:
 	var f := _flat_way()
+	if page == Page.POSES:
+		var off := f * POSES_AT.x + Vector3(0, POSES_AT.y, 0)
+		_board.global_transform = Transform3D(Basis.looking_at(off, Vector3.UP), camera.global_position + off)
+		return
 	var tall := GAP * (cards.size() - 1)
 	_board.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), camera.global_position + f * AWAY + Vector3(0, tall / 2.0 - 0.08, 0))
 	_title.position = Vector3(0, 0.21, 0)
@@ -411,7 +475,7 @@ func _point() -> void:
 				lit = int(hit.x)
 			pressing = pressing or pull
 	if _player.flat:
-		for i in cards.size():
+		for i in mini(9, cards.size()):
 			if Input.is_key_pressed(KEY_1 + i):
 				lit = i
 				pressing = true
@@ -419,6 +483,8 @@ func _point() -> void:
 		_lit = lit
 		for i in cards.size():
 			cards[i].scale = Vector3.ONE * (1.07 if i == lit else 1.0)
+		if page == Page.POSES:
+			_say_note()
 	if not pressing:
 		_clear = true
 	elif _clear and lit >= 0:
@@ -447,7 +513,8 @@ func _touched(at: Vector3) -> int:
 
 func _card_at(p: Vector3) -> int:
 	for i in cards.size():
-		if absf(p.x) < SIZE.x / 2.0 and absf(p.y - cards[i].position.y) < SIZE.y / 2.0:
+		var size: Vector2 = cards[i].get_meta("size", SIZE)
+		if absf(p.x - cards[i].position.x) < size.x / 2.0 and absf(p.y - cards[i].position.y) < size.y / 2.0:
 			return i
 	return -1
 
