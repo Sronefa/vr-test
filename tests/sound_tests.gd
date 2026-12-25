@@ -147,6 +147,14 @@ func _quiet() -> void:
 	await wait(4.0)
 	check(sfx.room.stream == sfx.sounds.air_bedroom and s._clock.playing and s._spots[s._clock].is_equal_approx(Bed.CLOCK * Kitchen.K),
 		"the bedroom has its own air, and her alarm clock ticks")
+	check(sfx.fan.playing and sfx.fan.bus == &"Master", "the fan runs beside you")
+	pl.put(at(0, 0, 0.0), 0.0)
+	game.kitchen.living.lounge.music = 60.0
+	await wait(1.5)
+	check(sfx.fan.playing and sfx.fan.bus == &"Wall", "and is dull from the kitchen")
+	check(sfx.tune.playing and sfx.tune.bus == &"Walls", "her record is heard two doors away")
+	sfx.set_loop(sfx.motor, true)
 	game.to_menu()
 	await wait(0.2)
+	check(not sfx.fan.playing and not sfx.tune.playing and not sfx.motor.playing, "machines stop with the run")
 	check(not s._her_breath.playing and sfx.room.playing, "in the menu only the house is heard")

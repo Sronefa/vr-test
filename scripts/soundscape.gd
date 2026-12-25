@@ -28,6 +28,8 @@ var _outside := AudioStreamPlayer3D.new()
 var _her_breath := AudioStreamPlayer3D.new()
 var _spots := {}  # and where the ones that stand still are
 var _air := SILENT
+var _bedroom_fan: AudioStreamPlayer3D
+var _music: AudioStreamPlayer3D
 var _time := 0.0
 var _drip := 3.0
 var _settle := 30.0
@@ -52,6 +54,10 @@ func setup(sfx: Sfx, kitchen: Kitchen, friend: Friend) -> void:
 		p.panning_strength = Sfx.SIDES
 		add_child(p)
 		_loops[p] = SILENT
+	_bedroom_fan = sfx.fan
+	_music = sfx.tune
+	_loops[_bedroom_fan] = SILENT
+	_loops[_music] = SILENT
 
 
 ## `house`: you are somewhere you can hear it. `hers`: she is about.
@@ -59,6 +65,7 @@ func tick(dt: float, house: bool, hers: bool) -> void:
 	var hush := _friend.holds_breath()
 	_play_air(dt, house and not hush)
 	_play_house(dt, house and not hush)
+	_play_machines(dt, house and hers and not hush)
 	_play_her(dt, hers and not _friend.away)
 
 
@@ -109,6 +116,19 @@ func _play_house(dt: float, on: bool) -> void:
 		_settle = randf_range(35.0, 100.0)
 		if _kitchen.evening:
 			_sfx.play("creak", _sfx._ears + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)) * k, -16.0, randf_range(0.6, 0.8))
+
+
+## The bedroom fan, her records and the television, wherever you are in the house.
+func _play_machines(dt: float, on: bool) -> void:
+	var lounge := _kitchen.living.lounge
+	var record: bool = lounge.music > 0.0
+	_loop(_bedroom_fan, _sfx.sounds.fan, _kitchen.bedroom.traps._head.global_position, -6.0 if on else SILENT, dt if on else INF)
+	var level := SILENT
+	if on and (record or lounge.tv):
+		level = -8.0 if record else -14.0
+	_loop(_music, _sfx.sounds.tune, (Lounge.DISC if record else Vector3(75, 14, 36)) * Kitchen.K, level, dt if on else INF, 1.0 if record else 0.6)
+	if not _friend.enabled and _sfx.motor.playing:
+		_sfx.set_loop(_sfx.motor, false)
 
 
 # --- Her --------------------------------------------------------------------

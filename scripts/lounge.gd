@@ -103,7 +103,7 @@ func tick(dt: float, player: Player, friend: Friend, items: Array, sfx: Sfx) -> 
 	var near: bool = here or is_visible_in_tree()
 	_glow(dt, near, sfx)
 	_boom(player, here, sfx)
-	_spin(dt, near, sfx)
+	_spin(dt, near)
 	_rock_chair(dt, player, friend, here, sfx)
 	_burn_down(dt)
 	if here or held >= 0:
@@ -290,10 +290,8 @@ func on_disc(at: Vector3) -> bool:
 	return music > 0.0 and absf(d.y) < 0.6 and Vector2(d.x, d.z).length() < DISC_RADIUS
 
 
-func _spin(dt: float, near: bool, sfx: Sfx) -> void:
+func _spin(dt: float, near: bool) -> void:
 	music = maxf(0.0, music - dt)
-	sfx.set_loop(sfx.tune, near and (music > 0.0 or tv), -8.0 if music > 0.0 else -14.0, 1.0 if music > 0.0 else 0.6)
-	sfx.tune.global_position = (DISC if music > 0.0 else Vector3(75, 14, 36)) * Kitchen.K
 	if near:
 		_arm.rotation.y = move_toward(_arm.rotation.y, 0.42 if music > 0.0 else 0.0, dt)
 		if music > 0.0:
