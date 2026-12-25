@@ -61,6 +61,7 @@ func _run() -> void:
 	await _check_look()
 	await _check_climb()
 	await _check_throw()
+	await _check_steps()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -310,3 +311,59 @@ func _check_throw() -> void:
 		at[1] += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.001
 		await step()
 	check(player.hand_speed() < PinState.STILL_SPEED, "trembling hands still count as still (%.2f)" % player.hand_speed())
+
+
+## Her steps in your hands.
+func _felt(from: Vector3, weight := 0.6) -> Vector2:
+	for h in player.hands:
+		h.still()
+	var t := Tremor.new()
+	t.step(player, player.global_position + from * Kitchen.K, weight)
+	t.tick(player, 0.0)
+	return Vector2(player.hands[0].shaking(), player.hands[1].shaking())
+
+
+func _check_steps() -> void:
+	player.reset(Vector3(-10, 0.05, 20), 0.0)
+	await step(60)
+	var ahead := player.facing()
+	var right := ahead.cross(Vector3.UP)
+	var before := 0.0
+	var grows := true
+	for d: float in [59.0, 45.0, 30.0, 15.0, 5.0, 1.0]:
+		var s := _felt(ahead * d).x
+		grows = grows and s > before
+		before = s
+	check(grows and before > 0.7, "her steps get stronger as she comes closer (%.2f beside you)" % before)
+	check(_felt(ahead * 59.0).x >= 0.1 and _felt(ahead * 61.0).x == 0.0, "you feel her from the other side of the kitchen, and no farther")
+	check(_felt(ahead * 30.0, 1.0).x > _felt(ahead * 30.0).x * 1.5, "a stomp is stronger")
+	check(_felt(ahead * 20.0, 0.08).x == 0.0 and _felt(ahead * 6.0, 0.08).x > 0.0, "tiptoeing you only feel up close")
+	var beside := _felt(right * 20.0)
+	check(beside.y > beside.x * 1.5, "stronger in the hand on her side (%s)" % beside)
+	beside = _felt(-right * 20.0)
+	check(beside.x > beside.y * 1.5, "on the left too")
+	player.velocity.y = 6.0
+	player.global_position.y += 1.0
+	await step(3)
+	check(_felt(ahead * 10.0) == Vector2.ZERO, "not while you are in the air")
+	await step(90)
+	for h in player.hands:
+		h.still()
+		h.buzz(0.9, 0.3)
+	var t := Tremor.new()
+	t.step(player, player.global_position + ahead * 40.0 * Kitchen.K, 0.6)
+	t.tick(player, 0.0)
+	check(is_equal_approx(player.hands[0].shaking(), 0.9), "a far step does not cut off something stronger")
+	await step(30)
+	check(player.hands[0].shaking() == 0.0, "and it ends")
+	var pulses := 0
+	t = Tremor.new()
+	t.step(player, player.global_position + ahead * 4.0 * Kitchen.K, 1.0)
+	var was := 0.0
+	for i in 72:
+		t.tick(player, 1.0 / 72.0)
+		await step()
+		var now := player.hands[0].shaking()
+		pulses += int(now > 0.0 and was == 0.0)
+		was = now
+	check(pulses == 3 and t._due.is_empty(), "a stomp rolls on (%d pulses)" % pulses)

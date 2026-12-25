@@ -9,6 +9,7 @@ var pl: Player
 var fr: Friend
 var trick: SockTrick
 var most_jump := 0.0
+var muffled_wrong := 0  # moments when it sounds as if you were somewhere else
 var walled := 0  # moments with the sock in a wall
 var lost := {}  # and how far they were from it at worst, by step
 var hand_gap := INF  # from her fingers to the edge of the opening, in layout units
@@ -59,6 +60,7 @@ func play(sock: Sock, steps: Array, most := 100.0) -> void:
 	hand_gap = INF
 	lost.clear()
 	walled = 0
+	muffled_wrong = 0
 	var was := pl.head()
 	for i in int(most * 72):
 		await physics_frame
@@ -68,6 +70,8 @@ func play(sock: Sock, steps: Array, most := 100.0) -> void:
 			lost[trick.steps[0]] = maxf(lost.get(trick.steps[0], 0.0), fr.body.grip_point().distance_to(trick._rim()) / Kitchen.K)
 		if not trick.steps.is_empty() and trick.steps[0] in ["look", "wear"] and trick._begun and trick.sock.carried and in_a_wall():
 			walled += 1
+		if (pl.wrapped_in == "sock") != (pl.held and trick.sock.rider):
+			muffled_wrong += 1
 		if pl.held:
 			most_jump = maxf(most_jump, was.distance_to(pl.head()))
 		was = pl.head()
@@ -179,6 +183,7 @@ func _reactions() -> void:
 		check(game.captivity != null and game.captivity.place == "sock" and game.phase == game.Phase.KEPT, "sock %d: tied shut, and you are hers" % i)
 		check(sock.knot == 1.0 and not sock.carried and not pl.held and pl.active, "you can move in there")
 		check(hand_gap < 1.0, "her fingers get to the opening (%.2f)" % hand_gap)
+		check(muffled_wrong < 3, "and sounds come through cloth (%d)" % muffled_wrong)
 		check(walled == 0, "no part of it goes into a wall (%d)" % walled)
 		check(lost.values().max() < 1.0, "and never lose it (%.2f)" % lost.values().max())
 		check(most_jump < 1.2, "carried without a jump (%.2f m in one tick)" % most_jump)

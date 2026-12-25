@@ -24,9 +24,27 @@ const DEPTH := [0, 1, 1, 2, 1, 2]
 const AJAR := 0.12  # radians; a door this far open lets sound through
 const FRAME := 7.0  # layout units; so close to a door, a sound counts as being in both rooms
 const LISTEN := 5.0  # this close to a closed door you hear more of what is behind it
-const WALLS := [&"Master", &"Wall", &"Walls"]
+const WALLS := [&"World", &"Wall", &"Walls"]
+const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
+const ARM := 1.9  # metres; so near, a sound is in there with you
+const CLEAR := 20500.0  # Hz
+const WRAP_TIME := 0.25  # seconds
+## What you can be inside of. How it changes everything outside: `top` in Hz is all that comes
+## through, `ring` how much it rings there (0.5 is not at all), `loud` in dB, and `low` is what
+## happens to the deep part, 1 for nothing. `echo` is how your own noises come back to you.
+const AROUND := {
+	"": {top = CLEAR, ring = 0.5, loud = 0.0, low = 1.0, echo = 0.0, size = 0.1, damp = 0.5},
+	"jar": {top = 950.0, ring = 1.3, loud = -3.0, low = 0.8, echo = 0.4, size = 0.3, damp = 0.05},
+	"hand": {top = 3600.0, ring = 0.5, loud = 0.0, low = 1.5, echo = 0.0, size = 0.1, damp = 0.5},
+	"sock": {top = 1300.0, ring = 0.5, loud = -3.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
+	"boot": {top = 750.0, ring = 0.7, loud = -4.0, low = 1.3, echo = 0.22, size = 0.15, damp = 0.8},
+	"laundry": {top = 2400.0, ring = 0.5, loud = -2.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
+}
 
 static var _made := {}
+static var _veil := AudioEffectLowPassFilter.new()
+static var _boom := AudioEffectLowShelfFilter.new()
+static var _echo := AudioEffectReverb.new()
 
 var sounds := {}
 var _pool: Array[AudioStreamPlayer3D] = []
@@ -36,6 +54,8 @@ var _limiter := AudioEffectHardLimiter.new()
 var _kitchen: Kitchen
 var _doors := {}  # room: [its door, the middle of the frame in layout units]
 var _ears := Vector3.ZERO
+var _around := ""
+var _now: Dictionary = AROUND[""].duplicate()
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
@@ -63,6 +83,9 @@ func _ready() -> void:
 		_pool.append(p)
 	heart.stream = sounds.heart
 	breath.stream = sounds.breath
+	heart.bus = CLOSE
+	breath.bus = CLOSE
+	room.bus = WALLS[0]
 	hum.stream = sounds.hum_a
 	hum.unit_size = 14.0 * Kitchen.K
 	room.stream = sounds.air_kitchen
@@ -76,6 +99,8 @@ func _ready() -> void:
 		add_child(p)
 		if p is AudioStreamPlayer3D:
 			p.panning_strength = SIDES
+			p.bus = WALLS[0]
+	_apply()
 
 
 ## Only once, because the world is built again when a setting changes.
@@ -103,15 +128,29 @@ static func _load() -> Dictionary:
 	return out
 
 
-## What you hear through one wall, and through more than one.
+## Everything outside of what you are in goes through World. Wall and Walls are what you
+## hear through one wall, and through more than one.
 static func _make_buses() -> void:
+	if AudioServer.get_bus_index(WALLS[0]) < 0:
+		_veil.cutoff_hz = CLEAR
+		_boom.cutoff_hz = 220.0
+		_echo.dry = 1.0
+		_echo.hipass = 0.2
+		_echo.spread = 0.6
+		for made: Array in [[WALLS[0], [_boom, _veil]], [CLOSE, [_echo]]]:
+			var at := AudioServer.bus_count
+			AudioServer.add_bus(at)
+			AudioServer.set_bus_name(at, made[0])
+			AudioServer.set_bus_send(at, &"Master")
+			for effect: AudioEffect in made[1]:
+				AudioServer.add_bus_effect(at, effect)
 	for wall: Array in [[WALLS[1], 800.0, 2.0], [WALLS[2], 480.0, 0.0]]:
 		if AudioServer.get_bus_index(wall[0]) >= 0:
 			continue
 		var bus := AudioServer.bus_count
 		AudioServer.add_bus(bus)
 		AudioServer.set_bus_name(bus, wall[0])
-		AudioServer.set_bus_send(bus, &"Master")
+		AudioServer.set_bus_send(bus, WALLS[0])
 		AudioServer.set_bus_volume_db(bus, wall[2])
 		var dull := AudioEffectLowPassFilter.new()
 		dull.cutoff_hz = wall[1]
@@ -173,8 +212,9 @@ func carry(p: AudioStreamPlayer3D, pos: Vector3, volume: float) -> void:
 	p.volume_db = volume + how.gain
 	# Without this, everything close by would be equally loud, whatever its volume.
 	p.max_db = clampf(p.volume_db, -24.0, FULL)
-	if p.bus != WALLS[how.walls]:
-		p.bus = WALLS[how.walls]
+	var bus: StringName = CLOSE if _around != "" and pos.distance_to(_ears) < ARM else WALLS[how.walls]
+	if p.bus != bus:
+		p.bus = bus
 
 
 ## Where a sound at `pos` seems to come from, how many walls dull it, and what it gains
@@ -239,6 +279,45 @@ func _middle(r: int) -> Vector3:
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## What you are inside of: a key of AROUND. Call this every frame.
+func wrap(what: String) -> void:
+	_around = what
+
+
+func _process(dt: float) -> void:
+	var to: Dictionary = AROUND[_around]
+	if _now == to:
+		return
+	var t := 1.0 - exp(-dt * 3.0 / WRAP_TIME)
+	var left := 0.0
+	for key: String in to:
+		if key == "top":
+			_now.top = exp(lerpf(log(_now.top), log(to.top), t))
+			left = maxf(left, absf(log(_now.top / to.top)))
+		else:
+			_now[key] = lerpf(_now[key], to[key], t)
+			left = maxf(left, absf(_now[key] - to[key]))
+	if left < 0.01:
+		_now = to.duplicate()
+	_apply()
+
+
+## In the open the effects are switched off, so they cost nothing.
+func _apply() -> void:
+	var world := AudioServer.get_bus_index(WALLS[0])
+	var near := AudioServer.get_bus_index(CLOSE)
+	_veil.cutoff_hz = _now.top
+	_veil.resonance = _now.ring
+	_boom.gain = _now.low
+	_echo.room_size = _now.size
+	_echo.damping = _now.damp
+	_echo.wet = _now.echo
+	AudioServer.set_bus_volume_db(world, _now.loud)
+	AudioServer.set_bus_effect_enabled(world, 0, _now.low != 1.0)
+	AudioServer.set_bus_effect_enabled(world, 1, _now.top < CLEAR)
+	AudioServer.set_bus_effect_enabled(near, 0, _now.echo > 0.0)
 
 
 ## 0 is clear, 1 is as if a foot were over your ears.

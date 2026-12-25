@@ -7,6 +7,9 @@ const RIDE_COST := 4.0  # stamina each time her foot swings
 const SHAKE := 0.05  # chance per step that she feels you and kicks
 const SWEAT := 0.1  # chance that a clean, bare foot sticks to you
 const SNEEZE_REACH := 42.0  # layout units
+const SNOT_SIZE := 1.8  # next to the snot she saves for you in her hand
+const SNOT_STAYS := 100.0  # seconds
+const SNOT_FLIES := 1.3  # seconds until it is down
 
 var friend: Friend
 var player: Player
@@ -25,6 +28,7 @@ var _next := 0.0
 var _warning := -1.0
 var _blast := 0.0
 var _meal := false
+var _snot: Sneeze
 
 
 func setup(f: Friend, p: Player, k: Kitchen, s: Sfx) -> void:
@@ -64,6 +68,9 @@ func reset() -> void:
 	_warning = -1.0
 	_blast = 0.0
 	_meal = false
+	if is_instance_valid(_snot):
+		_snot.queue_free()
+	_snot = null
 	_next = rng.randf_range(100.0, 260.0)
 	player.riding = false
 	player.glued = false
@@ -219,6 +226,9 @@ func _weather(dt: float) -> void:
 	_meal = eating
 	if _warning >= 0.0:
 		_warning -= dt
+		if is_instance_valid(_snot):
+			# It hangs, and she sniffs it back up just before.
+			_snot.hang(3.4 * smoothstep(2.0, 0.5, _warning) * smoothstep(0.0, 0.25, _warning))
 		if _warning < 0.0:
 			sneeze()
 		return
@@ -228,10 +238,34 @@ func _weather(dt: float) -> void:
 	if _next <= 0.0 and friend.state in [Friend.State.ROUTINE, Friend.State.MEAL, Friend.State.SNACK, Friend.State.VACUUM]:
 		_next = rng.randf_range(150.0, 400.0)
 		_warning = 2.2
+		_get_snot()
 		friend.cut_in("Ah... ah...", 2.2)
 
 
+## A new nose full. What is left of the last one goes on drying where it is.
+func _get_snot() -> void:
+	_snot = Sneeze.new(get_parent())
+	_snot.stays = SNOT_STAYS
+	_snot.grow(SNOT_SIZE)
+	get_parent().add_child(_snot)
+
+
+## All over the floor in front of her, and over you if you are there.
+func _spray() -> void:
+	if not is_instance_valid(_snot) or _snot.flew():
+		_get_snot()
+	var ahead := friend._forward()
+	var off := (player.global_position - friend.body.ground) * Vector3(1, 0, 1)
+	var far := clampf(off.length(), 12.0 * Kitchen.K, SNEEZE_REACH * 0.7 * Kitchen.K)
+	if off.length() < SNEEZE_REACH * Kitchen.K and off.angle_to(ahead) < 0.6:
+		ahead = off.normalized()
+	else:
+		far = 20.0 * Kitchen.K
+	_snot.burst(friend.body.ground + ahead * far, 0.4, SNOT_FLIES)
+
+
 func sneeze() -> void:
+	_spray()
 	_blast = 0.8
 	friend.cut_in("ACHOO!", 2.0)
 	sfx.play("sneeze", friend.body.eye(), 8.0)

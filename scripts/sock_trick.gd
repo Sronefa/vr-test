@@ -222,6 +222,7 @@ func tick(_f: Friend, dt: float) -> bool:
 func stop(_f: Friend) -> void:
 	_wait = AGAIN
 	steps = []
+	_p.wrapped_in = ""
 	var had_you := _p.held and sock.rider
 	if sock.carried:
 		sock.rest()
@@ -267,6 +268,7 @@ func _take() -> void:
 	var with_you := _inside() and _p.active and not _p.health.dead
 	if with_you:
 		_hands.take_hold()
+		_p.wrapped_in = "sock"
 		_p.legs_up = 1.0
 		_seat = sock.to_local(_p.head())
 		_her.wits.note(sock.home.origin, 1.0)
@@ -293,6 +295,7 @@ static func toe_seat() -> Vector3:
 
 ## It lies on the floor again with you in it, and you can move.
 func _put_you_in() -> void:
+	_p.wrapped_in = ""
 	if not _p.held:
 		return
 	_p.free_from_pin()
@@ -598,6 +601,7 @@ func _shake_step(dt: float) -> bool:
 
 
 func _let_you_fall() -> void:
+	_p.wrapped_in = ""
 	sock.rider = false
 	sock.open = false
 	_p.free_from_pin()

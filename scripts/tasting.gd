@@ -142,7 +142,7 @@ func _run_licks(dt: float) -> void:
 			_buzz(0.9, 0.3)
 	if t > 4.4 + LICKS * EVERY:
 		_f.say("There. Now everyone can see whose you are.", 3.5)
-		_game.hint("Slimy. Wipe your face with your hand.\nThe rest dries in half a day, or wash it off.", 6.0)
+		_game.hint("You can hardly see. Wipe your face with your hand.\nYour clothes dry in half a day, or wash them.", 6.0)
 		_c._finish(-0.35, -0.1)
 
 
