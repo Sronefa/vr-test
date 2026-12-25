@@ -77,6 +77,8 @@ var _flat_pull := [0.0, 0.0]
 var _head_last := Vector3.ZERO
 var _head_moving := Vector3.ZERO
 var _head_speed := 0.0
+const CLOSING := 0.2  # seconds in which a fist that closed a little too early still catches hold
+var _closing := [0.0, 0.0]
 var _sunk := 0.0  # how far lying down lowers the view
 var _was_low := false
 var _hold_view := 0.0  # seconds left of keeping your place after the headset was recentred
@@ -322,7 +324,7 @@ func _physics_process(dt: float) -> void:
 	if not active:
 		return
 	health.on_the_floor = prone
-	_update_grips()
+	_update_grips(dt)
 	_craft(dt)
 	_gum(dt)
 	_first_aid(dt)
@@ -629,13 +631,17 @@ func _room_to_stand() -> bool:
 
 # --- Hands ----------------------------------------------------------------
 
-func _update_grips() -> void:
+func _update_grips(dt := 0.0) -> void:
 	for h in hands:
+		_closing[h.index] -= dt
 		var want := _wants_grip(h.index)
 		if not health.can_grip(h.index):
 			want = false
 		if want and not h.gripping:
 			h.gripping = true
+			_closing[h.index] = CLOSING
+			_try_grab(h)
+		elif want and _closing[h.index] > 0.0 and h.item == null and h.climbing == null:
 			_try_grab(h)
 		elif not want and h.gripping:
 			h.gripping = false
@@ -697,7 +703,7 @@ func _release(h: Hand) -> void:
 			h.buzz(0.5, 0.08)
 			sfx.play("pop", h.global_position, -10.0, 0.6)
 			return
-		h.drop(origin.global_basis * h.velocity + velocity)
+		h.drop(origin.global_basis * h.throw_velocity() + velocity)
 
 
 func _craft(dt: float) -> void:

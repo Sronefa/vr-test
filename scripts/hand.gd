@@ -12,6 +12,7 @@ var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothi
 const SMOOTH := 0.03  # seconds
 const LOST := 15.0  # m/s: faster than that, the headset lost the controller and found it again
 var _last := Vector3.ZERO
+var _recent: Array[Vector3] = []
 var model := Node3D.new()  # -Z along the fingers and +Y out of the back of the hand, in and out of the headset
 var _glove: MeshInstance3D
 var _thumb: MeshInstance3D
@@ -68,6 +69,18 @@ func closed() -> float:
 func track(dt: float) -> void:
 	velocity = smooth(velocity, (position - _last) / dt, dt)
 	_last = position
+	_recent.append(velocity)
+	while _recent.size() > maxi(1, int(0.1 / dt)):
+		_recent.pop_front()
+
+
+## Fingers open a moment after the swing, so a throw takes the fastest of the last tenth of a second.
+func throw_velocity() -> Vector3:
+	var best := velocity
+	for v in _recent:
+		if v.length() > best.length():
+			best = v
+	return best
 
 
 ## A frame can hold two physics steps or none, and controllers tremble by a millimetre
