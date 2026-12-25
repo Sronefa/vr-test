@@ -140,7 +140,10 @@ func clear() -> void:
 func to_dict() -> Dictionary:
 	return {"bag": has_bag, "kinds": slots.map(func(s: Slot) -> String:
 		var item := _content(s)
-		return item.kind if item != null else "")}
+		return item.kind if item != null else ""),
+		"looks": slots.map(func(s: Slot) -> int:
+		var item := _content(s)
+		return item.look if item != null else -1)}
 
 
 func _content(s: Slot) -> Item:

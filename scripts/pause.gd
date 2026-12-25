@@ -308,14 +308,14 @@ func _flat_way() -> Vector3:
 
 ## The second pair of eyes where the first were.
 func _sit_in_body() -> void:
-	origin.global_transform = _player.origin.global_transform
+	origin.global_transform = _player.seat()
 	if _player.flat:
 		camera.transform = _player.camera.transform
 	else:
 		var f := _flat_way()
 		origin.rotate_y(f.signed_angle_to(_way, Vector3.UP))
 	if not _player.is_low():
-		origin.position.y = _player.global_position.y + _player.lift
+		origin.global_position.y += _player.global_position.y + _player.lift + camera.position.y - camera.global_position.y
 	var off := _eye - camera.global_position
 	origin.global_position += Vector3(off.x, 0, off.z)
 
