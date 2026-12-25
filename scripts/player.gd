@@ -31,6 +31,7 @@ var hands: Array[Hand] = []
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
+var goo := FaceGoo.new()
 var sfx: Sfx
 var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
@@ -108,6 +109,9 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
+	goo.player = self
+	goo.sfx = sfx
+	camera.add_child(goo)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -229,9 +233,9 @@ func body_points() -> Array:
 
 ## Where her fingers take hold of you.
 func middle() -> Vector3:
-	var chest: PackedVector3Array = body_points()[BodyHealth.Part.THORAX]
-	var at := chest[chest.size() - 1]
-	return at if at.distance_to(head()) < 1.2 else head() - Vector3(0, 0.45, 0)
+	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
+	var at := waist[0].lerp(waist[waist.size() - 1], 0.3)
+	return at if at.distance_to(head()) < 1.2 else head() - Vector3(0, 0.6, 0)
 
 
 ## Nearest gap between your body and any of `points`, which lie on something's skin.
@@ -326,6 +330,7 @@ func _physics_process(dt: float) -> void:
 	_read_flat_input(dt)
 	for h in hands:
 		h.track(dt)
+	goo.tick(dt)
 	_head_moving = Hand.smooth(_head_moving, (camera.position - _head_last) / dt, dt)
 	_head_speed = _head_moving.length()
 	_head_last = camera.position
@@ -815,6 +820,7 @@ func _clean_up(dt: float) -> void:
 			var near := flat or at.distance_to(head()) > 0.28 and spots.any(func(points: PackedVector3Array) -> bool:
 				return points[1].distance_to(at) < 0.38)
 			if near:
+				goo.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				_rinsed[h.index] += work
 				h.buzz(0.15, 0.03)

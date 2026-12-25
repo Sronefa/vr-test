@@ -12,7 +12,7 @@ const PACE := 5.0  # slower than her usual walk
 const TURN := 1.0  # radians a second
 const AHEAD := 5.6  # where she carries you, from the middle of her
 const CHIN := 0.95  # how far your eyes are below hers
-const UP := 4.0  # seconds from the floor to her face
+const UP := 5.0  # seconds from the floor to her face
 const DRAG := 6.0  # layout units a second, out from under something
 const TURN_YOU := 0.8  # seconds to turn you round to face her
 
@@ -86,7 +86,6 @@ func hold(dt: float, close := 1.0) -> void:
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
 		_hand = _p.head() + _chest
 	_f.body.grasp = _hand
-	_f.body.grasp_side = ((_f.body.eye() - _hand) * Vector3(1, 0, 1)).normalized() if _p.held else Vector3.ZERO
 	_f.body.grasp_close = close
 	_f.body.reach_point = null
 

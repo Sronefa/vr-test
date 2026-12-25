@@ -785,7 +785,6 @@ func _reach(dt: float) -> void:
 	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length() + 1.5 * K)
 	_hand.y = maxf(_hand.y, 0.1)
 	body.grasp = _hand
-	body.grasp_side = Vector3.ZERO
 	body.grasp_close = 0.0
 	if player.active and _hand.distance_to(target) < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH:
 		player.active = false

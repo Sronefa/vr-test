@@ -135,6 +135,7 @@ func at_her_feet() -> bool:
 ## Straight to the end, for tests and for whoever has to skip it.
 func arrive() -> void:
 	_f._path.clear()
+	_c.go_to("dollhouse")
 	_inside()
 
 

@@ -30,7 +30,6 @@ var look_at_point := Vector3.ZERO
 var reach_point = null  # Vector3 while her right hand is reaching
 ## Between her thumb and two fingers: where you are, or null while that hand is free.
 var grasp = null
-var grasp_side := Vector3.ZERO  # which way her thumb is from you, flat; zero for wherever it comes easiest
 var grasp_close := 0.0  # 0 fingers open, 1 on you
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
@@ -576,7 +575,7 @@ func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vec
 		return -fwd
 	var to: Vector3 = target if grasp == null else grasp / K
 	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y)
-	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.55 - fwd * 0.15, high).normalized()
+	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).normalized()
 
 
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
@@ -594,9 +593,12 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	var to := (at - shoulder).normalized() * (at - shoulder).length()
 	var elbow := Rig.bend(shoulder, shoulder + to, rig.arm[0], rig.arm[1] + 1.2, _elbows[1])
 	var fingers := (at - elbow).normalized()
-	var thumb := grasp_side
-	if thumb.is_zero_approx():
-		thumb = fingers.cross(Vector3.UP).cross(fingers) * 0.2 - _forward()
+	var thumb := -_forward()
+	# Up here she holds you like a flower: her hand below you on her right, her fingers
+	# behind you and only the tip of her thumb in front, so that you see her face.
+	var high := smoothstep(-6.0, -2.0, at.y - shoulder.y) * smoothstep(8.0, 14.0, at.y)
+	fingers = fingers.lerp((_forward() * 0.15 - _side() * 0.75 + Vector3.UP * 0.65).normalized(), high)
+	thumb = thumb.lerp(-_forward() - _side() * 0.15, high)
 	var want := rig.hand_turn(thumb, fingers).get_rotation_quaternion()
 	if _holds < 0.05 or dt >= 1.0:
 		_hand_turn = want

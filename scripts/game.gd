@@ -684,6 +684,7 @@ func _wake_up() -> void:
 	player.mind.sleep()
 	player.health.sleep()
 	player.marks.sleep()
+	player.goo.clean()
 	player.still_time = 0.0
 	player.limp = false
 	player.stuck = 0.0
