@@ -208,7 +208,7 @@ func _walk(dt: float) -> void:
 
 func _talk(dt: float) -> void:
 	_line_in -= dt
-	if _line_in > 0.0 or _f.talking():
+	if _line_in > 0.0 or not _f.quiet():
 		return
 	_line_in = randf_range(NEXT_LINE.x, NEXT_LINE.y)
 	say(ON_THE_WAY)

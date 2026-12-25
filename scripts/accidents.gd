@@ -228,12 +228,12 @@ func _weather(dt: float) -> void:
 	if _next <= 0.0 and friend.state in [Friend.State.ROUTINE, Friend.State.MEAL, Friend.State.SNACK, Friend.State.VACUUM]:
 		_next = rng.randf_range(150.0, 400.0)
 		_warning = 2.2
-		friend.say("Ah... ah...", 2.2)
+		friend.cut_in("Ah... ah...", 2.2)
 
 
 func sneeze() -> void:
 	_blast = 0.8
-	friend.say("ACHOO!", 2.0)
+	friend.cut_in("ACHOO!", 2.0)
 	sfx.play("sneeze", friend.body.eye(), 8.0)
 	if wind(player.global_position).length() > 4.0 and not player.prone and not player.is_pinned and riding < 0:
 		player.knock_down()

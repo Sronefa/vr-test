@@ -121,7 +121,7 @@ func _watch(dt: float) -> void:
 		_bite = f.rng.randf_range(6.0, 12.0)
 		f.dropped_crumb.emit(Vector3(f.rng.randf_range(64.0, 78.0), 10.0, f.rng.randf_range(70.5, 77.5)) * k)
 	_line -= dt
-	if _line <= 0.0:
+	if _line <= 0.0 and f.quiet():
 		_line = f.rng.randf_range(14.0, 24.0)
 		f.say(LINES[f.rng.randi() % LINES.size()], 3.0)
 	var found := f.hostile and f.suspicion.level >= Suspicion.Level.SEARCHING

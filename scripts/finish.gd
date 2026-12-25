@@ -231,7 +231,7 @@ func _under_her_foot(dt: float) -> void:
 	_p.fx.set_layer("shadow", 0.25 * smoothstep(0.0, RAISE + HANG, time))
 	_game.sfx.muffle(press * 0.45)
 	var line := 0 if time < RAISE else int((time - RAISE) / 4.2) + 1
-	if line > _said and not _f.talking():
+	if line > _said and _f.quiet(0.4):
 		_said = line
 		say(TWISTING, 3.6)
 	_f.body.feet[1] = _pivot + (foot - _pivot).rotated(Vector3.UP, turn)
@@ -277,7 +277,7 @@ func _squish(dt: float) -> bool:
 
 func _go_there(dt: float) -> bool:
 	_f.body.look_at_point = _p.head() if fmod(time, 7.0) < 3.0 else _f.body.ground + _forward() * 30.0 * Kitchen.K + Vector3(0, _eyes, 0)
-	if time > 6.0 * (_said + 1) and not _f.talking():
+	if time > 6.0 * (_said + 1) and _f.quiet(0.4):
 		_said += 1
 		say(THERE)
 	return carry(dt, PACE_THERE * Kitchen.K * smoothstep(0.0, 1.5, time)) and turn_to(0.0, dt)

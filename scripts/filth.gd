@@ -209,12 +209,12 @@ func run(_what: String, dt: float) -> void:
 	if t < THROUGH:
 		_sneeze.hang(1.3 * smoothstep(2.6, 5.4, t) * (1.0 - smoothstep(5.8, 6.1, t)))
 	if _at(3.8, dt):
-		_f.say("Ah... aaah...", 2.0)
+		_f.cut_in("Ah... aaah...", 2.0)
 		_game.hint("Get away from the window!", 2.5)
 	if _at(THROUGH - 0.65, dt):
 		_game.sfx.play("sneeze", _f.body.eye(), 3.0, 0.8)
 	if _at(THROUGH, dt):
-		_f.say("CHOO!", 1.5)
+		_f.cut_in("CHOO!", 1.5)
 		_f.body.jolt(1, 0.8)
 		_sneeze.burst(middle + Vector3(0, 1.2, 0), 0.45)
 		_went = 0
