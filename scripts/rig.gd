@@ -63,6 +63,8 @@ var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such
 var pelvis := Quaternion.IDENTITY
 var chest := Quaternion.IDENTITY
 var neck := 0.4  # how much the neck goes along with the head
+## Where each palm should face, in this node's space. Shorter than 1 turns the wrist only part of the way.
+var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
 var spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _rest := {}  # rest transform of each mapped bone, in this node's space
@@ -358,6 +360,8 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Arra
 		if bones.has(side + "Shoulder"):
 			_turn(side + "Shoulder", lean * Basis(chest) * Basis(Vector3.BACK, shrug * (-1.0 if i == 0 else 1.0)))
 		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hands[i], arm, elbows, Vector3.BACK)
+		if not palms[i].is_zero_approx():
+			_bend_wrist(side, palms[i])
 	_turn("head", head)
 	_follow()
 	var size := torso * HEAD_SIZE
@@ -381,6 +385,34 @@ func _reach(upper: String, lower: String, end: String, target: Vector3, length: 
 	var reached := a + (target - a).limit_length((length[0] + length[1]) * 0.999)
 	_aim(upper, lower, middle - a, pole, rest_pole)
 	_aim(lower, end, reached - middle, pole, rest_pole)
+
+
+## Turns a palm to face `way`. The forearm takes part of the twist, as real ones do, and
+## the hand flattens against what it faces, no further than a wrist can go.
+func _bend_wrist(side: String, way: Vector3) -> void:
+	const BEND := 1.0
+	const TWIST := 1.7
+	var lower := side + "LowerArm"
+	var hand := side + "Hand"
+	var rest_dir: Vector3 = (_rest[hand].origin - _rest[lower].origin).normalized()
+	var rest_palm := (Vector3.DOWN - rest_dir * Vector3.DOWN.dot(rest_dir)).normalized()
+	var now := (_to_rig * skeleton.get_bone_global_pose(bones[lower])).basis.orthonormalized() \
+		* (_rest[lower].basis as Basis).orthonormalized().inverse()
+	var fingers := (now * rest_dir).normalized()
+	var palm := (now * rest_palm).normalized()
+	var share := minf(1.0, way.length())
+	var goal := way.normalized()
+	var flat := goal - fingers * goal.dot(fingers)
+	if flat.length() < 0.05:
+		return
+	var twist := clampf(palm.signed_angle_to(flat, fingers), -TWIST, TWIST) * share
+	now = Basis(fingers, twist * 0.45) * now
+	_turn(lower, now)
+	var turned := Basis(fingers, twist * 0.55) * now
+	var hinge := fingers.cross(flat).normalized()
+	# Fingers lie along the surface the palm faces.
+	var bend := clampf(asin(clampf(goal.dot(fingers), -1.0, 1.0)), -BEND, BEND) * share
+	_turn_on(lower, now, hand, Basis(hinge, -bend) * turned)
 
 
 ## Bends the fingers or toes of "leftHand", "rightHand", "leftFoot" or "rightFoot", in radians per joint.
