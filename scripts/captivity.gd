@@ -7,9 +7,9 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease"],
-	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists"],
-	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move"],
+	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move"],
+	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic"],
 }
 const TEASE_EVERY := 4  # visits at most between two times she shows you her feet
 const FEED_EVERY := 3  # visits at most without food, once you need it
@@ -33,13 +33,16 @@ const PRY := 14.0  # metres of pulling to break the loose spot
 const EXIT := Vector3(24.5, 0, 39.0)  # in the hallway, layout units: where she goes when she leaves you
 const PACE := 8.0
 const SPOTS := 8  # patches of dirt within reach on her sole
-const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear floor along the counter
+## Her foot, in layout units, on the clear floor beside wherever the dollhouse stands.
+static var LAY: Vector3:
+	get: return Kitchen.HOUSE_SPOTS[Kitchen.house_at].lay
 
 static var hurry := false  # for tests: she is everywhere at once
 
 var owning: Owning
 var games: Games
 var punishments: Punishments
+var housing: Housing
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
 var pinching := 1.0  # how tight her fingers are
@@ -87,6 +90,7 @@ func _init(game: Node3D) -> void:
 	owning = Owning.new(self, game)
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
+	housing = Housing.new(self, game)
 
 
 ## She has you. `woke`: you passed out, and come to in her hand.
@@ -114,7 +118,7 @@ func settle(where: String) -> void:
 	_reek = randf_range(0.35, 0.75)
 	_wall_in(where)
 	_let_go()
-	if where in ["dollhouse", "jar"]:
+	if where in ["dollhouse", "jar", "attic"]:
 		_p._recentre()
 	else:
 		_p._set_prone(true, _p.prone_dir)
@@ -129,7 +133,7 @@ func trip_over() -> void:
 
 ## Which of the three runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [owning, games, punishments]:
+	for p: Owning in [owning, games, punishments, housing]:
 		if what in p.acts():
 			return p
 	return null
@@ -143,6 +147,7 @@ func _exit_tree() -> void:
 		visit.clear()
 	for p: Owning in [owning, games, punishments]:
 		p.clear()
+	housing.leave()
 	_f.body.foot_lay = [null, null]
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -160,6 +165,8 @@ func go_to(where: String) -> void:
 			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
 		"jar":
 			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
+		"attic":
+			_p.put(Kitchen.DOLLHOUSE + Vector3(0, Dollhouse.ATTIC + 0.05, 0.2), PI)
 		_:
 			# The sock and the boot lie where they are, with the opening tied shut.
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
@@ -184,11 +191,14 @@ func _wall_in(where: String) -> void:
 	_clear_walls()
 	if where != "dollhouse":
 		_game.hint({"jar": "A thread holds the lid down.", "sock": "She tied the sock shut with a thread.",
-			"boot": "The boot is laced shut."}[where] + "\nGrab it and pull while she is gone.", 6.0)
+			"boot": "The boot is laced shut.", "attic": "A board under the roof is loose.\nThere is some air at the knot hole."}[where] + "\nGrab it and pull while she is gone.", 6.0)
 	match where:
 		"dollhouse":
-			_room(Kitchen.DOLLHOUSE, Vector2(3.2, 2.15), 3.2)
+			_game.kitchen.dollhouse.wall_in(self)
 			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
+		"attic":
+			_game.kitchen.dollhouse.wall_in_attic(self)
+			_weak_spot(Kitchen.DOLLHOUSE + Vector3(-1.5, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
 		"jar":
 			_room(Kitchen.DOLLHOUSE, Vector2(1.35, 1.35), 4.0)
 			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.0, 1.6, 1.3), Vector3(0.12, 0.35, 0.05), Color("e58aa6"))
@@ -274,6 +284,10 @@ func smell(pos: Vector3) -> Dictionary:
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
+	if place == "attic":
+		# Her insoles lie at one end. At the other there is a hole to breathe through.
+		var far := clampf((pos.x - Kitchen.DOLLHOUSE.x + 1.5) / 4.2, 0.0, 1.0)
+		return {strength = lerpf(minf(1.0, _reek + 0.3), 0.1, far), from = Kitchen.DOLLHOUSE + Vector3(-2.3, Dollhouse.ATTIC, 0)}
 	if trip != null and trip.at_her_feet():
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place in ["dollhouse", "hand"]:
@@ -287,6 +301,7 @@ func smell(pos: Vector3) -> Dictionary:
 
 func tick(dt: float) -> void:
 	time += dt
+	housing.tick(dt)
 	if act == "":
 		_alone(dt)
 		return
@@ -358,7 +373,7 @@ func _come_back(dt: float) -> bool:
 	if not _coming:
 		_coming = true
 		_f.stage(EXIT * Kitchen.K, pose.at, 0.0)
-		if place in ["dollhouse", "jar"]:
+		if place in ["dollhouse", "jar", "attic"]:
 			_f._path = _way_to(pose.at)
 		else:
 			_f._path = _way_to(_near_place())
@@ -367,7 +382,7 @@ func _come_back(dt: float) -> bool:
 	if not _f._path.is_empty():
 		_f.body.look_at_point = _f.body.ground + _f._forward() * 30.0 * Kitchen.K + Vector3(0, 20.0 * Kitchen.K, 0)
 		return time > alone_for + 20.0
-	if place not in ["dollhouse", "jar"]:
+	if place not in ["dollhouse", "jar", "attic"]:
 		var to := _p.global_position
 		_f._face(to, dt)
 		_f.body.look_at_point = to
@@ -441,6 +456,15 @@ func _possible(what: String) -> bool:
 
 
 func start(what: String) -> void:
+	if trip == null and place == "dollhouse":
+		housing.check_tape()
+		if not hurry and what not in ["spit", "move"] and housing.out_of_reach():
+			# She calls you to the window first.
+			housing.pending = what
+			_coming = false
+			_f.say(housing.lines("fetch").pick_random(), 4.0)
+			begin_act("fetch")
+			return
 	last_act = what
 	_since.tease = 0 if what == "tease" else _since.tease + 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
@@ -490,7 +514,7 @@ func begin_act(what: String) -> void:
 
 ## Straight to where it happens, without her carrying you there.
 func _at_once(what: String) -> void:
-	if place in ["sock", "boot"] or place == "jar" and what not in Visit.IN_HAND:
+	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
 	if what in Visit.SITTING + ["crush", "wipe"]:
 		_to_the_floor(what)
@@ -532,6 +556,8 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	var where := "dollhouse"
 	if was == "jar":
 		where = "jar"
+	elif was == "attic":
+		where = "attic"
 	elif was == "shoe":
 		where = "boot"
 	elif _game.clock > EVENING * Needs.DAY:
@@ -551,10 +577,10 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		visit.clear()
 		visit = null
 	_f.body.foot_lay = [null, null]
-	if where != place or was not in ["order", "gift", "slop", "simon", "fists"]:
+	if where != place or was not in ["order", "gift", "slop", "simon", "fists", "spit", "move"]:
 		go_to(where)
 	_let_go()
-	if place in ["dollhouse", "jar"]:
+	if place in ["dollhouse", "jar", "attic"]:
 		_at_the_window()
 	_leave()
 
@@ -572,6 +598,7 @@ func _leave() -> void:
 	_coming = false
 	alone_for = randf_range(ALONE.x, ALONE.y)
 	_gone = false
+	housing.close_doors()
 
 
 func _vanish() -> void:
@@ -632,7 +659,7 @@ func _run_order(dt: float) -> void:
 		return
 	var obeyed := false
 	match _order:
-		"come": obeyed = _p.global_position.z > Kitchen.DOLLHOUSE.z + 0.9
+		"come": obeyed = not housing.out_of_reach() and _p.global_position.z > Kitchen.DOLLHOUSE.z + 0.9
 		"down": obeyed = _p.prone
 		"still": obeyed = _p.motion() < 0.12
 		"dance": obeyed = _p.hand_speed() > 0.8

@@ -13,7 +13,8 @@ const SCAR := 25.0  # taken off the maximum by every blackout, for good
 const LAST_BLACKOUT := 3
 const PAIN := 0.9  # points given back for each point of health lost
 const CLEAN := 0.03  # less smell than this is clean air to someone who craves it
-const VILE := {"sweat": 22.0, "grime": 16.0, "leftover": 14.0, "solecrumb": 18.0, "saliva": 14.0}  # food that costs you some of your mind
+const VILE := {"sweat": 22.0, "grime": 16.0, "leftover": 14.0, "solecrumb": 18.0, "saliva": 14.0,
+	"foul_apple": 10.0, "foul_cheese": 10.0, "foul_cake": 10.0, "foul_egg": 10.0}  # food that costs you some of your mind
 
 ## What a blackout leaves behind for good, one each time.
 enum Scar { STEPS, SHAKING, CRAVING, VOICE }

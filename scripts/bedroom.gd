@@ -11,6 +11,7 @@ const BOTTOM := 92.0
 const AREA := Rect2(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP)
 const HINGE := Vector3(-26.7, 0.3, 31)
 const VANITY := 15.0  # height of its top
+const STAND := 12.0  # height of the little table for the dollhouse
 const CLOSET_HINGE := Vector3(3.6, 1.7, 60.6)
 const CLOSET_FLOOR := 1.7
 const AJAR := 0.5
@@ -163,6 +164,7 @@ func build(k: Kitchen) -> void:
 	_bed_frame(k)
 	_nightstand(k)
 	_vanity(k)
+	_doll_table(k)
 	_closet(k)
 	_shelves(k)
 	_floor_things(k)
@@ -354,6 +356,21 @@ func _vanity(k: Kitchen) -> void:
 	var brush := Toon.prop("brush")
 	brush.rotation.y = PI
 	k.deco(brush, Vector3(6.6, VANITY, 41.9))
+
+
+## Empty at first. She has plans for it.
+func _doll_table(k: Kitchen) -> void:
+	var s := Kitchen.K
+	var white := _paint(MILK)
+	k.big(Vector3(-42.6, STAND - 0.8, 37.7), Vector3(14, 0.8, 8.6), white)
+	k.deco(Toon.bevel(Vector3(13.4, 1.4, 0.3), _paint(ROSE)), Vector3(-42.6, STAND - 1.4, 41.6))
+	for x: float in [-48.9, -36.3]:
+		for z: float in [34.4, 41.2]:
+			k.big(Vector3(x, 0, z), Vector3(0.8, STAND - 0.8, 0.8), white)
+	k._cover(Rect2(-49.6 * s, 33.4 * s, 14.0 * s, 8.6 * s), (STAND - 0.8) * s, Vector3(0, 0, 1))
+	k._keep_off(-49.6, 33.4, 14, 8.6)
+	# A ribbon hangs down at the end: the way up, and down.
+	k.climb(Vector3(-35.48, 0, 38) * s + Vector3(0, 0.3, 0), Vector3(0.24, STAND * s - 0.3, 1.4 * s), _cloth(Color("e0607f"), MILK, 0.5), STAND * s, Vector3(-1.5, 0, 0))
 
 
 func _closet(k: Kitchen) -> void:

@@ -20,6 +20,18 @@ const KINDS := {
 	"leftover": {food = true, label = "bit of food from between her teeth"},
 	"solecrumb": {food = true, label = "crumb that stuck under her foot"},
 	"saliva": {food = true, label = "drop of her saliva"},
+	"toy_apple": {food = true, label = "apple?"},
+	"toy_cheese": {food = true, label = "cheese?"},
+	"toy_cake": {food = true, label = "cake?"},
+	"toy_egg": {food = true, label = "egg?"},
+	"real_apple": {food = true, label = "apple?"},
+	"real_cheese": {food = true, label = "cheese?"},
+	"real_cake": {food = true, label = "cake?"},
+	"real_egg": {food = true, label = "egg?"},
+	"foul_apple": {food = true, label = "apple?"},
+	"foul_cheese": {food = true, label = "cheese?"},
+	"foul_cake": {food = true, label = "cake?"},
+	"foul_egg": {food = true, label = "egg?"},
 	"tissue": {food = false, label = "tissue: bandage, slows bleeding"},
 	"thread": {food = false, label = "thread: tourniquet, stops a limb bleeding"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
@@ -134,6 +146,9 @@ static func create(item_kind: String) -> Item:
 			tip.position.z = -0.45
 			visual.add_child(tip)
 			size = Vector3(0.1, 0.1, 0.95)
+		_:
+			visual = _toy(item_kind)
+			size = Vector3(0.3, 0.24, 0.3)
 	var holder_mesh := MeshInstance3D.new()  # scales without touching the shape
 	holder_mesh.add_child(visual)
 	item._visual = holder_mesh
@@ -186,6 +201,45 @@ static func _crescent() -> Mesh:
 	return st.commit()
 
 
+## From the kitchen of the dollhouse. The plastic ones shine and have a seam. A real one has
+## neither, and a foul one has specks on its underside.
+static func _toy(of: String) -> MeshInstance3D:
+	var real := not of.begins_with("toy_")
+	var line := 0.012
+	var out: MeshInstance3D
+	match of.get_slice("_", 1):
+		"apple":
+			out = Toon.ball(0.14, Toon.mat(Color("d84a42") if real else Color("ff5a50"), line))
+			var stalk := Toon.cylinder(0.012, 0.09, Toon.mat(Color("6b4a2c")))
+			stalk.position.y = 0.16
+			out.add_child(stalk)
+		"cheese":
+			var wedge := PrismMesh.new()
+			wedge.size = Vector3(0.3, 0.2, 0.22)
+			out = Toon.mesh(wedge, Toon.mat(Color("f0bd45") if real else Color("ffd23f"), line))
+		"cake":
+			out = Toon.cylinder(0.15, 0.12, Toon.mat(Color("ecc9a0") if real else Color("ffe0b8"), line))
+			var icing := Toon.cylinder(0.155, 0.05, Toon.mat(Color("f29ab0") if real else Color("ff8fb0")))
+			icing.position.y = 0.07
+			out.add_child(icing)
+		_:
+			out = Toon.ball(0.11, Toon.mat(Color("f3e6d2") if real else Color("ffffff"), line))
+			out.scale.y = 1.25
+	if not real:
+		var seam := Toon.mesh(_ring(0.13, 0.006), Toon.mat(Color("ffffff")))
+		seam.rotation.x = PI / 2.0
+		out.add_child(seam)
+		var shine := Toon.ball(0.03, Toon.mat(Color("ffffff")))
+		shine.position = Vector3(0.05, 0.09, 0.08)
+		out.add_child(shine)
+	elif of.begins_with("foul_"):
+		for i in 6:
+			var speck := Toon.ball(0.022, Toon.mat(FriendBody.DIRT.darkened(0.1 * (i % 3))))
+			speck.position = Vector3(0.1, -0.05 - 0.02 * (i % 2), 0).rotated(Vector3.UP, i * 1.1)
+			out.add_child(speck)
+	return out
+
+
 func is_heavy() -> bool:
 	return KINDS[kind].get("heavy", false)
 
@@ -225,6 +279,8 @@ func release(velocity: Vector3) -> void:
 
 ## One bite. True when nothing is left.
 func bite() -> bool:
+	if kind.begins_with("toy_"):
+		return false
 	bites -= 1
 	_visual.scale = Vector3.ONE * lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
 	return bites <= 0

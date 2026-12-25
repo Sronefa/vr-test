@@ -36,6 +36,7 @@ var lounge := Lounge.new()
 var floor_paint: ShaderMaterial
 var _sun_glow: StandardMaterial3D
 var _lamp: StandardMaterial3D
+var _on_table: Node3D
 
 
 func _ready() -> void:
@@ -247,19 +248,42 @@ func _table(k: Kitchen) -> void:
 	k.deco(Toon.bevel(Vector3(7, 0.04, 2.6), runner, 0.01), Vector3(80.7, TABLE + 0.03, 65.4))
 	for i in 5:
 		k.deco(Toon.bevel(Vector3(0.16, 0.5, 0.12), _paint(CREAM), 0.02), Vector3(84.15, 0.35, 64.4 + 0.5 * i))
-	# Popcorn, a mug, the remote and a comic left open.
+	# Popcorn, a mug and the remote. She clears them away when the dollhouse comes.
+	_on_table = Node3D.new()
+	k.add_child(_on_table)
 	var bowl := _paint(Color("ffd36a"))
-	k.big(Vector3(76.8, TABLE, 63.6), Vector3(2.8, 0.6, 2.8), null)
-	k.deco(Toon.cylinder(1.3, 1.5, bowl, 2.2), Vector3(76.8, TABLE + 0.75, 63.6))
+	_lay(k.big(Vector3(76.8, TABLE, 63.6), Vector3(2.8, 0.6, 2.8), null))
+	_lay(_deco(k, Toon.cylinder(1.3, 1.5, bowl, 2.2), Vector3(76.8, TABLE + 0.75, 63.6)))
 	for i in 22:
 		var a := i * 2.4
 		var corn := Toon.ball(0.42, _paint(Color("fff3cf") if i % 3 else Color("ffdc8a")))
-		k.deco(corn, Vector3(76.8 + cos(a) * 0.36 * sqrt(i), TABLE + 1.55 + 0.04 * (22 - i), 63.6 + sin(a) * 0.36 * sqrt(i)))
-	k.big(Vector3(66.6, TABLE, 62.2), Vector3(1.7, 1.9, 1.7), _paint(Color("7cc6b8")))
-	k.deco(Toon.cylinder(0.66, 0.05, _paint(Color("5a2f22"))), Vector3(66.6, TABLE + 1.92, 62.2))
-	k.big(Vector3(74.6, TABLE, 66.4), Vector3(1.0, 0.35, 3.4), _paint(Color("2b2d3c")))
+		_lay(_deco(k, corn, Vector3(76.8 + cos(a) * 0.36 * sqrt(i), TABLE + 1.55 + 0.04 * (22 - i), 63.6 + sin(a) * 0.36 * sqrt(i))))
+	_lay(k.big(Vector3(66.6, TABLE, 62.2), Vector3(1.7, 1.9, 1.7), _paint(Color("7cc6b8"))))
+	_lay(_deco(k, Toon.cylinder(0.66, 0.05, _paint(Color("5a2f22"))), Vector3(66.6, TABLE + 1.92, 62.2)))
+	_lay(k.big(Vector3(74.6, TABLE, 66.4), Vector3(1.0, 0.35, 3.4), _paint(Color("2b2d3c"))))
 	for i in 6:
-		k.deco(Toon.bevel(Vector3(0.2, 0.06, 0.2), _paint(Color("e0405a") if i == 0 else CREAM), 0.02), Vector3(74.4 + 0.4 * (i % 2), TABLE + 0.37, 65.2 + 0.5 * floorf(i / 2.0)))
+		_lay(_deco(k, Toon.bevel(Vector3(0.2, 0.06, 0.2), _paint(Color("e0405a") if i == 0 else CREAM), 0.02), Vector3(74.4 + 0.4 * (i % 2), TABLE + 0.37, 65.2 + 0.5 * floorf(i / 2.0))))
+	Toon.fuse(_on_table)
+	for m: MeshInstance3D in _on_table.find_children("*", "MeshInstance3D", true, false):
+		if m.is_queued_for_deletion():
+			m.free()
+			continue
+		m.set_meta("apart", true)  # not merged with the room
+
+
+static func _deco(k: Kitchen, m: MeshInstance3D, at: Vector3) -> MeshInstance3D:
+	k.deco(m, at)
+	return m
+
+
+func _lay(thing: Node3D) -> void:
+	thing.reparent(_on_table, false)
+
+
+func clear_table(empty: bool) -> void:
+	_on_table.visible = not empty
+	for body: StaticBody3D in _on_table.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = 0 if empty else Layers.WORLD
 
 
 ## Deep, soft and low. She sits in the left half.

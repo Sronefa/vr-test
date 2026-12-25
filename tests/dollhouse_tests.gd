@@ -1,0 +1,345 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
+## The dollhouse: its rooms, tape, pictures, plastic food, bath, attic, and moving it.
+
+var game: Node3D
+var _count := 0
+var _failed := 0
+
+
+func _initialize() -> void:
+	Rig.use_packed = false
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	_failed += int(not ok)
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func capture() -> Captivity:
+	game.to_menu()
+	game.start(Friend.Mode.HUNTER)
+	game.player.health = BodyHealth.new()
+	game._be_taken(false)
+	game.captivity.trip.arrive()
+	game.captivity.trip_over()
+	game.captivity.alone_for = 9999.0
+	await wait(0.3)
+	return game.captivity
+
+
+## Walks as the player would, bumping into what is in the way.
+func walk(way: Vector3, seconds: float) -> void:
+	var pl: Player = game.player
+	for i in int(seconds * 72):
+		pl.velocity = way * 3.0 + Vector3(0, -1, 0)
+		pl.move_and_slide()
+		await physics_frame
+
+
+func look(at: Vector3) -> void:
+	var pl: Player = game.player
+	pl.origin.rotation.y = 0.0
+	pl.camera.look_at(at)
+	pl._pitch = pl.camera.rotation.x
+
+
+func _run() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.3)
+	var part := OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else "all"
+	Captivity.hurry = true
+	if part in ["all", "rooms"]:
+		await _rooms()
+		await _sizes()
+	Captivity.hurry = false
+	if part in ["all", "acts"]:
+		await _acts()
+	if part in ["all", "move"]:
+		await _move()
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed else 0)
+
+
+func _rooms() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := Kitchen.DOLLHOUSE
+	check(h.room_at(pl.global_position) == "bedroom", "you start in your bedroom")
+	for door: String in Dollhouse.DOORS:
+		var at: Vector3 = Dollhouse.DOORS[door][0]
+		var way: Vector3 = Dollhouse.DOORS[door][1]
+		for shut: bool in [true, false]:
+			h.tape(door, shut)
+			pl.global_position = d + at - way * 0.8 + Vector3(0, 0.05, 0)
+			await walk(way, 0.7)
+			var here := h.room_at(pl.global_position)
+			check(here == ("bedroom" if shut else door), "%s, %s: you get to the %s" % [door, "taped" if shut else "open", here])
+	for room: String in Dollhouse.ROOMS:
+		var mid: Vector2 = Dollhouse.ROOMS[room].get_center()
+		for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			for aside: float in [-0.7, 0.0, 0.7]:
+				pl.global_position = d + Vector3(mid.x, 0.05, mid.y) + way.cross(Vector3.UP) * aside
+				await walk(way, 1.2)
+				if h.room_at(pl.global_position) == "" or absf(pl.global_position.y - d.y) > 0.6:
+					check(false, "no way out of the %s (%s)" % [room, pl.global_position - d])
+	check(true, "the walls of every room hold")
+	# Tape comes off by hand, and she minds.
+	pl.flat = false
+	h.tape("kitchen", true)
+	pl.global_position = d + Vector3(-2.6, 0.05, -1.35)
+	var hand := pl.hands[0]
+	hand.forced_grip = true
+	for i in 72 * 20:
+		if not h.taped.kitchen:
+			break
+		hand.global_position = d + Vector3(-3.0, 1.1 + 0.25 * sin(i * 0.15), -1.35)
+		await physics_frame
+	hand.forced_grip = false
+	pl.flat = true
+	check(not h.taped.kitchen, "you can pull the tape off")
+	c.anger = 0.1
+	c.housing.check_tape()
+	check(c.anger > 0.25, "and she minds")
+	# What she tapes depends on her mood.
+	pl.global_position = d + Vector3(0, 0.05, 0)
+	c.anger = 0.9
+	c.housing.close_doors()
+	check(h.taped.bathroom and h.taped.kitchen, "angry, she tapes your rooms shut")
+	c.anger = 0.0
+	c.boredom = 0.0
+	c.housing.close_doors()
+	check(not h.taped.values().has(true), "in a good mood they are all open")
+	c.anger = 0.9
+	pl.global_position = d + Vector3(5, 0.05, 0)
+	c.housing.close_doors()
+	check(not h.taped.bathroom, "she never shuts you in by accident")
+	# The pictures.
+	c.act = ""
+	pl.global_position = d + Vector3(0.4, 0.05, -3.2)
+	for p: Array in Dollhouse.PICTURES:
+		look(d + p[0])
+		await wait(0.2)
+		check(h.looked_at(pl.head(), -pl.camera.global_basis.z) >= 0, "you can look at picture %s" % p[0])
+	look(d + Dollhouse.PICTURES[0][0])
+	pl.mind.level = 90.0
+	await wait(3.0)
+	var lost: float = 90.0 - pl.mind.level
+	check(lost > 9.0, "looking at the pictures eats your mind (%.0f)" % lost)
+	look(d + Vector3(0.4, 0.0, -3.4))
+	pl.mind.level = 60.0
+	await wait(2.0)
+	check(pl.mind.level > 59.0, "looking at the floor doesn't (%.1f)" % pl.mind.level)
+	pl.global_position = d + Vector3(0.4, 0.05, 0.5)
+	look(d + Dollhouse.PICTURES[0][0])
+	await wait(0.2)
+	check(h.looked_at(pl.head(), -pl.camera.global_basis.z) < 0, "from the bedroom they do nothing")
+	# Food.
+	var kinds := {}
+	for i in 60:
+		c.housing.lay_food()
+		for item in c.housing._food:
+			kinds[item.kind.get_slice("_", 0)] = kinds.get(item.kind.get_slice("_", 0), 0) + 1
+		await physics_frame
+	check(kinds.toy > 150 and kinds.get("real", 0) > 5 and kinds.get("foul", 0) > 2, "mostly plastic, now and then real or dirty (%s)" % kinds)
+	await wait(1.5)
+	check(c.housing._food.slice(0, 5).all(func(i: Item) -> bool: return i.global_position.y > d.y + 0.7), "it stays on the counter")
+	pl.needs.level.food = 40.0
+	game._on_consumed("toy_cake")
+	check(pl.needs.level.food < 41.0, "plastic feeds nobody")
+	for kind: String in Item.KINDS:
+		if kind.begins_with("real_") or kind.begins_with("foul_"):
+			pl.needs.level.food = 40.0
+			game._on_consumed(kind)
+			check(pl.needs.level.food > 55.0, "%s does" % kind)
+	# The attic.
+	c.go_to("attic")
+	pl.mind.level = 90.0
+	pl.global_position = d + Vector3(-1.4, Dollhouse.ATTIC + 0.05, 0.9)
+	await wait(1.0)
+	check(h.room_at(pl.global_position) == "attic" and pl.global_position.y > d.y + 3.2, "the attic floor holds you")
+	var near: float = c.smell(pl.head()).strength
+	check(near > 0.6 and c.smell(d + Vector3(2.8, 4.8, 0)).strength < 0.2, "it stinks by the insoles, less by the knot hole (%.2f)" % near)
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		pl.global_position = d + Vector3(0.6, Dollhouse.ATTIC + 0.05, 0.6)
+		await walk(way, 1.5)
+		check(h.room_at(pl.global_position) == "attic", "and its walls hold too")
+	pl.flat = false
+	pl.global_position = d + Vector3(-1.4, Dollhouse.ATTIC + 0.05, 0.8)
+	await wait(5.0)
+	hand.forced_grip = true
+	for i in 72 * 40:
+		if not is_instance_valid(c) or c.free or game.captivity == null:
+			break
+		pl.health.stamina = 50.0
+		hand.global_position = c._weak.global_position + Vector3(0.1 * sin(i * 0.15), 0, -0.1)
+		await physics_frame
+	hand.forced_grip = false
+	pl.flat = true
+	await wait(0.5)
+	check(game.captivity == null and pl.active, "the loose board lets you out")
+	check(game._items.all(func(i: Variant) -> bool: return not is_instance_valid(i) or i.is_queued_for_deletion() or not i.kind.begins_with("toy_")), "the toys are gone")
+
+
+## Wherever it stands, and however small you are, it fits, and there is a way out.
+func _sizes() -> void:
+	for cm: float in [1.5, 8.5, 3.0]:
+		Kitchen.size_cm = cm
+		game.free()
+		game = load("res://scenes/main.tscn").instantiate()
+		root.add_child(game)
+		await wait(0.2)
+		for where: String in Kitchen.HOUSE_SPOTS:
+			var c := await capture()
+			game.kitchen.house_to(where)
+			c.go_to("dollhouse")
+			await wait(0.3)
+			var pl: Player = game.player
+			var h: Dollhouse = game.kitchen.dollhouse
+			var pose: Dictionary = game.window_pose()
+			check(h.room_at(pl.global_position) == "bedroom" and absf(pl.global_position.y - h.position.y) < 0.2, "%.1f cm, %s: you stand in it" % [cm, where])
+			game.stage_at_window()
+			await wait(0.2)
+			var eye: Vector3 = game.friend.body.eye() - h.position
+			check(absf(eye.y - 1.95) < 2.2 * Kitchen.K and eye.z > 2.4 and eye.z < 13.0 * Kitchen.K, "%.1f cm, %s: her eye is at the window (%s, bent %.2f)" % [cm, where, eye, pose.crouch])
+			check(game.kitchen.can_stand(pose.at) or where != "kitchen", "%.1f cm, %s: there is room for her" % [cm, where])
+			c.free = true
+			await wait(1.5)
+			var top := Kitchen.house_stands(where).y
+			check(game.captivity == null and absf(pl.global_position.y - top) < 0.4, "%.1f cm, %s: out, you stand beside it (%.1f)" % [cm, where, pl.global_position.y - top])
+
+
+func _until(done: Callable, seconds: float) -> float:
+	var t := 0.0
+	while t < seconds and not done.call():
+		await physics_frame
+		t += 1.0 / 72
+	return t
+
+
+func _acts() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := Kitchen.DOLLHOUSE
+	# Called out of another room: you come, or you are shaken out.
+	pl.global_position = d + Vector3(5, 0.05, -0.5)
+	c.start("order")
+	check(c.act == "fetch", "in another room, she calls you first")
+	await wait(2.0)
+	pl.global_position = d + Vector3(0, 0.05, 0)
+	await wait(0.2)
+	check(c.act == "order", "you come, and she goes on")
+	c._finish(0.0, 0.0)
+	c.alone_for = 9999.0
+	pl.global_position = d + Vector3(0.4, 0.05, -3.6)
+	c.anger = 0.1
+	c.start("gift")
+	await wait(Housing.COME + 3.5)
+	check(h.room_at(pl.global_position) == "bedroom" and pl.active and c.anger > 0.05, "you don't, and she shakes you out")
+	# Bath time.
+	c = await capture()
+	pl.marks.smear("snot")
+	pl.marks.smear("dirt", 0.6)
+	h.tape("bathroom", true)
+	c.start("spit")
+	check(not h.taped.bathroom, "she opens the bathroom for you")
+	await wait(1.0)
+	pl.global_position = d + Vector3(4.6, 0.05, 0.2)
+	await wait(4.2)
+	check(pl.marks.saliva > 0.9 and h.puddle.visible, "she spits on you")
+	var off: Vector3 = game.friend.body.eye() - d
+	check(absf(off.x - Dollhouse.BATH_WINDOW) < 1.6 * Kitchen.K, "through the bathroom window (%.1f)" % off.x)
+	pl.flat = false
+	for i in 72 * 24:
+		if c.act != "spit":
+			break
+		for s in 2:
+			pl.hands[s].global_position = pl.middle() + Vector3(0.12 * (s * 2 - 1), 0.12 * sin(i * 0.2), 0.12)
+		await physics_frame
+	pl.flat = true
+	check(pl.marks.snot + pl.marks.dirt < 0.05 and pl.marks.saliva > 0.5 and c.act == "", "rubbing it in takes the rest off, and leaves you covered in her spit (%.2f, %.2f)" % [pl.marks.snot, pl.marks.dirt])
+	# Up into the attic by hand, and out of it again.
+	c = await capture()
+	c.anger = 0.9
+	game.stage_at_window()
+	c.start("attic")
+	var fast := 0.0
+	var was := pl.global_position
+	var t := 0.0
+	while t < 60.0 and c.act != "":
+		await physics_frame
+		t += 1.0 / 72
+		fast = maxf(fast, pl.global_position.distance_to(was) * 72.0 / Kitchen.K)
+		was = pl.global_position
+	check(c.place == "attic" and h.room_at(pl.global_position) == "attic" and pl.active and h.roof.visible, "she puts you in the attic (%.0f s, %.1f units a second)" % [t, fast])
+	check(fast < 18.0, "without a jump")
+	c.start("order")
+	t = await _until(func() -> bool: return c.place == "dollhouse" and c.act == "order", 60.0)
+	check(c.act == "order" and h.room_at(pl.global_position) == "bedroom", "and takes you out again (%.0f s)" % t)
+
+
+func _move() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	for to: String in ["bedroom", "living", "kitchen"]:
+		c.anger = 0.0
+		c.boredom = 0.0
+		pl.global_position = h.position + Vector3(0.5, 0.05, 0.3)
+		pl._set_prone(true, Vector3.FORWARD)
+		await wait(0.3)
+		var health: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+		game.stage_at_window()
+		c.housing._to = to
+		c.start("move")
+		var t := 0.0
+		var fast := 0.0
+		var slip := 0.0
+		var from := pl.global_position - h.position
+		var was := h.position
+		while t < 120.0 and c.act == "move":
+			await physics_frame
+			t += 1.0 / 72
+			fast = maxf(fast, h.position.distance_to(was) * 72.0 / Kitchen.K)
+			was = h.position
+			slip = maxf(slip, (pl.global_position - h.position).distance_to(from))
+		check(Kitchen.house_at == to and h.position.distance_to(Kitchen.house_stands(to)) < 0.01, "she carries the house to the %s (%.0f s, up to %.1f units a second)" % [to, t, fast])
+		check(slip < 0.25 and fast < 14.0, "%s: and you stay where you lie in it (%.2f)" % [to, slip])
+		check(pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b) >= health - 0.1, "%s: lying down, nothing happens to you" % to)
+		check(c._weak.global_position.distance_to(h.position + Vector3(0.84, 1.35, 2.15)) < 0.05, "%s: the loose bar comes along" % to)
+		pl._set_prone(false, Vector3.FORWARD)
+		c.alone_for = 9999.0
+		await wait(0.5)
+		await walk(Vector3.LEFT, 2.0)
+		check(h.room_at(pl.global_position) != "", "%s: the walls still hold" % to)
+		# What she does on the floor happens in the same room.
+		pl.global_position = h.position + Vector3(0, 0.05, 0)
+		game.friend.dirt = 0.8
+		c.start("tease")
+		t = await _until(func() -> bool: return c.act == "tease", 60.0)
+		var room := Kitchen.room_of(h.position)
+		check(c.act == "tease" and Kitchen.room_of(pl.global_position) == room and pl.global_position.y < 1.0, "%s: she shows you her feet right there (%.0f s)" % [to, t])
+		t = await _until(func() -> bool: return c.act == "", 90.0)
+		check(c.place == "dollhouse" and h.room_at(pl.global_position) == "bedroom", "%s: and puts you back (%.0f s)" % [to, t])
+		await wait(26.0)
+		check(c._gone, "%s: then she leaves" % to)
+		c.alone_for = c.time + 11.0
+		t = await _until(func() -> bool: return c.act != "", 45.0)
+		check(c.act != "" and game.friend.body.ground.distance_to(game.window_pose().at) < 2.0 * Kitchen.K, "%s: and finds her way back (%.0f s)" % [to, t])
+		if c.act != "":
+			c = await capture()
+			game.kitchen.house_to(to)
+			c.go_to("dollhouse")
+	game.to_menu()
+	await wait(0.1)
+	check(Kitchen.house_at == "kitchen" and Kitchen.house_carried == Vector3.INF, "a new run finds it in the kitchen")
