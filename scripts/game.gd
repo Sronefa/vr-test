@@ -59,6 +59,7 @@ var _hint := Label3D.new()
 var _hint_time := 0.0
 var _ending := 0.0
 var _ending_kind := ""
+var _window := {}
 var _light := DirectionalLight3D.new()
 var _env := Environment.new()
 var _card_read := false
@@ -244,6 +245,7 @@ func start(mode: Friend.Mode) -> void:
 	_groceries = false
 	kitchen.laundry.visible = true
 	kitchen.phone.reset("%04d" % (randi() % 10000))
+	window_pose()
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -722,15 +724,26 @@ func _on_died(_cause: String) -> void:
 
 
 func _on_captured() -> void:
-	player.active = false
-	_begin_ending("captured")
+	_be_taken(false)
+
+
+## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
+func _be_taken(woke: bool) -> void:
+	_end_captivity()
+	_erase_run()
+	_hint_time = 0.0
+	sfx.set_loop(sfx.hum, false)
+	captivity = Captivity.new(self)
+	add_child(captivity)
+	phase = Phase.KEPT
+	captivity.begin(woke)
 
 
 func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
 	_ending = 0.0
 	_ending_kind = kind
-	if kind in ["died", "captured", "enthralled"]:
+	if kind in ["died", "enthralled"]:
 		_erase_run()
 	_hint_time = 0.0
 	if kind != "died":
@@ -742,7 +755,6 @@ func _begin_ending(kind: String) -> void:
 
 
 func _run_ending(dt: float) -> void:
-	var before := _ending
 	_ending += dt
 	var fx := player.fx
 	match _ending_kind:
@@ -751,8 +763,6 @@ func _run_ending(dt: float) -> void:
 				_run_instant_death()
 			else:
 				_run_slow_death()
-		"captured":
-			_run_capture(before)
 		"slept":
 			fx.blackout = clampf(_ending / 1.5, 0.0, 1.0)
 			if _ending > 3.0:
@@ -763,7 +773,7 @@ func _run_ending(dt: float) -> void:
 			if _ending > 5.0:
 				fx.set_layer("nodding", 0.0)
 				if _found_asleep():
-					_begin_ending("captured")
+					_be_taken(true)
 				else:
 					_wake_up()
 		"mind gave out":
@@ -777,7 +787,7 @@ func _run_ending(dt: float) -> void:
 					_enthralled = Enthralled.new(self, _lost_in)
 					_begin_ending("enthralled")
 				elif _found_asleep():
-					_begin_ending("captured")
+					_be_taken(true)
 				else:
 					_wake_up()
 					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
@@ -815,32 +825,6 @@ func _run_slow_death() -> void:
 
 func _show_death_card() -> void:
 	_show_card("CAUSE OF DEATH\n\n%s\n\n%s" % [player.health.cause.capitalize(), _score()])
-
-
-## Darkness, then waking up in her dollhouse with her face filling the window.
-func _run_capture(before: float) -> void:
-	var fx := player.fx
-	if _ending < 2.0:
-		fx.blackout = clampf(_ending / 0.8, 0.0, 1.0)
-		sfx.muffle(1.0)
-		return
-	if before < 2.0:
-		wake_in_dollhouse()
-		sfx.play("thud", player.head(), 0.0, 1.6)
-	sfx.muffle(0.5)
-	fx.blackout = clampf(1.0 - (_ending - 2.0) / 1.5, 0.0, 1.0)
-	for line: Array in [[3.5, "Good morning, little one."], [7.0, "I painted you a door! Isn't it cute?"],
-			[10.5, "Be good, or it's the jar~"]]:
-		if before < line[0] and _ending >= line[0]:
-			friend.say(line[1], 3.2)
-			if line[0] > 7.0:
-				sfx.play("thud", player.head(), 2.0, 2.2)
-	if _ending > 13.0:
-		captivity = Captivity.new(self)
-		add_child(captivity)
-		captivity.begin()
-		phase = Phase.KEPT
-		hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
 
 
 func _be_kept(dt: float) -> void:
@@ -901,6 +885,16 @@ func wake_in_dollhouse() -> void:
 
 
 func stage_at_window() -> void:
+	var pose := window_pose()
+	friend.stage(pose.at, pose.look, pose.crouch)
+	friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
+
+
+## Where she stands and how far she bends for that. Working it out moves her, so it is done
+## once, before a run begins.
+func window_pose() -> Dictionary:
+	if not _window.is_empty():
+		return _window
 	# One eye is as big as the window.
 	var aside := 1.12 * Kitchen.K  # half the distance between her eyes
 	var crouch := 0.55 - (1.65 / Kitchen.K - 0.58) / 26.0
@@ -916,7 +910,8 @@ func stage_at_window() -> void:
 			crouch = clampf(crouch - off.y / (30.0 * Kitchen.K), 0.3, 0.9)
 			at.z += off.z
 			friend.stage(at, look, crouch)
-	friend.bubble_at = Kitchen.DOLLHOUSE + Vector3(0, 2.75, 2.0)
+	_window = {at = at, look = look, crouch = crouch}
+	return _window
 
 
 ## Each size has its own record.
