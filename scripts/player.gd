@@ -15,6 +15,11 @@ const EYES := 1.6  # height of your eyes when you stand
 const LIFTS := Vector2(-0.8, 1.6)  # how far the height option goes down and up
 const WALK := 2.2
 const SPRINT := 5.5
+const EMPTY := 5.0  # stamina at which you can't run any further
+const RECOVERED := 25.0  # and at which you can again
+const LOOK_STEP := deg_to_rad(15.0)  # up or down for each push of the right stick
+const LOOK_AGAIN := 0.25  # seconds until the next step while you keep pushing
+const LOOK_MOST := deg_to_rad(85.0)  # short of straight up or down, where the view would turn over
 const GRAVITY := 9.8
 const JUMP := 4.4
 
@@ -26,6 +31,7 @@ var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
 var pinned_parts: Array[int] = []
 var hands: Array[Hand] = []
+var neck := Node3D.new()  # tilts your room around your eyes when you look up or down with the stick
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
@@ -65,6 +71,13 @@ var _step_distance := 0.0
 var _blink := 0.0
 var _eating := 0.0
 var _snap_ready := true
+var _look := 0.0  # how far the stick tilts the view, up is positive
+var _look_way := Vector3.FORWARD  # the way it tilts, in your real room
+var _look_wait := 0.0
+var _running := false  # one click keeps you running until you let go of the stick
+var _no_run := ""  # why you can't run, once you have been told
+var _clicked := false
+var _winded := false
 var _wheeze_timer := 0.0
 const AIR := 8.0  # seconds you can hold your breath
 var air := AIR
@@ -99,7 +112,8 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	_stand.height = 1.6
 	_low.radius = 0.22
 	add_child(_shape)
-	add_child(origin)
+	add_child(neck)
+	neck.add_child(origin)
 	origin.add_child(camera)
 	origin.current = true
 	camera.near = 0.04
@@ -173,10 +187,20 @@ func put(pos: Vector3, yaw: float) -> void:
 		camera.rotation = Vector3.ZERO
 	origin.rotation.y = yaw - (0.0 if flat else camera.rotation.y)
 	origin.position = Vector3(0, lift, 0)
+	if _look != 0.0:
+		_tilt()
+		origin.rotate_y(facing().signed_angle_to(Vector3.FORWARD.rotated(Vector3.UP, yaw), Vector3.UP))
 	_recentre()
+	_running = false
+	_winded = false
 	fx.clear()
 	if own != null:
 		own.settle(facing())
+
+
+## Your eyes seen from your body. The tilt turns around them, so it never moves them.
+func _eyes() -> Vector3:
+	return origin.transform * camera.position
 
 
 func head() -> Vector3:
@@ -313,6 +337,7 @@ func free_from_pin() -> void:
 
 func _physics_process(dt: float) -> void:
 	_read_flat_input(dt)
+	_tilt()
 	for h in hands:
 		h.track(dt)
 	_head_moving = Hand.smooth(_head_moving, (camera.position - _head_last) / dt, dt)
@@ -336,6 +361,7 @@ func _physics_process(dt: float) -> void:
 	_clean_up(dt)
 	_eat(dt)
 	_breathe(dt)
+	_look_up_or_down(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
 	if is_pinned or glued:
 		return
@@ -357,6 +383,7 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	_blink = maxf(0.0, _blink - dt * 4.0)
 	_update_height(dt)
+	_tilt()
 	var fear := clampf((dread - 0.35) * 1.4, 0.0, 1.0)
 	cold = maxf(0.0, cold - dt / WARMS_UP)
 	tremor = move_toward(tremor, maxf(maxf(fear, cold), 0.7 if Mind.Scar.SHAKING in mind.scars else 0.0), dt)
@@ -372,7 +399,7 @@ func _process(dt: float) -> void:
 
 ## Keep the body under the head when the player steps around their real room.
 func _recentre() -> void:
-	var d := camera.global_position - global_position
+	var d := _eyes()
 	d.y = 0.0
 	if d.length() < 0.001:
 		return
@@ -380,11 +407,11 @@ func _recentre() -> void:
 	move_and_collide(d)
 	global_position.y = start.y
 	var moved := global_position - start
-	origin.global_position -= moved
+	origin.position -= moved
 	# Leaning into furniture pushes the view back out of it.
 	var left := d - moved
 	if left.length() > 0.25:
-		origin.global_position -= left.normalized() * (left.length() - 0.25)
+		origin.position -= left.normalized() * (left.length() - 0.25)
 
 
 ## The headset's "recentre" button moves the real room, not you in the kitchen.
@@ -395,10 +422,13 @@ func hold_view() -> void:
 
 
 func _keep_place() -> void:
+	if _look != 0.0:
+		_look_way = _real_way(_look_way)
+		_tilt()
 	var f := facing()
 	origin.rotate_y(angle_difference(atan2(-f.x, -f.z), _hold_yaw))
-	var off := global_position - camera.global_position
-	origin.global_position += Vector3(off.x, 0, off.z)
+	var off := -_eyes()
+	origin.position += Vector3(off.x, 0, off.z)
 
 
 ## Lying down lowers the view once. From there your own head still moves it, because
@@ -423,11 +453,13 @@ func is_low() -> bool:
 ## The game stood still while you moved in your real room. Your view goes back to where it
 ## was, and your hands keep what they held.
 func wake_from_pause(eye: Vector3, way: Vector3) -> void:
+	_tilt()
 	origin.rotate_y(facing().signed_angle_to(way, Vector3.UP))
-	var off := eye - camera.global_position
-	origin.global_position += Vector3(off.x, 0, off.z)
+	var off := eye - global_position - _eyes()
+	origin.position += Vector3(off.x, 0, off.z)
 	if not is_low():
 		origin.position.y = lift
+	_tilt()
 	_head_last = camera.position
 	_head_moving = Vector3.ZERO
 	_head_speed = 0.0
@@ -446,22 +478,131 @@ func _stick() -> Vector2:
 	return v if v.length() > 0.15 else Vector2.ZERO
 
 
-func _wants_sprint() -> bool:
-	return Input.is_key_pressed(KEY_SHIFT) if flat else hands[0].is_button_pressed("primary_click")
+## Click the left stick once and you run until you let go of it. Pushing it over while
+## pressing it in is hard on the thumb, so the left trigger does it too.
+func _wants_sprint(stick: Vector2) -> bool:
+	if flat:
+		return Input.is_key_pressed(KEY_SHIFT) and stick != Vector2.ZERO
+	var left := hands[0]
+	var click := left.is_button_pressed("primary_click") and stick != Vector2.ZERO
+	if stick == Vector2.ZERO:
+		_running = false
+	elif click and not _clicked:
+		_running = not _running
+	_clicked = click
+	return _running or stick != Vector2.ZERO and not left.gripping and left.get_float("trigger") > 0.6
+
+
+## What keeps you from running, or "".
+func _too_much() -> String:
+	if health.locomotion() != BodyHealth.Move.NORMAL:
+		return "Your legs are too hurt to run"
+	if prone:
+		return "Stand up to run"
+	if hauling():
+		return "Too heavy to run with"
+	return "Out of breath" if _winded else ""
+
+
+func _sprints(stick: Vector2) -> bool:
+	if health.stamina <= EMPTY:
+		_winded = true
+	elif health.stamina >= minf(RECOVERED, health.max_stamina() * 0.5):
+		_winded = false
+	var wants := _wants_sprint(stick)
+	var why := _too_much() if wants else ""
+	if why != "":
+		_running = false
+		if why != _no_run:
+			hinted.emit(why)
+	if why != "" or not wants:
+		_no_run = why
+	return wants and why == ""
 
 
 func _turn() -> void:
 	if flat:
 		return
-	var x := hands[1].get_vector2("primary").x
-	if absf(x) < 0.4:
+	var push_to := hands[1].get_vector2("primary")
+	if absf(push_to.x) < 0.4:
 		_snap_ready = true
-	elif absf(x) > 0.7 and _snap_ready:
+	elif absf(push_to.x) > 0.7 and absf(push_to.x) > absf(push_to.y) and _snap_ready:
 		_snap_ready = false
-		var pivot := camera.global_position
-		origin.rotate_y(-signf(x) * deg_to_rad(30.0))
-		var shift := pivot - camera.global_position
-		origin.global_position += Vector3(shift.x, 0, shift.z)
+		var pivot := _eyes()
+		origin.rotate_y(-signf(push_to.x) * deg_to_rad(30.0))
+		var shift := pivot - _eyes()
+		origin.position += Vector3(shift.x, 0, shift.z)
+		_tilt()
+
+
+## The same stick up and down, in steps like the turns. Keep pushing to go on.
+func _look_up_or_down(dt: float) -> void:
+	if flat:
+		return
+	var push_to := hands[1].get_vector2("primary")
+	_look_wait -= dt
+	if absf(push_to.y) < 0.4:
+		_look_wait = 0.0
+	elif absf(push_to.y) > 0.7 and absf(push_to.y) > absf(push_to.x) and _look_wait <= 0.0:
+		_look_wait = LOOK_AGAIN
+		if _look == 0.0:
+			_look_way = _real_way(_look_way)
+		var real := _real_pitch()
+		_look = clampf(real + _look + signf(push_to.y) * LOOK_STEP, -LOOK_MOST, LOOK_MOST) - real
+		if absf(_look) < LOOK_STEP * 0.1:
+			_look = 0.0
+		_tilt()
+
+
+## Back to the view your own head gives you.
+func look_level() -> void:
+	_look = 0.0
+	_tilt()
+
+
+## Whether your real head is upright, from 0 (you lie down, or look straight up or down) to 1.
+func _upright() -> float:
+	return smoothstep(0.35, 0.75, camera.basis.y.normalized().y)
+
+
+## The way you face in your real room, level. Lying on your back, that is towards your feet.
+func _real_way(or_else: Vector3) -> Vector3:
+	var f := -camera.basis.z
+	if _upright() <= 0.0:
+		if absf(f.y) < 0.2:
+			return or_else
+		f = camera.basis.y * -signf(f.y)
+	f.y = 0.0
+	return f.normalized() if f.length() > 0.1 else or_else
+
+
+## How far your real head looks up, along the way the view tilts.
+func _real_pitch() -> float:
+	var f := -camera.basis.z
+	return atan2(f.y, f.dot(_look_way))
+
+
+## Turns your room around your eyes. Upright, the tilt follows the way you look, so the
+## horizon stays level. Lying down it stays put, or the room would swing with every turn of the head.
+func _tilt() -> void:
+	if _look == 0.0:
+		neck.transform = Transform3D.IDENTITY
+		return
+	var turn := _look_way.signed_angle_to(_real_way(_look_way), Vector3.UP)
+	_look_way = _look_way.rotated(Vector3.UP, turn * _upright()).normalized()
+	var real := _real_pitch()
+	var most := maxf(LOOK_MOST, absf(real))
+	var angle := clampf(real + _look, -most, most) - real
+	var side := (origin.basis * _look_way).cross(Vector3.UP).normalized()
+	var eyes := _eyes()
+	var turned := Basis(side, angle)
+	neck.transform = Transform3D(turned, eyes - turned * eyes)
+
+
+## Where the pause menu's eyes start from. Standing, they are level, so the cards are
+## where you look. Lying down they need the tilt, or the cards would be at your feet.
+func seat() -> Transform3D:
+	return origin.global_transform if _look != 0.0 and _upright() <= 0.0 else global_transform * origin.transform
 
 
 func _walk(dt: float) -> void:
@@ -470,18 +611,17 @@ func _walk(dt: float) -> void:
 	var dir := f * stick.y + f.cross(Vector3.UP) * stick.x
 	var speed := WALK
 	var step_noise := 0.12
+	var running := _sprints(stick)
 	if prone:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
 	elif health.locomotion() == BodyHealth.Move.LIMP:
 		speed = 0.95
 		step_noise = 0.16
-	elif _wants_sprint() and health.can_sprint() and stick != Vector2.ZERO:
+	elif running:
 		speed = SPRINT
 		step_noise = 0.5
 		health.use_stamina(9.0 * dt)
-	if speed == SPRINT and hauling():
-		speed = WALK
 	if hauling():
 		speed *= 0.55
 	if stuck > 0.0:
@@ -694,26 +834,29 @@ func _squeezes(i: int) -> bool:
 	return v > (0.35 if hands[i].gripping else 0.6)
 
 
-func _touching(pos: Vector3, radius: float, mask: int) -> Array[Dictionary]:
+func _touching(pos: Vector3, radius: float, mask: int, most := 4) -> Array[Dictionary]:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var s := SphereShape3D.new()
 	s.radius = radius
 	q.shape = s
 	q.transform.origin = pos
 	q.collision_mask = mask
-	return get_world_3d().direct_space_state.intersect_shape(q, 4)
+	return get_world_3d().direct_space_state.intersect_shape(q, most)
 
 
 func _try_grab(h: Hand) -> void:
 	var pos := h.global_position
-	for hit in _touching(pos, 0.3, Layers.ITEM):
-		var item := hit.collider as Item
-		if item != null:
-			item.grab(h)
-			h.item = item
-			h.buzz(0.4, 0.05)
-			sfx.play("pop", pos, -8.0)
-			return
+	var item: Item = null
+	for hit in _touching(pos, 0.3, Layers.ITEM | Layers.TINY, 16):
+		var other := hit.collider as Item
+		if other != null and (item == null or other.gap_to(pos) < item.gap_to(pos)):
+			item = other
+	if item != null:
+		item.grab(h)
+		h.item = item
+		h.buzz(0.4, 0.05)
+		sfx.play("pop", pos, -8.0)
+		return
 	if is_pinned:
 		return
 	var mask := Layers.CLIMB
@@ -993,7 +1136,9 @@ func _hop(p: Vector3) -> bool:
 	_blink = 0.9
 	velocity = Vector3.ZERO
 	global_position = p
-	origin.global_position += Vector3(p.x - head().x, 0, p.z - head().z)
+	var off := _eyes()
+	origin.position -= Vector3(off.x, 0, off.z)
+	_tilt()
 	return true
 
 
@@ -1004,6 +1149,8 @@ func _on_button(button: String, hand: int) -> void:
 		jump()
 	elif hand == 1 and button == "by_button":
 		toggle_prone()
+	elif hand == 1 and button == "primary_click":
+		look_level()
 
 
 # --- Feedback -------------------------------------------------------------

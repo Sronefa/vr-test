@@ -65,6 +65,7 @@ func _run() -> void:
 	await build(3.0)
 	pl.camera.position.y = 1.6
 	await _check_saving()
+	await _check_scraps()
 	await _check_passing_out()
 	await _check_dying_in_her_hand()
 	await _check_her_ways()
@@ -284,3 +285,58 @@ func _check_doors() -> void:
 		var middle := (door.hinge * Vector3(1, 0, 1) - Vector3(0, 0, door.wide / 2.0).rotated(Vector3.UP, door.turn)) * Kitchen.K
 		var from := Transform3D(Basis.IDENTITY, middle - through * 2.0 * Kitchen.K + Vector3(0, 0.03, 0))
 		check(not pl.test_move(from, through * 4.0 * Kitchen.K), "%.1f cm: you can crawl under the door of the %s" % [Kitchen.size_cm, d[0]])
+
+
+## The sculpted food: every one different, the tiny crumbs edible, and never too many.
+func _check_scraps() -> void:
+	await fresh(Kitchen.HOME, Friend.Mode.CLUELESS)
+	var spot := Vector3(-14, 0, 7) * Kitchen.K
+	pl.put(spot, 0.0)
+	var seen := {}
+	for i in 40:
+		var one := Item.create("crumb")
+		seen[one._size.snapped(Vector3.ONE * 0.001)] = true
+		one.free()
+	check(seen.size() > 35, "hardly two crumbs are the same (%d of 40)" % seen.size())
+	var a := Item.create("stale", 1234)
+	var b := Item.create("stale", 1234)
+	check(a._size == b._size, "a scrap can be made again as it was")
+	a.free()
+	b.free()
+	var lying: Array = get_nodes_in_group("tiny").filter(func(t: Item) -> bool: return not t.is_queued_for_deletion())
+	check(lying.size() >= 8 and lying.size() <= game.TINY_MOST, "tiny crumbs lie around the food (%d)" % lying.size())
+	await wait(2.0)
+	check(lying.all(func(t: Item) -> bool: return t.global_position.y > -0.05), "and none fell through the floor")
+	var sunk := 0
+	for kind: String in Item.LOOKS:
+		for n in 4:
+			var item: Item = game._add_item(kind, spot + Vector3(n * 1.6 - 2.4, 0.6, 2.5))
+			await wait(1.0)
+			var low := item.global_position.y - item._size.y / 2.0
+			if absf(low) > 0.05 and item.global_basis.y.y > 0.99:
+				sunk += 1
+			item.queue_free()
+	check(sunk == 0, "every kind of scrap lies on the floor (%d do not)" % sunk)
+	for t: Item in get_nodes_in_group("tiny"):
+		t.queue_free()
+	await wait(0.1)
+	var tiny: Item = game._add_item("tiny", pl.head())
+	var hand: Hand = pl.hands[0]
+	tiny.grab(hand)
+	hand.item = tiny
+	hand.forced_grip = true
+	pl.needs.level.food = 40.0
+	for n in 72:
+		hand.global_position = pl.head() - Vector3(0, 0.08, 0)
+		await physics_frame
+	hand.forced_grip = false
+	check(not is_instance_valid(tiny) and absf(pl.needs.level.food - 43.0) < 0.5, "a tiny crumb feeds you very little (%.1f)" % pl.needs.level.food)
+	for n in 40:
+		friend_drops(spot + Vector3(0, 0.5, 0))
+	await wait(0.1)
+	lying = get_nodes_in_group("tiny").filter(func(t: Item) -> bool: return not t.is_queued_for_deletion())
+	check(lying.size() == game.TINY_MOST, "after many meals the oldest tiny ones are gone (%d left)" % lying.size())
+
+
+func friend_drops(at: Vector3) -> void:
+	fr.dropped_crumb.emit(at)

@@ -164,10 +164,6 @@ func locomotion() -> Move:
 	return Move.NORMAL
 
 
-func can_sprint() -> bool:
-	return locomotion() == Move.NORMAL and stamina > 5.0
-
-
 func can_grip(hand: int) -> bool:
 	return not is_crushed(Part.L_ARM + hand)
 
