@@ -162,16 +162,17 @@ static func supplies() -> Array:
 
 
 ## Soft heaps of clothes. Hiding between them is warm, dark and a bad idea on laundry day.
-static func fill_basket(pile: Node3D) -> void:
+static func fill_basket(pile: Node3D, cloth: Cloth) -> void:
 	var k := Kitchen.K
 	pile.position = BASKET * k
-	var colors := [Color("ff9eb5"), Color("7cc6b8"), Color("8fb7ff"), Color("ffd36a"), Color("f4f6ff"), Color("b59cff")]
-	for i in 9:
-		var a := i * 2.4
-		var heap := Toon.ball(1.0, Toon.room(Toon.Kind.CLOTH, colors[i % 6], Color.WHITE, 0.6 if i % 3 == 0 else 0.0))
-		heap.scale = Vector3(1.9, 0.9 + 0.3 * (i % 3), 1.7) * k
-		heap.position = Vector3(1.6 + 1.3 * cos(a), 0.4 + 0.28 * i, 2.4 * sin(a)) * k
-		pile.add_child(heap)
+	var weave := Cloth.paint(Cloth.Mode.SHEET)
+	weave.set_shader_parameter("stitch", 0.1)
+	var node := Cloth.heap(4.35 * k, [Color("f4f6ff"), Color("ff9eb5"), Color("7cc6b8"), Color("8fb7ff"), Color("ffd36a"), Color("b59cff"), Color("ff9eb5")])
+	node.material_override = weave
+	pile.add_child(node)
+	var box := node.mesh.get_aabb()
+	box.position += pile.position
+	cloth.add(weave, box)
 
 
 static func in_basket(p: Vector3) -> bool:

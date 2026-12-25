@@ -63,6 +63,7 @@ var _hot_shown := -1.0
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
+var cloth := Cloth.new()  # what is soft and gives way
 var smells := Smells.new()  # her boots and sock by the door
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
@@ -82,6 +83,8 @@ func _ready() -> void:
 	_build_fridge()
 	_build_table()
 	_build_clutter()
+	add_child(cloth)
+	cloth.smells = smells
 	smells.build(self)
 	_build_home()
 	_build_details()
@@ -94,7 +97,7 @@ func _ready() -> void:
 	_merge_meshes()
 	door = SwingDoor.new()
 	add_child(door)
-	Bathroom.fill_basket(laundry)
+	Bathroom.fill_basket(laundry, cloth)
 	add_child(laundry)
 	phone = Phone.new()
 	add_child(phone)
@@ -370,6 +373,17 @@ func climb(base: Vector3, size: Vector3, mat: Material, mantle := -1.0, inward :
 		body.set_meta("inward", inward)
 
 
+## Checked cloth in front of something to climb, in metres. `check` is in layout units.
+func _hang(top: Vector3, size: Vector2, color: Color, second: Color, check: float) -> void:
+	var weave := Cloth.paint(Cloth.Mode.HANGING)
+	weave.set_shader_parameter("check", check * K)
+	weave.set_shader_parameter("band_color", second)
+	weave.set_shader_parameter("stitch", 0.07)
+	var node := Cloth.towel(top, size, weave, color, 0.08)
+	add_child(node)
+	cloth.add(weave, node.mesh.get_aabb())
+
+
 ## Floor area in layout units that she walks around.
 func _keep_off(x: float, z: float, w: float, d: float) -> void:
 	_blocked.append(Rect2(x * K, z * K, w * K, d * K))
@@ -441,8 +455,8 @@ func _build_counter() -> void:
 	# A towel over the oven door handle: the way up.
 	var face := COUNTER_FRONT * K
 	deco(Toon.bevel(Vector3(7, 0.4, 0.4), Toon.room(Toon.Kind.METAL, STEEL)), Vector3(4, 14.8, COUNTER_FRONT + 0.3))
-	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25),
-		Toon.room(Toon.Kind.CLOTH, PINK, Color("fff0f3"), 0.85))
+	climb(Vector3(4.0 * K, 0.8, face + 0.5), Vector3(3.4 * K, 17.1 * K - 0.8, 0.25), null)
+	_hang(Vector3(4.0 * K, 17.1 * K, face + 0.55), Vector2(3.4 * K, 17.1 * K - 0.8), PINK, Color("fff0f3"), 0.85)
 	# The edge of the worktop, all the way along.
 	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.room(Toon.Kind.WOOD, Color("e8d3ae"), Color("c79f6c")),
 		COUNTER_TOP, Vector3(0, 0, -1.2))
@@ -479,10 +493,11 @@ func _build_table() -> void:
 	_cover(Rect2(-2.0 * K, 2.0 * K, 28.0 * K, 16.0 * K), 14.0 * K, Vector3(0, 0, 1))
 	_keep_off(-2, 2, 28, 16)
 	# Tablecloth corner you can climb, then hop onto the table.
-	var cloth := Toon.room(Toon.Kind.CLOTH, Color("ff6f91"), Color("fff5f7"), 1.6)
 	var side := 18.0 * K
-	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), cloth)
-	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5), cloth, 15.0 * K, Vector3(0, 0, -1.4))
+	climb(Vector3(4.0 * K, 0.9, side + 0.2), Vector3(5.0 * K, 14.2 * K - 0.9, 0.25), null)
+	climb(Vector3(4.0 * K, 14.2 * K, side + 0.25), Vector3(5.0 * K, 0.8 * K, 0.5),
+		Toon.room(Toon.Kind.CLOTH, Color("ff6f91"), Color("fff5f7"), 1.6), 15.0 * K, Vector3(0, 0, -1.4))
+	_hang(Vector3(4.0 * K, 14.3 * K, side + 0.28), Vector2(5.0 * K, 14.3 * K - 0.9), Color("ff6f91"), Color("fff5f7"), 1.6)
 	deco(Toon.cylinder(3.0, 0.3, Toon.room(Toon.Kind.PAINT, Color.WHITE), 3.6), Vector3(18, 15.15, 10))
 	# A chair pushed in on the south side.
 	var chair := Toon.room(Toon.Kind.WOOD, Color("b5713c"), Color("7d4722"))
@@ -685,6 +700,7 @@ func take_gum(g: Dictionary) -> void:
 func set_sun(amount: float) -> void:
 	_floor.set_shader_parameter("sun", amount)
 	bedroom.set_sun(amount)
+	cloth.set_sun(amount)
 	_motes.visible = amount > 0.2
 	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
 
@@ -854,6 +870,10 @@ func _scatter_specks() -> void:
 func _merge_meshes() -> void:
 	var tools := {}
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if node.has_meta("apart"):
+			if node.get_parent() == self:
+				node.reparent(_halves[0])
+			continue
 		var at := node.transform
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at

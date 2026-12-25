@@ -381,16 +381,18 @@ func _closet(k: Kitchen) -> void:
 	rail.rotation.x = PI / 2.0
 	k.deco(rail, Vector3(9, 30, 70))
 	var colors := [Color("ff8fab"), Color("3f4a86"), Color("f4f0e6"), Color("7cc6b8"), Color("2f2a3c"), Color("ffb35c"), Color("a678c4"), Color("c84b5f")]
+	var clothes := Cloth.begin()
 	for i in 8:
 		var z := 62.2 + 2.2 * i
 		var long := 15.0 + 4.0 * (i * 5 % 3)
-		var cloth := _cloth(colors[i], colors[i].lightened(0.35), 0.9 if i % 3 == 0 else 0.0)
-		k.deco(Toon.bevel(Vector3(7.2, long, 1.1), cloth, 0.4), Vector3(9, 28.4 - long / 2.0, z))
-		for side: float in [-1.0, 1.0]:
-			var sleeve := Toon.bevel(Vector3(1.8, long * 0.6, 0.9), cloth, 0.3)
-			sleeve.rotation.z = side * 0.16
-			k.deco(sleeve, Vector3(9 + side * 4.0, 27.4 - long * 0.3, z))
+		Cloth.shirt(clothes, Vector3(0, 28.4, z - 70.0) * s, Vector3(7.2, long, 1.5) * s, colors[i], i * 1.7)
 		k.deco(Toon.cylinder(0.12, 1.8, _metal(Kitchen.STEEL)), Vector3(9, 29.4, z))
+	var weave := Cloth.paint(Cloth.Mode.HANGING)
+	var rack := Cloth.finish(clothes, weave)
+	rack.remove_meta("apart")  # only drawn with the rest of the room
+	k.add_child(rack)
+	rack.position = Vector3(9, 0, 70) * s
+	k.cloth.add(weave, rack.transform * rack.mesh.get_aabb())
 	k.big(Vector3(9, 33, 70), Vector3(9, 0.6, 18.8), paint)
 	for i in 3:
 		k.deco(Toon.bevel(Vector3(6.4, 3.4, 5), Toon.room(Toon.Kind.PAPER, [Color("ffd98a"), ROSE, Color("9fe0cf")][i], Color.WHITE, 1.4)), Vector3(9, 35.4, 64 + 6.0 * i))

@@ -8,9 +8,24 @@ const LEATHER := Color("4a3140")
 const LINING := Color("c79a86")
 const KNIT := Color("f1e6dc")
 const KNIT_STRIPE := Color("e58aa6")
-const KNIT_INSIDE := Color("b99d8c")
+const GRIME := Color("a08c7c")
 const SEGMENTS := 18
-const THICK := 0.12  # layout units
+const THICK := 0.12  # layout units, of leather
+
+## The sock as it lies there, from its mouth to its toes: how far along in layout units, then
+## in metres for a 3 cm player its height, half its width, how deep its folds are, and how
+## far it bends to the side.
+const SOCK := [[-7.4, 1.75, 2.3, 0.03, 0.75], [-7.0, 1.7, 2.35, 0.06, 0.7], [-6.4, 1.05, 2.45, 0.2, 0.55], [-5.6, 0.62, 2.35, 0.3, 0.25],
+	[-4.4, 0.55, 2.1, 0.3, -0.1], [-3.2, 0.72, 3.0, 0.24, 0.1], [-2.2, 0.55, 2.7, 0.17, 0.05], [-0.8, 0.46, 2.3, 0.13, -0.1],
+	[0.4, 0.44, 2.4, 0.1, -0.15], [1.2, 0.4, 2.3, 0.08, -0.1], [1.75, 0.3, 1.75, 0.04, 0.0], [2.05, 0.2, 1.05, 0.0, 0.0], [2.2, 0.08, 0.3, 0.0, 0.0]]
+const YARN := 0.06  # how thick it is, in metres
+const RINGS := 88
+const AROUND := 56  # points, of which 40 are on the upper side
+
+## True while you are in the sock. It then makes as much room as its cloth can stretch.
+var sock_open := false
+var _sock_walls: Array[CollisionShape3D] = []  # as it lies there, and stretched as far as it goes
+var _sock_z: Array[Vector2] = []
 
 ## Each has a line from its mouth to its deepest point, in metres.
 var places: Array[Dictionary] = []
@@ -45,13 +60,14 @@ func build(kitchen: Kitchen) -> void:
 	kitchen._shades.append([Rect2(14.4, 24.9, 5.6, 2.2), 0.0])
 	var top := Vector3(18.7, 6.0, 26.0) * Kitchen.K
 	places.append({name = "standing boot", line = PackedVector3Array([top, top]), wide = PackedFloat32Array([0.0, 0.0]), strength = 0.8})
-	# Pulled off and dropped, still holding the shape of her foot.
-	var knit := Toon.room(Toon.Kind.CLOTH, KNIT, KNIT_STRIPE, 1.3)
-	var inside := Toon.room(Toon.Kind.CLOTH, KNIT_INSIDE, KNIT_INSIDE.darkened(0.12), 0.35)
+	# Pulled off and dropped. What you can crawl through is as wide as the cloth stretches.
 	var sock := [Vector3(-7.4, 0, 25.2), Vector3(-6.6, 0, 25.3), Vector3(-5.4, 0, 25.5), Vector3(-4.0, 0, 25.6), Vector3(-2.6, 0, 25.6),
 		Vector3(-1.2, 0, 25.6), Vector3(0.0, 0, 25.6), Vector3(1.0, 0, 25.6), Vector3(1.7, 0, 25.6), Vector3(2.1, 0, 25.6)]
+	for p: Vector3 in sock:
+		_sock_z.append(Vector2(p.x, p.z))
 	_hideout("sock", sock, [0.62, 0.7, 0.55, 0.62, 0.72, 0.6, 0.55, 0.5, 0.36, 0.14],
-		[1.3, 1.35, 1.2, 1.3, 1.35, 1.3, 1.3, 1.25, 0.95, 0.4], knit, inside, 0.9, kitchen)
+		[1.3, 1.35, 1.2, 1.3, 1.35, 1.3, 1.3, 1.25, 0.95, 0.4], null, null, 0.9, kitchen)
+	_lay_sock(kitchen.cloth)
 	kitchen._cover(Rect2(-7.4 * Kitchen.K, 24.2 * Kitchen.K, 9.5 * Kitchen.K, 2.8 * Kitchen.K), 1.5 * Kitchen.K, Vector3(-1, 0, 0))
 	kitchen._keep_off(-7.4, 24.2, 9.5, 2.8)
 	kitchen._shades.append([Rect2(-7.4, 24.2, 9.5, 2.8), 0.0])
@@ -88,6 +104,129 @@ func sweat_spots() -> Array:
 	return [Vector3(-2.4, 0, 25.9) * Kitchen.K + Vector3(0, 0.4, 0), Vector3(0.6, 0, 25.2) * Kitchen.K + Vector3(0, 0.4, 0)]
 
 
+## Whether `p` is somewhere the sock can stretch to.
+func in_sock(p: Vector3) -> bool:
+	for place in places:
+		if place.name == "sock":
+			return _nearest(place, p).beyond <= 0.0
+	return false
+
+
+## Called with where you are. From outside you run into the sock as it lies there. Once you
+## have crawled in, only the end of the stretch stops you.
+func open_sock(p: Vector3) -> void:
+	var open := in_sock(p)
+	if open and not sock_open:
+		var form := _sock_form(p.x / Kitchen.K)
+		var k := Kitchen.K / 2.85
+		open = absf(p.z - form.z) < form.half - 0.15 and p.y < maxf(0.3, form.high * k * 0.8)
+	sock_open = open
+	if _sock_walls[0].disabled != open or _sock_walls[1].disabled == open:
+		_sock_walls[0].disabled = open
+		_sock_walls[1].disabled = not open
+		_yarn.set_shader_parameter("inside", open)
+
+
+## The sock at `x` in layout units: the middle in metres, height, half width and folds.
+func _sock_form(x: float) -> Dictionary:
+	var i := 0
+	while i < SOCK.size() - 2 and SOCK[i + 1][0] < x:
+		i += 1
+	var a: Array = SOCK[i]
+	var b: Array = SOCK[i + 1]
+	var before: Array = SOCK[maxi(i - 1, 0)]
+	var after: Array = SOCK[mini(i + 2, SOCK.size() - 1)]
+	var t := clampf((x - a[0]) / (b[0] - a[0]), 0.0, 1.0)
+	var out := {}
+	for n: Array in [["high", 1], ["half", 2], ["folds", 3], ["bend", 4]]:
+		out[n[0]] = cubic_interpolate(a[n[1]], b[n[1]], before[n[1]], after[n[1]], t)
+	var j := 0
+	while j < _sock_z.size() - 2 and _sock_z[j + 1].x < x:
+		j += 1
+	out.z = lerpf(_sock_z[j].y, _sock_z[j + 1].y, clampf((x - _sock_z[j].x) / (_sock_z[j + 1].x - _sock_z[j].x), 0.0, 1.0)) * Kitchen.K + out.bend * Kitchen.K / 2.85
+	out.half *= Kitchen.K / 2.85
+	return out
+
+
+var _yarn := Cloth.paint(Cloth.Mode.TUBE)
+
+
+## Knitted cloth that keeps a little of the shape of her foot: slouching folds at the leg,
+## a bulge for the heel, and flat where her toes were.
+func _lay_sock(cloth: Cloth) -> void:
+	var k := Kitchen.K / 2.85
+	var st := Cloth.begin()
+	var solid := Cloth.begin()
+	var from: float = SOCK[0][0]
+	var to: float = SOCK[SOCK.size() - 1][0]
+	var layers := []
+	for layer in 3:  # the outside, the lining, and what you bump into
+		var points := []
+		for i in RINGS + 1:
+			var x := lerpf(from, to, float(i) / RINGS)
+			var m := (x - from) * Kitchen.K  # metres from the mouth
+			var form := _sock_form(x)
+			var thin := YARN * float(layer == 1)
+			var row := []
+			for j in AROUND + 1:
+				var above := j <= 40
+				# From one edge over the top to the other, and back along the floor.
+				var a := PI * j / 40.0 if above else PI * (1.0 + (j - 40) / 16.0)
+				var half: float = form.half - thin * k
+				var z := cos(a) * half
+				var y := 0.004 + 0.026 * float(layer == 1)
+				var crease := 1.0
+				if above:
+					var fold := 0.6 * sin(m * 1.7 + 0.8 * sin(z * 0.9 + m * 0.3)) + 0.4 * sin(m * 3.1 - z * 1.1 + 1.0)
+					fold += 0.5 * sin(z * 2.3 + sin(m * 0.8) * 1.5)
+					# Folds are sharp on top and wide in between.
+					fold = 1.5 * pow(clampf(fold * 0.4 + 0.5, 0.0, 1.0), 1.6) - 0.5
+					crease = lerpf(1.0, 0.8 + 0.2 * smoothstep(-0.5, 0.6, fold), minf(1.0, form.folds * 8.0))
+					# The opening has slumped to one side.
+					var slump := smoothstep(4.0, 0.0, m) * (0.22 * sin(a * 2.0) - 0.12 * sin(a * 3.0 + 0.6))
+					var high: float = form.high * (1.0 + slump) + form.folds * fold
+					y += maxf(0.02, high * pow(sin(a), 0.55) - thin) * k * float(j > 0 and j < 40)
+				if i == RINGS:
+					z *= 0.02
+					y = 0.03
+				if layer == 2:
+					row.append(Cloth.knot(Vector3(x * Kitchen.K, y * 0.9, form.z + z * 0.94), Vector2.ZERO, Vector2.ZERO, Color.WHITE))
+					continue
+				var middle := minf(0.25, form.high * 0.4) * k
+				row.append(Cloth.knot(Vector3(x * Kitchen.K, y, form.z + z), Vector2(m, a * form.half), Vector2(form.z, middle),
+					Color(_dye(x, z / maxf(0.1, form.half), above, layer == 1) * crease, float(layer))))
+			points.append(row)
+		if layer == 2:
+			Cloth.weave(solid, points)
+		else:
+			layers.append(points)
+			Cloth.weave(st, points, layer == 1)
+	# The edge of the opening.
+	Cloth.weave(st, [layers[1][0], layers[0][0]])
+	var node := Cloth.finish(st, _yarn)
+	_yarn.set_shader_parameter("thick", YARN)
+	_yarn.set_shader_parameter("bands", Vector4(0.7, 1.5, 2.1, 2.9) * k)
+	_yarn.set_shader_parameter("band_color", KNIT_STRIPE)
+	add_child(node)
+	cloth.add(_yarn, node.mesh.get_aabb())
+	var walls := ConcavePolygonShape3D.new()
+	walls.backface_collision = true
+	walls.set_faces(solid.commit().get_faces())
+	_sock_walls[0] = _wall(walls, Vector3.ZERO)
+	_sock_walls[1].disabled = true
+
+
+## Pink at the heel and the toes, and grey where she walked on it.
+func _dye(x: float, across: float, above: bool, lining: bool) -> Color:
+	var heel := smoothstep(1.0, 0.8, Vector2((x + 3.2) / 1.25, (across - 1.0) / 0.95).length())
+	var toes := smoothstep(0.62, 0.72, x)
+	var c := KNIT.lerp(KNIT_STRIPE, maxf(heel, toes))
+	var worn := smoothstep(-3.8, -2.6, x) * (0.22 if above else 0.6) * (0.6 + 0.4 * sin(x * 5.0 + across * 4.0))
+	if lining:
+		worn = 0.25 + 0.35 * smoothstep(-2.0, 1.5, x)
+	return c.lerp(GRIME, worn)
+
+
 func _nearest(p: Dictionary, pos: Vector3) -> Dictionary:
 	var line: PackedVector3Array = p.line
 	var best := {beyond = INF, along = 0.0}
@@ -113,7 +252,9 @@ func _hideout(place: String, line: Array, high: Array, wide: Array, outside: Mat
 		raised.append(line[i] + Vector3(0, high[i] * 0.8, 0))
 	var walls := ConcavePolygonShape3D.new()
 	walls.set_faces(_tube(raised, high, wide, Vector3.UP, outside, inside))
-	_wall(walls, Vector3.ZERO)
+	var stretched := _wall(walls, Vector3.ZERO)
+	if outside == null:
+		_sock_walls = [null, stretched]
 	var metres := PackedVector3Array()
 	var half := PackedFloat32Array()
 	for i in line.size():
@@ -122,7 +263,7 @@ func _hideout(place: String, line: Array, high: Array, wide: Array, outside: Mat
 	places.append({name = place, line = metres, wide = half, strength = strength})
 
 
-func _wall(form: Shape3D, pos: Vector3) -> void:
+func _wall(form: Shape3D, pos: Vector3) -> CollisionShape3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0
@@ -131,6 +272,7 @@ func _wall(form: Shape3D, pos: Vector3) -> void:
 	shape.shape = form
 	body.add_child(shape)
 	add_child(body)
+	return shape
 
 
 func _part(node: MeshInstance3D, pos: Vector3) -> void:
@@ -142,7 +284,7 @@ func _part(node: MeshInstance3D, pos: Vector3) -> void:
 ## A hollow shape along a line, closed at the end where it gets narrow. `axis` is the
 ## direction that stays the same all along it, and `along_axis` and `across` are half
 ## sizes. Nothing goes below the floor, so it lies flat. In layout units. Returns its
-## triangles in metres.
+## triangles in metres. Without materials nothing is drawn.
 func _tube(line: Array, along_axis: Array, across: Array, axis: Vector3, outside: Material,
 		inside: Material) -> PackedVector3Array:
 	var faces := PackedVector3Array()
@@ -179,7 +321,8 @@ func _tube(line: Array, along_axis: Array, across: Array, axis: Vector3, outside
 		st.generate_normals()
 		var mesh := st.commit()
 		faces.append_array(mesh.get_faces())
-		add_child(Toon.mesh(mesh, outside if layer == 0 else inside))
+		if outside != null:
+			add_child(Toon.mesh(mesh, outside if layer == 0 else inside))
 	return faces
 
 

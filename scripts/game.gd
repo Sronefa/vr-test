@@ -94,6 +94,9 @@ func _ready() -> void:
 	pause.setup(self, player)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
+	kitchen.cloth.player = player
+	kitchen.cloth.friend = friend
+	kitchen.cloth.sfx = sfx
 	player.noise.connect(friend.hear)
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
