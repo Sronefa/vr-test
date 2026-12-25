@@ -61,6 +61,7 @@ var glued := false  # under her sole
 var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
 var mire := 0.0  # 1 with your feet in honey, and less while it wears off
+var burrow := 0.0  # 1 with cloth up to your chest
 var sticky := 0.0  # seconds that gum on your hands still holds on walls
 var _aid := [0.0, 0.0]  # how far each hand is with bandaging
 var _slipping := 0.0
@@ -203,6 +204,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	trampled = false
 	sticky = 0.0
 	mire = 0.0
+	burrow = 0.0
 	riding = false
 	glued = false
 	in_gum = false
@@ -761,7 +763,7 @@ func _walk(dt: float) -> void:
 	if hauling():
 		speed *= 0.55
 	speed *= lerpf(1.0, 0.6, health.faint())
-	speed *= lerpf(1.0, 0.3, mire)
+	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
 	if stuck > 0.0:
 		speed = 0.0
 	if speed < SPRINT:

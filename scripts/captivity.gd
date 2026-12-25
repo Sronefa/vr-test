@@ -31,6 +31,9 @@ const ALONE := Vector2(35.0, 70.0)  # seconds between visits
 const FOUND_ACTS := ["squeeze", "taste", "smear", "snot", "wipe", "crush"]
 const QUIET := ["It got so quiet up there. Did my socks knock you out?", "Passed out in my dirty laundry. Pathetic. And adorable."]
 const UP_THERE := ["The roof comes off, silly. Did you forget? No more hatch for you.", "Digging in my socks? Out you come. The hatch stays shut now."]
+const EXPLORE := 2.0  # the dollhouse is worth a look around, so there she stays away this much longer
+const ANSWER := Vector2(15.0, 22.0)  # seconds until she is there when you ring for her
+const CALLED := ["You rang? How sweet~", "Did my little one call me?", "At your service~ No. You're at mine."]
 const EVENING := 0.8  # share of the day after which you sleep in her sock
 const PRY := 14.0  # metres of pulling to break the loose spot
 const EXIT := Vector3(24.5, 0, 39.0)  # in the hallway, layout units: where she goes when she leaves you
@@ -63,6 +66,7 @@ var place := "dollhouse"
 var act := ""  # empty while she is away
 var last_act := ""
 var time := 0.0  # in this act, or alone
+var rung := false  # you have called her with the bell
 var alone_for := 50.0
 var loose := 0.0  # 0 to 1, how far the way out has come
 var free := false  # out of there: the round goes on
@@ -250,7 +254,7 @@ func _both_floors() -> void:
 
 func _loose_part() -> void:
 	if place == "attic":
-		_weak_spot(Kitchen.DOLLHOUSE + Vector3(-0.2, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
+		_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.25, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
 	else:
 		_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
 
@@ -525,6 +529,19 @@ func _break_out() -> void:
 	_game.sfx.play("crack", _weak.global_position, -4.0, 1.4)
 
 
+## The bell in the dollhouse. `nagging` is once too often.
+func call_her(nagging: bool) -> void:
+	if act != "":
+		return
+	if not rung:
+		rung = true
+		alone_for = minf(alone_for, time + randf_range(ANSWER.x, ANSWER.y))
+		_f.say("Coming~", 3.0)
+	elif nagging:
+		anger = minf(1.0, anger + 0.05)
+		_f.say(["I heard you!", "Once is enough!", "Ring that again. I dare you."].pick_random(), 3.0)
+
+
 func choose() -> String:
 	if next != "":
 		var due := next
@@ -537,7 +554,7 @@ func choose() -> String:
 	if filth.possible("housewarming") and randf() < 0.4:
 		return "housewarming"
 	var level: Dictionary = _p.needs.level
-	if _since.food >= FEED_EVERY and minf(level.food, level.water) < 35.0:
+	if (_since.food >= FEED_EVERY or rung) and minf(level.food, level.water) < 35.0:
 		return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
 	var mood := Mood.FINE
 	if anger > 0.55:
@@ -575,11 +592,16 @@ func start(what: String) -> void:
 			_f.say(housing.lines("fetch").pick_random(), 4.0)
 			begin_act("fetch")
 			return
+	var called := rung and place == "dollhouse"
+	rung = false
+	if called:
+		boredom = maxf(0.0, boredom - 0.1)
 	last_act = what
 	_since.tease = 0 if what == "tease" else _since.tease + 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
-	_f.say((QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random(), 4.0)
+	var greeting: String = CALLED.pick_random() + "\n" if called else ""
+	_f.say(greeting + (QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random(), 5.0 if called else 4.0)
 	if trip != null:
 		begin_act(what)  # she has you in her hand already
 	elif hurry:
@@ -717,7 +739,8 @@ func visit_over() -> void:
 func _leave() -> void:
 	time = 0.0
 	_coming = false
-	alone_for = randf_range(ALONE.x, ALONE.y) * peace
+	alone_for = randf_range(ALONE.x, ALONE.y) * peace * (EXPLORE if place == "dollhouse" else 1.0)
+	rung = false
 	peace = 1.0
 	_gone = false
 	quiet = false

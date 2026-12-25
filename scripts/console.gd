@@ -19,6 +19,7 @@ var box: Item
 var pad: Item
 var tower: Item
 var _dug := false  # nothing lies on the computer any more
+var _tangled := false  # you know that it is
 var _fell := 0.0  # it is on its way down
 var desktop := Desktop.new()
 var lost := 0  # in a row
@@ -182,12 +183,16 @@ func _dig() -> void:
 			_fell = 0.0
 		elif not _dug:
 			tower.global_position = _spot(Loft.BURIED)
+			for h in _p.hands:
+				if h.gripping and h.global_position.distance_to(tower.global_position) < 0.4 and not _tangled:
+					_tangled = true
+					_game.hint("It is wound up in her sock.\nHaul the cloth off it first.", 4.0)
 			if _house.loft.uncovered(Loft.BURIED):
 				_dug = true
 				tower.collision_layer = Layers.ITEM
 				tower.freeze = false
 				_game.sfx.play("joint", tower.global_position, 0.0, 0.8)
-				_game.hint("Something hums below the socks: a computer!\nIt takes both arms, so push it down the hatch.", 6.0)
+				_game.hint("Something hums below the cloth: a computer!\nIt takes both arms, so push it down the hatch.", 6.0)
 		elif _house.room_at(tower.global_position) not in ["attic", ""]:
 			_house.computer = FOUND
 			_fell = 1.0 if tower.holder == null else 0.0

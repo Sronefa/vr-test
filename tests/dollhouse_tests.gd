@@ -391,8 +391,8 @@ func _attic() -> void:
 		for n: Vector2 in free:
 			if n not in reached and n.distance_to(spot) < 0.08 + 0.03:
 				reached.append(n)
-	check(reached.any(func(v: Vector2) -> bool: return v.x < -0.9), "there is a dry way between the puddles")
-	pl.global_position = at.call(Vector3(0.45, 0, 0.5))
+	check(reached.any(func(v: Vector2) -> bool: return v.x < -0.35), "there is a dry way between the puddles")
+	pl.global_position = at.call(Vector3(0.7, 0, 0.55))
 	await wait(0.3)
 	check(pl.mire == 1.0 and pl.stuck == 0.0, "honey makes every step hard")
 	await wait(Loft.SINK + 0.3)
@@ -406,50 +406,74 @@ func _attic() -> void:
 	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
 	await wait(Loft.WIPED + 0.3)
 	check(pl.mire == 0.0 and pl.stuck == 0.0, "it wears off")
-	# The heap.
-	pl.global_position = at.call(Vector3(-0.35, 0, 0.35))
+	# The heap: haul first one sock off it, then the other.
 	pl.mind.level = 100.0
-	var dragged := 0
-	for go in 12:
-		if con._dug:
-			break
-		# The one that lies on the computer, the top ones first.
-		var best := -1
-		for i in loft.socks.size():
-			var s := loft.socks[i]
-			if not s.below and not s.soaked and Vector2(s.pos.x - Loft.BURIED.x, s.pos.z - Loft.BURIED.z).length() < s.r + Loft.COVER:
-				best = i
-		if best < 0:
-			break
-		var s := loft.socks[best]
-		pl.global_position = at.call(Vector3(-0.35, 0, 0.35))
-		pl.stuck = 0.0
+	check(loft.depth(Vector2(-1.45, 0.62)) > 0.7 and loft.depth(Vector2(1.6, 0.0)) == 0.0, "her socks lie %.1f m deep on it" % loft.depth(Vector2(-1.45, 0.62)))
+	var hauls := 0
+	var slowest := 0
+	while not con._dug and hauls < 24:
+		hauls += 1
 		pl.health.stamina = 100.0
-		arm.global_position = d + s.pos + Vector3(s.r * 0.5, s.r * 0.7, 0)
+		pl.stuck = 0.0
+		var from := Vector3(-1.45, 0.4, 0.62 - 0.35 * (hauls % 2))
+		pl.global_position = at.call(Vector3(-0.8, 0, 0.3))
+		arm.global_position = at.call(from)
 		arm.forced_grip = true
 		await wait(0.05)
-		if s.hand != 0:
-			arm.forced_grip = false
-			await wait(0.1)
-			continue
-		dragged += 1
-		for i in 130:
-			pl.global_position = at.call(Vector3(-0.35 + 1.1 * i / 130.0, 0, 0.35 - 0.4 * i / 130.0))
+		if hauls == 1:
+			check(loft._held_by[0].get("sheet") == loft.heap[1], "you get hold of the one on top")
+			check(pl.burrow > 0.3, "you stand in cloth to your hips (%.2f)" % pl.burrow)
+		for i in 110:
+			pl.global_position = at.call(Vector3(-0.8 + 1.6 * i / 110.0, 0, 0.3 - 0.4 * i / 110.0))
+			pl.stuck = 0.0
+			var began := Time.get_ticks_usec()
+			loft._drag(pl, game, 0.0)
+			slowest = maxi(slowest, Time.get_ticks_usec() - began)
+			await physics_frame
+		arm.forced_grip = false
+		await wait(0.1)
+	check(con._dug and hauls >= 3, "you uncover the computer (%d hauls, %.2f m left)" % [hauls, loft.depth(Vector2(-1.45, 0.62))])
+	print("      hauling costs %.2f ms at most" % (slowest / 1000.0))
+	check(pl.mind.level < 90.0, "and pay for it (%.0f)" % pl.mind.level)
+	for go in 4:
+		pl.health.stamina = 100.0
+		pl.global_position = at.call(Vector3(0.5, 0, 0.3))
+		var edge := 1.4
+		while edge > -1.5 and loft.depth(Vector2(edge, 0.4)) < 0.2:
+			edge -= 0.05
+		pl.global_position = at.call(Vector3(edge + 0.4, 0, 0.3))
+		arm.global_position = at.call(Vector3(edge, 0.1, 0.4))
+		arm.forced_grip = true
+		await wait(0.05)
+		for i in 90:
+			pl.global_position = at.call(Vector3(edge + 0.4 + 1.2 * i / 90.0, 0, 0.3))
 			pl.stuck = 0.0
 			await physics_frame
 		arm.forced_grip = false
 		await wait(0.1)
-		var off := s.pos as Vector3
-		if absf(off.x) > 3.3 or absf(off.z) > 1.4:
-			check(false, "a sock stays in the attic (%s)" % off)
-	check(con._dug and dragged >= 4, "you dig out the computer (%d socks)" % dragged)
-	check(pl.mind.level < 90.0, "and pay for it (%.0f)" % pl.mind.level)
-	check(loft.socks.any(func(s: Dictionary) -> bool: return s.soaked), "a sock in the honey sticks")
-	for s in loft.socks:
-		if s.soaked:
-			check(not loft.honey_at(s.pos), "and you can walk over it")
+	var bridge := false
+	for x in 10:
+		for z in 14:
+			var v := Vector2(0.2 + 0.1 * x, -0.15 + 0.1 * z)
+			bridge = bridge or loft._puddle(v) >= 0 and not loft.honey_at(Vector3(v.x, Dollhouse.ATTIC, v.y))
+	check(bridge, "where the cloth lies over the honey you can walk")
+	# The leg of it, down the hatch.
+	pl.global_position = at.call(Vector3(1.0, 0, -0.7))
+	pl.health.stamina = 100.0
+	for go in 30:
+		arm.global_position = d + loft._leg_end()
+		arm.forced_grip = true
+		await wait(0.05)
+		for i in 30:
+			arm.position.z += 0.012
+			await physics_frame
+		arm.forced_grip = false
+		await wait(0.05)
+		pl.health.stamina = 100.0
+		if loft.hang >= 1.0:
 			break
-	# Both arms, and a sock below the hatch.
+	check(loft.hang >= 1.0 and loft._tail.visible, "the leg of the sock slides down the hatch")
+	# Both arms.
 	pl.global_position = at.call(Vector3(-0.6, 0, 0.6))
 	var tower := con.tower
 	tower.grab(arm)
@@ -462,12 +486,6 @@ func _attic() -> void:
 	other.forced_grip = true
 	arm.gripping = true
 	other.gripping = true
-	var last := loft.socks[4]
-	last.soaked = false
-	last.pos = Vector3(1.9, Dollhouse.ATTIC, 0.1)
-	loft._drop(last, game)
-	await wait(1.2)
-	check(last.below and last.pos.y < 0.1, "a sock falls down the hatch")
 	c.alone_for = c.time + 200.0
 	var due := c.alone_for
 	arm.forced_grip = false
@@ -479,7 +497,7 @@ func _attic() -> void:
 	check(h.computer == Console.FOUND and h.room_at(tower.global_position) == "bedroom", "the computer falls down the hatch (%s)" % (tower.global_position - d))
 	check(c.alone_for == due, "and the sock catches it")
 	con._fell = 1.0
-	last.below = false
+	loft.hang = 0.0
 	await wait(0.1)
 	check(c.alone_for < due, "without one she hears it")
 	pl.global_position = d + Vector3(-1.5, 0.05, -3.6)
@@ -492,10 +510,10 @@ func _attic() -> void:
 	c.anger = 0.1
 	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
 	await wait(0.2)
-	loft.socks[0].pos.x = 1.0
+	loft.heap[1].drift.fill(Vector2(1.0, 0.0))
 	game.clock = 0.0
 	c.start("order")
-	check(c.anger > 0.2 and loft.shut_for == 1 and loft.socks[0].pos.x < -1.0, "she catches you up there and piles the socks again")
+	check(c.anger > 0.2 and loft.shut_for == 1 and loft.heap[1].drift[100] == Vector2.ZERO, "she catches you up there and piles the socks again")
 	c._finish(0.0, 0.0)
 	check(c.place == "dollhouse" and loft.bolted, "the hatch stays shut (%s)" % c.place)
 	c.start("order")
@@ -712,6 +730,38 @@ func _pastimes() -> void:
 	c.anger = 0.1
 	fun.left()
 	check(not fun.no_knob and h.knob.visible, "and gives it back")
+	# The bell.
+	pl.flat = false
+	for thirsty: bool in [false, true]:
+		c.rung = false
+		c.alone_for = 9999.0
+		pl.needs.level.water = 20.0 if thirsty else 90.0
+		c._since.food = 0
+		c.next = ""
+		c.anger = 0.0
+		c.boredom = 0.3
+		look(d + Dollhouse.BELL)
+		hand.global_position = d + Dollhouse.BELL + Vector3(0, 0.6, 0)
+		await wait(0.2)
+		check(not c.rung, "nobody touches the bell")
+		for i in 20:
+			hand.global_position.y -= 0.028
+			await physics_frame
+		check(c.rung and c.alone_for < c.time + 30.0, "ring the bell and she comes soon (%.0f s)" % (c.alone_for - c.time))
+		if thirsty:
+			check(c.choose() == "gift", "and when you are thirsty she brings something")
+	var cross := c.anger
+	for n in 6:
+		hand.global_position = d + Dollhouse.BELL + Vector3(0, 0.5, 0)
+		await wait(0.4)
+		for i in 15:
+			hand.global_position.y -= 0.03
+			await physics_frame
+	check(c.anger > cross, "ringing on and on annoys her (%.2f)" % c.anger)
+	c.rung = false
+	c.anger = 0.1
+	pl.flat = true
+	pl.needs.level.water = 90.0
 	# The ball.
 	c.alone_for = 100.0
 	pl.global_position = d + Vector3(-5.0, 0.05, 0.6)
