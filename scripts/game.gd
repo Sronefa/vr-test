@@ -67,7 +67,7 @@ var _phantom_steps := 0
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
-var _card := Label3D.new()
+var recap := Recap.new()
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
 var _hint_time := 0.0
@@ -80,7 +80,6 @@ var _card_read := false
 var _left := false  # in the middle of a run, with the headset off
 var _left_eye := Vector3.ZERO
 var _left_way := Vector3.FORWARD
-var _new_best := false  # in this run
 var _evening := -1.0  # how dark it was when the light last changed
 
 
@@ -288,7 +287,7 @@ func to_menu() -> void:
 	phase = Phase.MENU
 	day = 1
 	clock = 0.0
-	_card.visible = false
+	recap.visible = false
 	blood.clear()
 	_end_captivity()
 	_menu.visible = true
@@ -308,7 +307,6 @@ func to_menu() -> void:
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
 	survived = 0.0
-	_new_best = false
 	_health_before = -1.0
 	_phantom = 20.0
 	_menu.visible = false
@@ -969,7 +967,7 @@ func _run_ending(dt: float) -> void:
 			if _enthralled.run(dt, _confirm_pressed()):
 				_enthralled = null
 				friend.body.toe_grip[1] = 0.0
-				_show_card("ENTHRALLED\n\nYou never left.\n\n%s" % _score())
+				_show_recap("your own mind: you never left her")
 
 
 ## A full stomp: the light goes out before you know it.
@@ -979,7 +977,7 @@ func _run_instant_death() -> void:
 	sfx.set_loop(sfx.heart, false)
 	sfx.set_loop(sfx.breath, false)
 	if _ending > 2.5:
-		_show_death_card()
+		_show_recap(player.health.cause)
 
 
 ## Everything else: the body stops answering, but you see and hear the end.
@@ -994,11 +992,7 @@ func _run_slow_death() -> void:
 	sfx.set_loop(sfx.heart, t < 0.85, lerpf(5.0, -8.0, t), lerpf(1.1, 0.35, t))
 	sfx.set_loop(sfx.breath, t < 0.7, lerpf(0.0, -14.0, t), lerpf(1.2, 0.6, t))
 	if _ending > AWARE + 1.5:
-		_show_death_card()
-
-
-func _show_death_card() -> void:
-	_show_card("CAUSE OF DEATH\n\n%s\n\n%s" % [player.health.cause.capitalize(), _score()])
+		_show_recap(player.health.cause)
 
 
 func _be_kept(dt: float) -> void:
@@ -1100,21 +1094,11 @@ func _record_key() -> String:
 	return "days_%s" % str(Kitchen.size_cm).replace(".", "_")
 
 
-## Days survived, and the record.
-func _score() -> String:
-	var days := "You made it to day %d" % day
-	_keep_record()
-	if _new_best:
-		return days + "\nYour best so far"
-	return days + "\nBest: day %d" % best
-
-
 ## Every morning, so that leaving a run doesn't lose it.
 func _keep_record() -> void:
 	if day <= best:
 		return
 	best = day
-	_new_best = true
 	var record := ConfigFile.new()
 	record.load(RECORD)
 	record.set_value("best", _record_key(), best)
@@ -1130,15 +1114,17 @@ func _quieten() -> void:
 	sfx.muffle(0.0)
 
 
-func _show_card(text: String) -> void:
+## The end of a run, whatever ended it.
+func _show_recap(cause: String) -> void:
 	phase = Phase.CARD
 	_card_read = false
 	_quieten()
 	player.fx.blackout = 1.0
-	_card.text = text + "\n\n[%s to try again]" % ("R" if player.flat else "A")
-	_card.visible = true
-	_card.global_position = player.head() + player.facing() * 2.2
-	_card.look_at(_card.global_position + player.facing())
+	_keep_record()
+	var aware := friend.mode != Friend.Mode.CLUELESS and (friend.knows or captivity != null)
+	recap.show_run(day, best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
+		friend.body.who.title, "R" if player.flat else "A")
+	recap.hang(player.camera.global_transform, player.facing())
 
 
 # --- Building -------------------------------------------------------------
@@ -1220,17 +1206,14 @@ func _label(text: String, size: float, pos: Vector3) -> Label3D:
 
 
 func _build_labels() -> void:
-	for l: Label3D in [_card, _hint]:
-		l.font_size = 64
-		l.outline_size = 20
-		l.no_depth_test = true
-		l.render_priority = 120
-		l.outline_render_priority = 119
-		l.visible = false
-		add_child(l)
-	_card.pixel_size = 0.0022
-	_card.modulate = Color("ffe3ea")
-	_card.outline_modulate = Color("8c1030")
+	add_child(recap)
+	_hint.font_size = 64
+	_hint.outline_size = 20
+	_hint.no_depth_test = true
+	_hint.render_priority = 120
+	_hint.outline_render_priority = 119
+	_hint.visible = false
+	add_child(_hint)
 	_hint.pixel_size = 0.0008
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 
