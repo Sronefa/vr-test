@@ -29,6 +29,7 @@ const CAMERAS := {
 	"living": [Vector3(103, 42, 88), Vector3(73, 9, 64)],
 }
 const PITCHES := [1.0, 1.12, 1.26, 1.5]
+const PATIENCE := 3  # rings of the bell that she finds sweet
 const CLANG := 1.6  # seconds sooner, for each pan you hit
 
 var console: Console
@@ -56,6 +57,8 @@ var _in_hand := false
 var _thrown_from := ""
 var _rang := false
 var _wait := 0.0
+var _rings := 0
+var _hush := 0.0  # until the bell can ring again
 var _lost := 0.0
 
 
@@ -92,6 +95,7 @@ func tick(dt: float) -> void:
 			switch_to(Channel.OFF)
 		return
 	_play_ball(dt)
+	_ring_bell(dt)
 	_turn_knob()
 	_show(dt)
 
@@ -140,6 +144,27 @@ func switch_to(to: int) -> void:
 
 
 ## Hold the knob and turn your hand.
+## Slap the bell on the tea table and she comes much sooner. She likes to be called, to a point.
+func _ring_bell(dt: float) -> void:
+	_house.bell.scale.y = lerpf(_house.bell.scale.y, 1.0, minf(1.0, dt * 14.0))
+	_hush -= dt
+	if not _c.rung:
+		_rings = 0
+	var at := _house.position + Dollhouse.BELL
+	for h in _p.hands:
+		var near := h.global_position.distance_to(at)
+		var hit: bool = near < 0.16 and h.velocity.y < -0.25 if not _p.flat else near < 0.9 and h.gripping and h.item == null
+		if not hit:
+			continue
+		if _hush <= 0.0:
+			_house.bell.scale.y = 0.8
+			h.buzz(0.5, 0.05)
+			_game.sfx.play("bell", at, 0.0, 1.5)
+			_rings += 1
+			_c.call_her(_rings > PATIENCE)
+		_hush = 0.3
+
+
 func _turn_knob() -> void:
 	var at := _house.position + Dollhouse.KNOB
 	for i in 2:

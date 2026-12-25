@@ -65,7 +65,7 @@ func _process(dt: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var here := player.global_position
-	var near := pieces.filter(func(p: Dictionary) -> bool: return (p.box as AABB).grow(NEAR).has_point(here))
+	var near := pieces.filter(func(p: Dictionary) -> bool: return not p.get("asleep", false) and (p.box as AABB).grow(NEAR).has_point(here))
 	if near.is_empty():
 		if not _quiet:
 			_quiet = true
@@ -164,7 +164,7 @@ func _sound(dt: float) -> void:
 
 ## In the sock, or between the laundry.
 func touching() -> bool:
-	return smells.sock_open or Bathroom.in_basket(player.global_position) and get_parent().laundry.visible
+	return smells.sock_open or player.burrow > 0.1 or Bathroom.in_basket(player.global_position) and get_parent().laundry.visible
 
 
 # --- Shapes ---------------------------------------------------------------
@@ -187,8 +187,8 @@ static func weave(st: SurfaceTool, points: Array, flip := false) -> void:
 	for i in rows - 1:
 		for j in cols - 1:
 			var order := [[i, j], [i, j + 1], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i + 1, j]]
-			if not flip:
-				order.reverse()
+			if flip:
+				order.reverse()  # Godot's front is where they run clockwise
 			for c: Array in order:
 				var p: Dictionary = points[c[0]][c[1]]
 				var n: Vector3 = normals[c[0]][c[1]]
