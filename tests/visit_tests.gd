@@ -203,6 +203,13 @@ func _check_goo() -> void:
 	check(goo.near(pl.head() - Vector3(0, 0.3, 0), Vector3.UP, 0.5), "but not with your face nearly in it")
 	await wait(0.1)
 	check(goo.visible and goo.covered() > 0.005, "then it is on your view (%.3f)" % goo.covered())
+	var missed := 0
+	for i in 200:
+		goo.clean()
+		goo._again = 0.0
+		goo.near(pl.head() - Vector3(0, 0.3, 0), Vector3.UP, 0.5)
+		missed += int(goo.covered() <= 0.005)
+	check(missed == 0, "every time (%d of 200 missed)" % missed)
 	goo.clean()
 	pl.flat = true
 
