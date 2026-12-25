@@ -37,7 +37,10 @@ var _limit := 0.0
 var _idle := 0.0
 var _squares := {}
 var _foot_at := Vector3.ZERO
+var _foot_now := Vector3.ZERO  # on its way there
+var _foot_high := 0.0
 var _finish_line := Vector3.ZERO
+var _pushed_from := Vector3.ZERO
 var _start_at := Vector3.ZERO
 var _away_for := 0.0
 var _drift := 0.0
@@ -128,7 +131,7 @@ func _end(won: bool) -> void:
 		_f.say(WON[randi() % WON.size()], 4.0)
 		_c._finish(-0.5, -0.1)
 		_c.alone_for *= 1.8
-		if _c.place == "dollhouse":
+		if _c.place != "sock":
 			for kind: String in ["crumb", "water"]:
 				_game._add_item(kind, Kitchen.DOLLHOUSE + Vector3(-0.4 if kind == "crumb" else 0.4, 0.8, 1.2))
 		_game.hint("You won. Food, and some peace.", 4.0)
@@ -140,10 +143,12 @@ func _end(won: bool) -> void:
 		_c.alone_for = 8.0
 
 
-func _on_the_floor(at: Vector3) -> void:
-	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
-	_p.put(at, PI / 2.0)
+## You are there already if she carried you.
+func _on_the_floor(at: Vector3, yaw := PI / 2.0) -> void:
+	_c._let_go()
+	if Captivity.hurry:
+		_c._clear_walls()
+		_p.put(at, yaw)
 
 
 # --- Musical feet ---------------------------------------------------------
@@ -158,7 +163,8 @@ func _lay_squares() -> void:
 		_c.add_child(tile)
 		_squares[name_] = tile
 		i += 1
-	_c._stand_over()
+	if Captivity.hurry:
+		_c._stand_over()
 	_foot_at = middle + Vector3(-6.0 * Kitchen.K, 0, 0)
 
 
@@ -235,7 +241,10 @@ func _run_music(dt: float) -> void:
 					_end(missed < MISSES)
 					return
 				_enter("music", randf_range(3.0, 6.5))
-	_f.body.feet[1] = Footprint.landing(_foot_at * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, high, 0)
+	_foot_now = _foot_at if Captivity.hurry or not _c._on_you else _foot_now.move_toward(_foot_at, 34.0 * Kitchen.K * dt)
+	# Down it comes as fast as she likes, but it doesn't jump back up.
+	_foot_high = high if Captivity.hurry or not _c._on_you else minf(high, _foot_high + 12.0 * dt)
+	_c.step_to(Footprint.landing(_foot_now * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, _foot_high, 0))
 
 
 func _at_clock(t: float, dt: float) -> bool:
@@ -272,10 +281,10 @@ func _wrong_square() -> String:
 
 func _take_places() -> void:
 	var at := Captivity.LAY * Kitchen.K
-	_on_the_floor(at + Vector3(-START_LINE, 0.05, 0))
-	_p.put(at + Vector3(-START_LINE, 0.05, 0), -PI / 2.0)
+	_on_the_floor(at + Vector3(-START_LINE, 0.05, 0), -PI / 2.0)
 	_start_at = _p.global_position
-	_f.stage(at + Vector3(2.6 * Kitchen.K, 0, 0), _start_at, 0.0)
+	if Captivity.hurry:
+		_f.stage(at + Vector3(2.6 * Kitchen.K, 0, 0), _start_at, 0.0)
 	_finish_line = at
 
 
@@ -320,11 +329,20 @@ func _run_light(dt: float) -> void:
 				if missed >= MISSES + 1:
 					_end(false)
 					return
-				_p.put(_start_at, -PI / 2.0)
-				_enter("wait", 2.5)
+				_pushed_from = _p.global_position
+				_p.active = false
+				_enter("back", 1.4)
 			elif _done():
 				_f.say("Green light~", 1.5)
 				_enter("green", randf_range(1.4, 3.4) * _hurry(1.1, 0.8))
+		"back":
+			# One finger pushes you all the way back to the start.
+			_p.global_position = _pushed_from.lerp(_start_at, smoothstep(0.0, 1.0, _clock / _limit))
+			_f.body.reach_point = _p.global_position + Vector3(0.5 * Kitchen.K, 1.4 * Kitchen.K, 0)
+			if _done():
+				_f.body.reach_point = null
+				_p.active = true
+				_enter("wait", 2.5)
 	if _c.time > 90.0:
 		_f.say("I'm bored of waiting.", 3.0)
 		_end(false)
@@ -407,9 +425,7 @@ func _wrong(why: String) -> void:
 # --- Staring contest ------------------------------------------------------
 
 func _run_stare(dt: float) -> void:
-	if not _held(dt, 3.0, -0.1):
-		return
-	_in_her_palm()
+	_held(dt, 2.8)
 	if _phase == "wait":
 		if _done():
 			_f.body.stare = 1.0

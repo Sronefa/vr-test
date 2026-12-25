@@ -48,6 +48,8 @@ var _collar: Node3D
 var _frills: Node3D
 var _started := false
 var _was_prone := false
+var _hang_lean := 0.12
+var _kick := 0.0  # 1 with your legs stretched out in front of you
 var _was_at := Vector3.ZERO
 var _parts := []  # see parts(), until the body moves again
 
@@ -285,7 +287,10 @@ func follow(player: Player, dt: float) -> void:
 	var under := _floor_under(player.global_position, 0.3)
 	var floor_y := under if under != INF else player.global_position.y
 	_turn_body(player, dt)
-	var grounded := player.is_on_floor() or under != INF
+	var grounded := (player.is_on_floor() or under != INF) and not player.held
+	# Picked up from the floor, your legs swing down under you.
+	_hang_lean = move_toward(_hang_lean, lerpf(0.12, 1.5, player.dive) - 0.75 * player.legs_up, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
+	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
 	if grounded and not player.prone and not player.is_pinned:
 		_measure(eye.origin.y - floor_y, dt)
 	if player.prone:
@@ -353,7 +358,7 @@ func _stand(player: Player, head: Vector3, head_turn: Basis, floor_y: float, gro
 	hip_y = maxf(hip_y, rest_hip * 0.2)
 	var lean := acos(clampf((y - hip_y) / rig.torso, 0.2, 1.0))
 	if not grounded:
-		lean = 0.12
+		lean = _hang_lean
 	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
 	_bend_back(head, head_turn, lean, twist)
 
@@ -620,13 +625,16 @@ func _dangle_legs(player: Player, dt: float) -> void:
 		var limp := player.health.is_crushed(BodyHealth.Part.L_LEG + k)
 		var hip := _hip(k)
 		var bent := 0.99 if limp else (0.93 if k == 0 else 0.86)
-		var want := hip + Vector3.DOWN * length * bent + side * (0.02 if k == 1 else -0.02) + heading * (0.0 if limp else 0.05)
+		var down := (Vector3.DOWN.slerp(heading, 0.93 * _kick) if _kick > 0.0 else Vector3.DOWN) if _hang_lean < 0.3 else Vector3.DOWN.slerp(-heading, _hang_lean / PI * 2.0)
+		if player.held:
+			bent += 0.04 * sin(Time.get_ticks_msec() * 0.007 + k * PI)
+		var want := hip + down * length * bent + side * (0.02 if k == 1 else -0.02) + heading * (0.0 if limp else 0.05)
 		# They swing after the body a little.
 		foot.at = foot.at.lerp(want, minf(1.0, dt * 9.0)) if _started and foot.at.distance_to(want) < length else want
 		foot.yaw = yaw.get_euler().y
 		foot.time = 1.0
 		foot.drag = true
-		_leg(k, foot.at, yaw * Basis(Vector3.RIGHT, -0.75), heading + side * (0.1 if k == 1 else -0.1))
+		_leg(k, foot.at, yaw * Basis(Vector3.RIGHT, -0.75 + 1.3 * _kick), heading.lerp(Vector3.UP, _kick) + side * (0.1 if k == 1 else -0.1))
 
 
 func _trail_legs(player: Player, floor_y: float, dt: float) -> void:

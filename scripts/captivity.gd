@@ -30,13 +30,20 @@ const WARNING := {
 const ALONE := Vector2(35.0, 70.0)  # seconds between visits
 const EVENING := 0.8  # share of the day after which you sleep in her sock
 const PRY := 14.0  # metres of pulling to break the loose spot
+const EXIT := Vector3(24.5, 0, 39.0)  # in the hallway, layout units: where she goes when she leaves you
+const PACE := 8.0
 const SPOTS := 8  # patches of dirt within reach on her sole
 const LAY := Vector3(-10, 0, -12)  # her foot, in layout units, on the clear floor along the counter
+
+static var hurry := false  # for tests: she is everywhere at once
 
 var owning: Owning
 var games: Games
 var punishments: Punishments
+var tasting: Tasting
 var trip: Trip  # while she carries you here, before any of the rest
+var visit: Visit  # while she takes you out of your place and back
+var pinching := 1.0  # how tight her fingers are
 var next := ""  # what a lost game has earned you
 var boredom := 0.2
 var anger := 0.0
@@ -65,6 +72,9 @@ var _fate := ""
 var _marks: Array[Node3D] = []
 var _coming := false  # her steps are coming back
 var _gone := false
+var _on_you := false  # her foot has come over from where it stood
+var _tip := 0.0  # how far the foot has rolled over onto its side
+var _upright := false
 var _stepped := 0.0  # how far she has backed away from the counter with you
 var _stare := 0.0  # how long her feet have held your eyes
 var _since := {tease = 2, food = 0}  # visits since the last one
@@ -78,6 +88,7 @@ func _init(game: Node3D) -> void:
 	owning = Owning.new(self, game)
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
+	tasting = Tasting.new(self, game)
 
 
 ## She has you. `woke`: you passed out, and come to in her hand.
@@ -90,16 +101,25 @@ func begin(woke := false) -> void:
 	trip.begin(woke)
 
 
-## Pushed in through the window, awake and free to move. She has a few things to say first.
-func settle_in(at: Vector3) -> void:
-	var view := _p.origin.rotation.y
-	go_to("dollhouse")
-	_p.global_position = Kitchen.DOLLHOUSE + at
-	_p.origin.rotation.y = view
-	_p._recentre()
+## In the place she keeps you, awake and free to move.
+func settle_in() -> void:
+	settle("dollhouse")
 	act = "trip"
-	_let_go()
 	_at_the_window()
+
+
+## You are there already: the walls close around you.
+func settle(where: String) -> void:
+	build(where)
+	place = where
+	loose = 0.0
+	_reek = randf_range(0.35, 0.75)
+	_wall_in(where)
+	_let_go()
+	if where in ["dollhouse", "jar"]:
+		_p._recentre()
+	else:
+		_p._set_prone(true, _p.prone_dir)
 
 
 func trip_over() -> void:
@@ -109,9 +129,9 @@ func trip_over() -> void:
 	_game.hint("She leaves you alone for now.\nOne of the bars is loose.", 6.0)
 
 
-## Which of the three runs this act, or null if it is one of the old ones.
+## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [owning, games, punishments]:
+	for p: Owning in [tasting, owning, games, punishments]:
 		if what in p.acts():
 			return p
 	return null
@@ -121,9 +141,11 @@ func _exit_tree() -> void:
 	_p.fx.set_layer("tease", 0.0)
 	if trip != null:
 		trip.clear()
-	for p: Owning in [owning, games, punishments]:
+	if visit != null:
+		visit.clear()
+	for p: Owning in [tasting, owning, games, punishments]:
 		p.clear()
-	_f.body.foot_lay[1] = null
+	_f.body.foot_lay = [null, null]
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
 
@@ -131,34 +153,52 @@ func _exit_tree() -> void:
 # --- Places ---------------------------------------------------------------
 
 func go_to(where: String) -> void:
+	build(where)
 	place = where
 	loose = 0.0
 	_reek = randf_range(0.35, 0.75)
+	match where:
+		"dollhouse":
+			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
+		"jar":
+			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
+		_:
+			# The sock and the boot lie where they are, with the opening tied shut.
+			var line: PackedVector3Array = _game.kitchen.smells.line(where)
+			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
+			_p.put(line[line.size() - 4] * Vector3(1, 0, 1) + Vector3(0, 0.1, 0), atan2(way.x, way.z))
+			_p._set_prone(true, -way)
+	_wall_in(where)
+
+
+## What stands on the counter: the dollhouse, or the jar in its place.
+func build(where: String) -> void:
 	_clear_walls()
-	var smells: Smells = _game.kitchen.smells
-	_game.kitchen.dollhouse.visible = where == "dollhouse"
+	_game.kitchen.dollhouse.visible = where != "jar"
 	if _jar != null:
 		_jar.queue_free()
 		_jar = null
+	if where == "jar":
+		_build_jar()
+
+
+func _wall_in(where: String) -> void:
+	_clear_walls()
 	if where != "dollhouse":
 		_game.hint({"jar": "A thread holds the lid down.", "sock": "She tied the sock shut with a thread.",
 			"boot": "The boot is laced shut."}[where] + "\nGrab it and pull while she is gone.", 6.0)
 	match where:
 		"dollhouse":
-			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
 			_room(Kitchen.DOLLHOUSE, Vector2(3.2, 2.15), 3.2)
 			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
 		"jar":
-			_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
 			_room(Kitchen.DOLLHOUSE, Vector2(1.35, 1.35), 4.0)
-			_build_jar()
 			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.0, 1.6, 1.3), Vector3(0.12, 0.35, 0.05), Color("e58aa6"))
+			if _jar != null:
+				_jar.get_node("Lid").visible = true
 		_:
-			# The sock and the boot lie where they are, with the opening tied shut.
-			var line := smells.line(where)
+			var line: PackedVector3Array = _game.kitchen.smells.line(where)
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
-			_p.put(line[line.size() - 4] * Vector3(1, 0, 1) + Vector3(0, 0.1, 0), atan2(way.x, way.z))
-			_p._set_prone(true, -way)
 			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K))
 			_weak_spot(line[0] * Vector3(1, 0, 1) + Vector3(0, 0.7, 0) + way * 0.9, Vector3(0.1, 0.4, 0.12), Color("e0405a"))
 
@@ -216,6 +256,8 @@ func _build_jar() -> void:
 	_jar.add_child(side)
 	var lid := Toon.cylinder(2.0, 0.3, Toon.mat(Color("c9a35c"), 0.02))
 	lid.position.y = 4.3
+	lid.name = "Lid"
+	lid.visible = false  # until you are in
 	_jar.add_child(lid)
 	var sock := Toon.mat(Color("d8c8bb"), 0.02, Color("c98aa0"), 0.4)
 	for part: Array in [[Vector3(-0.75, 0.35, -0.7), 0.7], [Vector3(-0.1, 0.25, -1.0), 0.55], [Vector3(-1.05, 0.3, 0.0), 0.55]]:
@@ -255,6 +297,9 @@ func tick(dt: float) -> void:
 	(_part(act) if _part(act) != null else owning).mock(dt)
 	if trip != null:
 		trip.run(dt)
+	elif visit != null:
+		var now := visit  # it can end while it runs
+		now.run(dt)
 	else:
 		perform(act, dt)
 
@@ -265,31 +310,84 @@ func perform(what: String, dt: float) -> void:
 		"gift": _run_gift()
 		"scrub", "lick": _run_cleaning(dt)
 		"squeeze": _run_squeeze(dt)
-		"taste": _run_taste(dt)
 		"tease": _run_tease(dt)
 		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
 		_: _part(what).run(what, dt)
 
 
-## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
 func _alone(dt: float) -> void:
 	if not _gone:
-		if time > 4.0:
+		if hurry and time > 4.0 or _walk_off(dt):
 			_vanish()
 		return
 	_pry(dt)
 	if free:
 		return
-	if time >= alone_for - 4.0 and not _coming:
+	if hurry:
+		if time >= alone_for:
+			start(choose())
+		return
+	if time >= alone_for - 11.0:
+		if _come_back(dt) and time >= alone_for:
+			start(choose())
+
+
+## Out of the room on her own feet. True once the hallway door has hidden her.
+func _walk_off(dt: float) -> bool:
+	InHand.swing_doors(_game, dt)
+	if time < 2.0:
+		return false
+	if time - dt < 2.0:
+		_f.rise()
+		_f._path = _way_to(EXIT * Kitchen.K)
+	_f.body.look_at_point = _f.body.ground + _f._forward() * 30.0 * Kitchen.K + Vector3(0, 24.0 * Kitchen.K, 0)
+	_f._walk(dt, PACE * Kitchen.K)
+	return _f._path.is_empty() and time > 3.0 or time > 25.0
+
+
+func _way_to(to: Vector3) -> PackedVector3Array:
+	var out: PackedVector3Array = _game.kitchen.path(_f.body.ground, to)
+	out.append(to * Vector3(1, 0, 1))
+	return out
+
+
+## Her steps come back, and then she does. True once she stands where she wants to be.
+func _come_back(dt: float) -> bool:
+	InHand.swing_doors(_game, dt)
+	var pose: Dictionary = _game.window_pose()
+	if not _coming:
 		_coming = true
-	if _coming and int((time - dt) / 0.9) != int(time / 0.9):
-		# Her steps come back.
-		_game.sfx.play("thud", _p.head() + Vector3(0, 0, 3) * Kitchen.K, -10.0 + 3.0 * (time - alone_for + 4.0), 0.9)
-	if time >= alone_for:
-		start(choose())
+		_f.stage(EXIT * Kitchen.K, pose.at, 0.0)
+		if place in ["dollhouse", "jar"]:
+			_f._path = _way_to(pose.at)
+		else:
+			_f._path = _way_to(_near_place())
+	_f._grace = 1.0
+	_f._walk(dt, PACE * Kitchen.K)
+	if not _f._path.is_empty():
+		_f.body.look_at_point = _f.body.ground + _f._forward() * 30.0 * Kitchen.K + Vector3(0, 20.0 * Kitchen.K, 0)
+		return time > alone_for + 20.0
+	if place not in ["dollhouse", "jar"]:
+		var to := _p.global_position
+		_f._face(to, dt)
+		_f.body.look_at_point = to
+		return _f._facing(to)
+	_f.body.yaw = rotate_toward(_f.body.yaw, 0.0, dt * 2.0)
+	_f.body.ground = _f.body.ground.lerp(pose.at, minf(1.0, dt * 3.0))
+	_f._crouch_goal = pose.crouch
+	_f.body.look_at_point = pose.look
+	return absf(_f.body.crouch - pose.crouch) < 0.02 and absf(angle_difference(_f.body.yaw, 0.0)) < 0.05
 
 
+## Where she can reach the opening of the sock or the boot from.
+func _near_place() -> Vector3:
+	var line: PackedVector3Array = _game.kitchen.smells.line(place)
+	var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
+	return Visit.new(self, _game)._beside(line[0] * Vector3(1, 0, 1) - way * 1.3)
+
+
+## Work on the loose spot: hold on to it and pull. She hears it if you are wild.
 func _pry(dt: float) -> void:
 	if _weak == null:
 		return
@@ -344,29 +442,44 @@ func _possible(what: String) -> bool:
 
 
 func start(what: String) -> void:
-	act = what
 	last_act = what
 	_since.tease = 0 if what == "tease" else _since.tease + 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
+	_coming = false
+	var part := _part(what)
+	var lines: Array = WARNING[what] if part == null else part.lines(what)
+	_f.say(lines[randi() % lines.size()], 4.0)
+	if trip != null:
+		begin_act(what)  # she has you in her hand already
+	elif hurry:
+		_at_once(what)
+	elif Visit.needed(what, place):
+		act = "visit"
+		visit = Visit.new(self, _game)
+		visit.begin(what)
+		place = "hand"
+	else:
+		begin_act(what)
+
+
+## You are where she wants you, and it begins.
+func begin_act(what: String) -> void:
+	act = what
 	_stare = 0.0
 	time = 0.0
 	_done = 0.0
 	_struggle = 0.0
-	_stepped = 0.0
-	_coming = false
 	_fate = ""
-	if place in ["sock", "boot"] or place == "jar" and what not in ["squeeze", "taste", "smear", "snot"]:
-		# She shakes you out first.
-		go_to("dollhouse")
-	if trip != null:
-		pass  # she has you in her hand already
-	elif what in ["scrub", "lick", "tease", "crush", "wipe"]:
-		_to_the_floor()
-	else:
-		_at_the_window()
+	_order = ""
+	_on_you = hurry
+	_tip = 0.0
+	pinching = 1.0
+	if visit != null and visit.dest != "" and place == "dollhouse":
+		visit = null  # it was only about getting you back there
+	if what in Visit.SITTING:
+		_upright = what == "tease"
+		_foot_wall()
 	var part := _part(what)
-	var lines: Array = WARNING[what] if part == null else part.lines(what)
-	_f.say(lines[randi() % lines.size()], 4.0)
 	if part != null:
 		part.start(what)
 	match what:
@@ -374,6 +487,24 @@ func start(what: String) -> void:
 			_order = ["come", "down", "still", "dance"][randi() % 4]
 		"scrub", "lick":
 			_dirty_spots()
+
+
+## Straight to where it happens, without her carrying you there.
+func _at_once(what: String) -> void:
+	if place in ["sock", "boot"] or place == "jar" and what not in Visit.IN_HAND:
+		go_to("dollhouse")
+	if what in Visit.SITTING + ["crush", "wipe"]:
+		_to_the_floor(what)
+	else:
+		_at_the_window()
+	if what in Visit.IN_HAND:
+		_f.body.crouch = 0.0
+		_f.rise()
+		visit = Visit.new(self, _game)
+		visit.what = what
+		visit.steps = [["act"]]
+		visit.at_once()
+	begin_act(what)
 
 
 ## Her visit is over.
@@ -388,7 +519,6 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	if _part(was) != null:
 		_part(was).clear()
 	_p.fx.set_layer("tease", 0.0)
-	_f.body.foot_lay[1] = null
 	_f.body.reach_point = null
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -400,17 +530,40 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		act = "trip"
 		trip.act_over()
 		return
+	var where := "dollhouse"
 	if was == "jar":
-		go_to("jar")
+		where = "jar"
 	elif was == "shoe":
-		go_to("boot")
+		where = "boot"
 	elif _game.clock > EVENING * Needs.DAY:
-		go_to("sock")  # you sleep where she wants you to
-	elif was in ["scrub", "lick", "tease", "crush", "squeeze", "taste"] or _part(was) != null or place != "dollhouse":
-		go_to("dollhouse")
+		where = "sock"  # you sleep where she wants you to
+	if not hurry and (visit != null or where != "dollhouse"):
+		act = "visit"
+		if visit == null:
+			visit = Visit.new(self, _game)
+			visit._out_of(place)
+			visit._put_away(where)
+			visit._next()
+		else:
+			visit.act_over(where)
+		place = "hand"
+		return
+	if visit != null:
+		visit.clear()
+		visit = null
+	_f.body.foot_lay = [null, null]
+	if where != place or was not in ["order", "gift", "slop", "simon", "fists"]:
+		go_to(where)
 	_let_go()
 	if place in ["dollhouse", "jar"]:
 		_at_the_window()
+	_leave()
+
+
+## You are back where you belong.
+func visit_over() -> void:
+	visit = null
+	act = ""
 	_leave()
 
 
@@ -433,19 +586,14 @@ func _vanish() -> void:
 
 ## The morning after, still hers.
 func wake() -> void:
-	if act != "":
-		act = ""
+	if visit != null:
+		visit.clear()
+		visit = null
+	act = ""
 	if place == "sock":
 		go_to("dollhouse")
 	_let_go()
 	_leave()
-
-
-## Out of the way while she has you in her hand.
-func hide_place() -> void:
-	if trip == null:
-		_game.kitchen.dollhouse.visible = false
-		_weak.visible = false
 
 
 func _hold() -> void:
@@ -454,18 +602,9 @@ func _hold() -> void:
 	_p.is_pinned = true
 
 
-## Her face is level with the dollhouse, down behind the edge of the counter. She
-## stands up and backs away with you, or the counter would be in between.
-func _stand_up_with_you(dt: float) -> void:
-	_f.rise()
-	if trip != null:
-		return
-	var step := minf(dt * 7.0, STEP_BACK - _stepped)
-	_stepped += step
-	var back := Vector3.BACK.rotated(Vector3.UP, _f.body.yaw) * step * Kitchen.K
-	_f.body.ground += back
-	for i in 2:
-		_f.body.feet[i] += back
+## Whatever has you between its fingers now, or null.
+func fingers() -> InHand:
+	return trip if trip != null else visit
 
 
 func _let_go() -> void:
@@ -475,7 +614,12 @@ func _let_go() -> void:
 
 
 func _at_the_window() -> void:
-	_game.stage_at_window()
+	var pose: Dictionary = _game.window_pose()
+	if hurry or _f.away or _f.body.ground.distance_to(pose.at) > Kitchen.K:
+		_game.stage_at_window()
+	else:
+		_f._crouch_goal = pose.crouch
+		_f.body.look_at_point = pose.look
 
 
 # --- What she does --------------------------------------------------------
@@ -513,21 +657,11 @@ func _run_gift() -> void:
 
 ## She closes her fingers. It hurts, and it clears your head.
 func _run_squeeze(dt: float) -> void:
-	if time < 2.5:
-		return
-	if time - dt < 2.5:
-		_hold()
-		hide_place()
-	_stand_up_with_you(dt)
-	# Out through the window, up to her face.
-	var held := _before_her(3.6, -1.0)  # her arm would hide her face any higher
-	_p.global_position = _p.global_position.lerp(held, minf(1.0, dt * 3.0))
+	fingers().bring(_before_her(3.1, -InHand.CHIN), dt)
 	_f.body.look_at_point = _p.head()
-	# Her wrist, so that you lie against her palm with her fingers around you.
-	_hand = _p.global_position + _before_her(-1.5, -0.35) - _f.body.eye() - _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
-	_f.body.reach_point = _hand
-	if time < 4.5:
+	if time < 3.0:
 		return
+	pinching = 1.12 + 0.05 * sin(time * 5.0)
 	_f.body.smug = 1.0
 	_p.fx.set_layer("grip", 0.55 + 0.1 * sin(time * 5.0), Color(0.3, 0.02, 0.05))
 	if int(time - dt) != int(time):
@@ -537,68 +671,19 @@ func _run_squeeze(dt: float) -> void:
 		_game.sfx.play("crack", _p.head(), -10.0, 1.3)
 		for h in _p.hands:
 			h.buzz(0.9, 0.3)
-	if time > lerpf(8.5, 12.5, _struggle):
+	if time > lerpf(7.5, 11.5, _struggle):
+		pinching = 1.0
 		_p.fx.set_layer("grip", 0.0)
 		_f.say("Hmm. You squeak." if _struggle > 0.4 else "Boring. Not even a wriggle.", 3.0)
 		_finish(-0.45 if _struggle > 0.4 else -0.1, 0.0)
-
-
-## No cut to black: you stay awake for all of it, and nothing you do matters.
-func _run_taste(dt: float) -> void:
-	if time < 3.0:
-		return
-	if time - dt < 3.0:
-		_hold()
-		var luck := randf()
-		var deadly := 0.12 + 0.3 * anger
-		_fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and trip == null else "spat")
-	if _fate != "finished" or time < 12.0:
-		_stand_up_with_you(dt)
-	var fx := _p.fx
-	var face := _before_her(1.0, -0.8)
-	_f.body.talk = 0.5
-	if time < 6.0:
-		_p.global_position = _p.global_position.lerp(face, minf(1.0, dt * 1.2))
-		return
-	# Inside: dark, wet and hot.
-	fx.set_layer("mouth", clampf((time - 6.0) / 1.0, 0.0, 1.0) * 0.86, Color(0.32, 0.05, 0.07))
-	_game.sfx.muffle(0.8)
-	_f.body.chewing = true
-	if int((time - dt) / 1.2) != int(time / 1.2):
-		_game.sfx.play("slap", _p.head(), -4.0, 0.45)
-		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 5.0, "her teeth")
-		for h in _p.hands:
-			h.buzz(0.7, 0.4)
-	if time < 12.0:
-		return
-	if _fate == "swallowed":
-		fx.set_layer("mouth", minf(1.0, 0.86 + (time - 12.0) * 0.04), Color(0.2, 0.02, 0.04))
-		if time > 15.0:
-			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "swallowed alive")
-		return
-	fx.set_layer("mouth", 0.0)
-	_game.sfx.muffle(0.0)
-	_f.body.chewing = false
-	if _fate == "finished":
-		if time - dt < 12.0:
-			_to_the_floor()
-			_hold()
-			_f.say("Ugh, disgusting. I don't want it any more.", 4.0)
-			_stand_over()
-		_foot_down(lerpf(6.0, 0.35, smoothstep(13.0, 17.0, time)))
-		if time > 17.0:
-			_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")
-		return
-	_f.say("Pfeh! Salty.", 3.0)
-	_p.marks.smear("saliva")
-	_finish(-0.5, 0.0)
 
 
 ## Looking is what does it. Look away, or put your hands over your eyes.
 func _run_tease(dt: float) -> void:
 	if time < 3.0:
 		return
-	_f.body.toe_grip[1] = 0.5 + 0.5 * sin(time * 2.0)
+	for i in 2:
+		_f.body.toe_grip[i] = 0.5 + 0.5 * sin(time * 2.0 + i * 1.3)
 	if time - dt < 3.0 and _order != "walk":
 		_game.hint("Her feet pull at your eyes.\nLook away, or cover your eyes.", 5.0)
 	_be_drawn_in(dt)
@@ -608,6 +693,12 @@ func _run_tease(dt: float) -> void:
 			_order = "walk"
 			_f.say("That's it. Between my toes. Go on.", 5.0)
 			time = 3.0
+			_clear_walls()
+		if _tip < 1.0:
+			# The foot rolls over onto its side for you.
+			_tip = minf(1.0, _tip + dt / 2.0)
+			_roll_over(smoothstep(0.0, 1.0, _tip))
+			return
 		var goal := _sole_centre() + _toes_way() * 2.1 * Kitchen.K + Vector3(0.6, 0, 0)
 		var way := (goal - _p.global_position) * Vector3(1, 0, 1)
 		_p.push = way.normalized() * 0.8 if way.length() > 0.3 else Vector3.ZERO
@@ -618,6 +709,16 @@ func _run_tease(dt: float) -> void:
 	elif time > 15.0:
 		_f.say("Hmph. Stubborn." if _p.mind.level > 30.0 else "You looked. I saw you looking.", 3.0)
 		_finish(-0.1 if _p.mind.level > 30.0 else -0.4, 0.1)
+
+
+func _roll_over(t: float) -> void:
+	for i in 2:
+		var from := shown_foot(i, false)
+		var to := shown_foot(i, true)
+		var lay := Basis(from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), t))
+		_f.body.foot_lay[i] = lay
+		_f.body.feet[i] = from.origin.lerp(to.origin, t)
+		_f.body.feet[i].y = _f.body.lying_height(i, lay) + 0.02
 
 
 ## Every moment you look costs you more of your mind. It stops when you look away.
@@ -647,6 +748,8 @@ func looking_at_sole() -> bool:
 	if way.x > -0.05:
 		return false
 	var at := from + way * maxf(0.0, (centre.x - from.x) / way.x) - centre
+	if _upright and _tip < 0.5:
+		return absf(at.y) < 2.7 * Kitchen.K and absf(at.z) < 2.7 * Kitchen.K  # both of them
 	return absf(at.y) < 1.1 * Kitchen.K and absf(at.z) < 2.6 * Kitchen.K
 
 
@@ -668,7 +771,8 @@ func _run_crush(dt: float) -> void:
 		return
 	if time - dt < 2.5:
 		_hold()
-		_stand_over()
+		if hurry:
+			_stand_over()
 	var press := smoothstep(4.5, 9.0, time)
 	_foot_down(lerpf(6.0, 0.42, press))
 	_p.fx.set_layer("shadow", press * 0.4)
@@ -698,23 +802,46 @@ func _run_move() -> void:
 
 # --- Her foot on the floor ------------------------------------------------
 
-## She sits down with her legs out, one foot on its side, its sole a wall in front of you.
-func _to_the_floor() -> void:
+## She sits with her legs out and one sole is a wall in front of you, here at once.
+func _to_the_floor(what: String) -> void:
 	_clear_walls()
 	_game.kitchen.dollhouse.visible = false
 	var at := LAY * Kitchen.K
-	_f.stage(at - Vector3(14.6, 0, 0) * Kitchen.K, at + Vector3(4, 2, 0) * Kitchen.K, 0.0)
+	_f.stage(at - Vector3(Visit.LEGS, 0, 0) * Kitchen.K, at + Vector3(4, 2, 0) * Kitchen.K, 0.0)
 	_f.body.lounge = 1.0
 	_f.body.sit = 0.0
-	# Sole toward +X, toes toward +Z, resting on its outer edge.
-	_f.body.foot_lay[1] = Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD)
-	_f.body.feet[1] = at + Vector3(0, 1.0, 0) * Kitchen.K
-	_f.body.feet[0] = at + Vector3(0, 0, -3.2) * Kitchen.K
-	_wall(at + Vector3(-0.35, 1.0, 0) * Kitchen.K, Vector3(0.7, 2.0, 5.0) * Kitchen.K)
-	_p.put(at + Vector3(1.6 + 1.2 * Kitchen.K, 0.05, 0), PI / 2.0)
+	for i in 2:
+		var foot := shown_foot(i, what != "tease")
+		_f.body.foot_lay[i] = foot.basis
+		_f.body.feet[i] = foot.origin
+	_p.put(Visit.by_foot(), PI / 2.0)
 
 
+## Where a foot of hers rests while she shows it to you: on its outer edge, toes to your
+## left, or upright on its heel with the toes high above you. It lies on the floor, never in it.
+func shown_foot(i: int, on_side: bool) -> Transform3D:
+	var at := LAY * Kitchen.K
+	var upright := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, 0.1 if i == 1 else -0.1) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)
+	var lay := Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) if on_side and i == 1 else upright
+	if not on_side:
+		at.z += (1.4 if i == 1 else -1.4) * Kitchen.K
+	elif i == 0:
+		at += Vector3(-0.6, 0, -4.4) * Kitchen.K
+	at.y = _f.body.lying_height(i, lay) + 0.02
+	return Transform3D(lay, at)
+
+
+func _foot_wall() -> void:
+	_clear_walls()
+	var at := LAY * Kitchen.K
+	var high := 5.0 if _upright else 2.0
+	_wall(at + Vector3(-0.35, high / 2.0, 0) * Kitchen.K, Vector3(0.7, high, 5.6 if _upright else 5.0) * Kitchen.K)
+
+
+## The middle of what you are not supposed to look at.
 func _sole_centre() -> Vector3:
+	if _upright and _tip < 0.5:
+		return (_f.body.feet[0] + _f.body.feet[1]) / 2.0
 	return _f.body.feet[1]
 
 
@@ -802,7 +929,7 @@ func _run_cleaning(dt: float) -> void:
 
 func _stand_over() -> void:
 	var at := _p.global_position * Vector3(1, 0, 1)
-	_f.body.foot_lay[1] = null
+	_f.body.foot_lay = [null, null]
 	_f.stage(at + Vector3(0, 0, 1.7) * Kitchen.K, at, 0.0)
 	_f.body.yaw = -PI / 2.0
 	for i in 2:
@@ -813,4 +940,16 @@ func _stand_over() -> void:
 
 
 func _foot_down(height: float) -> void:
-	_f.body.feet[1] = Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, height, 0)
+	step_to(Footprint.landing(_p.global_position * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, height, 0))
+
+
+## Her right foot goes there. The first time it has to come over from where it stood.
+func step_to(want: Vector3) -> void:
+	if not _on_you:
+		var at := _f.body.feet[1]
+		var speed := 7.0 * Kitchen.K * get_physics_process_delta_time()
+		want.y = maxf(want.y, minf(2.0 * Kitchen.K, at.distance_to(want)))
+		_f.body.feet[1] = at.move_toward(want, speed)
+		_on_you = _f.body.feet[1].distance_to(want) < 0.1
+		return
+	_f.body.feet[1] = want

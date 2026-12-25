@@ -4,7 +4,7 @@ extends RefCounted
 ## collar on you, dresses you up over your clothes, takes you for a walk on a thread,
 ## plays nurse, or feeds you what she wouldn't eat herself. The visits themselves are run by Captivity.
 
-const ACTS := ["smear", "snot", "wipe", "bell", "collar", "dress", "leash", "nurse", "slop"]
+const ACTS := ["snot", "wipe", "bell", "collar", "dress", "leash", "nurse", "slop"]
 const WARNING := {
 	"smear": ["Hold still. You have something on you. Me, in a second.", "You look dry. I can fix that."],
 	"snot": ["Ah... my nose. And no tissue. Oh, wait.", "You look soft. Like a tissue."],
@@ -41,6 +41,7 @@ var _p: Player
 var _f: Friend
 var _game: Node3D
 var _wait := 5.0
+var _sneeze: Sneeze  # what she sneezed, until it has dried
 var _rope: MeshInstance3D
 var _tool: Node3D
 var _bruising := 0.0
@@ -89,7 +90,6 @@ func start(what: String) -> void:
 
 func run(what: String, dt: float) -> void:
 	match what:
-		"smear": _run_smear(dt)
 		"snot": _run_snot(dt)
 		"wipe": _run_wipe(dt)
 		"leash": _run_leash(dt)
@@ -104,8 +104,12 @@ func clear() -> void:
 		if n != null:
 			n.queue_free()
 	_rope = null
-	_f.body.palm_way = Vector3.ZERO
 	_tool = null
+	if _sneeze != null:
+		_sneeze.leave()
+		_sneeze = null
+	_f.body.gape = 0.0
+	_f.body.neck_speed = 5.0
 	for foot in _f._foot_bodies:
 		_p.remove_collision_exception_with(foot)
 	_game.sfx.set_loop(_game.sfx.hum, false)
@@ -137,75 +141,68 @@ func mock(dt: float) -> void:
 
 # --- In her hand ----------------------------------------------------------
 
-## Out of the window and up to her, `ahead` layout units from her eyes.
-func _held(dt: float, ahead: float, up: float, from := 2.5) -> bool:
-	if _c.time < from:
-		return false
-	if _c.time - dt < from:
-		_c._hold()
-		_c.hide_place()
-	_c._stand_up_with_you(dt)
-	_p.global_position = _p.global_position.lerp(_c._before_her(ahead, up), minf(1.0, dt * 2.5))
+## In her fingers, `ahead` layout units from her eyes and a little below them.
+func _held(dt: float, ahead := 3.2) -> void:
+	_c.fingers().bring(_c._before_her(ahead, -InHand.CHIN), dt)
 	_f.body.look_at_point = _p.head()
-	return true
-
-
-func _in_her_palm() -> void:
-	_f.body.palm_way = Vector3.UP
-	_f.body.reach_point = _p.global_position + _c._before_her(-1.5, -0.35) - _f.body.eye() \
-		- _f.body.gaze().cross(Vector3.UP).normalized() * 0.75 * Kitchen.K
 
 
 func _at(t: float, dt: float) -> bool:
 	return _c.time >= t and _c.time - dt < t
 
 
-## One long wet drag over all of you.
-func _run_smear(dt: float) -> void:
-	if not _held(dt, lerpf(3.4, 1.1, smoothstep(4.0, 6.0, _c.time)), -0.7):
-		return
-	_f.body.talk = 0.4
-	for t: float in [6.2, 7.6, 9.0]:
-		if _at(t, dt):
-			_game.sfx.play("slap", _p.head(), -4.0, 0.4)
-			_p.marks.smear("saliva", _p.marks.saliva + 0.4)
-			for h in _p.hands:
-				h.buzz(0.8, 0.5)
-	var wet := clampf(_c.time - 6.0, 0.0, 1.0) * clampf(10.5 - _c.time, 0.0, 1.0)
-	_p.fx.set_layer("goo", 0.55 * wet, Color(0.55, 0.62, 0.66))
-	if _c.time > 11.0:
-		_f.say("There. Now everyone can see whose you are.", 3.5)
-		_game.hint("Slimy. It dries in half a day.\nWater is faster.", 5.0)
-		_c._finish(-0.35, -0.1)
-
-
-## Ah... ah...
+## It hangs from her nose, goes back up, and then: all over you.
 func _run_snot(dt: float) -> void:
-	if not _held(dt, 2.2, -0.5):
-		return
-	_in_her_palm()
+	const BLAST := 8.05
+	var t := _c.time
+	_held(dt, lerpf(3.2, 2.6, smoothstep(3.5, 6.0, t)))
+	if _sneeze == null:
+		_sneeze = Sneeze.new(_game)
+		_game.add_child(_sneeze)
+	# Head back for it, and down again with all of her weight behind it.
+	var back := smoothstep(5.4, 7.6, t) * (1.0 - smoothstep(BLAST - 0.15, BLAST - 0.05, t))
+	_f.body.look_at_point = _p.head() + Vector3(0, 3.4 * back * Kitchen.K, 0)
+	_f.body.neck_speed = 16.0 if absf(t - BLAST) < 0.4 else 5.0
+	_f.body.gape = 0.55 * back + 0.35 * smoothstep(BLAST - 0.1, BLAST, t) * (1.0 - smoothstep(BLAST + 0.3, BLAST + 0.9, t))
+	# Three times it comes further down, and twice she sniffs it back up.
+	var hang := 0.0
+	for pull: Vector3 in [Vector3(3.0, 4.6, 0.7), Vector3(4.9, 6.1, 1.2), Vector3(6.4, BLAST, 1.8)]:
+		if t > pull.x and t < pull.y:
+			hang = pull.z * smoothstep(pull.x, pull.y - 0.25, t) * (1.0 - smoothstep(pull.y - 0.2, pull.y, t))
+	if t < BLAST:
+		_sneeze.hang(hang)
+	if _at(4.4, dt) or _at(5.9, dt):
+		_game.sfx.play("squelch", _p.head(), -10.0, 1.5)
 	if _at(4.5, dt):
 		_f.say("Ah...", 1.2)
 	if _at(6.2, dt):
 		_f.say("Aah... aaah...", 1.4)
-	if _at(8.0, dt):
-		_game.sfx.play("sneeze", _p.head(), 6.0, 0.8)
-		_p.marks.smear("snot")
+	if _at(BLAST - 0.65, dt):
+		_game.sfx.play("sneeze", _f.body.eye(), 3.0, 0.8)
+	if _at(BLAST, dt):
 		_f.say("CHOO!", 1.5)
+		_f.body.jolt(1, 0.8)
+		_sneeze.burst(_p.head())
+	if _at(BLAST + 0.12, dt):
+		_game.sfx.play("splat", _p.head(), 3.0, 0.8)
+		_p.marks.smear("snot")
+		_p.goo.splat("snot", 0.75)
 		for h in _p.hands:
-			h.buzz(1.0, 0.6)
-	_p.fx.set_layer("goo", 0.7 * clampf((_c.time - 8.0) * 8.0, 0.0, 1.0) * clampf(11.0 - _c.time, 0.0, 1.0), Color(0.6, 0.66, 0.4))
-	if _c.time > 11.5:
+			h.buzz(1.0, 0.9)
+	if _at(BLAST + 0.55, dt):
+		_game.sfx.play("splat", _p.head(), -2.0, 1.15)
+		_p.goo.splat("snot", 0.2)
+	if _at(9.8, dt):
+		_game.hint("You can hardly see.\nWipe your face with your hand.", 5.0)
+	if t > 12.5:
 		_f.say("Bless me. Thanks for catching that~", 3.5)
-		_game.hint("Snot. Only water takes it off.", 5.0)
+		_game.hint("Snot. Wiping helps you see.\nOnly water takes it all off.", 5.0)
 		_c._finish(-0.35, -0.1)
 
 
 ## Things she puts on you: a bell, a collar, a dress.
 func _run_gift(what: String, dt: float) -> void:
-	if not _held(dt, 3.4, 0.4):
-		return
-	_in_her_palm()
+	_held(dt)
 	if _at(5.0, dt) or _at(6.5, dt):
 		_p.health.damage(BodyHealth.Part.R_LEG if what == "bell" else BodyHealth.Part.THORAX, 1.5, "her fingers")
 		for h in _p.hands:
@@ -304,7 +301,8 @@ func _run_wipe(dt: float) -> void:
 		return
 	if _c.time - dt < 3.0:
 		_c._hold()
-		_c._stand_over()
+		if Captivity.hurry:
+			_c._stand_over()
 	var down := smoothstep(4.0, 6.0, _c.time)
 	var stroke := (_c.time - 6.0) * 2.4
 	_c._foot_down(lerpf(6.0, 0.5, down))
@@ -326,14 +324,14 @@ func _run_wipe(dt: float) -> void:
 
 
 func _begin_walk() -> void:
-	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
 	tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
 	var k := Kitchen.K
-	var from := Vector3(-25, 0, Captivity.LAY.z) * k
-	_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
+	if Captivity.hurry:
+		var from := Vector3(-25, 0, Captivity.LAY.z) * k
+		_c._clear_walls()
+		_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
+		_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
 	_f._path = PackedVector3Array([Vector3(2, 0, Captivity.LAY.z) * k, Vector3(-22, 0, Captivity.LAY.z + 1.0) * k, Vector3(2, 0, Captivity.LAY.z) * k])
-	_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
 	for foot in _f._foot_bodies:
 		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
 		_p.add_collision_exception_with(foot)
@@ -412,9 +410,7 @@ func _worst() -> int:
 
 ## Tweezers as long as you are. She hums. It helps, and it is worse than the wound.
 func _run_nurse(dt: float) -> void:
-	if not _held(dt, 3.2, 0.3):
-		return
-	_in_her_palm()
+	_held(dt)
 	_game.sfx.set_loop(_game.sfx.hum, true, -4.0, 0.9)
 	var part := _worst()
 	if _tool == null:

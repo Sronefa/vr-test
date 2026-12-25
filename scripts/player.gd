@@ -29,12 +29,16 @@ var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
+var dive := 0.0  # 1 while she holds you flat, head first
+var legs_up := 0.0  # 1 while she holds your legs out in front of you
+var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
 var hands: Array[Hand] = []
 var neck := Node3D.new()  # tilts your room around your eyes when you look up or down with the stick
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var fx := VisionFx.new()
+var goo := FaceGoo.new()
 var sfx: Sfx
 var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
@@ -122,6 +126,9 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
+	goo.player = self
+	goo.sfx = sfx
+	camera.add_child(goo)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -251,6 +258,13 @@ func body_points() -> Array:
 	return own.parts() if own != null and own.fresh(self) else _guess_points()
 
 
+## Where her fingers take hold of you.
+func middle() -> Vector3:
+	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
+	var at := waist[0].lerp(waist[waist.size() - 1], 0.3 + 0.7 * dive)
+	return at if at.distance_to(head()) < 1.4 else head() - Vector3(0, 0.6, 0)
+
+
 ## Nearest gap between your body and any of `points`, which lie on something's skin.
 func gap_to(points: PackedVector3Array) -> float:
 	var best := INF
@@ -332,6 +346,9 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 
 func free_from_pin() -> void:
 	is_pinned = false
+	held = false
+	legs_up = 0.0
+	dive = 0.0
 	pinned_parts.clear()
 	health.compressed.fill(false)
 	collision_mask = Layers.WORLD | Layers.FOOT | Layers.LEDGE
@@ -342,13 +359,14 @@ func _physics_process(dt: float) -> void:
 	_tilt()
 	for h in hands:
 		h.track(dt)
+	goo.tick(dt)
 	_head_moving = Hand.smooth(_head_moving, (camera.position - _head_last) / dt, dt)
 	_head_speed = _head_moving.length()
 	_head_last = camera.position
 	if _hold_view > 0.0:
 		_hold_view -= dt
 		_keep_place()
-	if limp and not is_pinned:
+	if limp and not is_pinned and not held:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
@@ -449,7 +467,7 @@ func _update_height(dt: float) -> void:
 
 
 func is_low() -> bool:
-	return prone or is_pinned
+	return (prone or is_pinned) and not held
 
 
 ## The game stood still while you moved in your real room. Your view goes back to where it
@@ -954,6 +972,7 @@ func _clean_up(dt: float) -> void:
 			var near := flat or at.distance_to(head()) > 0.28 and spots.any(func(points: PackedVector3Array) -> bool:
 				return points[1].distance_to(at) < 0.38)
 			if near:
+				goo.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				marks.rinse(minf(work, 3.0 * dt) * (0.6 if kind == "water" else 0.12))
 				_rinsed[h.index] += work
 				h.buzz(0.15, 0.03)

@@ -33,6 +33,7 @@ const FACE := {
 	"angry": ["eyes angry", "fcl_brw_angry", "angry", "怒り"],
 	"smile": ["mouth smile", "fcl_mth_fun", "smile", "にやり"],
 	"open": ["a", "aa", "fcl_mth_a", "あ"],
+	"gape": [],  # as wide as it goes, if "open" is only for talking
 }
 
 static var last_error := ""
@@ -53,6 +54,7 @@ var _curls := {}  # bones that curl, by the hand or foot they belong to
 var _curled := {}
 var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
+var _mouth := Vector3.ZERO
 var _sway: SpringBoneSimulator3D
 var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
@@ -69,9 +71,23 @@ var chest := Quaternion.IDENTITY
 var neck := 0.4  # how much the neck goes along with the head
 ## Where each palm should face, in this node's space. Shorter than 1 turns the wrist only part of the way.
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+## How each hand is turned, in this node's space, or null to let it follow the arm. See `hand_turn`.
+var hands: Array = [null, null]
+var grip := Grip.new()  # how her right hand holds something tiny
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
 var spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _rest := {}  # rest transform of each mapped bone, in this node's space
+
+
+## Thumb on one side and two fingertips on the other. All as the hand is at rest, where
+## its fingers point right, its palm faces the floor and its thumb is in front.
+class Grip:
+	var at := Vector3.ZERO  # from the wrist to what is held
+	var across := Vector3.FORWARD  # from the fingertips to the thumb
+	var ahead := Vector3.RIGHT  # from the wrist to the knuckles
+	var turns := {}  # bone: [open, closed], as rotations
+	var pads: Array[Array] = []  # thumb, index and middle finger, see _pad
+	var ready := false
 
 
 ## The models that come with the app, laid out like a models folder.
@@ -332,8 +348,8 @@ func arm_length() -> float:
 
 ## All in this node's space. `up` runs from the hips to the neck. Arrays are left, right.
 ## `balls` is how the toes lie, which stay down while the heel comes up.
-func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Array, ankles: Array, toes: Array,
-		balls: Array, knees: Vector3, elbows: Vector3) -> void:
+func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hand_at: Array, ankles: Array, toes: Array,
+		balls: Array, knees: Vector3, elbows: Array[Vector3]) -> void:
 	var lean := _frame(up, forward) * _frame(Vector3.UP, Vector3.FORWARD).inverse()
 	var mid: Vector3 = (_rest.leftUpperLeg.origin + _rest.rightUpperLeg.origin) / 2.0
 	var low := lean * Basis(pelvis)
@@ -363,8 +379,10 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Arra
 			_turn_on(side + "Foot", toes[i], side + "Toes", balls[i])
 		if bones.has(side + "Shoulder"):
 			_turn(side + "Shoulder", lean * Basis(chest) * Basis(Vector3.BACK, shrug * (-1.0 if i == 0 else 1.0)))
-		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hands[i], arm, elbows, Vector3.BACK)
-		if not palms[i].is_zero_approx():
+		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hand_at[i], arm, elbows[i], Vector3.BACK)
+		if hands[i] != null:
+			_hold_wrist(side, hands[i])
+		elif not palms[i].is_zero_approx():
 			_bend_wrist(side, palms[i])
 	_turn("head", head)
 	_follow()
@@ -417,6 +435,151 @@ func _bend_wrist(side: String, way: Vector3) -> void:
 	# Fingers lie along the surface the palm faces.
 	var bend := clampf(asin(clampf(goal.dot(fingers), -1.0, 1.0)), -BEND, BEND) * share
 	_turn_on(lower, now, hand, Basis(hinge, -bend) * turned)
+
+
+## Turns a hand all the way to where it has to be. The forearm rolls along with it.
+func _hold_wrist(side: String, turn: Basis) -> void:
+	const TWIST := 1.9
+	var lower := side + "LowerArm"
+	var now := (_to_rig * skeleton.get_bone_global_pose(bones[lower])).basis.orthonormalized() \
+		* (_rest[lower].basis as Basis).orthonormalized().inverse()
+	var along: Vector3 = (now * (_rest[side + "Hand"].origin - _rest[lower].origin)).normalized()
+	# Only the part of the turn that goes round the forearm.
+	var by := (turn * now.inverse()).get_rotation_quaternion()
+	var roll := wrapf(2.0 * atan2(Vector3(by.x, by.y, by.z).dot(along), by.w), -PI, PI)
+	now = Basis(along, clampf(roll, -TWIST, TWIST) * 0.6) * now
+	_turn(lower, now)
+	_turn_on(lower, now, side + "Hand", turn)
+
+
+## The turn that brings a right hand to what it holds along `fingers`, with its thumb on the
+## `thumb` side of it as far as possible.
+func hand_turn(thumb: Vector3, fingers: Vector3) -> Basis:
+	return _pair(fingers, thumb) * _pair(grip.at, grip.across).inverse()
+
+
+static func _pair(first: Vector3, second: Vector3) -> Basis:
+	var x := first.normalized()
+	var y := second - x * second.dot(x)
+	if y.length() < 0.05:
+		y = x.cross(Vector3.UP) if absf(x.y) < 0.9 else x.cross(Vector3.RIGHT)
+	y = y.normalized()
+	return Basis(x, y, x.cross(y))
+
+
+## 0 is an open hand, 1 is closed on something as thick as you are.
+func pinch(amount: float) -> void:
+	for b: int in grip.turns:
+		skeleton.set_bone_pose_rotation(b, (grip.turns[b][0] as Quaternion).slerp(grip.turns[b][1], amount))
+	_curled["rightHand"] = INF  # so that curling starts afresh
+
+
+## Lets the thumb go back after holding something.
+func relax_thumb() -> void:
+	for b: int in grip.turns:
+		skeleton.set_bone_pose_rotation(b, skeleton.get_bone_rest(b).basis.get_rotation_quaternion())
+
+
+## Works out once how her thumb and fingertips meet. Every model has other hands, so the
+## thumb feels its way to the fingertips. `gap` is the room left between them.
+func learn_grip(gap: float) -> void:
+	const BEND := {"index": [0.62, 0.62, 0.3], "middle": [0.72, 0.62, 0.3], "ring": [0.95, 0.8, 0.5], "little": [1.1, 0.9, 0.5]}
+	grip = Grip.new()
+	var chains := {}
+	for i in skeleton.get_bone_count():
+		var bone_name := skeleton.get_bone_name(i).to_lower()
+		if not _is_under(i, bones.rightHand) or "palm" in bone_name:
+			continue
+		for f: String in ["thumb", "index", "middle", "ring", "little", "pinky"]:
+			if f in bone_name:
+				var key := "little" if f == "pinky" else f
+				if not chains.has(key):
+					chains[key] = []
+				chains[key].append(i)
+	for f: String in ["thumb", "index", "middle"]:
+		if chains.get(f, []).size() < 2:
+			return
+	for b: int in chains.values().reduce(func(a: Array, x: Array) -> Array: return a + x, []):
+		var rest := skeleton.get_bone_rest(b).basis.get_rotation_quaternion()
+		skeleton.set_bone_pose_rotation(b, rest)
+		grip.turns[b] = [rest, rest]
+	# Skin near the end of every finger, on the inside.
+	var owners := PackedInt32Array()
+	var skin := skin_of("rightHand", owners)
+	var pads := {}
+	for f: String in ["thumb", "index", "middle"]:
+		pads[f] = _pad(chains[f].back(), skin, owners)
+	for c: Array in _curls.get("rightHand", []):
+		for f: String in BEND:
+			var n: int = chains.get(f, []).find(c[0])
+			if n >= 0 and n < 3:
+				grip.turns[c[0]] = [Quaternion(c[1], BEND[f][n] * 0.35) * (c[2] as Quaternion), Quaternion(c[1], BEND[f][n]) * (c[2] as Quaternion)]
+	pinch(1.0)
+	var tips := (_skin_at(pads.index) + _skin_at(pads.middle)) / 2.0
+	# The fingertips face back along the palm, and the thumb comes from there.
+	var out := _facing_of(pads.index).slerp(_facing_of(pads.middle), 0.5).normalized()
+	var goal := tips + out * gap
+	var thumb: Array = chains.thumb
+	for turn in 30:
+		for n in range(thumb.size() - 1, -1, -1):
+			var b: int = thumb[n]
+			var pose_ := _to_rig * skeleton.get_bone_global_pose(b)
+			var a := _skin_at(pads.thumb) - pose_.origin
+			var to := goal - pose_.origin
+			if a.length() < 0.01 or to.length() < 0.01:
+				continue
+			var by := Quaternion(a.normalized(), to.normalized())
+			by = Quaternion.IDENTITY.slerp(by, 0.35)
+			var parent := (_to_rig * skeleton.get_bone_global_pose(skeleton.get_bone_parent(b))).basis.get_rotation_quaternion()
+			var want := (parent.inverse() * by * parent) * skeleton.get_bone_pose_rotation(b)
+			var rest: Quaternion = grip.turns[b][0]
+			var bent := rest.angle_to(want)
+			skeleton.set_bone_pose_rotation(b, rest.slerp(want, minf(1.0, 0.95 / maxf(bent, 0.001))).normalized())
+	for b: int in thumb:
+		grip.turns[b][1] = skeleton.get_bone_pose_rotation(b)
+	var met := _skin_at(pads.thumb)
+	grip.across = (met - tips).normalized()
+	grip.at = (met + tips) / 2.0 - joint("rightHand")
+	grip.ahead = ((_to_rig * skeleton.get_bone_global_rest(chains.middle[0])).origin - joint("rightHand")).normalized()
+	grip.pads.assign(pads.values())
+	grip.ready = true
+	relax_thumb()
+
+
+## The pad of a fingertip: [bone, place in its space, way it faces in its space].
+func _pad(bone: int, skin: PackedVector3Array, owners: PackedInt32Array) -> Array:
+	var rest := _to_rig * skeleton.get_bone_global_rest(bone)
+	var parent := (_to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_parent(bone))).origin
+	var along := (rest.origin - parent).normalized()
+	var under := (Vector3.DOWN - along * Vector3.DOWN.dot(along)).normalized()
+	if "thumb" in skeleton.get_bone_name(bone).to_lower():
+		# A thumb's inside faces the fingers.
+		under = along.cross(Vector3.DOWN.cross(along)).normalized()
+	var far := 0.0
+	for i in skin.size():
+		if owners[i] == bone:
+			far = maxf(far, (skin[i] - rest.origin).dot(along))
+	var best := rest.origin + along * far * 0.6
+	var low := -INF
+	for i in skin.size():
+		if owners[i] != bone:
+			continue
+		var d := (skin[i] - rest.origin).dot(along)
+		if d < far * 0.45 or d > far * 0.8:
+			continue
+		var deep := (skin[i] - rest.origin).dot(under)
+		if deep > low:
+			low = deep
+			best = rest.origin + along * far * 0.62 + under * deep
+	return [bone, rest.affine_inverse() * best, (rest.basis.orthonormalized().inverse() * under).normalized()]
+
+
+func _skin_at(pad: Array) -> Vector3:
+	return _to_rig * skeleton.get_bone_global_pose(pad[0]) * (pad[1] as Vector3)
+
+
+func _facing_of(pad: Array) -> Vector3:
+	return ((_to_rig * skeleton.get_bone_global_pose(pad[0])).basis.orthonormalized() * (pad[2] as Vector3)).normalized()
 
 
 ## Bends the fingers or toes of "leftHand", "rightHand", "leftFoot" or "rightFoot", in radians per joint.
@@ -696,6 +859,62 @@ func _find_faces() -> void:
 					if not _faces.has(role):
 						_faces[role] = []
 					_faces[role].append([m, i])
+
+
+## The middle of her open mouth at rest, from the head joint: wherever opening it moves her
+## face. Zero for a face that can't.
+func mouth_from_head() -> Vector3:
+	if _mouth != Vector3.ZERO or not _faces.has("open"):
+		return _mouth
+	var widest: Array = _faces.get("gape", _faces.open)[0]
+	var m: MeshInstance3D = widest[0]
+	var shape: int = widest[1]
+	if m.skin == null:
+		return _mouth
+	var turn := Transform3D.IDENTITY
+	for i in m.skin.get_bind_count():
+		var b := m.skin.get_bind_bone(i)
+		if b < 0:
+			b = skeleton.find_bone(m.skin.get_bind_name(i))
+		if b == bones.head:
+			turn = _to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i)
+	var moved := Vector3.ZERO
+	var all := 0.0
+	var front := -INF
+	var relative := (m.mesh as ArrayMesh).blend_shape_mode == Mesh.BLEND_SHAPE_MODE_RELATIVE
+	for s in m.mesh.get_surface_count():
+		var here: PackedVector3Array = m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var to: PackedVector3Array = m.mesh.surface_get_blend_shape_arrays(s)[shape][Mesh.ARRAY_VERTEX]
+		for i in here.size():
+			var by := to[i] if relative else to[i] - here[i]
+			var share := by.length_squared()
+			if share < 1e-9:
+				continue
+			var at := turn * (here[i] + by * 0.5)
+			moved += at * share
+			all += share
+			front = maxf(front, -at.z)
+	if all > 0.0:
+		_mouth = moved / all
+		_mouth.z = lerpf(_mouth.z, -front, 0.7)
+		_mouth -= (_rest.head as Transform3D).origin
+	return _mouth
+
+
+## Where her lips are now and how her head is turned, in this node's space.
+func mouth() -> Transform3D:
+	var now := (_to_rig * skeleton.get_bone_global_pose(bones.head)).basis.orthonormalized() * (_rest.head.basis as Basis).orthonormalized().inverse()
+	return Transform3D(now, joint("head") + now * mouth_from_head())
+
+
+## The parts of her face around the mouth, which are in the way of someone inside it.
+func show_face(on: bool) -> void:
+	for shape: Array in _faces.get("open", []):
+		(shape[0] as MeshInstance3D).visible = on
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		var n := String(m.name).to_lower()
+		if "teeth" in n or "tongue" in n or "mouth" in n:
+			m.visible = on
 
 
 ## Hair and loose clothes swing on springs that the engine runs.

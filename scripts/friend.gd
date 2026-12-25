@@ -220,6 +220,7 @@ func reset(new_mode: Mode) -> void:
 	crumbs.clear()
 	body.sit = 0.0
 	body.reach_point = null
+	body.grasp = null
 	body.lounge = 0.0
 	body.crouch = 0.0
 	_crouch_goal = 0.0
@@ -254,6 +255,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	_crouch_speed = 0.0
 	body.look_at_point = look
 	body.reach_point = null
+	body.grasp = null
 	body.lounge = 0.0
 	body.angry = 0.0
 	body.sit = 0.0
@@ -489,6 +491,8 @@ func _set_state(s: State) -> void:
 		sfx.set_loop(sfx.motor, false)
 	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY, State.SOFA, State.HOME]:
 		body.reach_point = null
+	if s not in [State.REACH, State.GRAB]:
+		body.grasp = null
 	if s == State.ROUTINE:
 		_closer = 0.0
 		_path.clear()
@@ -768,21 +772,22 @@ func _can_reach() -> bool:
 
 func _start_reach() -> void:
 	_set_state(State.REACH)
-	_hand = body.hand_rest()
-	body.reach_point = _hand
+	_hand = body.grip_point()
 	say("Gotcha... come here...")
 
 
 func _reach(dt: float) -> void:
 	body.look_at_point = player.head()
-	var target := player.global_position + Vector3(0, 0.6, 0) - body.palm()
+	var target := player.middle()
 	# Fast from above, slower and more careful near the floor.
 	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6) * smoothstep(-0.1, 0.5, _time))
 	var shoulder := body.right_shoulder()
-	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length())
-	_hand.y = maxf(_hand.y, 0.9 * K)
-	body.reach_point = _hand
-	if player.active and _hand.distance_to(target) < 3.0 * K and player.gap_to(body.hand_skin()) < TOUCH:
+	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length() + 1.5 * K)
+	_hand.y = maxf(_hand.y, 0.1)
+	body.grasp = _hand
+	var left := _hand.distance_to(target)
+	body.grasp_close = 0.6 * smoothstep(2.5 * K, 0.2 * K, left)
+	if player.active and (left < 0.25 * K or left < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH):
 		player.active = false
 		_set_state(State.GRAB)
 	elif _time > 7.0:
@@ -822,10 +827,11 @@ func _pinning(dt: float) -> void:
 
 
 func _grab(dt: float) -> void:
-	_hand = _hand.move_toward(player.global_position + Vector3(0, 0.8, 0), dt * 14.0 * K)
-	body.reach_point = _hand
+	_hand = _hand.move_toward(player.middle(), dt * 5.0 * K)
+	body.grasp = _hand
+	body.grasp_close = lerpf(0.6, 0.9, smoothstep(0.0, 0.5, _time))
 	body.look_at_point = player.head()
-	if _time > 1.6:
+	if _time > 0.7:
 		_caught()
 
 
