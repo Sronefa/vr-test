@@ -106,7 +106,8 @@ func wind(p: Vector3) -> Vector3:
 func set_sun(amount: float) -> void:
 	floor_paint.set_shader_parameter("sun", amount)
 	_sun_glow.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
-	_lamp.albedo_color = Color("ffe2a6").lerp(Color("efe2cb"), amount)
+	if not HouseLight.on:
+		_lamp.albedo_color = Color("ffe2a6").lerp(Color("efe2cb"), amount)
 
 
 # --- Building -------------------------------------------------------------
@@ -127,8 +128,13 @@ static func _metal(color: Color) -> ShaderMaterial:
 	return Toon.room(Toon.Kind.METAL, color)
 
 
+## Of the lamp over the sofa.
+static func shade() -> ShaderMaterial:
+	return _cloth(Color("ffcf8a"))
+
+
 func build(k: Kitchen) -> void:
-	_lamp = Bedroom._glow(Color("ffe2a6"))
+	_lamp = k.light.bulb if HouseLight.on else Bedroom._glow(Color("ffe2a6"))
 	_shell(k)
 	_window(k)
 	_television(k)
@@ -180,7 +186,7 @@ func _shell(k: Kitchen) -> void:
 func _window(k: Kitchen) -> void:
 	var white := _paint(Color("fffaf2"))
 	_sun_glow = (k._window as StandardMaterial3D).duplicate()
-	k.deco(Toon.box(Vector3(0.3, 32, 26), _sun_glow), Vector3(108.9, 22, 60))
+	k.deco(Toon.box(Vector3(0.3, 32, 26), k.pane(Kitchen.LIVING) if HouseLight.on else _sun_glow), Vector3(108.9, 22, 60))
 	for z: float in [46.6, 60, 73.4]:
 		k.deco(Toon.bevel(Vector3(0.8, 34, 0.9), white), Vector3(108.6, 22, z))
 	for y: float in [5.6, 30, 38.6]:
@@ -358,7 +364,7 @@ func _corners(k: Kitchen) -> void:
 	var arm := Toon.cylinder(0.25, 9, brass)
 	arm.rotation.z = -1.1
 	k.deco(arm, Vector3(60.4, 35.6, 88))
-	k.deco(Toon.cylinder(3.6, 3.4, _cloth(Color("ffcf8a")), 1.6), Vector3(64.2, 36.2, 88))
+	k.deco(Toon.cylinder(3.6, 3.4, shade(), 1.6), Vector3(64.2, 36.2, 88))
 	k.deco(Toon.ball(1.4, _lamp), Vector3(64.2, 34.6, 88))
 	k._keep_off(54.6, 86, 4, 6)
 	# A basket of wool by the rocking chair.

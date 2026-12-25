@@ -13,12 +13,13 @@ uniform float full_at = 60.0;
 varying vec3 dim;
 
 void vertex() {
-	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / kitchen_unit;
+	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
 	dim = vec3(1.0);
 	bool as_shadow = CAMERA_VISIBLE_LAYERS == 4u;  // needs no ink
-	if (!as_shadow && in_kitchen(place)) {
+	int room = k_room(place);
+	if (!as_shadow && room >= 0) {
 		vec4 seen;
-		dim = min(k_soft(place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
+		dim = min(k_soft(room, place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
 	}
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float away = -seen.z;

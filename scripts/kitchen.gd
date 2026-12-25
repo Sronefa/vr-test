@@ -486,8 +486,8 @@ func _build_room() -> void:
 	for side: float in [17.4, 31.6]:
 		deco(Toon.bevel(Vector3(1.4, 41, 0.5), frame), Vector3(side, 20.5, 29.8))
 	deco(Toon.bevel(Vector3(15.6, 1.6, 0.5), frame), Vector3(24.5, 41.2, 29.8))
-	var sky := _sky()
-	deco(Toon.box(Vector3(24, 15, 0.3), light.window_paint() if HouseLight.on else sky), Vector3(-20, 33, -29.9))
+	_sky()
+	deco(Toon.box(Vector3(24, 15, 0.3), pane(KITCHEN)), Vector3(-20, 33, -29.9))
 	for bar: float in [-32.0, -20.0, -8.0]:
 		deco(Toon.bevel(Vector3(0.8, 16, 0.6), Toon.room(Toon.Kind.PAINT, Color.WHITE)), Vector3(bar, 33, -29.7))
 	_build_skirting()
@@ -781,6 +781,15 @@ func set_sun(amount: float) -> void:
 	_window.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
 
 
+## What you see through the window of a room.
+func pane(room: int) -> Material:
+	return light.window_paint(room) if HouseLight.on else _window
+
+
+func shows_room(room: int) -> bool:
+	return _shown[room]
+
+
 func _sky() -> Material:
 	var gradient := GradientTexture2D.new()
 	gradient.width = 8
@@ -856,7 +865,7 @@ func _build_details() -> void:
 	# A lamp over the table.
 	deco(Toon.cylinder(0.08, 14, dark), Vector3(12, 43, 10))
 	deco(Toon.cylinder(4.5, 4, Toon.room(Toon.Kind.PAINT, LAMPSHADE), 1.0), Vector3(12, 34, 10))
-	deco(Toon.ball(1.3, light.bulb), HouseLight.LAMP)
+	deco(Toon.ball(1.3, light.bulb), HouseLight.ROOMS[KITCHEN].lamp)
 	if HouseLight.on:
 		# A display in the door of the fridge.
 		deco(Toon.bevel(Vector3(3.4, 2.2, 0.1), dark), Vector3(35, 27, -16.95))

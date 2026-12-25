@@ -20,9 +20,10 @@ void fragment() {
 		vec3 cell = floor(world_pos / stripe_size + 0.001);
 		c = mod(cell.x + cell.z, 2.0) < 1.0 ? color : stripe;
 	}
-	vec3 p = world_pos / kitchen_unit;
-	if (in_kitchen(p)) {
-		EMISSION = k_calm(c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
+	vec3 p = world_pos / house_unit;
+	int room = k_room(p);
+	if (room >= 0) {
+		EMISSION = k_calm(c * k_loose(room, p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
 		c = vec3(0.0);
 	}
 	ALBEDO = c;

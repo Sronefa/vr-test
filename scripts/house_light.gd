@@ -1,22 +1,37 @@
 class_name HouseLight
 extends Node3D
-## The kitchen's light. Where light can reach never changes, so tools/bake_light.gd works it
+## The light of the house. Where light can reach never changes, so tools/bake_light.gd works it
 ## out once and stores it in props/light. While playing only the colours move, and her
 ## shadow, which is drawn from wherever the light on her comes from.
 ## Places and directions are in layout units. shaders/house_light.gdshaderinc uses the same.
 
-## The opening of the window, and which way sunlight and the sign across the street fall in.
-const PANE := Rect2(-32, 25, 24, 16)
-const PANE_Z := -29.4
-const BEAM := Vector3(0.22, -0.8, 1.0)
-const LAMP := Vector3(12, 32.4, 10)
+## Kitchen.KITCHEN, BEDROOM, HALL and LIVING, and the bathroom, which is drawn with the kitchen.
+const BATH := 4
+## Of each room's window: which way it runs, which way it faces and how far off it lies, its
+## middle, half its size, where its upright bar is, and how light falls in, sideways and down.
+## Then the lamp, and how high its shade lets light out: far below zero for a bare one.
+const ROOMS := [
+	{along = Vector3(1, 0, 0), inward = Vector3(0, 0, 1), off = 29.4, middle = Vector2(-20, 33.2), half = Vector2(9.4, 7.3), bar = -20.0, fall = Vector2(0.22, -0.8), lamp = Vector3(12, 32.4, 10), shade = 0.09},
+	{along = Vector3(0, 0, 1), inward = Vector3(1, 0, 0), off = 57.3, middle = Vector2(62, 31), half = Vector2(9.9, 8.4), bar = 62.0, fall = Vector2(0.12, -0.62), lamp = Vector3(-9.6, 11.8, 86.4), shade = -9.0},
+	{along = Vector3(1, 0, 0), inward = Vector3(0, 0, -1), off = 91.6, middle = Vector2(27.5, 45.6), half = Vector2(5.8, 2.0), bar = 27.5, fall = Vector2(0.1, -0.95), lamp = Vector3(27.5, 48.2, 74), shade = -9.0},
+	{along = Vector3(0, 0, 1), inward = Vector3(-1, 0, 0), off = 108.2, middle = Vector2(60, 22.2), half = Vector2(12.9, 15.9), bar = 60.0, fall = Vector2(-0.12, -0.75), lamp = Vector3(64.2, 34.6, 88), shade = 0.03},
+	{along = Vector3(1, 0, 0), inward = Vector3(0, 0, 1), off = 13.6, middle = Vector2(63.5, 38), half = Vector2(4.4, 4.4), bar = 63.5, fall = Vector2(0.15, -1.3), lamp = Vector3(51, 41, -12), shade = -9.0},
+]
+const TELEVISION := Vector3(75, 17.6, 37.0)
 ## The box with stored light, one cell every CELL units.
-const CORNER := Vector3(-40, 0, -30)
-const CELLS := Vector3i(40, 25, 30)
+const CORNER := Vector3(-58, 0, -30)
+const CELLS := Vector3i(84, 25, 61)
 const CELL := 2.0
 const FOLDER := "res://props/light/"
 const HER_SHADE := 4  # render layer
-const SHADE_PIXELS := 512
+## What the shadow setting does: how finely her shadow is drawn, in how many frames once, and
+## how smooth its outline is. Without shadows there are no beams in the air either.
+const LEVELS := [
+	{name = "OFF", pixels = 0, every = 0, msaa = Viewport.MSAA_DISABLED},
+	{name = "LOW", pixels = 256, every = 4, msaa = Viewport.MSAA_DISABLED},
+	{name = "MEDIUM", pixels = 512, every = 2, msaa = Viewport.MSAA_4X},
+	{name = "HIGH", pixels = 1024, every = 1, msaa = Viewport.MSAA_4X},
+]
 
 ## Colours by time of day: strength comes after each colour.
 ## sun: what falls through the window in sharp beams. sky: soft light from the window.
@@ -43,7 +58,8 @@ const LOOKS := {
 const COLOURS := ["sun", "sky", "shade", "deep", "bounce", "lamp", "neon", "screen", "fringe"]
 
 static var look := "neon"
-static var on := true  # false shows the kitchen as it was before
+static var on := true  # false shows the house as it was before
+static var shadows := 2  # one of LEVELS
 
 var lamp_on := 0.0  # from 0 to 1
 var her: Friend
@@ -51,10 +67,9 @@ var fog := Color.WHITE
 var _late := -1.0
 var _shade := SubViewport.new()
 var _eye := Camera3D.new()
-var _halo_lamp: MeshInstance3D
-var _halo_screen: MeshInstance3D
-var _shafts: Array[MeshInstance3D] = []
-var _window := ShaderMaterial.new()
+var _glows: Array[Dictionary] = []  # node, room, kind and tint
+var _windows: Array[ShaderMaterial] = []
+var _screens := Vector4.ZERO  # how bright what glows is in the first four rooms
 var bulb := StandardMaterial3D.new()
 var screen := StandardMaterial3D.new()
 
@@ -64,12 +79,11 @@ func _ready() -> void:
 	_tell("unit", Kitchen.K)
 	if not on:
 		return
-	_tell("beam_map", ImageTexture.create_from_image(load(FOLDER + "beam.res")))
-	_tell("lamp_map", ImageTexture.create_from_image(load(FOLDER + "lamp.res")))
+	process_mode = Node.PROCESS_MODE_ALWAYS  # a new shadow setting shows behind the menu
+	_tell("beam_map", _stack("beam"))
+	_tell("lamp_map", _stack("lamp"))
 	_tell("probe", _volume(load(FOLDER + "probe.res")))
-	_shade.size = Vector2i.ONE * SHADE_PIXELS
 	_shade.transparent_bg = true
-	_shade.msaa_3d = Viewport.MSAA_4X  # a smooth outline from few pixels
 	_shade.positional_shadow_atlas_size = 0
 	_shade.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_shade)
@@ -81,12 +95,33 @@ func _ready() -> void:
 	_shade.add_child(_eye)
 	_eye.current = true
 	_tell("her_map", _shade.get_texture())
-	_tell("her_on", Vector2.ZERO)
 	_build_glows()
+	set_shadows(shadows)
+
+
+## Takes effect at once. `level` is one of LEVELS.
+func set_shadows(level: int) -> void:
+	shadows = clampi(level, 0, LEVELS.size() - 1)
+	_tell("shadows", float(shadows))
+	_tell("her_on", Vector2.ZERO)
+	if shadows == 0:
+		_shade.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		_shade.size = Vector2i.ONE * int(LEVELS[shadows].pixels)
+		_shade.msaa_3d = LEVELS[shadows].msaa
 
 
 static func _tell(what: String, value: Variant) -> void:
-	RenderingServer.global_shader_parameter_set("kitchen_" + what, value)
+	RenderingServer.global_shader_parameter_set("house_" + what, value)
+
+
+static func _stack(file: String) -> Texture2DArray:
+	var layers: Array[Image] = []
+	for i in ROOMS.size():
+		layers.append(load(FOLDER + "%s_%d.res" % [file, i]))
+	var out := Texture2DArray.new()
+	out.create_from_images(layers)
+	return out
 
 
 static func _volume(strip: Image) -> ImageTexture3D:
@@ -116,15 +151,17 @@ func _colour() -> void:
 			_tell("lamp_level", lamp_on)
 		_tell(c, v)
 	fog = Color(from.fog).lerp(Color(to.fog), t)
-	_window.set_shader_parameter("night", smoothstep(0.45, 0.9, _late))
-	_window.set_shader_parameter("dusk", 1.0 - absf(_late * 2.0 - 1.0))
-	bulb.albedo_color = Color("d8c8b4").lerp(Color("fff1c4"), lamp_on)
-	var glow := _strong(to.screen)
+	for w in _windows:
+		w.set_shader_parameter("night", smoothstep(0.45, 0.9, _late))
+		w.set_shader_parameter("dusk", 1.0 - absf(_late * 2.0 - 1.0))
+	bulb.albedo_color = Color("d8c8b4").lerp(Color("4a4470"), _late).lerp(Color("fff1c4"), lamp_on)
 	screen.albedo_color = Color(to.screen[0])
-	_tint(_halo_lamp, _strong(to.lamp) * 0.5 * lamp_on)
-	_tint(_halo_screen, glow * 0.4)
-	for shaft in _shafts:
-		_tint(shaft, _strong(from.sun).lerp(_strong(to.sun), t) * lerpf(0.13, 0.17, smoothstep(0.3, 0.9, _late)))
+	var sun := _strong(from.sun).lerp(_strong(to.sun), t) * lerpf(0.13, 0.17, smoothstep(0.3, 0.9, _late))
+	var lamp := _strong(to.lamp) * 0.5 * lamp_on
+	for g in _glows:
+		var v: Vector3 = {"shaft": sun, "lamp": lamp, "screen": _strong(to.screen) * 0.4}[g.kind] * g.tint
+		g.light = v
+		(g.node.material_override as ShaderMaterial).set_shader_parameter("light", v)
 
 
 static func _strong(c: Array) -> Vector3:
@@ -132,33 +169,54 @@ static func _strong(c: Array) -> Vector3:
 	return Vector3(linear.r, linear.g, linear.b) * float(c[1])
 
 
-static func _tint(node: MeshInstance3D, v: Vector3) -> void:
-	(node.material_override as ShaderMaterial).set_shader_parameter("light", v)
-	node.visible = v.length() > 0.01
+## Which of ROOMS a place in layout units is in, or -1. The shaders ask the same.
+static func room_at(p: Vector3) -> int:
+	if p.z < 31.0:
+		return -1 if p.x < -40.2 else (Kitchen.KITCHEN if p.x < 41.0 else BATH)
+	return Kitchen.BEDROOM if p.x < 15.0 else (Kitchen.HALL if p.x < 40.0 else Kitchen.LIVING)
 
 
 func _process(dt: float) -> void:
 	if not on or her == null:
 		return
-	# She switches the lamp off when she goes to bed.
+	# She switches the lamps off when she goes to bed.
 	var goal := 1.0 if _late > 0.45 and not her.kitchen.bedroom.bed.asleep() else 0.0
 	if goal != lamp_on:
 		lamp_on = move_toward(lamp_on, goal, dt * 6.0)
 		_colour()
-	var here := Kitchen.room_of(her.body.ground) == Kitchen.KITCHEN and her.body.ground.x < Kitchen.HALF_X and is_visible_in_tree()
+	_flicker()
+	var room := room_at(her.body.ground / Kitchen.K)
+	var here := room >= 0 and is_visible_in_tree() and her.kitchen.shows(her.body.ground)
 	_tell("feet", Projection(_foot(0, here), _foot(1, here), Vector4.ZERO, Vector4.ZERO))
-	if here:
-		# Drawing her a second time is the dearest part, so her shadow moves every other frame.
-		if Engine.get_process_frames() % 2 == 0:
-			_cast()
+	if here and shadows > 0:
+		# Drawing her a second time is the dearest part, so her shadow need not move in every frame.
+		if Engine.get_process_frames() % int(LEVELS[shadows].every) == 0:
+			_cast(room)
 			_shade.render_target_update_mode = SubViewport.UPDATE_ONCE
 	else:
 		_tell("her_on", Vector2.ZERO)
 	var view := get_viewport().get_camera_3d()
-	if view != null:
-		var inside := _in_beam(view.global_position / Kitchen.K)
-		for shaft in _shafts:
-			(shaft.material_override as ShaderMaterial).shader = preload("res://shaders/shaft_inside.gdshader") if inside else preload("res://shaders/shaft.gdshader")
+	var eye := view.global_position / Kitchen.K if view != null else Vector3.ZERO
+	for g in _glows:
+		g.node.visible = g.light.length() > 0.01 and her.kitchen.shows_room(Kitchen.KITCHEN if g.room == BATH else g.room) and (shadows > 0 or g.kind != "shaft")
+		if g.kind == "shaft" and g.node.visible:
+			(g.node.material_override as ShaderMaterial).shader = preload("res://shaders/shaft_inside.gdshader") if _in_beam(g.room, eye) else preload("res://shaders/shaft.gdshader")
+
+
+## The television lights its room, and a little of that comes under the door into the hallway.
+func _flicker() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var dark := smoothstep(0.3, 0.8, _late)
+	var lounge := her.kitchen.living.lounge
+	# Switched off, it shows a slow pattern in the evening for as long as she is up.
+	var shine := (0.35 + 0.1 * sin(t * 0.7)) * dark * lamp_on
+	if lounge.tv:
+		shine = 0.75 + 0.2 * sin(t * 7.0) * sin(t * 2.3) + 0.15 * sin(floorf(t * 1.7) * 12.9)
+	lounge.idle(shine if not lounge.tv else 0.0)
+	var now := Vector4(1.0, dark, dark * 0.5 + shine * 0.6, shine)
+	if now != _screens:
+		_screens = now
+		_tell("screens", now)
 
 
 func _foot(i: int, here: bool) -> Vector4:
@@ -168,30 +226,40 @@ func _foot(i: int, here: bool) -> Vector4:
 	return Vector4(at.x, at.y, at.z, 1.0)
 
 
-static func _in_beam(p: Vector3) -> bool:
-	var far := p.z - PANE_Z
-	return far > -1.0 and PANE.grow(1.5).has_point(Vector2(p.x, p.y) - Vector2(BEAM.x, BEAM.y) * far)
+static func _in_beam(room: int, p: Vector3) -> bool:
+	var r: Dictionary = ROOMS[room]
+	var far: float = p.dot(r.inward) + r.off
+	var w: Vector2 = Vector2(p.dot(r.along), p.y) - r.fall * far
+	return far > -1.0 and Rect2(r.middle - r.half, r.half * 2.0).grow(1.5).has_point(w)
 
 
 ## Draws her outline as the light sees it: from the lamp when that is what lights her, and
 ## otherwise along the light that falls through the window.
-func _cast() -> void:
+func _cast(room: int) -> void:
 	for m: MeshInstance3D in her.body.find_children("*", "MeshInstance3D", true, false):
 		m.layers |= HER_SHADE
 	var k := Kitchen.K
+	var r: Dictionary = ROOMS[room]
+	var lamp: Vector3 = r.lamp
 	var middle := her.body.ground / k + Vector3(0, 16, 0)
-	var off := middle - LAMP
+	var off := middle - lamp
 	var flat := Vector2(off.x, off.z).length()
 	var toward := Vector3(off.x, 0, off.z).normalized()
+	var front := 2.5
 	if lamp_on > 0.0:
 		_eye.projection = Camera3D.PROJECTION_PERSPECTIVE
-		var angle := clampf(rad_to_deg(2.0 * atan(18.0 / maxf(flat - 3.0, 1.0))), 30.0, 130.0)
-		_eye.fov = angle
+		# Under a lamp on the ceiling she is seen from above.
+		var above := maxf(0.0, lamp.y - 34.0)
+		var near := maxf(maxf(flat - 3.0, above), 1.0)
+		_eye.fov = clampf(rad_to_deg(2.0 * atan(18.0 / near)), 30.0, 130.0)
 		_eye.near = 0.5 * k
 		_eye.far = 140.0 * k
-		_eye.look_at_from_position(LAMP * k, middle * k)
+		_eye.look_at_from_position(lamp * k, middle * k, Vector3.UP if flat > 6.0 else Vector3.BACK)
+		if above > 0.0:
+			toward = off.normalized()
+			front = 13.0
 	else:
-		toward = BEAM.normalized()
+		toward = (r.along * r.fall.x + Vector3.UP * r.fall.y + r.inward).normalized()
 		_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_eye.size = 36.0 * k
 		_eye.near = 0.1
@@ -200,58 +268,84 @@ func _cast() -> void:
 		toward = Vector3(toward.x, 0, toward.z).normalized()
 	_tell("her_view", _eye.get_camera_projection() * Projection(_eye.global_transform.affine_inverse()))
 	# Only what lies behind her can be in her shadow.
-	_tell("her_side", Vector4(toward.x, 0, toward.z, toward.dot(middle) - 2.5))
+	_tell("her_side", Vector4(toward.x, toward.y, toward.z, toward.dot(middle) - front))
+	_tell("her_room", float(room))
 	_tell("her_on", Vector2(0, 1) if lamp_on > 0.0 else Vector2(1, 0))
 
 
 ## Panes, halos and beams of light in the air. Nothing here reads the screen.
 func _build_glows() -> void:
-	_window.shader = preload("res://shaders/window.gdshader")
-	_window.set_shader_parameter("by_day", preload("res://props/light/street_day.png"))
-	_window.set_shader_parameter("by_night", preload("res://props/light/street_night.png"))
 	bulb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	screen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_halo_lamp = _halo(LAMP, 9.0)
-	_halo_screen = _halo(Vector3(35, 27, -16.6), 7.0)
-	for column: Rect2 in [Rect2(-29.2, 25.9, 8.8, 14.6), Rect2(-19.6, 25.9, 8.8, 14.6)]:
-		_shafts.append(_shaft(column))
+	for i in ROOMS.size():
+		var r: Dictionary = ROOMS[i]
+		var w := ShaderMaterial.new()
+		w.shader = preload("res://shaders/window.gdshader")
+		w.set_shader_parameter("by_day", preload("res://props/light/street_day.png"))
+		w.set_shader_parameter("by_night", preload("res://props/light/street_night.png"))
+		w.set_shader_parameter("along", r.along)
+		w.set_shader_parameter("inward", r.inward)
+		w.set_shader_parameter("middle", r.middle)
+		_windows.append(w)
+		var from: Vector2 = r.middle - r.half + Vector2.ONE * 0.2
+		var to: Vector2 = r.middle + r.half - Vector2(0.2, 0.0)
+		_shaft(i, Rect2(from, Vector2(r.bar - 0.4 - from.x, to.y - from.y)))
+		_shaft(i, Rect2(Vector2(r.bar + 0.4, from.y), Vector2(to.x - r.bar - 0.4, to.y - from.y)))
+	_halo(Kitchen.KITCHEN, ROOMS[Kitchen.KITCHEN].lamp, 9.0, "lamp", Vector3.ONE)
+	_halo(Kitchen.KITCHEN, Vector3(35, 27, -16.6), 7.0, "screen", Vector3.ONE)
+	_halo(Kitchen.BEDROOM, ROOMS[Kitchen.BEDROOM].lamp, 9.0, "lamp", Vector3(1.0, 0.6, 0.95))
+	_halo(Kitchen.BEDROOM, Bed.CLOCK + Vector3(0, 1.6, 0), 4.0, "screen", Vector3(7.0, 0.2, 0.5))
+	for z: float in [46.0, 74.0]:
+		_halo(Kitchen.HALL, Vector3(27.5, 48.2, z), 10.0, "lamp", Vector3.ONE * 0.6)
+	_halo(Kitchen.LIVING, ROOMS[Kitchen.LIVING].lamp, 10.0, "lamp", Vector3.ONE)
+	_halo(BATH, ROOMS[BATH].lamp, 11.0, "lamp", Vector3(0.5, 0.9, 1.2))
 
 
-func _halo(at: Vector3, size: float) -> MeshInstance3D:
+func _glow(node: MeshInstance3D, room: int, kind: String, tint: Vector3) -> void:
+	node.set_meta("apart", true)  # or it would be merged with the furniture
+	add_child(node)
+	_glows.append({node = node, room = room, kind = kind, tint = tint, light = Vector3.ZERO})
+
+
+func _halo(room: int, at: Vector3, size: float, kind: String, tint: Vector3) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * size * 2.0 * Kitchen.K
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/halo.gdshader")
 	var node := Toon.mesh(quad, m)
 	node.position = at * Kitchen.K
-	node.set_meta("apart", true)  # or it would be merged with the furniture
-	add_child(node)
-	return node
+	_glow(node, room, kind, tint)
 
 
-## A slanted box from the window to the floor. UV and UV2.x say where a point lies in it.
-func _shaft(column: Rect2) -> MeshInstance3D:
-	var k := Kitchen.K
+## A slanted box from the window to the floor.
+func _shaft(room: int, column: Rect2) -> void:
+	var r: Dictionary = ROOMS[room]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var points: Array[Vector3] = []
 	for i in 8:
 		var w := column.position + column.size * Vector2(i & 1, (i >> 1) & 1)
-		var far := (w.y - 0.05) / -BEAM.y if i & 4 else 0.4
-		points.append(Vector3(w.x, w.y, PANE_Z) + BEAM * far)
+		var far := (w.y - 0.05) / -float(r.fall.y) if i & 4 else 0.4
+		w += r.fall * far
+		points.append((r.along * w.x + Vector3.UP * w.y + r.inward * (far - r.off)) * Kitchen.K)
+	var mirrored: bool = r.along.cross(Vector3.UP).dot(r.inward) < 0.0
 	for f: Array in [[0, 1, 3, 2], [5, 4, 6, 7], [4, 0, 2, 6], [1, 5, 7, 3], [2, 3, 7, 6], [4, 5, 1, 0]]:
-		for i: int in [f[0], f[1], f[2], f[0], f[2], f[3]]:
-			st.add_vertex(points[i] * k)
+		var turns := [f[0], f[1], f[2], f[0], f[2], f[3]]
+		if mirrored:
+			turns.reverse()
+		for i: int in turns:
+			st.add_vertex(points[i])
 	st.index()
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/shaft.gdshader")
 	m.set_shader_parameter("low", column.position)
 	m.set_shader_parameter("high", column.end)
-	var node := Toon.mesh(st.commit(), m)
-	node.set_meta("apart", true)
-	add_child(node)
-	return node
+	m.set_shader_parameter("along", r.along)
+	m.set_shader_parameter("inward", Vector4(r.inward.x, r.inward.y, r.inward.z, r.off))
+	m.set_shader_parameter("fall", r.fall)
+	m.set_shader_parameter("reach", column.end.y / -float(r.fall.y) + 1.4)
+	_glow(Toon.mesh(st.commit(), m), room, "shaft", Vector3.ONE)
 
 
-func window_paint() -> Material:
-	return _window
+func window_paint(room: int) -> Material:
+	return _windows[room]

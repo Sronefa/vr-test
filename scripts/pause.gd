@@ -1,10 +1,10 @@
 class_name Pause
 extends Node3D
-## The pause menu, the free camera and the height option. While it is open the whole game
+## The pause menu, the free camera and the options. While it is open the whole game
 ## stands still, and you look through a second set of eyes. Your body stays where it is,
 ## and closing the menu puts your view back into it.
 
-enum Page { CLOSED, PAUSED, HEIGHT, FLYING }
+enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS }
 
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
@@ -13,6 +13,7 @@ const TOUCH := 0.05
 const FLY := 5.0  # layout units per second with the stick all the way
 const FAST := 3.0  # times as fast with a grip held
 const TUNNEL := 0.42  # how much the edges darken in flight, against motion sickness
+const SHADOW_NOTES := ["Soft light only", "Her shadow is coarse\nand moves in steps", "Smooth edges", "Sharpest, and the\nmost work"]
 const STEP := 0.1  # metres per touch of a height card
 ## The house in layout units, with some of the mouse hole.
 const HOUSE_FROM := Vector3(-59, 0.1, -30)
@@ -112,7 +113,7 @@ func open() -> void:
 	_sit_in_body()
 	origin.current = true
 	camera.current = true
-	_show(Page.HEIGHT if from_menu else Page.PAUSED)
+	_show(Page.OPTIONS if from_menu else Page.PAUSED)
 
 
 ## Back into your body, looking the way you looked before.
@@ -161,7 +162,9 @@ func back() -> void:
 			_game.kitchen.show_around(_eye)
 			_fx.blackout = 1.0
 			_show(Page.PAUSED)
-		Page.HEIGHT when not from_menu:
+		Page.HEIGHT, Page.SHADOWS:
+			_show(Page.OPTIONS)
+		Page.OPTIONS when not from_menu:
 			_show(Page.PAUSED)
 		_:
 			close()
@@ -193,9 +196,26 @@ func stand_up() -> void:
 	set_lift(Player.EYES - camera.position.y)
 
 
+func set_shadows(level: int) -> void:
+	_game.set_shadows(level)
+	_show_shadows()
+
+
+func toggle_counter() -> void:
+	_game.show_frames(not _game.counting())
+	_show_shadows()
+
+
+func _show_shadows() -> void:
+	_title.text = "SHADOWS: %s\nLower is faster" % HouseLight.LEVELS[HouseLight.shadows].name
+	for i in HouseLight.LEVELS.size():
+		_write(i, _numbered(i, ("> %s <" if i == HouseLight.shadows else "%s") % HouseLight.LEVELS[i].name), SHADOW_NOTES[i])
+	_write(4, _numbered(4, "FRAME COUNTER: %s" % ("ON" if _game.counting() else "OFF")), "Shows how smoothly\nthe game runs")
+
+
 func _height_text() -> String:
 	var eyes := camera.position.y + _player.lift
-	return "%s\nOffset: %+d cm   Eyes: %d cm above the floor\nStanding is about %d cm" % ["OPTIONS: YOUR HEIGHT", roundi(_player.lift * 100.0),
+	return "%s\nOffset: %+d cm   Eyes: %d cm above the floor\nStanding is about %d cm" % ["YOUR HEIGHT", roundi(_player.lift * 100.0),
 		roundi(eyes * 100.0), roundi(Player.EYES * 100.0)]
 
 
@@ -217,8 +237,19 @@ func _show(to: Page) -> void:
 		_title.text = "PAUSED\nDay %d" % _game.day
 		_add("RESUME", "Back to it", Color("55c9a0"), close)
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
-		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
+		_add("OPTIONS", "Your height, shadows", Color("c58bff"), _show.bind(Page.OPTIONS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
+	elif to == Page.OPTIONS:
+		_title.text = "OPTIONS"
+		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
+		_add("SHADOWS", "Lower them if the\ngame stutters", Color("6fa8ff"), _show.bind(Page.SHADOWS))
+		_add("BACK", "", Color("ff5470"), back)
+	elif to == Page.SHADOWS:
+		for i in HouseLight.LEVELS.size():
+			_add("", "", Color("6fa8ff"), set_shadows.bind(i))
+		_add("", "", Color("ffb35c"), toggle_counter)
+		_add("BACK", "", Color("ff5470"), back)
+		_show_shadows()
 	elif to == Page.HEIGHT:
 		_title.text = _height_text()
 		_add("STAND ME UP", "Get comfortable first,\nthen choose this", Color("55c9a0"), stand_up)
@@ -247,7 +278,12 @@ func _add(heading: String, note: String, color: Color, does: Callable) -> void:
 	_board.add_child(c)
 	cards.append(c)
 	_does.append(does)
-	_write(cards.size() - 1, ("%d  " % cards.size() if _player.flat else "") + heading, note)
+	_write(cards.size() - 1, _numbered(cards.size() - 1, heading), note)
+
+
+## On a PC the number keys choose a card.
+func _numbered(i: int, heading: String) -> String:
+	return ("%d  " % (i + 1) if _player.flat else "") + heading
 
 
 func _write(i: int, heading: String, note: String) -> void:

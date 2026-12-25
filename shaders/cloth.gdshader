@@ -163,8 +163,9 @@ void fragment() {
 	c = c * mix(1.0, 0.86, layer) + COLOR.rgb * vec3(1.0, 0.72, 0.5) * through;
 	c *= mix(vec3(0.88, 0.83, 0.9), vec3(1.0), smoothstep(0.0, 6.0, place.y / unit));
 	vec3 p = place / unit;
-	if (in_kitchen(p)) {
-		EMISSION = k_calm(c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
+	int room = k_room(p);
+	if (room >= 0) {
+		EMISSION = k_calm(c * k_loose(room, p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
 		c = vec3(0.0);
 	}
 	ALBEDO = c;

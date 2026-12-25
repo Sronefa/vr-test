@@ -30,6 +30,14 @@ static func build(k: Kitchen) -> ShaderMaterial:
 		for z: float in [14.2, 28.8]:
 			k.deco(Toon.bevel(Vector3(0.5, 41, 1.6), frame), Vector3(x, 20.5, z))
 		k.deco(Toon.bevel(Vector3(0.5, 1.6, 16.2), frame), Vector3(x, 41.4, 21.5))
+	# A small window, high up, and a strip light over the mirror.
+	k.deco(Toon.box(Vector3(9.2, 9.2, 0.1), k.pane(HouseLight.BATH)), Vector3(63.5, 38, -13.95))
+	for side: float in [-1.0, 1.0]:
+		k.deco(Toon.bevel(Vector3(0.7, 10.2, 0.6), frame), Vector3(63.5 + side * 4.8, 38, -13.8))
+		k.deco(Toon.bevel(Vector3(10.3, 0.7, 0.6), frame), Vector3(63.5, 38 + side * 4.8, -13.8))
+	k.deco(Toon.bevel(Vector3(0.6, 9.2, 0.4), frame), Vector3(63.5, 38, -13.8))
+	k.deco(Toon.bevel(Vector3(11, 1.8, 0.6), Toon.room(Toon.Kind.METAL, Kitchen.STEEL)), Vector3(51, 41, -13.7))
+	k.deco(Toon.bevel(Vector3(9.6, 0.9, 0.9), k.light.bulb), Vector3(51, 41, -13.0))
 	_vanity(k)
 	_toilet(k)
 	_shower(k)

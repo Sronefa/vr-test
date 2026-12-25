@@ -1,87 +1,142 @@
-// The kitchen's light, shared by everything that can stand in it. See scripts/house_light.gd.
+// The light of the house, shared by everything that can stand in it. See scripts/house_light.gd.
 // Places are in layout units, directions in the world.
-global uniform float kitchen_on;
-global uniform float kitchen_unit;
-global uniform highp sampler2D kitchen_beam_map : filter_nearest, repeat_disable;
-global uniform highp sampler2D kitchen_lamp_map : filter_nearest, repeat_disable;
+global uniform float house_on;
+global uniform float house_unit;
+global uniform float house_shadows;  // 0 none, 1 one look at a stored distance, 2 and 3 smooth edges
+global uniform highp sampler2DArray house_beam_map : filter_nearest, repeat_disable;
+global uniform highp sampler2DArray house_lamp_map : filter_nearest, repeat_disable;
 // How open a place is, how much window it sees, light from the sunny patch, light from what the lamp lights.
-global uniform sampler3D kitchen_probe : filter_linear, repeat_disable;
-global uniform vec3 kitchen_sun;
-global uniform vec3 kitchen_sky;
-global uniform vec3 kitchen_shade;
-global uniform vec3 kitchen_deep;
-global uniform vec3 kitchen_bounce;
-global uniform vec3 kitchen_lamp;
-global uniform vec3 kitchen_neon;
-global uniform vec3 kitchen_screen;
-global uniform vec3 kitchen_fringe;
-global uniform float kitchen_lamp_level;
+global uniform sampler3D house_probe : filter_linear, repeat_disable;
+global uniform vec3 house_sun;
+global uniform vec3 house_sky;
+global uniform vec3 house_shade;
+global uniform vec3 house_deep;
+global uniform vec3 house_bounce;
+global uniform vec3 house_lamp;
+global uniform vec3 house_neon;
+global uniform vec3 house_screen;
+global uniform vec4 house_screens;  // how bright each room's is
+global uniform vec3 house_fringe;
+global uniform float house_lamp_level;
 
-const vec3 K_BEAM = vec3(0.22, -0.8, 1.0);
-const vec3 K_NEON = vec3(0.12, 0.62, 1.0);
-const vec3 K_LAMP = vec3(12.0, 32.4, 10.0);
-const vec3 K_WINDOW = vec3(-20.0, 33.0, -29.4);
-const vec3 K_SCREEN = vec3(35.0, 27.0, -15.5);
+// Kitchen, bedroom, hallway, living room, bathroom: the same as HouseLight.ROOMS.
+const int K_ROOMS = 5;
+// The air of a room: probes outside it belong to its neighbours.
+const vec3 K_LOW[K_ROOMS] = vec3[](vec3(-39.0, 1.0, -29.0), vec3(-57.0, 1.0, 33.0), vec3(17.0, 1.0, 33.0), vec3(43.0, 1.0, 33.0), vec3(43.0, 1.0, -13.0));
+const vec3 K_HIGH[K_ROOMS] = vec3[](vec3(39.0, 49.0, 29.0), vec3(13.0, 49.0, 91.0), vec3(37.0, 49.0, 91.0), vec3(107.0, 49.0, 91.0), vec3(83.0, 49.0, 29.0));
+// Of its window: which way it runs, which way it faces (and how far off it lies), its middle
+// and half its size, where its bars cross, and how light comes in: sideways, and down.
+const vec3 K_ALONG[K_ROOMS] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0));
+const vec4 K_INWARD[K_ROOMS] = vec4[](vec4(0.0, 0.0, 1.0, 29.4), vec4(1.0, 0.0, 0.0, 57.3), vec4(0.0, 0.0, -1.0, 91.6), vec4(-1.0, 0.0, 0.0, 108.2), vec4(0.0, 0.0, 1.0, 13.6));
+const vec4 K_PANE[K_ROOMS] = vec4[](vec4(-20.0, 33.2, 9.4, 7.3), vec4(62.0, 31.0, 9.9, 8.4), vec4(27.5, 45.6, 5.8, 2.0), vec4(60.0, 22.2, 12.9, 15.9), vec4(63.5, 38.0, 4.4, 4.4));
+const vec2 K_BARS[K_ROOMS] = vec2[](vec2(-20.0, 34.0), vec2(62.0, 31.0), vec2(27.5, 99.0), vec2(60.0, 30.0), vec2(63.5, 99.0));
+const vec2 K_FALL[K_ROOMS] = vec2[](vec2(0.22, -0.8), vec2(0.12, -0.62), vec2(0.1, -0.95), vec2(-0.12, -0.75), vec2(0.15, -1.3));
+const vec2 K_RISE = vec2(0.12, 0.62);  // neon light, up to the ceiling
+// The lamp, and how high its shade lets light out: far below zero for a bare one.
+const vec4 K_LAMP[K_ROOMS] = vec4[](vec4(12.0, 32.4, 10.0, 0.09), vec4(-9.6, 11.8, 86.4, -9.0), vec4(27.5, 48.2, 74.0, -9.0), vec4(64.2, 34.6, 88.0, 0.03), vec4(51.0, 41.0, -12.0, -9.0));
+// Something small that glows: fridge, fairy lights, the gap under the living room's door, television.
+const vec4 K_SCREEN[K_ROOMS] = vec4[](vec4(35.0, 27.0, -15.5, 30.0), vec4(-22.0, 36.0, 89.5, 90.0), vec4(38.6, 0.8, 62.5, 40.0), vec4(75.0, 16.6, 38.5, 260.0), vec4(0.0, 0.0, 0.0, 1.0));
+const vec3 K_SCREEN_LONG[K_ROOMS] = vec3[](vec3(1.0), vec3(0.12, 1.0, 1.0), vec3(1.0, 1.0, 0.35), vec3(0.5, 0.7, 1.0), vec3(1.0));
+const vec3 K_SCREEN_TINT[K_ROOMS] = vec3[](vec3(1.0), vec3(6.0, 0.28, 0.6), vec3(1.0, 0.45, 1.1), vec3(1.6, 0.42, 1.25), vec3(0.0));
+// Each room its own mood: cosy, pink, nearly black, blue, and cold and too clean.
+const vec3 K_SHADE_TINT[K_ROOMS] = vec3[](vec3(1.0), vec3(1.14, 0.9, 1.04), vec3(0.6, 0.62, 0.8), vec3(0.82, 0.88, 1.12), vec3(0.72, 1.12, 1.0));
+const vec3 K_LAMP_TINT[K_ROOMS] = vec3[](vec3(1.0), vec3(1.0, 0.6, 0.95), vec3(0.95, 0.85, 1.0), vec3(1.0, 0.92, 0.85), vec3(0.62, 1.12, 1.45));
 
-bool in_kitchen(vec3 p) {
-	return kitchen_on > 0.5 && p.x > -40.2 && p.x < 40.6 && p.z > -32.5 && p.z < 31.0;
+// The room at `p`, or -1 where the old light stays: in the mouse hole.
+int k_room(vec3 p) {
+	if (house_on < 0.5) {
+		return -1;
+	}
+	if (p.z < 31.0) {
+		return p.x < -40.2 ? -1 : (p.x < 41.0 ? 0 : 4);
+	}
+	return p.x < 15.0 ? 1 : (p.x < 40.0 ? 2 : 3);
 }
 
-// Four stored distances around a spot, compared one by one: the edge stays sharp and smooth.
-float k_reaches(highp sampler2D map, vec2 uv, float d) {
-	vec2 size = vec2(textureSize(map, 0));
-	vec2 at = uv * size - 0.5;
-	ivec2 cell = ivec2(floor(at));
-	ivec2 most = ivec2(size) - 1;
-	vec2 f = fract(at);
-	vec4 s = vec4(texelFetch(map, clamp(cell, ivec2(0), most), 0).r, texelFetch(map, clamp(cell + ivec2(1, 0), ivec2(0), most), 0).r,
-		texelFetch(map, clamp(cell + ivec2(0, 1), ivec2(0), most), 0).r, texelFetch(map, clamp(cell + ivec2(1, 1), ivec2(0), most), 0).r);
-	s = step(vec4(d), s);
-	return smoothstep(0.25, 0.75, mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y));
+// Where light that arrives at `p` came through the window, and from how far.
+vec3 k_through(int room, vec3 p, vec2 dir) {
+	float far = dot(p, K_INWARD[room].xyz) + K_INWARD[room].w;
+	return vec3(vec2(dot(p, K_ALONG[room]), p.y) - dir * far, far);
 }
 
-// The four panes of the window, seen along `dir`. Farther away the edges get softer.
-float k_panes(vec3 p, vec3 dir, out vec2 w, out float far) {
-	far = p.z - K_WINDOW.z;
-	w = p.xy - dir.xy * far;
-	vec2 m = abs(w - vec2(-20.0, 33.2));
-	float e = 0.04 + far * 0.004;
-	vec2 inner = smoothstep(vec2(0.4 - e), vec2(0.4 + e), abs(w - vec2(-20.0, 34.0)));
-	vec2 outer = 1.0 - smoothstep(vec2(9.4, 7.3) - e, vec2(9.4, 7.3) + e, m);
-	return far > 0.0 ? inner.x * inner.y * outer.x * outer.y : 0.0;
+vec3 k_way(int room, vec2 dir) {
+	return normalize(K_ALONG[room] * dir.x + vec3(0.0, dir.y, 0.0) + K_INWARD[room].xyz);
 }
 
-float k_sunbeam(vec3 p) {
-	vec2 w;
-	float far;
-	float lit = k_panes(p, K_BEAM, w, far);
+vec3 k_window(int room) {
+	return K_ALONG[room] * K_PANE[room].x + vec3(0.0, K_PANE[room].y, 0.0) - K_INWARD[room].xyz * K_INWARD[room].w;
+}
+
+// 1 where light still gets as far as `d`. A cell on the edge of something knows how far light
+// gets on both sides of that edge and how much of the cell each side takes: see bake_light.gd.
+float k_reach(highp sampler2DArray map, int room, ivec2 cell, float d) {
+	highp vec4 t = texelFetch(map, ivec3(clamp(cell, ivec2(0), textureSize(map, 0).xy - 1), room), 0) * 255.0;
+	float high = floor(t.g / 16.0 + 0.001);
+	float near = (t.r * 16.0 + high) * 0.025;
+	float far = ((t.g - high * 16.0) * 256.0 + t.b) * 0.025;
+	return d <= near ? 1.0 : (d <= far ? t.a / 255.0 : 0.0);
+}
+
+float k_reaches(highp sampler2DArray map, int room, vec2 uv, float d) {
+	vec2 at = uv * vec2(textureSize(map, 0).xy) - 0.5;
+	if (house_shadows < 1.5) {
+		return k_reach(map, room, ivec2(floor(at + 0.5)), d);
+	}
+	ivec2 c = ivec2(floor(at));
+	vec2 f = at - vec2(c);
+	return smoothstep(0.1, 0.9, mix(mix(k_reach(map, room, c, d), k_reach(map, room, c + ivec2(1, 0), d), f.x),
+		mix(k_reach(map, room, c + ivec2(0, 1), d), k_reach(map, room, c + ivec2(1, 1), d), f.x), f.y));
+}
+
+// The panes of the window. Farther away the edges get softer.
+float k_panes(int room, vec3 w) {
+	vec4 pane = K_PANE[room];
+	float e = 0.04 + w.z * 0.004;
+	vec2 inner = smoothstep(vec2(0.4 - e), vec2(0.4 + e), abs(w.xy - K_BARS[room]));
+	vec2 outer = 1.0 - smoothstep(pane.zw - e, pane.zw + e, abs(w.xy - pane.xy));
+	return w.z > 0.0 ? inner.x * inner.y * outer.x * outer.y : 0.0;
+}
+
+float k_sunbeam(int room, vec3 p) {
+	vec3 w = k_through(room, p, K_FALL[room]);
+	float lit = k_panes(room, w);
 	if (lit > 0.0) {
-		lit *= k_reaches(kitchen_beam_map, (w - vec2(-32.0, 25.0)) / vec2(24.0, 16.0), far - 0.2);
+		vec4 pane = K_PANE[room];
+		lit *= k_reaches(house_beam_map, room, (w.xy - pane.xy) / pane.zw * 0.5 + 0.5, w.z - 0.2);
 	}
 	return lit;
 }
 
-float k_neonbeam(vec3 p) {
-	vec2 w;
-	float far;
-	return k_panes(p, K_NEON, w, far) * (1.0 - smoothstep(20.0, 62.0, far));
+float k_neonbeam(int room, vec3 p) {
+	vec3 w = k_through(room, p, K_RISE);
+	return k_panes(room, w) * (1.0 - smoothstep(20.0, 62.0, w.z));
 }
 
+// All directions, unfolded into a square with straight down in its middle.
 vec2 k_fold(vec3 d) {
-	// The lower half of a sphere, unfolded into a square.
 	d /= abs(d.x) + abs(d.y) + abs(d.z);
-	return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5;
+	vec2 q = d.y <= 0.0 ? d.xz : (1.0 - abs(d.zx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
+	return q * 0.5 + 0.5;
 }
 
-// Direct light of the lamp at `p`, without the slope of the surface.
-float k_lamplight(vec3 p) {
-	vec3 d = p - K_LAMP;
+// Direct light of the lamp at `p`. `turned` is how much the surface faces it, as a cosine: a
+// slanting one needs more room between it and what is stored, or it would shade itself.
+float k_lamplight(int room, vec3 p, float turned) {
+	vec3 d = p - K_LAMP[room].xyz;
 	float r = length(d);
-	float low = smoothstep(0.02, -0.02, d.y / r + 0.09);  // the shade stops the rest
-	if (low <= 0.0 || kitchen_lamp_level <= 0.0) {
+	float low = smoothstep(0.02, -0.02, d.y / r + K_LAMP[room].w);  // the shade stops the rest
+	if (low <= 0.0 || house_lamp_level <= 0.0 || house_shadows < 0.5) {
 		return 0.0;
 	}
-	return low * k_reaches(kitchen_lamp_map, k_fold(d), r - 0.45 - r * 0.02) / (1.0 + r * r / 700.0);
+	return low * k_reaches(house_lamp_map, room, k_fold(d), r - 0.7 - r * 0.01 * min(sqrt(1.0 - turned * turned) / max(turned, 0.01), 6.0)) / (1.0 + r * r / 700.0);
+}
+
+vec3 k_lamp_colour(int room) {
+	return house_lamp * K_LAMP_TINT[room];
+}
+
+vec3 k_glow_colour(int room) {
+	return house_screen * K_SCREEN_TINT[room] * (room < 4 ? house_screens[room] : 0.0);
 }
 
 // Very bright spots keep some of their colour instead of turning white.
@@ -92,32 +147,37 @@ vec3 k_calm(vec3 c) {
 }
 
 // Everything that arrives from all around, before any direct light.
-vec3 k_soft(vec3 p, vec3 n, out vec4 seen) {
-	seen = texture(kitchen_probe, (p + n * 1.1 - vec3(-40.0, 0.0, -30.0)) / vec3(80.0, 50.0, 60.0));
+vec3 k_soft(int room, vec3 p, vec3 n, out vec4 seen) {
+	seen = texture(house_probe, (clamp(p + n * 1.1, K_LOW[room], K_HIGH[room]) - vec3(-58.0, 0.0, -30.0)) / vec3(168.0, 50.0, 122.0));
 	seen.ba *= seen.ba;
-	vec3 c = mix(kitchen_deep, kitchen_shade, smoothstep(0.12, 0.8, seen.r)) * (0.94 + 0.1 * n.y);
-	float to_window = dot(n, normalize(K_WINDOW - p)) * 0.4 + 0.6;
-	c += kitchen_sky * seen.g * to_window + kitchen_bounce * seen.b + kitchen_lamp * seen.a * 0.55;
-	vec3 s = K_SCREEN - p;
-	float near = dot(s, s);
-	c += kitchen_screen * max(0.0, dot(n, s * inversesqrt(near)) * 0.6 + 0.4) * seen.r / (1.0 + near / 30.0);
+	vec3 c = mix(house_deep, house_shade, smoothstep(0.12, 0.8, seen.r)) * K_SHADE_TINT[room] * (0.94 + 0.1 * n.y);
+	float to_window = dot(n, normalize(k_window(room) - p)) * 0.4 + 0.6;
+	// Without shadows the lamp lights only softly, or it would shine through the furniture.
+	c += house_sky * seen.g * to_window + house_bounce * seen.b + k_lamp_colour(room) * seen.a * (house_shadows < 0.5 ? 1.1 : 0.55);
+	vec3 glow = k_glow_colour(room);
+	if (dot(glow, vec3(1.0)) > 0.0) {
+		vec3 s = (K_SCREEN[room].xyz - p) * K_SCREEN_LONG[room];
+		float near = dot(s, s);
+		c += glow * max(0.0, dot(n, s * inversesqrt(near + 0.0001)) * 0.6 + 0.4) * seen.r / (1.0 + near / K_SCREEN[room].w);
+	}
 	return c;
 }
 
 // Light on loose things, in the three tones they had already.
-vec3 k_loose(vec3 p, vec3 n) {
+vec3 k_loose(int room, vec3 p, vec3 n) {
 	vec4 seen;
-	vec3 l = k_soft(p, n, seen);
-	vec3 to_lamp = normalize(K_LAMP - p);
-	vec3 from = kitchen_lamp_level > 0.5 ? to_lamp : normalize(vec3(-0.2, 0.9, -0.8));
+	vec3 l = k_soft(room, p, n, seen);
+	vec3 to_lamp = normalize(K_LAMP[room].xyz - p);
+	vec3 fall = k_way(room, K_FALL[room]);
+	vec3 from = house_lamp_level > 0.5 ? to_lamp : normalize(vec3(-fall.x, 0.9, -fall.z));
 	float s = dot(n, from);
 	l *= 0.72 + 0.2 * smoothstep(-0.02, 0.02, s) + 0.22 * smoothstep(0.5, 0.54, s);
-	float slope = dot(n, -normalize(K_BEAM));
+	float slope = dot(n, -fall);
 	if (slope > 0.0) {
-		l += kitchen_sun * k_sunbeam(p) * smoothstep(0.0, 0.1, slope);
+		l += house_sun * k_sunbeam(room, p) * smoothstep(0.0, 0.1, slope);
 	}
-	if (kitchen_lamp_level > 0.0) {
-		l += kitchen_lamp * k_lamplight(p) * smoothstep(0.0, 0.06, dot(n, to_lamp));
+	if (house_lamp_level > 0.0) {
+		l += k_lamp_colour(room) * k_lamplight(room, p, clamp(dot(n, to_lamp), 0.0, 1.0)) * smoothstep(0.0, 0.06, dot(n, to_lamp));
 	}
 	return l;
 }

@@ -27,83 +27,95 @@ environment/defaults/default_clear_color=Color(0.02, 0.02, 0.03, 1)
 
 [shader_globals]
 
-kitchen_on={
+house_on={
 "type": "float",
 "value": 0.0
 }
-kitchen_unit={
+house_shadows={
 "type": "float",
-"value": 0.0
+"value": 2.0
 }
-kitchen_beam_map={
-"type": "sampler2D",
-"value": ""
+house_her_room={
+"type": "float",
+"value": -1.0
 }
-kitchen_lamp_map={
-"type": "sampler2D",
-"value": ""
-}
-kitchen_probe={
-"type": "sampler3D",
-"value": ""
-}
-kitchen_her_map={
-"type": "sampler2D",
-"value": ""
-}
-kitchen_her_view={
-"type": "mat4",
-"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-}
-kitchen_her_side={
+house_screens={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
-kitchen_her_on={
-"type": "vec2",
-"value": Vector2(0, 0)
-}
-kitchen_feet={
-"type": "mat4",
-"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-}
-kitchen_lamp_level={
+house_unit={
 "type": "float",
 "value": 0.0
 }
-kitchen_sun={
+house_beam_map={
+"type": "sampler2DArray",
+"value": ""
+}
+house_lamp_map={
+"type": "sampler2DArray",
+"value": ""
+}
+house_probe={
+"type": "sampler3D",
+"value": ""
+}
+house_her_map={
+"type": "sampler2D",
+"value": ""
+}
+house_her_view={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+house_her_side={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+house_her_on={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+house_feet={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+house_lamp_level={
+"type": "float",
+"value": 0.0
+}
+house_sun={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_sky={
+house_sky={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_shade={
+house_shade={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_deep={
+house_deep={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_bounce={
+house_bounce={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_lamp={
+house_lamp={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_neon={
+house_neon={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_screen={
+house_screen={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-kitchen_fringe={
+house_fringe={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }

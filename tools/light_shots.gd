@@ -2,6 +2,20 @@ extends "res://tools/bedroom_shots.gd"
 ## Pictures of the kitchen's light: tools/light_shots.gd -- FOLDER [day|evening|night|late] [cosy|neon|horror|old] [NAMES,...]
 
 const ROOM_VIEWS := [
+	["bed_wide", Vector3(11, 40, 35), Vector3(-34, 8, 74)],
+	["bed_wide_door", Vector3(-54, 38, 36), Vector3(-10, 8, 76)],
+	["bed_floor", Vector3(-6, 0.55, 40), Vector3(-40, 14, 66)],
+	["bed_under", Vector3(-26, 0.55, 74), Vector3(-10, 4, 46)],
+	["hall_wide", Vector3(36, 40, 35), Vector3(24, 6, 80)],
+	["hall_floor", Vector3(27.5, 0.55, 38), Vector3(27.5, 16, 91)],
+	["hall_back", Vector3(24, 0.55, 86), Vector3(29, 14, 34)],
+	["living_wide", Vector3(44, 42, 88), Vector3(92, 6, 48)],
+	["living_wide_sofa", Vector3(104, 40, 36), Vector3(62, 8, 84)],
+	["living_floor", Vector3(47, 0.55, 80), Vector3(86, 12, 42)],
+	["living_tv", Vector3(76, 0.55, 72), Vector3(75, 14, 36)],
+	["bath_wide", Vector3(80, 42, 28), Vector3(54, 6, -8)],
+	["bath_floor", Vector3(58, 0.55, 26), Vector3(56, 16, -13)],
+	["bath_under", Vector3(47, 0.55, -10), Vector3(70, 6, 20)],
 	["wide_corner", Vector3(37, 40, 28), Vector3(-6, 6, -8)],
 	["wide_window", Vector3(14, 24, 28), Vector3(-20, 20, -28)],
 	["wide_table", Vector3(-36, 30, -14), Vector3(18, 10, 12)],
@@ -21,6 +35,11 @@ const ROOM_VIEWS := [
 ]
 ## Name, where she stands, what she looks at, the camera and what it looks at.
 const HER_VIEWS := [
+	["bed_her", Vector3(-6, 0, 70), Vector3(-20, 0, 45), Vector3(-34, 0.55, 41), Vector3(-6, 15, 70)],
+	["hall_her", Vector3(27.5, 0, 66), Vector3(27.5, 0, 40), Vector3(29, 0.55, 38), Vector3(27.5, 15, 66)],
+	["living_her", Vector3(74, 0, 66), Vector3(60, 0, 50), Vector3(52, 0.55, 48), Vector3(74, 15, 66)],
+	["living_her_wide", Vector3(74, 0, 66), Vector3(60, 0, 50), Vector3(46, 36, 36), Vector3(82, 6, 72)],
+	["bath_her", Vector3(56, 0, 4), Vector3(66, 0, 20), Vector3(70, 0.55, 24), Vector3(54, 15, 0)],
 	["her_at_sink", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(-24, 0.55, 19), Vector3(-19, 15, -13)],
 	["her_at_sink_wide", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(6, 32, 27), Vector3(-20, 8, -4)],
 	["her_shadow_by_window", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(-9, 0.55, 3), Vector3(-22, 0.4, 19)],
@@ -71,6 +90,8 @@ func _run() -> void:
 
 
 func _take(file: String, from: Vector3, at: Vector3) -> void:
+	paused = true
+	game.kitchen.show_around(from * Kitchen.K)  # you are elsewhere
 	await still(file, from * Kitchen.K, at * Kitchen.K)
 	print("%s: %d draws, %d k triangles" % [file, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])

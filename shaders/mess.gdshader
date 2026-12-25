@@ -28,7 +28,7 @@ varying vec3 place;
 void vertex() {
 	rest = vec3(UV2.x, UV2.y, CUSTOM0.x);
 	limb = CUSTOM0.yz;
-	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / kitchen_unit;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
 }
 
 float hash(vec3 p) {
@@ -178,8 +178,9 @@ void fragment() {
 		discard;
 	}
 	NORMAL = n;
-	if (in_kitchen(place)) {
-		EMISSION = ground * k_loose(place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz));
+	int room = k_room(place);
+	if (room >= 0) {
+		EMISSION = ground * k_loose(room, place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz));
 		ground = vec3(0.0);
 	}
 	ALBEDO = ground;
