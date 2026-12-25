@@ -145,6 +145,8 @@ func _switch(to: bool) -> void:
 	_down = false
 	if Browser.get_one().user == self:
 		Browser.get_one().rest(not on)
+	if not on:
+		Browser.get_one().forget(self)
 
 
 func _point(h: Hand) -> void:

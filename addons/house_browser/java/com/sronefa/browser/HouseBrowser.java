@@ -117,7 +117,8 @@ public class HouseBrowser extends GodotPlugin {
 				look();
 			} catch (Throwable e) {
 				Log.e(TAG, "open", e);
-				trouble = "It does not start: " + e;
+				trouble = "It does not start: " + e.getMessage();
+				open = false;
 				tearDown();
 			}
 		});
