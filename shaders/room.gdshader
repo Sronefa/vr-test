@@ -3,7 +3,8 @@ render_mode specular_disabled;
 
 // Surfaces of the house. One pass, one noise texture, no real-time shadows: the
 // floor reads its shadows and sunlight from a small map made when the room is built.
-// KIND: 0 paint, 1 wood, 2 tiles, 3 metal, 4 cloth, 5 paper.
+// KIND: 0 paint, 1 wood, 2 tiles, 3 metal, 4 cloth, 5 paper,
+// 6 colours from a picture, with a weave where UV2.x is 1.
 uniform int kind = 0;
 uniform vec3 color : source_color = vec3(1.0);
 uniform vec3 second : source_color = vec3(1.0);
@@ -13,6 +14,7 @@ uniform float grounded = 0.0;  // 1 for the floor itself
 uniform vec2 half_room = vec2(40.0, 30.0);  // layout units
 uniform vec2 room_middle = vec2(0.0);
 uniform float sun = 1.0;
+uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D ground : filter_linear, repeat_disable;
 uniform vec3 half_shadow : source_color = vec3(0.85, 0.8, 0.93);
@@ -73,9 +75,16 @@ void fragment() {
 			c = fract((q.x + q.y) / size) < 0.35 ? second : color;
 		}
 		c *= 0.95 + 0.1 * texture(noise, q * 2.3).r;
+	} else if (kind == 6) {
+		c = texture(picture, UV).rgb;
+		vec2 thread = sin(q * 60.0);
+		float near = 1.0 - smoothstep(0.02, 0.06, max(fwidth(q.x), fwidth(q.y)));
+		c *= 1.0 + 0.1 * thread.x * thread.y * near * corner;
 	}
 	c *= 0.98 + 0.04 * broad;
-	c *= 1.0 + 0.16 * corner;
+	if (kind != 6) {
+		c *= 1.0 + 0.16 * corner;
+	}
 	if (grounded > 0.5) {
 		vec3 map = texture(ground, (place.xz - room_middle + half_room) / (2.0 * half_room)).rgb;
 		c *= mix(vec3(0.5, 0.42, 0.66), vec3(1.0), map.r);
