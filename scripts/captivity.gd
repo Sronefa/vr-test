@@ -2,8 +2,8 @@ class_name Captivity
 extends Node3D
 ## Being kept. She leaves you alone, comes back, and does something with you. What she
 ## does depends on two things she never tells you: how bored she is and how angry.
-## Always obeying bores her. Resisting makes her angry. A loose spot in every place she
-## keeps you in is the way out, if you work on it while she is gone.
+## Always obeying bores her. Resisting makes her angry. Everywhere but in the jar there is a
+## loose spot, which is the way out if you work on it while she is gone.
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
@@ -80,7 +80,7 @@ var _f: Friend
 var _loft: Loft
 var _other_loose := 0.0  # of the floor you are not on
 var _walls: Array[StaticBody3D] = []
-var _jar: Node3D
+var _jar: Jar
 var _weak: MeshInstance3D
 var _order := ""
 var _done := 0.0  # seconds of obeying
@@ -223,8 +223,10 @@ func build(where: String) -> void:
 
 func _wall_in(where: String) -> void:
 	_clear_walls()
-	if where != "dollhouse":
-		_game.hint({"jar": "A thread holds the lid down.", "sock": "She tied the sock shut with a thread.",
+	if where == "jar":
+		_game.hint("The glass is as thick as your arm.\nYou get out when she wants you out.", 6.0)
+	elif where != "dollhouse":
+		_game.hint({"sock": "She tied the sock shut with a thread.",
 			"boot": "The boot is laced shut.", "attic": "A board under the roof is loose.\nThere is some air at the knot hole."}[where] + "\nGrab it and pull while she is gone.", 6.0)
 	match where:
 		"dollhouse":
@@ -234,10 +236,11 @@ func _wall_in(where: String) -> void:
 			_both_floors()
 			_loft.bolt(true)
 		"jar":
-			_room(Kitchen.DOLLHOUSE, Vector2(1.35, 1.35), 4.0)
-			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.0, 1.6, 1.3), Vector3(0.12, 0.35, 0.05), Color("e58aa6"))
+			for t in Jar.walls():
+				var wall := _wall(Kitchen.DOLLHOUSE + t.origin, Vector3(1.2, Jar.TALL, 0.4))
+				wall.basis = t.basis
 			if _jar != null:
-				_jar.get_node("Lid").visible = true
+				_jar.lid.visible = true
 		_:
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
@@ -298,12 +301,6 @@ func _caught_up_there() -> void:
 	anger = minf(1.0, anger + 0.2)
 
 
-func _room(centre: Vector3, half: Vector2, height: float) -> void:
-	for s: float in [-1.0, 1.0]:
-		_wall(centre + Vector3(s * (half.x + 0.15), height / 2.0, 0), Vector3(0.3, height, half.y * 2.0 + 0.6))
-		_wall(centre + Vector3(0, height / 2.0, s * (half.y + 0.15)), Vector3(half.x * 2.0 + 0.6, height, 0.3))
-
-
 func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD | Layers.HOUSE
@@ -334,32 +331,10 @@ func _weak_spot(pos: Vector3, size: Vector3, color: Color) -> void:
 	add_child(_weak)
 
 
-## Clear glass, holes in the lid, and a balled-up sock to share it with.
 func _build_jar() -> void:
-	_jar = Node3D.new()
+	_jar = Jar.new(_game)
 	_jar.position = Kitchen.DOLLHOUSE
 	add_child(_jar)
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.albedo_color = Color(0.75, 0.92, 0.95, 0.16)
-	var side := Toon.cylinder(1.9, 4.2, glass)
-	(side.mesh as CylinderMesh).cap_top = false
-	(side.mesh as CylinderMesh).cap_bottom = false
-	side.position.y = 2.1
-	_jar.add_child(side)
-	var lid := Toon.cylinder(2.0, 0.3, Toon.mat(Color("c9a35c"), 0.02))
-	lid.position.y = 4.3
-	lid.name = "Lid"
-	lid.visible = false  # until you are in
-	_jar.add_child(lid)
-	var sock := Toon.mat(Color("d8c8bb"), 0.02, Color("c98aa0"), 0.4)
-	for part: Array in [[Vector3(-0.75, 0.35, -0.7), 0.7], [Vector3(-0.1, 0.25, -1.0), 0.55], [Vector3(-1.05, 0.3, 0.0), 0.55]]:
-		var lump := Toon.ball(part[1], sock)
-		lump.scale = Vector3(1.1, 0.6, 1.0)
-		lump.position = part[0]
-		_jar.add_child(lump)
 
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
@@ -404,6 +379,8 @@ func tick(dt: float) -> void:
 	pastimes.tick(dt)
 	_change_floor()
 	_loft.tick(self, _game, dt)
+	if _jar != null:
+		_jar.tick(_p, dt)
 	if act == "":
 		_alone(dt)
 		return

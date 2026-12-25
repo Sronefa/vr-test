@@ -1047,6 +1047,19 @@ func _kept() -> void:
 		check(c.place == where[1] and pl.active, "she puts you in the %s" % where[1])
 		await wait(3.0)
 		check(pl.mind.smell > 0.15, "where it smells (%.2f)" % pl.mind.smell)
+		if where[0] == "jar":
+			check(c._weak == null and c._jar.lid.visible, "nothing in the jar is loose, and the lid is on")
+			check(pl.burrow > 0.5, "you wade through her sock (%.2f)" % pl.burrow)
+			for i in 8:
+				pl.velocity = Vector3.ZERO
+				var way := Vector3.BACK.rotated(Vector3.UP, i * 0.8)
+				for n in 72:
+					pl.velocity = way * 5.0
+					pl.move_and_slide()
+					await physics_frame
+				var off := (pl.global_position - Kitchen.DOLLHOUSE) * Vector3(1, 0, 1)
+				if off.length() > Jar.INNER or off.length() < 1.0:
+					check(false, "you reach the glass and no further (%.2f)" % off.length())
 	c = await _capture()
 	game.clock = Needs.DAY * 0.9
 	c.start("gift")
@@ -1059,7 +1072,7 @@ func _kept() -> void:
 
 	# Out.
 	pl.flat = false
-	for place: String in ["dollhouse", "jar", "sock", "boot"]:
+	for place: String in ["dollhouse", "sock", "boot"]:
 		c = await _capture()
 		c.go_to(place)
 		await wait(4.5)

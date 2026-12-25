@@ -1248,6 +1248,7 @@ func _build_labels() -> void:
 	_card.outline_modulate = Color("8c1030")
 	_hint.pixel_size = 0.0008
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hint.layers = FaceGoo.HIDDEN
 
 
 func _check_menu() -> void:

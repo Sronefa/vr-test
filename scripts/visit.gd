@@ -136,7 +136,7 @@ func at_once() -> void:
 func _out_of(place: String) -> void:
 	match place:
 		"dollhouse": steps.append_array([["window out"]])
-		"jar": steps.append_array([["top out"], ["no jar"]])
+		"jar": steps.append_array([["lid off"], ["top out"], ["no jar"]])
 		"attic": steps.append_array([["roof out"], ["roof on"]])
 		_: steps.append_array([["pull out", place], ["close"], ["lift"]])
 
@@ -225,6 +225,11 @@ func _run_step(now: Array, dt: float) -> bool:
 			_game.kitchen.dollhouse.roof.visible = true
 			_game.sfx.play("thud", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 0.0, 1.4)
 			return true
+		"lid off":
+			if _c._jar != null and _c._jar.lid.visible:
+				_c._jar.lid.visible = false
+				_game.sfx.play("creak", Kitchen.DOLLHOUSE + Vector3(0, Jar.TALL, 0), 2.0, 1.5)
+			return time > 0.7
 		"no jar":
 			_c.build("dollhouse")
 			set_bars(1.0)
