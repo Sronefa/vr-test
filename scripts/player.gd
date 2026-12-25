@@ -24,6 +24,8 @@ var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 var is_pinned := false
+var legs_up := 0.0  # 1 while she holds your legs out in front of you
+var held := false  # between her fingers: upright, and nothing under your feet
 var pinned_parts: Array[int] = []
 var hands: Array[Hand] = []
 var origin := XROrigin3D.new()
@@ -225,6 +227,13 @@ func body_points() -> Array:
 	return own.parts() if own != null and own.fresh(self) else _guess_points()
 
 
+## Where her fingers take hold of you.
+func middle() -> Vector3:
+	var chest: PackedVector3Array = body_points()[BodyHealth.Part.THORAX]
+	var at := chest[chest.size() - 1]
+	return at if at.distance_to(head()) < 1.2 else head() - Vector3(0, 0.45, 0)
+
+
 ## Nearest gap between your body and any of `points`, which lie on something's skin.
 func gap_to(points: PackedVector3Array) -> float:
 	var best := INF
@@ -306,6 +315,8 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 
 func free_from_pin() -> void:
 	is_pinned = false
+	held = false
+	legs_up = 0.0
 	pinned_parts.clear()
 	health.compressed.fill(false)
 	collision_mask = Layers.WORLD | Layers.FOOT
@@ -321,7 +332,7 @@ func _physics_process(dt: float) -> void:
 	if _hold_view > 0.0:
 		_hold_view -= dt
 		_keep_place()
-	if limp and not is_pinned:
+	if limp and not is_pinned and not held:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
@@ -417,7 +428,7 @@ func _update_height(dt: float) -> void:
 
 
 func is_low() -> bool:
-	return prone or is_pinned
+	return (prone or is_pinned) and not held
 
 
 ## The game stood still while you moved in your real room. Your view goes back to where it

@@ -11,6 +11,7 @@ const THREATS := {
 	"flypaper": ["Flies get flypaper. So do you.", "Stay. No, really. Stay."],
 	"fists": ["Pick a hand. One has a treat. One doesn't.", "Left or right? Think hard. It won't help."],
 }
+const BOX := {"ice": Vector2(1.3, 1.3), "shaker": Vector2(1.05, 1.05)}  # half the size of the room
 const NIGHT := 70.0  # seconds in the freezer
 const FREEZES := 45.0  # seconds until someone who lies still starts to die of it
 const SHAKES := 6
@@ -49,7 +50,14 @@ func start(what: String) -> void:
 	_opened = -1.0
 	match what:
 		"ice", "shaker":
-			_shut_in(what)
+			if Captivity.hurry:
+				_c._clear_walls()
+				_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
+			if _box == null:
+				build_box(what)
+			_box.get_node("Lid").visible = true
+			_c._let_go()
+			_c._room(Kitchen.DOLLHOUSE, BOX[what], 3.0)
 		"flypaper":
 			_stick_down()
 		"fists":
@@ -79,12 +87,10 @@ func mock(_dt: float) -> void:
 
 
 ## A small closed room of one material, where the dollhouse was.
-func _shut_in(what: String) -> void:
+func build_box(what: String) -> void:
 	_c._clear_walls()
 	_game.kitchen.dollhouse.visible = false
-	var half := Vector2(1.3, 1.3) if what == "ice" else Vector2(1.05, 1.05)
-	_p.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, 0), PI)
-	_c._room(Kitchen.DOLLHOUSE, half, 3.0)
+	var half: Vector2 = BOX[what]
 	_box = Node3D.new()
 	_box.position = Kitchen.DOLLHOUSE
 	_c.add_child(_box)
@@ -103,6 +109,9 @@ func _shut_in(what: String) -> void:
 	for y: float in [0.03, 3.0]:
 		var lid := Toon.box(Vector3(half.x * 2.0 + 0.4, 0.05, half.y * 2.0 + 0.4), dark if y < 1.0 else mat)
 		lid.position.y = y
+		if y > 1.0:
+			lid.name = "Lid"
+			lid.visible = false  # until you are in
 		_box.add_child(lid)
 	var white := Toon.mat(Color("f4fbff") if ice else Color("e9cfa4"))
 	if ice:
@@ -213,9 +222,11 @@ func bracing() -> bool:
 
 func _stick_down() -> void:
 	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
 	var at := Captivity.LAY * Kitchen.K
-	_p.put(at + Vector3(0, 0.1, 0), PI / 2.0)
+	if Captivity.hurry:
+		_p.put(at + Vector3(0, 0.1, 0), PI / 2.0)
+	else:
+		_c._let_go()
 	_box = Node3D.new()
 	_box.position = at
 	_c.add_child(_box)
@@ -239,7 +250,8 @@ func _stick_down() -> void:
 		_box.add_child(fly)
 	_p.glued = true
 	_p._set_prone(true, Vector3.FORWARD)
-	_f.stage(at + Vector3(-9.0 * Kitchen.K, 0, -2.0 * Kitchen.K), at, 0.3)
+	if Captivity.hurry:
+		_f.stage(at + Vector3(-9.0 * Kitchen.K, 0, -2.0 * Kitchen.K), at, 0.3)
 
 
 ## Tearing loose takes skin with it. Waiting takes the day.
