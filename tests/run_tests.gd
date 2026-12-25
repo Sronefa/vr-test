@@ -215,6 +215,8 @@ func _run_scene() -> void:
 		await _her_things()
 	if part in ["", "g"]:
 		await _kept()
+	if part in ["", "j"]:
+		await _carried()
 	if part in ["", "c"]:
 		await _sizes()
 	if part in ["", "d"]:
@@ -351,7 +353,10 @@ func _harm() -> void:
 	fr.pin.keep_chance = 1.0
 	fr.pin.elapsed = 8.0
 	fr.pin.still = -100.0
-	await wait(6.0)
+	await wait(1.0)
+	check(game.phase == game.Phase.KEPT and game.captivity.trip != null and pl.fx.blackout == 0.0, "she takes you, and you are awake for it")
+	game.captivity.trip.arrive()
+	await wait(1.0)
 	check(game.kitchen.dollhouse.visible and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5, "capture leads to the dollhouse")
 	var face := (fr.body.eye() - pl.head())
 	print("      face offset in dollhouse: ", face)
@@ -640,7 +645,9 @@ func _sizes() -> void:
 		check(fr.body.sit == 1.0 and fr.body.ground.distance_to(Friend.SEAT) < big, "%.1f cm: she sits at the table" % cm)
 		await fresh(Friend.Mode.HUNTER, open)
 		game._on_captured()
-		await wait(6.0)
+		await wait(0.2)
+		game.captivity.trip.arrive()
+		await wait(1.0)
 		check(pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5, "%.1f cm: capture leads to the dollhouse" % cm)
 		var face := fr.body.eye() - pl.head()
 		check(absf(rad_to_deg(atan2(face.y, Vector2(face.x, face.z).length()))) < 25.0,
@@ -1014,10 +1021,78 @@ func _face_to_face() -> bool:
 func _capture() -> Captivity:
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
 	game._on_captured()
-	game._ending = 12.95
-	game.wake_in_dollhouse()
-	await wait(0.3)
+	game.captivity.trip.arrive()
+	game.captivity.trip_over()
+	await wait(0.6)
 	return game.captivity
+
+
+## From being caught to the dollhouse, with nothing cut out.
+func _carried() -> void:
+	var pl: Player = game.player
+	var fr: Friend = game.friend
+	var k := Kitchen.K
+	var under := Vector3(-8, 0.05, Kitchen.COUNTER_FRONT * k + 0.5)
+	for start: Array in [["the kitchen", Vector3(-5, 0.05, 0) * k, "underfoot"], ["the bedroom", Vector3(-9, 0.05, 60) * k, "smear"],
+			["the bathroom, asleep", Vector3(60, 0.05, 10) * k, "bell"], ["under the counter", under, "squeeze"]]:
+		var at: Vector3 = start[1]
+		await fresh(Friend.Mode.HUNTER, at)
+		fr.stage(at * Vector3(1, 0, 1) + Vector3(1, 0, 5) * k, at, 0.0)
+		await wait(0.2)
+		var asleep: bool = "asleep" in start[0]
+		if asleep:
+			game._be_taken(true)
+		else:
+			fr._caught()
+		var c: Captivity = game.captivity
+		var trip := c.trip
+		trip._done.assign((Trip.IN_HAND + ["underfoot"]).filter(func(a: String) -> bool: return a != start[2]))
+		trip.stops = 1
+		var t := 0.0
+		var dark := 0.0
+		var fastest := 0.0
+		var far := 0.0
+		var turned := 0.0
+		var was := pl.global_position
+		var view := pl.origin.rotation.y
+		var did := ""
+		var low := INF
+		while t < 150.0 and trip.step != Trip.Step.HOME and not pl.health.dead:
+			await physics_frame
+			t += 1.0 / 72
+			if trip.step == Trip.Step.HOME:
+				break
+			if t > 2.5:
+				dark = maxf(dark, pl.fx.blackout)
+			fastest = maxf(fastest, pl.global_position.distance_to(was) * 72.0 / k)
+			was = pl.global_position
+			if trip.step in [Trip.Step.LIFT, Trip.Step.WALK] and trip.time > 1.0:
+				far = maxf(far, (fr.body.reach_point as Vector3).distance_to(pl.global_position) / k)
+				low = minf(low, pl.global_position.y) if trip.step == Trip.Step.WALK else low
+			turned += float(absf(angle_difference(view, pl.origin.rotation.y)) > 0.01)
+			view = pl.origin.rotation.y
+			if start[2] == "underfoot" and trip.stops > 0 and trip.step == Trip.Step.WALK and trip.time > 1.5 and trip._room_below():
+				trip._start("underfoot")  # wherever there is room for it on the way
+			if trip.step == Trip.Step.ACT:
+				did = trip.act
+		check(trip.step == Trip.Step.HOME, "%s: she gets you to the dollhouse (%.0f s, %s)" % [start[0], t, Trip.Step.keys()[trip.step]])
+		check(dark == 0.0, "%s: and nothing goes dark on the way (%.2f)" % [start[0], dark])
+		check(did == start[2], "%s: she stops to do something with you (%s)" % [start[0], did])
+		check(far < 3.2 and low > 15.0 * k, "%s: you are in her hand (%.1f), up high (%.0f)" % [start[0], far, low / k])
+		check(fastest < 16.0 and turned <= 1, "%s: calm enough for the stomach (%.1f, turned %d times)" % [start[0], fastest, turned])
+		await wait(2.0)
+		check(pl.active and not pl.is_pinned and game.kitchen.bars.visible and pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5,
+			"%s: awake in there, behind bars" % start[0])
+		await wait(10.5)
+		check(c.trip == null and c.act == "" and c.place == "dollhouse", "%s: then she leaves you" % start[0])
+	# Leaving in the middle puts everything back.
+	await fresh(Friend.Mode.HUNTER, Vector3(-5, 0.05, 0) * k)
+	fr._caught()
+	await wait(6.0)
+	game.to_menu()
+	await wait(0.2)
+	check(fr.body.reach_point == null and fr.body.palm_way == Vector3.ZERO and game.kitchen.bars.visible and pl.fx.narrow_of("carried") == 0.0,
+		"back in the menu she holds nothing")
 
 
 ## Two made-up characters with odd names for everything, chosen from the menu.

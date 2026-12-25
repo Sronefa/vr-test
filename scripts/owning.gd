@@ -143,9 +143,7 @@ func _held(dt: float, ahead: float, up: float, from := 2.5) -> bool:
 		return false
 	if _c.time - dt < from:
 		_c._hold()
-		_game.kitchen.dollhouse.visible = false
-		if _c._weak != null:
-			_c._weak.visible = false
+		_c.hide_place()
 	_c._stand_up_with_you(dt)
 	_p.global_position = _p.global_position.lerp(_c._before_her(ahead, up), minf(1.0, dt * 2.5))
 	_f.body.look_at_point = _p.head()

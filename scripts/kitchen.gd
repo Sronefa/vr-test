@@ -50,6 +50,7 @@ const SPOTS := [
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse: Node3D
+var bars := Node3D.new()  # in its window
 var door: SwingDoor
 var bedroom := Bedroom.new()  # behind the south wall
 var phone: Phone
@@ -569,8 +570,11 @@ func _build_dollhouse() -> void:
 		_prop(Vector3(s * 2.35, 1.6, 2.25), Vector3(1.9, 3.2, 0.1), paper)
 		_prop(Vector3(s * 1.4, 1.6, 2.18), Vector3(0.1, 1.8, 0.1), trim)
 		_prop(Vector3(0, 1.6 + s * 0.85, 2.18), Vector3(2.9, 0.1, 0.1), trim)
+	dollhouse.add_child(bars)
 	for i in 4:
-		_prop(Vector3(-0.84 + 0.56 * i, 1.6, 2.22), Vector3(0.05, 1.7, 0.05), Toon.mat(Color("5a6272")))
+		var bar := Toon.box(Vector3(0.05, 1.7, 0.05), Toon.mat(Color("5a6272")))
+		bar.position = Vector3(-0.84 + 0.56 * i, 1.6, 2.22)
+		bars.add_child(bar)
 	# The painted door, to the left of the window as you face it.
 	_prop(Vector3(2.35, 1.05, 2.195), Vector3(1.0, 2.1, 0.01), Toon.mat(Color("8c5a3c")))
 	for y: float in [0.6, 1.5]:
