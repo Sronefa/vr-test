@@ -14,3 +14,10 @@ A small VR test game for the Pico 4, made with Godot 4.8. It runs on the headset
 godot --headless --import
 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 ```
+
+## Credits
+
+The character models were changed to run on the headset (converted, simplified and re-textured). The originals are by:
+
+- Kafka and Citlali: HairyHarzoo
+- Evelyn: Aequdsama
