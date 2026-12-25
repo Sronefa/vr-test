@@ -565,7 +565,7 @@ func _global_turn(bone: String) -> Basis:
 
 ## Height of the floor under a point, or INF if it is further down than `reach`.
 func _floor_under(at: Vector3, reach: float) -> float:
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.35, 0), at - Vector3(0, reach, 0), Layers.WORLD)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.35, 0), at - Vector3(0, reach, 0), Layers.WORLD | Layers.LEDGE)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.position.y if not hit.is_empty() else INF
 

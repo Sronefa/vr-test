@@ -85,6 +85,8 @@ var _window: StandardMaterial3D
 var _grid := AStarGrid2D.new()
 var _blocked: Array[Rect2] = []
 var _floor: ShaderMaterial
+var _solids: Array[AABB] = []  # all furniture, in metres
+var _ways_up := []  # all cloths and cords: box, material, height to hop onto, way in
 ## Merged furniture of each room, so that the others can be left out.
 var _halves: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new(), Node3D.new()]
 var _shown: Array[bool] = [true, true, true, true]
@@ -111,6 +113,7 @@ func _ready() -> void:
 	bedroom.build(self)
 	hall.build(self)
 	living.build(self)
+	_close_cracks()
 	_build_hooks()
 	_scatter_specks()
 	for half in _halves:
@@ -458,6 +461,8 @@ func _close_pockets() -> void:
 ## A solid box standing on `base` (centre of its underside), in metres. Without a
 ## material you can't see it: something else gives it its looks.
 func block(base: Vector3, size: Vector3, mat: Material, layer := Layers.WORLD) -> StaticBody3D:
+	if layer == Layers.WORLD:
+		_solids.append(AABB(base - Vector3(size.x, 0, size.z) / 2.0, size))
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
 	body.collision_mask = 0
@@ -493,6 +498,40 @@ func climb(base: Vector3, size: Vector3, mat: Material, mantle := -1.0, inward :
 	if mantle >= 0.0:
 		body.set_meta("mantle", mantle)
 		body.set_meta("inward", inward)
+		_ways_up.append([AABB(base - Vector3(size.x, 0, size.z) / 2.0, size), mat, mantle, inward.normalized()])
+
+
+## A flap from the top of everything you climb to the furniture behind it, wherever cloth and
+## furniture don't touch. You would drop through the crack.
+func _close_cracks() -> void:
+	for way: Array in _ways_up:
+		var cloth_: AABB = way[0]
+		var top: float = way[2]
+		var into: Vector3 = way[3]
+		var axis := into.abs().max_axis_index()
+		var side := 2 - axis
+		var out := cloth_.get_center()[axis] - into[axis] * cloth_.size[axis] / 2.0  # its outer face
+		var crack := INF
+		var level := top
+		for solid in _solids:
+			if solid.end.y > top + 0.05 or solid.end.y < top - 0.6 * K:
+				continue
+			if solid.position[side] > cloth_.get_center()[side] or solid.end[side] < cloth_.get_center()[side]:
+				continue
+			var edge := solid.position[axis] if into[axis] > 0.0 else solid.end[axis]
+			var far := solid.end[axis] if into[axis] > 0.0 else solid.position[axis]
+			if (far - out) * into[axis] > 0.4 and (edge - out) * into[axis] < crack:
+				crack = (edge - out) * into[axis]
+				level = solid.end.y
+		if crack <= cloth_.size[axis] + 0.02 or crack > K:
+			continue
+		var size := Vector3.ONE * 0.1
+		size[axis] = crack
+		size[side] = cloth_.size[side]
+		var at := cloth_.get_center()
+		at[axis] = out + into[axis] * crack / 2.0
+		at.y = level - size.y
+		block(at, size, way[1], Layers.LEDGE)
 
 
 ## Checked cloth in front of something to climb, in metres. `check` is in layout units.

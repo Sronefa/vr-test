@@ -74,9 +74,12 @@ func _run() -> void:
 	await _check_lifted()
 	await _check_hands()
 	await _check_headset_off()
-	for size: float in [6.0, 8.5]:
+	await _check_climbs()
+	for size: float in [1.5, 6.0, 8.5]:
 		await build(size)
-		await _check_doors()
+		await _check_climbs()
+		if size > 3.0:
+			await _check_doors()
 	await _check_bars()
 	for file: String in [game.SAVE, game.SETTINGS]:
 		if FileAccess.file_exists(file):
@@ -199,6 +202,81 @@ func _check_floor() -> void:
 				ray.hit_from_inside = true
 				holes += int(space.intersect_ray(ray).is_empty())
 		check(holes == 0, "there is floor between %s (%d holes)" % [way[0], holes])
+
+
+## Up the last metres of every cloth, cord and hair in the house, once pulling yourself well
+## over the edge and once letting go as soon as your eyes are level with it.
+func _check_climbs() -> void:
+	await fresh(Vector3(-28, 0.05, 0))
+	for i in game.kitchen.hooks.size():
+		game.kitchen.hang_hair(i)
+	var fell: Array[String] = []
+	var count := 0
+	var ways := game.find_children("*", "CollisionObject3D", true, false).filter(func(b: Node) -> bool:
+		# The tower of books falls over when you climb it, as it should.
+		return b.has_meta("mantle") and b.collision_layer & Layers.CLIMB != 0 and b != game.kitchen.bedroom.traps.tower)
+	# Nothing to drop through between a cloth and what it hangs from.
+	var cracks: Array[Vector3] = []
+	for way: Array in game.kitchen._ways_up:
+		var box: AABB = way[0]
+		for step in 24:
+			var p: Vector3 = box.get_center() + way[3] * step * 0.05
+			p.y = way[2] + 0.1
+			var ray := PhysicsRayQueryParameters3D.create(p, p - Vector3(0, 0.75 * Kitchen.K, 0), Layers.WORLD | Layers.LEDGE)
+			if absf((p - box.get_center()).dot(way[3])) > (box.size * way[3].abs()).length() / 2.0 + 0.03 \
+					and pl.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				cracks.append((p / Kitchen.K).snapped(Vector3.ONE * 0.1))
+				break
+	check(cracks.is_empty(), "no cracks behind the cloths at %.1f cm %s" % [Kitchen.size_cm, cracks])
+	pl.flat = false
+	for way: CollisionObject3D in ways:
+		var shape: CollisionShape3D = way.get_children().filter(func(c: Node) -> bool: return c is CollisionShape3D)[0]
+		var into: Vector3 = way.get_meta("inward").normalized()
+		var top: float = way.get_meta("mantle")
+		var size: Vector3 = (shape.shape as BoxShape3D).size
+		var grip := minf(top, shape.global_position.y + size.y / 2.0) - 0.05
+		var along := into.cross(Vector3.UP)
+		for spot: float in [-0.45, 0.0, 0.45]:
+			for early: bool in [false, true]:
+				count += 1
+				var at := shape.global_position + along * spot * (size * along.abs()).length() - into * ((size * into.abs()).length() / 2.0 + 0.05)
+				if not await _over_the_top(at, into, top, grip, early):
+					fell.append("%s%s" % [(at / Kitchen.K).snapped(Vector3.ONE * 0.1), " letting go" if early else ""])
+	pl.flat = true
+	check(fell.is_empty(), "at %.1f cm you get onto the furniture from all %d climbs (%d tries, fell at: %s)" % [Kitchen.size_cm, ways.size(), count, ", ".join(fell)])
+
+
+func _over_the_top(at: Vector3, into: Vector3, top: float, grip: float, early: bool) -> bool:
+	if pl.health.dead or pl.prone:
+		await fresh(Vector3(-28, 0.05, 0))
+	for h in pl.hands:
+		h.forced_grip = false
+		h.let_go()
+	pl.velocity = Vector3.ZERO
+	pl.origin.rotation.y = atan2(-into.x, -into.z)
+	pl.camera.position = Vector3(0, 1.6, 0)
+	pl.global_position = Vector3(at.x, maxf(0.05, grip - 1.9), at.z) - into * 0.4
+	for i in 72 * 8:
+		var h := pl.hands[(i / 24) % 2]
+		var other := pl.hands[1 - h.index]
+		var phase := i % 24
+		if phase == 0:
+			h.global_position = Vector3(at.x, minf(pl.head().y + 0.35, grip), at.z)
+			h.forced_grip = true
+		elif phase == 3:
+			other.forced_grip = false
+		elif phase > 3:
+			h.global_position.y -= 0.05
+		pl.health.stamina = 100.0
+		await physics_frame
+		if early and phase > 4 and pl.head().y > top:
+			break
+		if i > 4 and pl.global_position.y > top - 0.7 * Kitchen.K and pl.hands[0].climbing == null and pl.hands[1].climbing == null:
+			break
+	for h in pl.hands:
+		h.forced_grip = false
+	await wait(0.7)
+	return pl.is_on_floor() and pl.global_position.y > top - 0.75 * Kitchen.K
 
 
 ## The bars lie on the back of your sleeve and face away from it.
