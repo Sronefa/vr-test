@@ -57,6 +57,10 @@ float her_shadow(vec3 p) {
 
 vec3 house_look(int room, vec3 c, float shine, vec3 to_eye, float ground_shade) {
 	vec3 n = normalize(upward);
+	vec3 in_doll;
+	if (k_doll(place, n, in_doll)) {
+		return k_calm(c * in_doll);
+	}
 	vec4 seen;
 	vec3 l = k_soft(room, place, n, seen);
 	if (grounded > 0.5) {

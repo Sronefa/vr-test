@@ -95,6 +95,18 @@ house_shade={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+house_doll={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+house_doll_pull={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+house_doll_tv={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 house_deep={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

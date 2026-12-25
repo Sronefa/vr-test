@@ -13,7 +13,7 @@ const TOLERATED := 0.12  # share of it she overlooks
 const SHOCK := 14.0  # points of mind for the shoe, once
 const SPORES := 24.0  # seconds of breathing next to the mould until you are sick
 const STINK := {  # how strong, how near it is that strong, and where it ends
-	"nails": [0.5, 0.6, 2.4],
+	"nails": [0.5, 0.4, 1.5],
 	"mould": [0.6, 0.8, 2.8],
 	"pad": [0.42, 0.35, 1.4],
 	"coat": [0.3, 0.4, 1.5],
@@ -88,6 +88,12 @@ func tick(dt: float) -> void:
 		pillow = _game._add_item("pad", _house().position + Dollhouse.PILLOW)
 	_breathe(dt)
 	_wipe(dt)
+
+
+## Something you notice once she has finished talking.
+func tell(text: String) -> void:
+	_later = text
+	_later_in = 4.5
 
 
 ## The strongest of what stinks in the room you are in.

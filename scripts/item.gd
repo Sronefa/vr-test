@@ -14,6 +14,7 @@ const KINDS := {
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"ball": {food = false, label = "ball: throw it at the pans"},
 	"pad": {food = false, label = "used cotton pad: your pillow"},
 	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
@@ -104,6 +105,16 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"nail":
 			visual = Toon.mesh(_crescent(), Toon.mat(Color("f7ead2"), 0.008))
 			size = Vector3(0.6, 0.06, 0.3)
+		"ball":
+			visual = Toon.ball(0.17, Toon.mat(Color("ff8a5c"), 0.01))
+			for turn: float in [0.0, PI / 2.0]:
+				var seam := Toon.mesh(_ring(0.168, 0.008), Toon.mat(Color("fff0d8")))
+				seam.rotation.x = turn
+				visual.add_child(seam)
+			var rubber := PhysicsMaterial.new()
+			rubber.bounce = 0.72
+			rubber.friction = 0.6
+			item.physics_material_override = rubber
 		"pad":
 			visual = _pad()
 			size = Vector3(0.8, 0.14, 0.8)
@@ -148,6 +159,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 	b.size = size
 	item._size = size
 	shape.shape = b
+	if item_kind == "ball":
+		shape.shape = SphereShape3D.new()
+		(shape.shape as SphereShape3D).radius = 0.17
 	item.add_child(shape)
 	Toon.by_lamp(item)
 	return item

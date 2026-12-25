@@ -62,6 +62,8 @@ func _run() -> void:
 		await _sizes()
 	if part in ["all", "filth"]:
 		await _filth()
+	if part in ["all", "pastimes"]:
+		await _pastimes()
 	Captivity.hurry = false
 	if part in ["all", "filth"]:
 		await _housewarming()
@@ -267,6 +269,87 @@ func _filth() -> void:
 			check(pl.mind.level > 79.0 and pl.health.hp[BodyHealth.Part.THORAX] < chest and pl.needs.level.energy < 80.0, "sleeping without it hurts")
 	pl._set_prone(false, Vector3.BACK)
 	await wait(0.5)
+
+
+## The television and the ball.
+func _pastimes() -> void:
+	var c := await capture()
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	var d := h.position
+	var fun := c.pastimes
+	pl.flat = false
+	pl.global_position = d + Vector3(-2.0, 0.05, -3.7)
+	var hand := pl.hands[0]
+	hand.forced_grip = true
+	for turn in 6:
+		check(fun.channel == turn, "the knob stands on %d" % fun.channel)
+		for i in 30:
+			hand.global_transform = Transform3D(Basis(Vector3.BACK, i / 29.0 * 0.75), d + Dollhouse.KNOB)
+			await physics_frame
+		hand.global_position = d + Vector3(-2.0, 1.0, -3.7)
+		await wait(0.1)
+	check(fun.channel == 0, "and after the last one it is off again")
+	hand.forced_grip = false
+	pl.flat = true
+	look(d + Dollhouse.TV + Vector3(0, 0.6, 0))
+	pl.mind.level = 50.0
+	fun.switch_to(Pastimes.Channel.CARTOON)
+	c.alone_for = 100.0
+	await wait(5.0)
+	check(fun.watching() and pl.mind.level > 53.0, "the cartoon calms you (%.1f)" % pl.mind.level)
+	check(c.alone_for < 99.5, "she hears it (%.1f)" % c.alone_for)
+	check(h.caption.text != "", "somebody talks")
+	fun.switch_to(Pastimes.Channel.NEWS)
+	await wait(5.5)
+	check("3" in h.caption.text, "the news knows how tall you are: %s" % h.caption.text)
+	fun.switch_to(Pastimes.Channel.CAMERA)
+	await wait(1.0)
+	check(fun._view != null, "the camera is on")
+	fun.switch_to(Pastimes.Channel.NOISE)
+	pl.mind.level = 40.0
+	await wait(11.0)
+	check(fun.channel == 0 and pl.mind.level < 35.0, "something looks out of the noise (%.0f)" % pl.mind.level)
+	fun.switch_to(Pastimes.Channel.CARTOON)
+	c.anger = 0.8
+	fun.caught()
+	check(fun.no_knob and fun.channel == 0 and not h.knob.visible, "she takes the knob when she is angry")
+	c.anger = 0.1
+	fun.left()
+	check(not fun.no_knob and h.knob.visible, "and gives it back")
+	# The ball.
+	c.alone_for = 100.0
+	pl.global_position = d + Vector3(-5.0, 0.05, 0.6)
+	pl.mind.level = 50.0
+	for i in 4:
+		fun.ball.holder = pl.hands[0]
+		await wait(0.1)
+		fun.ball.holder = null
+		var from := d + Vector3(-5.0, 1.4, 0.0)
+		var to := fun._pan(i)
+		var time := 0.35
+		fun.ball.global_position = from
+		fun.ball.linear_velocity = (to - from) / time + Vector3(0, 4.9 * time, 0)
+		await wait(1.0)
+	check(fun.streak == 4, "every throw hits its pan (%d)" % fun.streak)
+	check(pl.mind.level > 57.0 and c.alone_for < 95.0, "that is fun, and loud (%.0f, %.0f)" % [pl.mind.level, c.alone_for])
+	for i in 2:
+		fun.ball.holder = pl.hands[0]
+		await wait(0.1)
+		fun.ball.holder = null
+		fun.ball.global_position = d + Vector3(-5.0, 1.0, 0.8)
+		fun.ball.linear_velocity = Vector3(0, 0, 1)
+		await wait(0.6)
+	check(fun.streak == 0, "a miss ends it")
+	fun.ball.global_position = d + Vector3(0, -2.0, 9.0)
+	await wait(5.0)
+	check(h.room_at(fun.ball.global_position) == "bedroom", "the ball comes back when it is lost")
+	c.go_to("attic")
+	fun.switch_to(Pastimes.Channel.NEWS)
+	await wait(0.2)
+	check(fun.channel == 0, "the television doesn't run without you")
+	game.to_menu()
+	await wait(0.2)
 
 
 ## She sneezes in, and comes back to see whether you cleaned up.

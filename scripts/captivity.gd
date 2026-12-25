@@ -45,6 +45,7 @@ var punishments: Punishments
 var tasting: Tasting
 var housing: Housing
 var filth: Filth
+var pastimes: Pastimes
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
 var pinching := 1.0  # how tight her fingers are
@@ -95,6 +96,7 @@ func _init(game: Node3D) -> void:
 	tasting = Tasting.new(self, game)
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
+	pastimes = Pastimes.new(self, game)
 
 
 ## She has you. `woke`: you passed out, and come to in her hand.
@@ -153,6 +155,7 @@ func _exit_tree() -> void:
 		p.clear()
 	housing.leave()
 	filth.leave()
+	pastimes.leave()
 	_f.body.foot_lay = [null, null]
 	if _f.body.rig != null:
 		_f.body.rig.wash([])
@@ -315,6 +318,7 @@ func tick(dt: float) -> void:
 	time += dt
 	housing.tick(dt)
 	filth.tick(dt)
+	pastimes.tick(dt)
 	if act == "":
 		_alone(dt)
 		return
@@ -473,6 +477,7 @@ func start(what: String) -> void:
 	if trip == null and place == "dollhouse":
 		housing.check_tape()
 		filth.inspect()
+		pastimes.caught()
 		if not hurry and what not in ["spit", "move"] and housing.out_of_reach():
 			# She calls you to the window first.
 			housing.pending = what
@@ -615,6 +620,7 @@ func _leave() -> void:
 	_gone = false
 	housing.close_doors()
 	filth.left()
+	pastimes.left()
 
 
 func _vanish() -> void:
