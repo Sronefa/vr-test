@@ -99,7 +99,9 @@ func splat(what: String, amount: float) -> void:
 ## A lump of snot from that way, in the world. `size` is in cells of the view.
 func land(from: Vector3, size: float) -> void:
 	var to := player.camera.global_transform.affine_inverse() * from
-	var way := Vector2(atan2(to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+	# Nearly straight above or below you there is no telling front from behind: it hits all the same.
+	var steep := absf(to.y) > Vector2(to.x, to.z).length()
+	var way := Vector2(atan2(to.x, absf(to.y) if steep else -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
 	if absf(way.x) > SPAN.x + 0.5 or covered() > ENOUGH:
 		return
 	way = way.clamp(-SPAN * 0.85, SPAN * 0.85) + Vector2(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
@@ -125,8 +127,10 @@ func near(at: Vector3, on: Vector3, wide: float) -> bool:
 	if above < -0.1 or above > TOO_CLOSE or (off - on * above).length() > wide + 0.12:
 		return false
 	_again = 1.3
+	# A little ahead of you, so that it always gets into your view.
+	var ahead := -player.camera.global_basis.z.normalized() * 0.25
 	for i in 3:
-		land(at + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), randf_range(2.0, 4.5))
+		land(at + ahead + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), randf_range(2.0, 4.5))
 	if sfx != null:
 		sfx.play("squelch", at, -4.0, randf_range(1.0, 1.3))
 	return true
