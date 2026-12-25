@@ -17,17 +17,20 @@ var failed := 0
 
 
 func _ready() -> void:
-	var camera := Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 3.0
-	camera.position.z = 2.0
-	add_child(camera)
-	glass.shader = load("res://web.gdshader")
-	var quad := MeshInstance3D.new()
-	quad.mesh = QuadMesh.new()
-	quad.mesh.size = Vector2(4, 3)
-	quad.material_override = glass
-	add_child(quad)
+	# The emulator has no room for all that a 3D shader of Godot needs, so here the game's own
+	# shader draws on a flat rectangle.
+	var code: String = (load("res://web.gdshader") as Shader).code
+	for change: Array in [["shader_type spatial;\nrender_mode unshaded, shadows_disabled;", "shader_type canvas_item;"], ["color = linear(", "color = ("], ["ALBEDO = ", "COLOR.rgb = "]]:
+		assert(change[0] in code)
+		code = code.replace(change[0], change[1])
+	glass.shader = Shader.new()
+	glass.shader.code = code
+	var screen := ColorRect.new()
+	screen.material = glass
+	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(screen)
 	_run()
 
 
@@ -121,6 +124,7 @@ func _run() -> void:
 	print("BROWSER frames a second: %.0f" % ((frames - began) / 3.0))
 	web.go("example.com")
 	check(await until(func() -> bool: return web.title() == "Example Domain", 40.0), "a page from the internet: %s, %s" % [web.title(), web.trouble()])
+	await wait(0.5)
 	check(web.visited == ["example.com"], "and it knows where you were: %s" % [web.visited])
 	check(await until(web.can_back, 5.0), "you can go back")
 	for site: String in ["en.wikipedia.org/wiki/Dollhouse", "how tall is a mouse", "m.youtube.com"]:
