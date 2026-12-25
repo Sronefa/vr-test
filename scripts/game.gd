@@ -26,6 +26,7 @@ const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
 var blood := Blood.new()
+var gallery := Gallery.new()
 var _groceries := false
 const VACUUM := 0.45  # every other day
 const FILMS := [0.13, 0.67]
@@ -132,6 +133,8 @@ func _ready() -> void:
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
 	player.consumed.connect(_on_consumed)
 	player.hinted.connect(hint)
+	add_child(gallery)
+	player.drew.connect(gallery.add)
 	add_child(accidents)
 	add_child(blood)
 	player.bled.connect(blood.burst)
@@ -296,6 +299,7 @@ func to_menu() -> void:
 	clock = 0.0
 	_card.visible = false
 	blood.clear()
+	gallery.clear()
 	_end_captivity()
 	_menu.visible = true
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
@@ -567,7 +571,7 @@ func _smell(dt: float) -> void:
 	if player.marks.reek() > strongest:
 		strongest = player.marks.reek()
 		player.smell_from = Vector3.INF  # it comes along
-	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief())
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief(), player.rest.shelter())
 	var health := 0.0
 	for hp in player.health.hp:
 		health += hp
@@ -592,6 +596,7 @@ func _hazards(dt: float) -> void:
 	player.slick = kitchen.slick_at(player.global_position)
 	player.in_water = kitchen.in_water(player.global_position)
 	accidents.tick(dt)
+	gallery.tick(dt, friend)
 	kitchen.phone.tick(dt, player, friend, _plans)
 	var wind := accidents.wind(player.global_position)
 	if wind != Vector3.ZERO:
@@ -767,6 +772,7 @@ func _wake_up() -> void:
 	player.stuck = 0.0
 	player.fx.clear()  # whatever held you in the evening is over
 	kitchen.dry(Needs.DAY)
+	gallery.next_day()
 	_keep_record()
 	player.active = true
 	_lay_out_food()
@@ -891,6 +897,7 @@ func _on_step(pos: Vector3, weight: float) -> void:
 	var shake := weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0)
 	for h in player.hands:
 		h.buzz(shake * shake, 0.12)
+	player.rest.shaken(shake)
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))
@@ -1094,7 +1101,7 @@ func _get_away() -> void:
 		player.put(outside, PI)
 	else:
 		var line := kitchen.smells.line(place)
-		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 1.5 + Vector3(0, 0.05, 0), atan2(line[1].x - line[0].x, line[1].z - line[0].z))
+		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 2.2 + Vector3(0, 0.05, 0), atan2(line[1].x - line[0].x, line[1].z - line[0].z))
 	phase = Phase.PLAYING
 	hint("OUT. Before she notices, run.", 5.0)
 

@@ -70,7 +70,6 @@ var _lump := Vector3.ZERO  # where she last saw something move
 var _aim := Vector3.ZERO
 var _foot := 1
 var _foot_from := Vector3.ZERO
-var _hit := false
 var _felt := 0.0
 var _worn_for := 0.0
 var _homeward := false  # to where she took it from
@@ -133,22 +132,11 @@ func appeal(her: Friend) -> float:
 		return 0.0
 	var best := 0.0
 	for one: Sock in her.kitchen.smells.socks:
-		var sure := _sure(one)
+		var sure := her.wits.how_sure(one.home.origin)
 		if sure > best:
 			best = sure
 			sock = one
 	return minf(1.2, best * 0.5) if best > 0.3 else 0.0
-
-
-func _sure(one: Sock) -> float:
-	var wits: Variant = _her.get("wits")
-	return wits.how_sure(one.home.origin) if wits != null else 0.0
-
-
-func _remember(amount: float) -> void:
-	var wits: Variant = _her.get("wits")
-	if wits != null:
-		wits.note(sock.home.origin, amount)
 
 
 func deaf() -> bool:
@@ -171,7 +159,6 @@ func begin(_f: Friend) -> void:
 		_say(CURIOUS)
 	_called = false
 	_moved = 0.0
-	_hit = false
 	_begun = false
 
 
@@ -282,7 +269,8 @@ func _take() -> void:
 		_hands.take_hold()
 		_p.legs_up = 1.0
 		_seat = sock.to_local(_p.head())
-		_remember(1.0)
+		_her.wits.note(sock.home.origin, 1.0)
+	_her.wits.checked(sock.home.origin, with_you)
 	sock.pick_up(with_you)
 	sock.props = Sock.opened(0.8)
 
@@ -361,7 +349,7 @@ func _start(step: String) -> void:
 			_stamps = 2 + _her.rng.randi() % 2
 			_aim = _p.global_position
 			_lump = _aim
-			_walk_to(_aim, 3.0, 5.5)
+			_walk_to(_aim, 3.5, 8.2)
 			_foot_from = Vector3.INF
 			_say(STAMPS)
 		"reach":
@@ -488,14 +476,14 @@ func _lift_step(dt: float) -> bool:
 		_yaw = _open_way()
 	_her._walk(dt, 0.0)
 	var t := minf(1.0, time / UP)
-	var turned := time > 1.2 and _turn_to(_yaw, dt)
+	var turned := time > UP and _turn_to(_yaw, dt)
 	_her._crouch_goal = 0.0
 	_glide(_before_her(), t)
 	_seat = _seat_from.lerp(toe_seat(), smoothstep(0.1, 0.7, t))
 	sock.props = Sock.opened(lerpf(0.8, 1.7, t))
 	_hold_rim()
 	_p.fx.set_layer("carried", 0.4)
-	return time > UP and turned
+	return turned
 
 
 ## Her face over the opening. That is all the light there is.
@@ -706,18 +694,16 @@ func _foot_lands(at: Vector3) -> void:
 	_game.sfx.step(at, true, false)
 	_her.stepped.emit(at, 1.0)
 	if _inside() and _p.take_foot(at, _her.body.foot_yaw[_foot], FORCE, "her foot, inside her sock", _foot):
-		_hit = true
-		_remember(0.5)
+		_her.wits.note(sock.home.origin, 0.5)
 
 
 # --- On her foot ----------------------------------------------------------
 
-## The sock for the foot in it, wherever that foot is and however it is tilted.
+## The sock for the foot in it. When her heel comes up her toes stay flat, and so do you.
 func _worn() -> Transform3D:
-	var frame := _her.body.foot_frame(TOES)
-	var turn := frame.basis.orthonormalized()
-	turn = Basis(-turn.z, turn.y, turn.x)
-	return Transform3D(turn, frame.origin * Kitchen.K - turn.x * _foot_middle() + turn.y * 0.05)
+	var foot := _her.body.feet[TOES]
+	var turn := Basis(Vector3.UP, _her.body.foot_yaw[TOES] + PI / 2.0)
+	return Transform3D(turn, foot - turn.x * _foot_middle() + Vector3(0, 0.05, 0))
 
 
 ## Of her foot, along the sock.
