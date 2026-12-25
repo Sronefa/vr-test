@@ -1949,6 +1949,12 @@ func _bedroom() -> void:
 	var fr: Friend = game.friend
 	var k: Kitchen = game.kitchen
 	var room := k.bedroom
+	var corners := 0
+	for name: String in ["rabbit", "heel_red", "heel_black", "heel_beige", "slipper_left", "slipper_right"]:
+		var thing := Toon.prop(name)
+		corners += int(thing.mesh != null and thing.mesh.get_faces().size() > 3000 and thing.mesh.get_aabb().position.y > -0.01)
+		thing.free()
+	check(corners == 6, "the modelled things are there and stand on the floor (%d of 6)" % corners)
 	var bed := room.bed
 	var traps := room.traps
 	var s := Kitchen.K
