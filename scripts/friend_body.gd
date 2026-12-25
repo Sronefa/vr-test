@@ -34,10 +34,15 @@ var grasp_close := 0.0  # 0 fingers open, 1 on you
 var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
-var stare := 0.0  # pinprick pupils on a blank face
+var stare := 0.0  # wide eyes on a blank face
+## What only her eyes follow, or null when they go along with `look_at_point`. Set it only
+## while she knows where you are: anything else would give away what she hasn't seen.
+var watching = null
+var hostile := false
+var sullen := false  # nothing to smile about, whatever she sees
+var living := Face.new()
 var neck_speed := 5.0
 var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
-var talk := 0.0  # seconds left of moving her mouth
 var chewing := false
 var gape := 0.0  # how far her mouth is open, whatever she says
 var drowsy := 0.0
@@ -103,7 +108,6 @@ var _ball := -1.2  # where a foot rolls over its toes, ahead of its middle
 var _mood := {}
 var _clock := 0.0
 var _step_dt := 1.0  # how much of the way to a new hand pose this tick goes
-var _blink := 3.0
 
 
 func _ready() -> void:
@@ -342,7 +346,9 @@ func pose(dt: float, moving: bool) -> void:
 		hands.append(target)
 		ankles.append(ankle)
 	_pose_head(dt, neck, fwd)
-	if rig != null:
+	if rig == null:
+		_show_face(dt)
+	else:
 		_pose_rig(hip, neck, fwd, hands, ankles)
 		_show_face(dt)
 		_move_digits(dt)
@@ -565,31 +571,67 @@ func settle() -> void:
 
 func _show_face(dt: float) -> void:
 	_clock += dt
-	talk = maxf(0.0, talk - dt)
-	# She doesn't blink while she stares at you.
-	_blink -= dt
-	if _blink < -0.16:
-		_blink = randf_range(2.0, 6.0)
-	var closed := 1.0 - absf(_blink + 0.08) / 0.08 if _blink < 0.0 and stare < 0.3 else 0.0
-	var mouth := 0.0
-	if talk > 0.0:
-		mouth = 0.55 * absf(sin(_clock * 9.0) * sin(_clock * 5.3 + 1.0))
-	elif chewing:
-		mouth = 0.18 * maxf(0.0, sin(_clock * 7.0))
+	var asleep := bed > 0.0
+	var target := _look if watching == null else (watching as Vector3) / K
+	var aims: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+	if not asleep:
+		for i in 2:
+			aims[i] = _aim(i, target)
+	var pleased := 0.0 if sullen else maxf(smug, 0.6 if watching != null and hostile else 0.0)
+	living.tick(dt, aims, watching != null, stare > 0.3, pleased)
+	if rig == null:
+		for i in 2:
+			_pupils[i].position = Vector3((-1.12 if i == 0 else 1.12) + 0.5 * living.eyes[i].x, 0.6 * living.eyes[i].y, -2.86)
+		return
+	if rig.has_eyes():
+		for i in 2:
+			rig.turn_eye(i, living.eyes[i])
 	var want := {
 		"wide": stare,
 		"angry": angry * (1.0 - stare),
 		"tired": drowsy,
-		"smile": maxf(smug, 0.0 if talk > 0.0 else stare * 0.35),
 	}
 	for role: String in want:
 		_mood[role] = lerpf(_mood.get(role, 0.0), want[role], minf(1.0, dt * 2.5))
 		rig.face(role, _mood[role])
-	rig.face("blink", clampf(closed, 0.0, 1.0) * (1.0 - _mood.wide))
-	var wide := rig.has_face("gape")
-	rig.face("open", mouth * (1.0 - gape) if wide else maxf(mouth, gape))
-	if wide:
+	rig.face("blink", living.lids * (1.0 - _mood.wide))
+	_shape_mouth()
+
+
+## The angle from where her head points to a place, as one of her eyes sees it.
+func _aim(i: int, target: Vector3) -> Vector2:
+	var turn := Basis(_head.quaternion)
+	var from := _head.position
+	if rig != null and rig.has_eyes():
+		turn = rig.head_turn()
+		from = rig.eye(i)
+	var to := turn.inverse() * (target - from)
+	return Vector2(atan2(to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+
+
+## Words, food and a gaping mouth all move the same lips, and a smile gives way to them.
+func _shape_mouth() -> void:
+	var open: float = living.shapes.open
+	if chewing and not living.talking():
+		open = maxf(open, 0.18 * maxf(0.0, sin(_clock * 7.0)))
+	var free := 1.0 - gape
+	for role: String in Face.SHAPES:
+		if role == "open":
+			continue
+		if rig.has_face(role):
+			rig.face(role, living.shapes[role] * free)
+		else:
+			open += living.shapes[role] * Face.SHAPES[role]
+	# Her jaw drops a little for the sounds that are made with the lips apart.
+	open = minf(open + 0.25 * maxf(living.shapes.ih, living.shapes.ee), 1.0)
+	if rig.has_face("gape"):
+		rig.face("open", open * free)
 		rig.face("gape", gape)
+	else:
+		rig.face("open", maxf(open * free, gape))
+	var grin := living.smile * (1.0 - 0.5 * maxf(living.openness(), gape))
+	rig.face("smile", minf(1.0, grin * 1.5))
+	rig.face("grin", smoothstep(0.4, 1.0, grin))
 
 
 ## Relaxed fingers that close around what she reaches for, and toes that are never quite still.
@@ -715,7 +757,7 @@ func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
 		var s := -1.0 if i == 0 else 1.0
 		_brows[i].rotation.z = s * lerpf(-0.12, 0.5, angry)
 		_brows[i].position.y = lerpf(1.45, 1.1, angry)
-		_pupils[i].scale = Vector3(1, 1, 0.3) * lerpf(1.0, 0.45, maxf(angry * 0.8, stare))
+		_pupils[i].scale = Vector3(1, 1, 0.3)
 
 
 func _forward() -> Vector3:

@@ -55,6 +55,7 @@ func _run() -> void:
 	_places()
 	_carrying()
 	await _quiet()
+	await _wrapped()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -149,7 +150,7 @@ func _quiet() -> void:
 	await wait(4.0)
 	check(sfx.room.stream == sfx.sounds.air_bedroom and s._clock.playing and s._spots[s._clock].is_equal_approx(Bed.CLOCK * Kitchen.K),
 		"the bedroom has its own air, and her alarm clock ticks")
-	check(sfx.fan.playing and sfx.fan.bus == &"Master", "the fan runs beside you")
+	check(sfx.fan.playing and sfx.fan.bus == &"World", "the fan runs beside you")
 	pl.put(at(0, 0, 0.0), 0.0)
 	game.kitchen.living.lounge.music = 60.0
 	await wait(1.5)
@@ -160,3 +161,63 @@ func _quiet() -> void:
 	await wait(0.2)
 	check(not sfx.fan.playing and not sfx.tune.playing and not sfx.motor.playing, "machines stop with the run")
 	check(not s._her_breath.playing and sfx.room.playing, "in the menu only the house is heard")
+
+
+func _wrapped() -> void:
+	game.start(Friend.Mode.CLUELESS)
+	fr.enabled = false
+	pl.put(at(0, 0, 0.0), 0.0)
+	await wait(0.3)
+	var world := AudioServer.get_bus_index(&"World")
+	var near := AudioServer.get_bus_index(&"Close")
+	check(game.around_you() == "" and not AudioServer.is_bus_effect_enabled(world, 0) and not AudioServer.is_bus_effect_enabled(world, 1)
+		and not AudioServer.is_bus_effect_enabled(near, 0), "in the open nothing is in the way")
+	check(AudioServer.get_bus_send(AudioServer.get_bus_index(&"Wall")) == &"World", "what comes through a wall also comes through what you are in")
+	for what: String in Sfx.AROUND:
+		if what == "":
+			continue
+		pl.wrapped_in = what
+		await wait(1.0)
+		check(is_equal_approx(Sfx._veil.cutoff_hz, Sfx.AROUND[what].top) and AudioServer.is_bus_effect_enabled(world, 1), "the %s dulls the house" % what)
+		sfx.play("pat", pl.global_position)
+		check(last().bus == &"Close", "but not your own feet")
+		sfx.play("pop", at(10, 0))
+		check(last().bus == &"World", "only what is outside")
+	pl.wrapped_in = ""
+	await wait(1.5)
+	check(Sfx._veil.cutoff_hz == Sfx.CLEAR and not AudioServer.is_bus_effect_enabled(near, 0), "out of it all is clear again")
+	pl.held = true
+	check(game.around_you() == "hand", "in her fingers")
+	pl.held = false
+	var smells: Smells = game.kitchen.smells
+	for place: String in ["sock", "boot"]:
+		var line := smells.line(place)
+		var middle := line[line.size() / 2]
+		pl.put(Vector3(middle.x, 0.05, middle.z), 0.0)
+		pl._set_prone(true, pl.prone_dir)
+		await wait(0.1)
+		check(game.around_you() == place, "in the %s (%s)" % [place, game.around_you()])
+		pl.put(line[0] + (line[0] - line[1]).normalized() * 3.0, 0.0)
+		await wait(0.1)
+		check(game.around_you() == "", "and not in front of it")
+	pl.put(at(0, 0, 0.0), 0.0)
+	await wait(0.3)
+	pl.rest.begin(Rest.Kind.CALM)
+	await wait(1.5)
+	check(pl.rest.on, "you sit down")
+	pl.rest.now.harmony = 1.0
+	for h in pl.hands:
+		h.still()
+	game._on_step(at(10, 0, 0.0), 0.6)
+	game.tremor.tick(pl, 0.0)
+	check(pl.rest.now.harmony == 0.0 and pl.hands[0].shaking() > 0.2, "her step reaches your hands and your calm")
+	pl.rest.leave()
+	game.captivity = Captivity.new(game)
+	game.add_child(game.captivity)
+	game.phase = game.Phase.KEPT
+	game.captivity.go_to("jar")
+	check(game.around_you() == "jar", "in the jar")
+	game.captivity.go_to("dollhouse")
+	check(game.around_you() == "", "the dollhouse has windows")
+	game.to_menu()
+	check(game.around_you() == "", "and a new run starts in the open")

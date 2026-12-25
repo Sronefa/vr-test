@@ -152,6 +152,26 @@ func _scenes() -> void:
 		await wait(3.0)
 		fr.set_physics_process(true)
 		fr.enabled = false)
+	for what: String in Sfx.AROUND:
+		# She walks around you humming, with your own breath and hands in between.
+		await scene("inside_" + (what if what != "" else "nothing"), func() -> void:
+			stand(0, 0)
+			pl.wrapped_in = what
+			fr._place_at(at(9, -11), 0.0)
+			sfx.hum.stream = sfx.sounds.hum_a
+			sfx.set_loop(sfx.hum, true, -2.0)
+			sfx.carry(sfx.hum, fr.body.eye(), -2.0)
+			await wait(3.0)
+			sfx.set_loop(sfx.hum, false)
+			for i in 4:
+				sfx.step(at(12 - i * 2, -11), false, false)
+				await wait(0.8)
+			sfx.step(at(4, -4), true, false)
+			await wait(1.5)
+			for i in 3:
+				sfx.play("slap", pl.head() + Vector3(0, 0, -0.4), -6.0)
+				await wait(0.7)
+			pl.wrapped_in = "")
 	await scene("own_steps", func() -> void:
 		stand(0, 0)
 		for i in 6:

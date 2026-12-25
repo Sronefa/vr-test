@@ -457,6 +457,7 @@ class Wall extends Pose:
 		_off = (best.position - p.global_position).dot(-out)
 		p.turn_to(out)
 		r.way = out
+		_hum.bus = Sfx.CLOSE
 		_hum.unit_size = 1.5
 		_hum.volume_db = -14.0
 		_hum.pitch_scale = 1.5
