@@ -131,7 +131,7 @@ static func _rest(k: Kitchen) -> void:
 	k.deco(Toon.bevel(Vector3(2.4, 0.12, 1.2), Toon.room(Toon.Kind.METAL, Color("2b3a34"))), Vector3(66, 1.36, 22.2))
 	k._cover(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s), Kitchen.GAP, Vector3(-1, 0, 0))
 	k._blocked.append(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s))
-	k._tunnel(Vector3(53, 0, 9), Vector2(11, 7), Color("a7e3c4"), true)
+	k._tunnel(Vector3(53, 0, 9), Vector2(11, 7), Color("a7e3c4"), true, "soap")
 	var paper := Toon.room(Toon.Kind.PAPER, Color("ffffff"))
 	var roll := Toon.cylinder(1.1, 2.0, paper)
 	roll.rotation.z = PI / 2.0

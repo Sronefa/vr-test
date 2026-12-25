@@ -451,9 +451,9 @@ func _floor_things(k: Kitchen) -> void:
 		for side: float in [-1.0, 1.0]:
 			k.deco(Toon.bevel(Vector3(0.9, 0.05, 0.14), _paint(MILK), 0.02), Vector3(-31 + side * 11.4, 0.04, 38.9 + 0.48 * i))
 	# Things to run to.
-	k._tunnel(Vector3(-33, 0, 43), Vector2(9, 12), Color("ff8f8f"), false)  # magazine, open on its face
-	k._tunnel(Vector3(-11, 0, 38.5), Vector2(12, 8), Color("ffd23f"), true)  # bag of crisps
-	k._tunnel(Vector3(-46.5, 0, 44), Vector2(8, 10), Color("8fd3ff"), false)  # paperback
+	k._tunnel(Vector3(-33, 0, 43), Vector2(9, 12), Color("ff8f8f"), false, "magazine")  # magazine, open on its face
+	k._tunnel(Vector3(-11, 0, 38.5), Vector2(12, 8), Color("ffd23f"), true, "crisps")  # bag of crisps
+	k._tunnel(Vector3(-46.5, 0, 44), Vector2(8, 10), Color("8fd3ff"), false, "paperback")  # paperback
 	k._tunnel(Vector3(-4.5, 0, 56.5), Vector2(9, 9), Color("b59cff"), true)  # lid of the sewing box
 	k._tunnel(Vector3(-2.5, 0, 75.5), Vector2(8, 10), Color("9fe0cf"), false)  # phone case
 	# Slippers she never wears, in the aisle she never uses.

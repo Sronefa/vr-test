@@ -499,26 +499,21 @@ func _build_clutter() -> void:
 	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.room(Toon.Kind.METAL, Color("8d9bb5")))
 	_keep_off(-34.5, 20.5, 7, 7)
 	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
-	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true)   # cereal box
-	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false)   # folded card
-	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true)     # sweet wrapper
-	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false)   # tea packet
-	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true)      # chocolate box
-	_tunnel(Vector3(20, 0, -6), Vector2(9, 9), Color("ffd98a"), true)      # receipt
-	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false)     # bottle label
+	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true, "cereal")
+	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false, "card")
+	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true, "crisps")
+	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false, "tea")
+	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true, "chocolate")
+	_tunnel(Vector3(20, 0, -6), Vector2(9, 9), Color("ffd98a"), true, "receipt")
+	_tunnel(Vector3(36, 0, 8), Vector2(8, 10), Color("9fe0cf"), false, "label")
 
 
-## An open-ended box. `at` is in layout units, `size` in metres for a 3 cm player.
-func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool) -> void:
+## Something low and open at both ends. `at` is in layout units, `size` in metres for a
+## 3 cm player. `kind` is one of Litter.KINDS, or empty for a plain box.
+func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool, kind := "") -> void:
 	var c := at * K
 	size *= K / 2.85
-	var mat := Toon.room(Toon.Kind.PAPER, color, color.lerp(Color.WHITE, 0.45), 3.0)
-	block(c + Vector3(0, GAP, 0), Vector3(size.x, 0.2, size.y), mat)
-	for s: float in [-1.0, 1.0]:
-		if along_x:
-			block(c + Vector3(0, 0, s * (size.y / 2.0 - 0.1)), Vector3(size.x, GAP, 0.2), mat)
-		else:
-			block(c + Vector3(s * (size.x / 2.0 - 0.1), 0, 0), Vector3(0.2, GAP, size.y), mat)
+	Litter.drop(self, c, size, color, along_x, kind)
 	var rect := Rect2(Vector2(c.x, c.z) - size / 2.0, size)
 	_shades.append([Rect2(rect.position / K, rect.size / K), GAP / K])
 	_cover(rect, GAP, Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1))
