@@ -210,7 +210,7 @@ func _show_shadows() -> void:
 	_title.text = "SHADOWS: %s\nLower is faster" % HouseLight.LEVELS[HouseLight.shadows].name
 	for i in HouseLight.LEVELS.size():
 		_write(i, _numbered(i, ("> %s <" if i == HouseLight.shadows else "%s") % HouseLight.LEVELS[i].name), SHADOW_NOTES[i])
-	_write(4, _numbered(4, "FRAME COUNTER: %s" % ("ON" if _game.counting() else "OFF")), "Shows how smoothly\nthe game runs")
+	_write(4, _numbered(4, "SHOW FPS: %s" % ("ON" if _game.counting() else "OFF")), "Shows how smoothly\nthe game runs")
 
 
 func _height_text() -> String:
