@@ -484,7 +484,7 @@ func visibility() -> float:
 	if seen <= 0.0:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
-	var stance := 0.5 if player.prone else (0.7 if player.rest.on else 1.0)
+	var stance := 0.5 if player.prone else player.rest.shows()
 	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright())
 
 
