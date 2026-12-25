@@ -87,7 +87,8 @@ jobs:
         timeout-minutes: 25
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          # Without Google's services: they update themselves, and take the app with them.
+          target: default
           arch: x86_64
           profile: pixel_3a
           # With the defaults the system itself runs out of memory while it installs the app.
