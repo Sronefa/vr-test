@@ -199,10 +199,12 @@ func fingertips() -> PackedVector3Array:
 
 ## How high the middle of a foot is when it lies on the floor turned by `lay`.
 func lying_height(i: int, lay: Basis) -> float:
+	if foot_skin[i].is_empty():
+		return clampf(1.0 - lay.y.normalized().y, 0.0, 1.0) * K
 	var low := 0.0
 	for p in foot_skin[i]:
 		low = minf(low, (lay * p).y)
-	return (-low if low < 0.0 else 1.0) * K
+	return -low * K
 
 
 ## Points on the skin of her right hand, in the world.
