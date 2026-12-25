@@ -74,7 +74,7 @@ func _parts() -> void:
 	check(w.found() == 0, "nothing is found by itself")
 	await tug(d + Workshop.DRAWER + Vector3(0, 0, 0.1), d + Vector3(2.5, 0.05, -1.2), func() -> bool: return w.parts.plate != Workshop.HIDDEN)
 	check(w.parts.plate == Workshop.FOUND, "the plate is in the drawer that opens")
-	await tug(d + Workshop._rail(), d + Vector3(2.5, 0.05, -3.5), func() -> bool: return w.parts.arm != Workshop.HIDDEN)
+	await tug(d + Workshop._rail(), d + Vector3(5.1, 0.05, 0.3), func() -> bool: return w.parts.arm != Workshop.HIDDEN)
 	check(w.parts.arm == Workshop.FOUND, "the rail comes out from behind the picture")
 	await tug(d + Workshop.LID + Vector3(0, 0.03, 0.55), d + Vector3(4.6, 0.05, -1.0), func() -> bool: return w.parts.nozzle != Workshop.HIDDEN)
 	check(w.parts.nozzle == Workshop.FOUND and w.lid.rotation.x < -1.0, "the nozzle is in the toilet")
@@ -312,6 +312,7 @@ func _tight() -> void:
 					pl.gadgets.pulled[two.index] = false
 				elif i % 36 > 6:
 					one.position.y -= 0.03
+				pl.mind.level = 100.0  # the pictures in the bathroom would take your strength
 				pl.health.stamina = 100.0
 				await physics_frame
 				most = maxf(most, pl.global_position.y - d.y)
