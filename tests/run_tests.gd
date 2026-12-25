@@ -1101,6 +1101,8 @@ func _carried() -> void:
 		var did := ""
 		var low := INF
 		while t < 150.0 and trip.step != Trip.Step.HOME and not pl.health.dead:
+			if start[2] == "underfoot":
+				trip._next_stop = 0.0  # not before there is room for it, see below
 			await physics_frame
 			t += 1.0 / 72
 			if trip.step == Trip.Step.HOME:
