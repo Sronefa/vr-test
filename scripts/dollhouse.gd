@@ -86,6 +86,7 @@ var console := 0  # one of Console.HIDDEN, FOUND and PLUGGED
 var gamepad := 0
 var computer := 0
 var computer_box: MeshInstance3D
+var printed := {"keyboard": 0, "mouse": 0, "smartphone": 0}  # the same three
 var console_box: MeshInstance3D
 var stuck_pad: MeshInstance3D
 var caption := Label3D.new()
@@ -350,6 +351,23 @@ func change_picture(to: int) -> void:
 
 static func _paint(color: String, outline := 0.0) -> ShaderMaterial:
 	return Toon.mat(Color(color), outline)
+
+
+## You have one of what the printer makes for the computer, wherever it is now.
+func owns(kind: String) -> bool:
+	return printed.get(kind, 0) != 0 or printed_item(kind) != null
+
+
+func printed_item(kind: String) -> Item:
+	for i: Node in get_tree().get_nodes_in_group("items"):
+		if i is Item and i.kind == kind and not i.is_queued_for_deletion():
+			return i
+	return null
+
+
+## Something else than its own channels on the television, or null for those.
+func show_page(material: Material) -> void:
+	_glass.material_override = material if material != null else screen
 
 
 func _home() -> Node3D:

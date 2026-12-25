@@ -24,7 +24,7 @@ float pointer(vec2 p, float size) {
 	vec2 a = vec2(0.0);
 	vec2 b = vec2(0.0, 1.0) * size;
 	vec2 c = vec2(0.72, 0.72) * size;
-	return step(0.0, min(min(side(p, b, a), side(p, c, b)), side(p, a, c)));
+	return step(0.0, min(min(side(p, a, b), side(p, b, c)), side(p, c, a)));
 }
 
 void fragment() {

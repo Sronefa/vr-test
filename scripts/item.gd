@@ -18,6 +18,9 @@ const KINDS := {
 	"computer": {food = false, label = "computer, needs both arms", heavy = true},
 	"gamepad": {food = false, label = "controller"},
 	"ball": {food = false, label = "ball: throw it at the pans"},
+	"keyboard": {food = false, label = "keyboard: bring it to the television"},
+	"mouse": {food = false, label = "mouse: bring it to the television"},
+	"smartphone": {food = false, label = "smartphone, just your size"},
 	"pad": {food = false, label = "used cotton pad: your pillow"},
 	"gum": {food = false, label = "gum: press it between your hands to climb walls"},
 	"ointment": {food = false, label = "ointment: heals an infected wound"},
@@ -117,6 +120,15 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"gamepad":
 			visual = game_pad()
 			size = Vector3(0.32, 0.08, 0.2)
+		"keyboard":
+			visual = keyboard()
+			size = Vector3(0.54, 0.05, 0.27)
+		"mouse":
+			visual = mouse()
+			size = Vector3(0.09, 0.06, 0.13)
+		"smartphone":
+			visual = Smartphone.model()
+			size = Vector3(Smartphone.BODY.x, Smartphone.BODY.y, 0.03)
 		"ball":
 			visual = Toon.ball(0.17, Toon.mat(Color("ff8a5c"), 0.01))
 			for turn: float in [0.0, PI / 2.0]:
@@ -175,6 +187,8 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		shape.shape = SphereShape3D.new()
 		(shape.shape as SphereShape3D).radius = 0.17
 	item.add_child(shape)
+	if item_kind == "smartphone":
+		item.add_child(Smartphone.new(item, visual))
 	Toon.by_lamp(item)
 	return item
 
@@ -264,6 +278,28 @@ static func tower() -> MeshInstance3D:
 	lamp.position = Vector3(0.05, 0.03, -0.182)
 	box.add_child(lamp)
 	return box
+
+
+## Printed in one go, letters and all. Its first child is what you type on.
+static func keyboard() -> MeshInstance3D:
+	var base := Toon.box(Vector3(0.53, 0.02, 0.26), Toon.mat(Color("cfc9d8"), 0.006))
+	var keys := Keys.create(0.045)
+	keys.position.y = 0.01
+	base.add_child(keys)
+	return base
+
+
+static func mouse() -> MeshInstance3D:
+	var body := Toon.ball(0.05, Toon.mat(Color("cfc9d8"), 0.005))
+	body.scale = Vector3(0.8, 0.55, 1.2)
+	var add := func(part: MeshInstance3D, at: Vector3) -> void:
+		part.position = at
+		body.add_child(part)
+	add.call(Toon.box(Vector3(0.003, 0.02, 0.05), Toon.mat(Color("5b5570"))), Vector3(0, 0.036, -0.026))
+	var wheel := Toon.cylinder(0.012, 0.01, Toon.mat(Color("ff5c9a")))
+	wheel.rotation.z = PI / 2.0
+	add.call(wheel, Vector3(0, 0.044, -0.022))
+	return body
 
 
 static func game_pad() -> MeshInstance3D:
@@ -380,7 +416,7 @@ func is_heavy() -> bool:
 
 ## Small enough for the belt.
 func is_small() -> bool:
-	return kind not in ["cheese", "match"] and not is_heavy()
+	return kind not in ["cheese", "match", "keyboard"] and not is_heavy()
 
 
 func lifted() -> bool:
@@ -434,6 +470,9 @@ func _physics_process(_dt: float) -> void:
 		return
 	if not is_heavy():
 		# In a hand it sits in front of the fist, in a slot it stands upright.
+		if kind == "smartphone" and not stowed and holder is Hand:
+			global_transform = Smartphone.held_by(holder)
+			return
 		global_transform = holder.global_transform * (Transform3D(Basis(Vector3.RIGHT, PI / 2.0)) if stowed
 			else Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.12)))
 	elif helper != null:
