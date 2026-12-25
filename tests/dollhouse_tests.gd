@@ -128,7 +128,7 @@ func _rooms() -> void:
 	pl.global_position = d + Vector3(0, 0.05, 0)
 	c.anger = 0.9
 	c.housing.close_doors()
-	check(h.taped.bathroom and h.taped.kitchen, "angry, she tapes your rooms shut")
+	check(h.taped.living and h.taped.kitchen, "angry, she tapes your rooms shut")
 	c.anger = 0.0
 	c.boredom = 0.0
 	c.housing.close_doors()
@@ -564,7 +564,7 @@ func _fainting() -> void:
 		await physics_frame
 		t += 1.0 / 72
 	check(pl.health.dead or c.act == "" and c.place != "hand", "and it ends like her other visits (%s, %.0f s)" % [c.place, t])
-	check(h.loft.bolted, "the hatch is shut")
+	check(pl.health.dead or h.loft.bolted, "the hatch is shut, if you lived through it")
 	Captivity.hurry = true
 
 

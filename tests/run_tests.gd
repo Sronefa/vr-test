@@ -31,6 +31,46 @@ func cover(parts: Dictionary) -> Array[float]:
 	return out
 
 
+## The card at the end of a run.
+func _recap_rules() -> void:
+	var kinds := {"her bare foot, slowly": "foot", "stepped on": "foot", "ground into the floor under her bare foot": "foot",
+		"her heels, on the table": "foot", "her, sitting down": "sat on", "swallowed alive": "eaten", "spat out and stepped on": "eaten",
+		"flushed down her toilet": "flushed", "wiped up with the crumbs": "wiped", "her feet, wiped on you": "foot", "her fingers": "hand",
+		"musical feet": "game", "Simon's finger": "game", "an infected left leg": "infected", "thirst": "thirst", "a long fall": "fall",
+		"the snooze button": "slap", "a mouse trap": "house", "her keys": "house"}
+	var right := true
+	for killer: String in kinds:
+		if Recap.kind_of(killer) != kinds[killer]:
+			right = false
+			print("      %s: %s" % [killer, Recap.kind_of(killer)])
+	check(right, "her comment is about what killed you")
+	var every := true
+	for k: Array in Recap.KINDS:
+		every = every and Recap.KNOWING.has(k[1])
+		for i in 6:
+			every = every and Recap.remark(k[0], i * 3, true) != "" and Recap.remark(k[0], i * 3, false) != ""
+	check(every, "she has something to say about every way to go")
+	var before := ""
+	var twice := false
+	for i in 40:
+		var line := Recap.remark("her bare foot", 3, false)
+		twice = twice or line == before
+		before = line
+	check(not twice, "and not the same thing twice in a row")
+	var card := Recap.new()
+	root.add_child(card)
+	card.show_run(4, 6, 0.7, "a mouse trap", true, "Evelyn", "A")
+	var words := card.words()
+	check("3 DAYS" in words and "day 4, in the evening" in words and "Best: 5 days" in words and "A mouse trap" in words and "Evelyn" in words,
+		"the recap has the days, the cause and her name")
+	card.show_run(1, 1, 0.1, "thirst", true, "Evelyn", "A")
+	check("0 DAYS" in card.words() and not "est" in card._when.text, "a first run that ends on its first day is no record")
+	card.hang(Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - 0.1), Vector3(1, 0.3, 0)), Vector3.FORWARD)
+	var to := (card.position - Vector3(1, 0.3, 0)).normalized()
+	check(to.y > 0.8 and card.basis.z.dot(to) < -0.99, "lying on your back, it hangs above you and faces you")
+	card.free()
+
+
 func _rules() -> void:
 	var h := BodyHealth.new()
 	h.crush(cover({P.L_LEG: 1.0, P.R_LEG: 1.0}), 300.0, "stomp")
@@ -40,6 +80,7 @@ func _rules() -> void:
 		h.tick(1.0 / 72)
 	check(not h.dead and h.blood < 3.5, "crushed legs bleed badly but clot in time (%.2f L)" % h.blood)
 	check(h.treat("match") >= P.L_LEG and h.locomotion() == BodyHealth.Move.LIMP, "a splint turns crawling into limping")
+	_recap_rules()
 	var m := Marks.new()
 	for what: String in ["saliva", "snot", "dirt"]:
 		m.smear(what)
@@ -312,7 +353,7 @@ func _harm() -> void:
 	await wait(0.1)
 	check(pl.fx.blackout == 1.0, "a full stomp goes dark straight away")
 	await wait(4.0)
-	check(game.phase == game.Phase.CARD and "Her Bare Foot" in game._card.text, "death ends on the cause of death card")
+	check(game.phase == game.Phase.CARD and "Her bare foot" in game.recap.words(), "death ends on the recap, with the cause")
 	await fresh(Friend.Mode.HUNTER, open)
 	check(not pl.take_foot(open + Vector3(Footprint.HALF.x + 0.7, 0, 0), 0.0, Friend.STOMP_FORCE, "her bare foot"), "a near miss does nothing")
 
@@ -322,7 +363,7 @@ func _harm() -> void:
 	await wait(3.0)
 	check(pl.health.dead and pl.limp and pl.prone and pl.fx.blackout < 0.1, "dying slowly: no control, still seeing")
 	await wait(7.0)
-	check(game.phase == game.Phase.CARD and "Fingers" in game._card.text, "then the card")
+	check(game.phase == game.Phase.CARD and "Her fingers" in game.recap.words(), "then the card")
 
 	# Being seen.
 	for pretend: float in [0.0, 1.0]:
@@ -555,7 +596,7 @@ func _life() -> void:
 	pl.needs.level.water = 0.0
 	pl.needs.failing = Needs.DESPERATE - 0.5
 	await wait(10.0)
-	check(game.phase == game.Phase.CARD and "Thirst" in game._card.text and "day 2" in game._card.text, "thirst kills, and the card counts the days")
+	check(game.phase == game.Phase.CARD and "Thirst" in game.recap.words() and game.recap.days == 1 and "day 2" in game.recap.words(), "thirst kills, and the recap counts the days")
 
 	check(not FileAccess.file_exists(game.SAVE), "death erases the save")
 
@@ -783,7 +824,8 @@ func _her_things() -> void:
 		game._enthralled.held = Enthralled.HOLD - 0.001
 		check(game._enthralled.run(1.0 / 72, true), "until you let go")
 		game._enthralled = null
-		game._show_card("")
+		game._show_recap("your own mind: you never left her")
+		check(Recap.kind_of(game.recap.cause) == "mind" and game.recap.comment in Recap.KNOWING.mind, "and she has something to say about it")
 	# Food for the desperate.
 	await fresh(Friend.Mode.CLUELESS, Vector3(-28, 0.05, 0))
 	pl.needs.level.water = 10.0
