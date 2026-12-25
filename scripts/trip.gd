@@ -102,7 +102,7 @@ func run(dt: float) -> void:
 	time += dt
 	_f._grace = 1.0  # she knows where you are
 	_f.body.smug = 1.0
-	for door: SwingDoor in [_game.kitchen.door, _game.kitchen.bedroom.door]:
+	for door: SwingDoor in [_game.kitchen.door, _game.kitchen.bedroom.door, _game.kitchen.hall.door, _game.kitchen.living.door]:
 		door.watch(_f)
 		door.swing(dt, _p, _game.sfx)
 	if _woke:

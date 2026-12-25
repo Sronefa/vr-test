@@ -562,7 +562,7 @@ func _shoe_rack(k: Kitchen) -> void:
 			k.big(Vector3(18.4, 7.4, 48.4 + 5.6 * i + 2.4 * n), Vector3(2.6, 0.9, 1.8), null)
 	# A lace hangs down from the first shelf, and a longer one from the next.
 	var lace := _cloth(Color("f4f6ff"), Color("5a78c8"), 0.2)
-	k.climb(Vector3(21.4, 0, 51.7) * s + Vector3(0, 0.3, 0), Vector3(0.2, (RACK + 0.4) * s - 0.3, 0.7 * s), lace, (RACK + 0.4) * s, Vector3(-1.4, 0, 0))
+	k.climb(Vector3(21.4, 0, 52.6) * s + Vector3(0, 0.3, 0), Vector3(0.2, (RACK + 0.4) * s - 0.3, 0.7 * s), lace, (RACK + 0.4) * s, Vector3(-1.4, 0, 0))
 	# On top: a basket of gloves, a hat, and a spray that is meant for shoes.
 	k.big(Vector3(18.7, 12.4, 49.5), Vector3(4, 2.4, 5), _cloth(Color("d9a066"), Color("b97a45"), 0.7))
 	for i in 4:

@@ -392,7 +392,7 @@ func _floor_things(k: Kitchen) -> void:
 	k._tunnel(Vector3(56, 0, 47), Vector2(9, 12), Color("ff9a6b"), false)  # a magazine on its face
 	k._tunnel(Vector3(71, 0, 48), Vector2(12, 8), Color("9fd0e8"), true)  # the case of a game
 	k._tunnel(Vector3(87, 0, 49.5), Vector2(9, 9), Color("ffe08a"), true)  # a bag of crisps
-	k._tunnel(Vector3(54.5, 0, 73.5), Vector2(8, 11), Color("b7e08a"), false)  # a record sleeve
+	k._tunnel(Vector3(56.5, 0, 82.5), Vector2(8, 11), Color("b7e08a"), false)  # a record sleeve
 	k._tunnel(Vector3(92.5, 0, 74), Vector2(10, 8), Color("ffb3c4"), true)  # a pizza flyer
 	# A controller with its cable across the floor: two hills and a rope.
 	var pad := _paint(Color("f2f4fa"))

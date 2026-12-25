@@ -51,7 +51,7 @@ const SPOTS := [
 	{pos = Vector3(-5, 0, 67), look = Vector3(8, 0, 67), text = "I have NOTHING to wear."},
 	{pos = Vector3(26, 0, 70), look = Vector3(16, 0, 70), text = "Looking good, me."},
 	{pos = Vector3(27, 0, 53), look = Vector3(16, 0, 53), text = "Phew. I need new shoes."},
-	{pos = Vector3(54, 0, 80), look = Vector3(44, 0, 80), text = "Ooh, this song."},
+	{pos = Vector3(54, 0, 75), look = Vector3(44, 0, 80), text = "Ooh, this song."},
 	{pos = Vector3(92, 0, 67), look = Vector3(103, 0, 71), text = "Drink up, my hungry darlings~"},
 	{pos = Vector3(92, 0, 54), look = Vector3(104, 0, 53), text = "Grandma's chair. Creepy old thing."},
 ]
