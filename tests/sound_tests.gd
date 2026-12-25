@@ -43,6 +43,8 @@ func shut_all() -> void:
 
 
 func _run() -> void:
+	# Its own, or a test that runs beside it changes the size of everything.
+	load("res://scripts/game.gd").SETTINGS = "user://test_sound_settings_%s.cfg" % "".join(OS.get_cmdline_user_args())
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.2)
