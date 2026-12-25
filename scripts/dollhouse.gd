@@ -1,7 +1,7 @@
 class_name Dollhouse
 extends Node3D
 ## Where she keeps you. A front bedroom that is always yours, a toy kitchen, a bathroom
-## without water, a living room with pictures you shouldn't look at, and a dark attic.
+## without water but with pictures you shouldn't look at, a living room with a television, and a dark attic.
 ## The middle of the bedroom floor is the origin, and everything is in metres. The house can
 ## stand in several places, see Kitchen.HOUSE_SPOTS. What she does with it is in housing.gd.
 
@@ -24,32 +24,38 @@ const DOORS := {
 }
 const BATH_WINDOW := 4.7  # x of its middle
 const TUB := Vector3(4.75, 0, 1.35)
-const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table below the biggest picture
+const SNACK := Vector3(0.0, 0.75, -4.25)  # on the little table in the living room
 const SCENES := preload("res://props/house_pictures.png")
 const FILTH := preload("res://props/filth_pictures.png")
 const FILTHY := 5  # the pictures from here on are in that one
 const THIRD := 1.0 / 3.0
 const CHANGING := 4  # this one is not the same when you look at it again
 const CHANGES := [Rect2(0.5, THIRD, 0.5, THIRD), Rect2(0, 2.0 * THIRD, 0.5, THIRD), Rect2(0.5, 2.0 * THIRD, 0.5, THIRD)]
-## Pictures in the living room: middle, the way they face, size, and which part of the image.
+## The pictures that eat your mind: middle, the way they face, size, and which part of the image.
+## They crowd the bathroom, because the living room is for the television.
 const PICTURES := [
-	[Vector3(0.0, 1.75, -4.84), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
-	[Vector3(-2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
-	[Vector3(2.05, 1.6, -4.84), Vector3.BACK, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
-	[Vector3(-3.14, 1.65, -3.6), Vector3.RIGHT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
-	[Vector3(3.14, 1.65, -3.6), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
-	[Vector3(2.05, 1.6, -2.41), Vector3.FORWARD, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
-	[Vector3(-0.85, 1.6, -2.41), Vector3.FORWARD, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
+	[Vector3(5.0, 2.36, -2.11), Vector3.BACK, Vector2(1.9, 1.27), Rect2(0, 0, 0.5, THIRD)],
+	[Vector3(6.03, 1.3, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, THIRD)],
+	[Vector3(6.03, 2.54, 1.6), Vector3.LEFT, Vector2(0.84, 1.12), Rect2(0.75, 0, 0.25, THIRD)],
+	[Vector3(6.03, 1.36, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0, THIRD, 0.5, THIRD)],
+	[Vector3(6.03, 2.54, 0.32), Vector3.LEFT, Vector2(1.5, 1.0), Rect2(0.5, THIRD, 0.5, THIRD)],
+	[Vector3(3.42, 2.52, 0.3), Vector3.RIGHT, Vector2(1.65, 1.1), Rect2(0, 0, 0.5, 0.5)],
+	[Vector3(3.42, 1.6, 1.68), Vector3.RIGHT, Vector2(0.84, 1.12), Rect2(0.5, 0, 0.25, 0.5)],
+]
+## Pale paper in the living room where they hung first: middle and size.
+const HUNG := [
+	[Vector3(0.0, 1.75, -4.88), Vector3(2.0, 1.37, 0.012)], [Vector3(-2.05, 1.6, -4.88), Vector3(0.94, 1.22, 0.012)], [Vector3(2.05, 1.6, -4.88), Vector3(0.94, 1.22, 0.012)],
+	[Vector3(-3.18, 1.65, -3.6), Vector3(0.012, 1.1, 1.6)], [Vector3(3.18, 1.65, -3.6), Vector3(0.012, 1.1, 1.6)],
 ]
 const COLLECTION := Vector3(-2.3, 1.6, -2.41)  # her nail clippings, on the same wall
 const MOULD := Vector3(3.37, 1.35, 0.3)  # on the paper of the bathroom, next to the door
 const TV := Vector3(-2.0, 0.0, -2.72)  # it faces the sofa
 const SCREEN := Vector2(0.76, 0.57)
+const BELL := Vector3(1.76, 0.71, 1.22)  # on the tea table, the button on top of it
 const KNOB := Vector3(-2.53, 0.62, -3.0)
 const CONSOLE := Vector3(-1.08, 0.1, -2.72)  # on the floor beside it
 const COMPUTER := Vector3(-2.93, 0.26, -2.68)  # on its other side
-const COMPUTER_HIDDEN := Vector3(-1.78, 0.32, -0.42)  # next to the toes of her sock
-const CONSOLE_HIDDEN := Vector3(-1.75, ATTIC + 0.12, 1.12)  # behind her insoles
+const CONSOLE_HIDDEN := Vector3(2.9, ATTIC + 0.12, 0.85)  # past the hatch, where you can breathe
 const PAD_STUCK := Vector3(0.05, 0.02, 0.0)  # from the middle of the mould
 const PANS := 4
 const BALL := Vector3(-2.75, 0.3, -0.45)
@@ -69,6 +75,7 @@ var taped := {"kitchen": false, "bathroom": false, "living": false}
 var peeled: Array[String] = []  # doors you opened yourself since she last looked
 var bars := Node3D.new()  # in the window of the bedroom
 var roof := Node3D.new()  # off while she puts you into the attic
+var loft := Loft.new()  # the heap, the honey and the hatch up there
 var puddle := Node3D.new()  # what she left in the tub
 var bed := Node3D.new()
 var sock := Node3D.new()  # what you get instead of it when she is in a mood
@@ -80,6 +87,7 @@ var no_bed := false
 var pans: Array[Node3D] = []
 var screen := ShaderMaterial.new()  # of the television
 var knob := Node3D.new()
+var bell := Node3D.new()  # rings for her
 var console := 0  # one of Console.HIDDEN, FOUND and PLUGGED
 var gamepad := 0
 var computer := 0
@@ -113,6 +121,7 @@ func _ready() -> void:
 	_build_kitchen()
 	_part = "bathroom"
 	_build_bathroom()
+	_build_pictures()
 	_part = ""
 	_build_living()
 	_build_mould()
@@ -126,22 +135,24 @@ func _ready() -> void:
 	var apart: Array[Node] = []
 	apart.append_array(_changing)
 	apart.append_array(coat)
-	apart.append_array([knob, _glass, console_box, stuck_pad, computer_box])
+	apart.append_array([knob, bell, _glass, console_box, stuck_pad, computer_box])
 	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
 	Toon.fuse(self, apart)
 	Toon.fuse(knob)
+	Toon.fuse(bell)
 	Toon.fuse(console_box)
 	Toon.fuse(computer_box)
-	apart.assign(pans + [stuck_pad])
-	for part: Node3D in [bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom]:
+	apart.assign(pans + _changing + [stuck_pad])
+	for part: Node3D in [bars, roof, puddle, bed, finger, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
 	for pan in pans:
 		Toon.fuse(pan)
 	for d: String in DOORS:
 		Toon.fuse(_tapes[d])
 		Toon.fuse(_leaves[d])
+	add_child(loft)
 	settle()
 	process_priority = 100  # after everything that moves the house
 
@@ -290,6 +301,7 @@ func wall_in(c: Captivity) -> void:
 func wall_in_attic(c: Captivity) -> void:
 	for s in _attic_solid:
 		c._wall(position + s[0], s[1])
+	loft.wall_in(c)
 
 
 ## Hold on to the tape and pull. True on the tick it comes off.
@@ -318,9 +330,9 @@ func pull_tape(p: Player, dt: float) -> bool:
 
 ## The picture you are looking at, or -1. Walls hide them, so you have to be in there.
 func looked_at(eye: Vector3, way: Vector3) -> int:
-	if room_at(eye * Vector3(1, 0, 1) + Vector3(0, position.y + 1.0, 0)) != "living":
+	if room_at(Vector3(eye.x, position.y + 1.0 + (pulled_by.y if pulled == "bathroom" else 0.0), eye.z)) != "bathroom":
 		return -1
-	eye -= position
+	eye -= position + (pulled_by if pulled == "bathroom" else Vector3.ZERO)
 	for i in PICTURES.size():
 		var at: Vector3 = PICTURES[i][0]
 		var facing: Vector3 = PICTURES[i][1]
@@ -437,7 +449,12 @@ func _build_shell() -> void:
 		var area: Rect2 = ROOMS[r]
 		var mid := area.get_center()
 		_part = r if wings.has(r) else ""
-		_box(Vector3(mid.x, 3.25, mid.y), Vector3(area.size.x + 0.2, 0.1, area.size.y + 0.2), trim)
+		var whole := area.grow(0.1)
+		var boards: Array[Rect2] = [whole]
+		if whole.encloses(Loft.HATCH):
+			boards = Loft.around_hatch(whole)
+		for b in boards:
+			_box(Vector3(b.get_center().x, 3.25, b.get_center().y), Vector3(b.size.x, 0.1, b.size.y), trim)
 	_part = ""
 	for z: float in [-2.15, 2.15]:
 		for x: float in [-3.15, 3.15]:
@@ -500,6 +517,15 @@ func _build_bedroom() -> void:
 	_box(Vector3(1.5, 0.62, 1.35), Vector3(0.9, 0.06, 0.7), trim, true)
 	_box(Vector3(1.5, 0.3, 1.35), Vector3(0.12, 0.6, 0.12), trim)
 	_put(Toon.cylinder(0.05, 0.08, rose, 0.07), Vector3(1.4, 0.69, 1.3))
+	# A little brass bell. She put it there.
+	var brass := _paint("ffc94d", 0.006)
+	bell.position = BELL
+	add_child(bell)
+	_put(Toon.cylinder(0.125, 0.02, _paint("7a4a5a", 0.006), 0.115), Vector3(0, -0.05, 0), bell)
+	var dome := _loft([[Vector3(0, 0, -0.1), 0.02, 0.02], [Vector3(0, 0, -0.095), 0.1, 0.1], [Vector3(0, 0, -0.06), 0.092, 0.092], [Vector3(0, 0, -0.03), 0.06, 0.06], [Vector3(0, 0, -0.018), 0.012, 0.012]])
+	var cup := _put(Toon.mesh(dome, brass), Vector3(0, 0.06, 0), bell)
+	cup.rotation.x = -PI / 2.0
+	_put(Toon.cylinder(0.022, 0.03, _paint("e0405a", 0.004)), Vector3(0, 0.055, 0), bell)
 	_put(Toon.cylinder(1.05, 0.012, _paint("ffe3ec")), Vector3(0.1, 0.05, 0.1))
 	_put(Toon.cylinder(0.8, 0.012, _paint("ffb3c7")), Vector3(0.1, 0.056, 0.1))
 	_box(Vector3(2.6, 0.45, -2.0), Vector3(0.9, 0.9, 0.36), trim, true)
@@ -534,30 +560,32 @@ func _build_bedroom() -> void:
 		_box(b[0], Vector3(0.36, 0.36, 0.36), _paint(b[1]), true).rotation.y = 0.2
 
 
-## One of her worn ankle socks where your bed was, crumpled up, still in the shape of her foot.
+## One of her worn socks where your bed was. At your size a sock is longer than the house, so
+## it is a wad of cloth that fills the corner, with her toes on top.
 func _build_sock() -> void:
-	var cloth := _paint("e4dccb")
-	var worn := _paint("bfae8f")
-	var black := _paint("8f8068")
-	var at := Vector3(-2.45, 0.05, 0.9)
-	# Toes towards the wall by the living room, heel by the window, the cuff flopped over.
-	_put(Toon.mesh(_loft([[Vector3(0.0, 0.2, -1.42), 0.02, 0.02], [Vector3(0.0, 0.21, -1.36), 0.3, 0.13], [Vector3(-0.02, 0.24, -1.12), 0.47, 0.21],
-		[Vector3(-0.05, 0.25, -0.7), 0.52, 0.22], [Vector3(0.0, 0.2, -0.38), 0.45, 0.16], [Vector3(0.02, 0.24, -0.1), 0.45, 0.21],
-		[Vector3(0.0, 0.21, 0.16), 0.42, 0.17], [Vector3(0.02, 0.29, 0.5), 0.48, 0.26], [Vector3(0.16, 0.35, 0.78), 0.44, 0.27], [Vector3(0.42, 0.42, 0.86), 0.34, 0.26]]), cloth), at, sock)
-	for i in 4:
-		var fold := Toon.mesh(_ring(0.3 - 0.012 * i, 0.055), _paint(["f4eee2", "cfc4ae"][i % 2]))
-		fold.rotation = Vector3(0.5, 0, -0.75)
-		fold.scale = Vector3(1.2, 1.0, 0.95)
-		_put(fold, at + Vector3(0.42 + 0.05 * i, 0.42 + 0.06 * i, 0.8), sock)
-	# Grey-black where she walked on it.
-	for i in 5:
-		var toe := _blot(0.09, 0.08, worn if i % 2 else black)
-		_put(toe, at + Vector3(-0.32 + 0.16 * i, 0.4 - 0.035 * absf(i - 2) ** 1.5, -1.16 + 0.03 * absf(i - 2)), sock)
-	for stain: Array in [[Vector3(-0.05, 0.445, -0.76), Vector3(0.34, 0.035, 0.22)], [Vector3(0.02, 0.535, 0.5), Vector3(0.26, 0.03, 0.2)]]:
-		var blot := _blot(stain[1].x, stain[1].y * 2.0, worn)
-		blot.scale.z = stain[1].z / stain[1].x
-		_put(blot, at + stain[0], sock)
-	_solid.append([at + Vector3(0, 0.17, -0.15), Vector3(0.95, 0.42, 2.1), "sock"])
+	var area := Rect2(-3.17, -0.75, 1.75, 2.9)
+	var st := Cloth.begin()
+	var points := []
+	for i in 37:
+		var row := []
+		for j in 49:
+			var u := i / 36.0
+			var v := j / 48.0
+			var edge := 0.1 * sin(v * 9.0) + 0.06 * sin(v * 21.0 + 1.0)
+			var at := Vector2(area.position.x + (area.size.x + edge) * u, area.position.y + area.size.y * v + 0.12 * sin(u * 7.0) * (1.0 - v))
+			var fold := pow(0.5 + 0.5 * sin(at.x * 3.4 + 0.9 * sin(at.y * 1.7)), 1.6)
+			var small := 0.5 + 0.5 * sin(at.y * 4.4 + 1.6 * sin(at.x * 2.3))
+			var high := 0.3 + 0.2 * fold + 0.08 * small + 0.25 * smoothstep(0.55, 0.0, u) * (0.6 + 0.4 * sin(at.y * 1.9))
+			high *= sqrt(clampf(minf((1.0 - u) * area.size.x, v * area.size.y) / 0.3, 0.0, 1.0))
+			var color := Smells.KNIT.lerp(Smells.KNIT_STRIPE, smoothstep(0.95, 0.85, v)).lerp(Smells.GRIME, 0.25 + 0.12 * sin(at.x * 3.0 + at.y * 2.0))
+			for toe in 3:
+				var off := (at - Vector2(-2.9 + 0.62 * toe, 0.1 + 0.06 * toe)) / Vector2(0.3, 0.36 - 0.03 * toe)
+				color = color.lerp(Color("57493f"), 0.75 * smoothstep(1.15, 0.75, off.length()))
+			row.append(Cloth.knot(Vector3(at.x, 0.06 + high, at.y), Vector2(at.y * 1.4, at.x), Vector2.ZERO, Color(color, 0.0)))
+		points.append(row)
+	Cloth.weave(st, points, true)
+	sock.add_child(Cloth.finish(st, Cloth.paint(Cloth.Mode.SHEET)))
+	_solid.append([Vector3(-2.35, 0.2, 0.7), Vector3(1.45, 0.42, 2.7), "sock"])
 
 
 ## A smooth tube through rings along Z: middle, half width and half height of each.
@@ -755,7 +783,32 @@ func _build_bathroom() -> void:
 		_put(Toon.ball(0.025 + 0.012 * (i % 3), _paint("ffffff")), TUB + Vector3(cos(i * 2.4) * 0.07 * i * 0.6, 0.185, sin(i * 2.4) * 0.05 * i * 0.6), puddle)
 
 
-## A pretty room, if it weren't for what hangs on the walls.
+static func _picture_paint(image: Texture2D) -> ShaderMaterial:
+	var m := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
+	m.set_shader_parameter("picture", image)
+	return m
+
+
+## There is no place in the bathroom from which you see none of them.
+func _build_pictures() -> void:
+	var gold := _paint("d9ae54")
+	var picture := _picture_paint(SCENES)
+	var filthy := _picture_paint(FILTH)
+	for p: Array in PICTURES:
+		var node := Node3D.new()
+		node.position = p[0]
+		node.basis = Basis.looking_at(-p[1])
+		_home().add_child(node)
+		var size: Vector2 = p[2]
+		_box(Vector3(0, 0, -0.02), Vector3(size.x + 0.16, size.y + 0.16, 0.06), gold, false, node)
+		if p == PICTURES[CHANGING]:
+			for part: Rect2 in CHANGES:
+				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
+			continue
+		_put(Toon.mesh(_canvas(size, p[3]), picture if PICTURES.find(p) < FILTHY else filthy), Vector3(0, 0, 0.016), node)
+
+
+## A pretty room, with the television.
 func _build_living() -> void:
 	var gold := _paint("d9ae54")
 	_box(Vector3(0, 0.02, -3.6), Vector3(6.4, 0.05, 2.6), _paint("6d3f3a"))
@@ -770,25 +823,11 @@ func _build_living() -> void:
 	_box(Vector3(0, 0.5, -4.885), Vector3(6.4, 0.06, 0.02), gold)
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(s * 3.185, 0.5, -3.6), Vector3(0.02, 0.06, 2.6), gold)
-	var picture := Toon.room(Toon.Kind.PICTURE, Color.WHITE).duplicate() as ShaderMaterial
-	picture.set_shader_parameter("picture", SCENES)
-	var filthy := picture.duplicate() as ShaderMaterial
-	filthy.set_shader_parameter("picture", FILTH)
-	for p: Array in PICTURES:
-		var node := Node3D.new()
-		node.position = p[0]
-		node.basis = Basis.looking_at(-p[1])
-		add_child(node)
-		var size: Vector2 = p[2]
-		_box(Vector3(0, 0, -0.02), Vector3(size.x + 0.16, size.y + 0.16, 0.06), gold, false, node)
-		if p == PICTURES[CHANGING]:
-			for part: Rect2 in CHANGES:
-				_changing.append(_put(Toon.mesh(_canvas(size, part), picture), Vector3(0, 0, 0.016), node))
-			continue
-		_put(Toon.mesh(_canvas(size, p[3]), picture if PICTURES.find(p) < FILTHY else filthy), Vector3(0, 0, 0.016), node)
-	_build_collection(filthy)
+	for patch: Array in HUNG:
+		_box(patch[0], patch[1], _paint("c08294"))
+	_build_collection(_picture_paint(FILTH))
 	_build_tv()
-	# The table with the snack stands right below the biggest one.
+	# The table with the snack.
 	_box(Vector3(0, 0.6, -4.3), Vector3(1.0, 0.06, 0.6), _paint("fff6ee"), true)
 	for x: float in [-0.42, 0.42]:
 		_box(Vector3(x, 0.3, -4.3), Vector3(0.07, 0.6, 0.5), _paint("fff6ee"))
@@ -1012,9 +1051,12 @@ func _build_attic() -> void:
 	var tiles := _paint("b8506a")
 	var pink := _paint("ffc2d1")
 	add_child(roof)
-	_box(Vector3(0, ATTIC - 0.04, 0), Vector3(6.4, 0.07, 4.5), board)
-	for i in 7:
-		_box(Vector3(-2.7 + 0.9 * i, ATTIC, 0), Vector3(0.025, 0.006, 4.4), _paint("120d10"))
+	for part in Loft.around_hatch(Rect2(-3.2, -2.25, 6.4, 4.5)):
+		_box(Vector3(part.get_center().x, ATTIC - 0.04, part.get_center().y), Vector3(part.size.x, 0.07, part.size.y), board)
+		for i in 7:
+			var x := -2.7 + 0.9 * i
+			if x > part.position.x and x < part.end.x:
+				_box(Vector3(x, ATTIC, part.get_center().y), Vector3(0.025, 0.006, part.size.y), _paint("120d10"))
 	var knee := EAVES - 3.3
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(0, 3.3 + knee / 2.0, s * 2.27), Vector3(6.6, knee, 0.05), pink)
@@ -1044,8 +1086,8 @@ func _build_attic() -> void:
 	var hole := Toon.cylinder(0.09, 0.02, glow)
 	hole.rotation.z = PI / 2.0
 	_put(hole, Vector3(3.2, 4.75, 0.1))
-	# Two insoles, rolled up because they are longer than the house is wide.
-	for roll: Array in [[Vector3(-2.35, ATTIC + 0.52, 0.1), 0.5], [Vector3(-1.35, ATTIC + 0.38, -0.55), 0.36]]:
+	# An insole, rolled up because it is longer than the house is wide.
+	for roll: Array in [[Vector3(-2.35, ATTIC + 0.52, 0.1), 0.5]]:
 		var node := Node3D.new()
 		node.position = roll[0]
 		add_child(node)
@@ -1062,14 +1104,13 @@ func _build_attic() -> void:
 			stain.position = Vector3(roll[1] * 0.78, roll[1] * 0.42 - 0.02 * i, -wide * 0.38 + wide * 0.19 * i)
 			node.add_child(stain)
 	# Boxes, a broken doll, cobwebs.
-	_box(Vector3(2.3, ATTIC + 0.25, -0.95), Vector3(0.8, 0.5, 0.6), _paint("4d3b30"), false)
-	_box(Vector3(2.3, ATTIC + 0.51, -0.95), Vector3(0.84, 0.04, 0.12), _paint("6a5342"), false)
-	_doll(Vector3(1.4, ATTIC, -1.05), 0.5, "4a4458")
+	_box(Vector3(2.75, ATTIC + 0.25, -1.0), Vector3(0.8, 0.5, 0.6), _paint("4d3b30"), false)
+	_box(Vector3(2.75, ATTIC + 0.51, -1.0), Vector3(0.84, 0.04, 0.12), _paint("6a5342"), false)
+	_doll(Vector3(2.8, ATTIC + 0.53, -1.05), 0.0, "4a4458")
 	_attic_solid = [
-		[Vector3(0, ATTIC - 0.15, 0), Vector3(6.8, 0.3, 4.8)],
 		[Vector3(0, ATTIC + 1.3, 1.45), Vector3(6.8, 2.6, 0.2)], [Vector3(0, ATTIC + 1.3, -1.45), Vector3(6.8, 2.6, 0.2)],
 		[Vector3(3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)], [Vector3(-3.3, ATTIC + 1.3, 0), Vector3(0.2, 2.6, 3.2)],
-		[Vector3(-2.35, ATTIC + 0.5, 0.1), Vector3(0.9, 1.0, 2.5)], [Vector3(2.3, ATTIC + 0.25, -0.95), Vector3(0.8, 0.5, 0.6)],
+		[Vector3(-2.35, ATTIC + 0.5, 0.1), Vector3(0.9, 1.0, 2.5)], [Vector3(2.75, ATTIC + 0.25, -1.0), Vector3(0.8, 0.5, 0.6)],
 	]
 
 

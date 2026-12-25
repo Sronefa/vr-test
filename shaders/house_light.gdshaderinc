@@ -169,10 +169,10 @@ vec3 k_soft(int room, vec3 p, vec3 n, out vec4 seen) {
 // The dollhouse has lamps of its own. Bedroom, toy kitchen, bathroom, living room and attic, in
 // metres from the middle of its bedroom floor: the same places as in Dollhouse.
 // Of each: its lamp and how fast that fades, its colour, and the dark from below and from above.
-const vec4 K_DOLL_LAMP[5] = vec4[](vec4(0.0, 2.85, 0.0, 0.16), vec4(-4.7, 2.35, 0.9, 0.24), vec4(5.85, 2.35, -1.0, 0.2), vec4(2.75, 1.45, -4.45, 0.42), vec4(3.05, 4.75, 0.1, 0.3));
+const vec4 K_DOLL_LAMP[5] = vec4[](vec4(0.0, 2.85, 0.0, 0.16), vec4(-4.7, 2.35, 0.9, 0.24), vec4(5.85, 2.35, -1.0, 0.2), vec4(2.75, 1.45, -4.45, 0.42), vec4(3.05, 4.75, 0.1, 0.16));
 const vec3 K_DOLL_GLOW[5] = vec3[](vec3(1.0, 0.5, 0.62), vec3(1.35, 0.72, 0.28), vec3(0.5, 1.05, 1.1), vec3(1.35, 0.68, 0.36), vec3(0.6, 0.85, 1.4));
-const vec3 K_DOLL_UNDER[5] = vec3[](vec3(0.3, 0.2, 0.42), vec3(0.34, 0.2, 0.26), vec3(0.12, 0.28, 0.36), vec3(0.2, 0.07, 0.2), vec3(0.1, 0.07, 0.17));
-const vec3 K_DOLL_OVER[5] = vec3[](vec3(0.5, 0.36, 0.56), vec3(0.5, 0.34, 0.34), vec3(0.24, 0.42, 0.46), vec3(0.34, 0.13, 0.27), vec3(0.17, 0.13, 0.3));
+const vec3 K_DOLL_UNDER[5] = vec3[](vec3(0.3, 0.2, 0.42), vec3(0.34, 0.2, 0.26), vec3(0.12, 0.28, 0.36), vec3(0.2, 0.07, 0.2), vec3(0.17, 0.13, 0.25));
+const vec3 K_DOLL_OVER[5] = vec3[](vec3(0.5, 0.36, 0.56), vec3(0.5, 0.34, 0.34), vec3(0.24, 0.42, 0.46), vec3(0.34, 0.13, 0.27), vec3(0.27, 0.23, 0.42));
 // Middle and half size of each, and its window: middle and half size.
 const vec3 K_DOLL_MID[5] = vec3[](vec3(0.0, 1.6, 0.0), vec3(-5.0, 1.6, 0.0), vec3(4.72, 1.6, 0.0), vec3(0.0, 1.6, -3.6), vec3(0.0, 4.6, 0.0));
 const vec3 K_DOLL_HALF[5] = vec3[](vec3(3.17, 1.6, 2.2), vec3(1.7, 1.6, 2.2), vec3(1.38, 1.6, 2.2), vec3(3.2, 1.6, 1.3), vec3(3.2, 1.3, 2.2));

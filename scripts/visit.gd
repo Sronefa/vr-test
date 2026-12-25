@@ -12,6 +12,7 @@ const MOVES := ["jar", "shoe", "attic"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
+const LANDING := Vector3(1.0, 0, -0.75)  # where she puts you down in the attic, clear of the honey
 const STROLL := 6.5
 
 var what := ""
@@ -214,10 +215,12 @@ func _run_step(now: Array, dt: float) -> bool:
 		"top out": return over_the_top(dt, false)
 		"top in": return over_the_top(dt, true)
 		"roof out", "roof in":
+			if _c.quiet:
+				_p.fx.blackout = 1.0 - smoothstep(0.6, 3.5, time)
 			if _game.kitchen.dollhouse.roof.visible:
 				_game.kitchen.dollhouse.roof.visible = false
 				_game.sfx.play("creak", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 4.0, 0.8)
-			return over_the_top(dt, now[0] == "roof in", 3.0, 2.2, Dollhouse.ATTIC)
+			return over_the_top(dt, now[0] == "roof in", 3.0, 2.2, Dollhouse.ATTIC, LANDING if now[0] == "roof in" else Vector3(0, 0, 0.2))
 		"roof on":
 			_game.kitchen.dollhouse.roof.visible = true
 			_game.sfx.play("thud", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 0.0, 1.4)
