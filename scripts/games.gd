@@ -14,6 +14,7 @@ const INVITE := {
 }
 const LOST := ["You lose~ My favourite part.", "Too slow, too small, too bad.", "And the loser gets..."]
 const WON := ["...Fine. You win. This time.", "Beginner's luck.", "Hmph. We play again soon."]
+const FORFEITS := ["ice", "shaker", "flypaper", "squeeze", "crush"]  # what losing gets you, at once
 const ROUNDS := 4
 const MISSES := 2  # so many mistakes lose the game
 
@@ -121,7 +122,7 @@ func _hurt(points: float, source: String) -> void:
 		h.buzz(1.0, 0.5)
 
 
-## Over. The loser goes on to a punishment, the winner gets fed.
+## Over. The loser goes straight on to a punishment, the winner gets fed.
 func _end(won: bool) -> void:
 	_game.sfx.set_loop(_game.sfx.hum, false)
 	if _p.health.dead:
@@ -129,8 +130,8 @@ func _end(won: bool) -> void:
 	if won:
 		streak += 1
 		_f.say(WON[randi() % WON.size()], 4.0)
+		_c.peace = 1.8
 		_c._finish(-0.5, -0.1)
-		_c.alone_for *= 1.8
 		if _c.place != "sock":
 			for kind: String in ["crumb", "water"]:
 				_game._add_item(kind, Kitchen.DOLLHOUSE + Vector3(-0.4 if kind == "crumb" else 0.4, 0.8, 1.2))
@@ -138,8 +139,13 @@ func _end(won: bool) -> void:
 	else:
 		streak = 0
 		_f.say(LOST[randi() % LOST.size()], 4.0)
+		var price: String = FORFEITS.pick_random()
+		if _c.visit != null and not Captivity.hurry:
+			_c.forfeit = price
+			_c._finish(-0.45, 0.1)
+			return
 		_c._finish(-0.45, 0.1)
-		_c.next = Punishments.LIST[randi() % Punishments.LIST.size()]
+		_c.next = price
 		_c.alone_for = 8.0
 
 
@@ -217,7 +223,8 @@ func _run_music(dt: float) -> void:
 				_foot_at = _p.global_position if not safe() else _squares[_wrong_square()].position
 				_enter("stomp", 0.9)
 		"stomp":
-			high = lerpf(5.0, 0.25, smoothstep(0.0, 0.35, _clock))
+			# Flat on the floor, or on what is left of you.
+			high = lerpf(5.0, 0.25 if _p.prone or _p.is_pinned else 0.0, smoothstep(0.0, 0.35, _clock))
 			if _clock < 0.25 and not safe():
 				_foot_at = _p.global_position
 			if _at_clock(0.35, dt):
@@ -324,7 +331,7 @@ func _run_light(dt: float) -> void:
 			# Half a second to stop. After that she sees everything.
 			if _clock > 0.55 and (_p.hand_speed() > 0.45 or Vector2(_p.velocity.x, _p.velocity.z).length() > 0.25):
 				_hurt(9.0, "red light")
-				_f.say("I saw that!", 2.5)
+				_f.say(["I saw that!", "Moved again. Once more, and you'll be sorry.", ""][mini(missed, 3) - 1], 3.0)
 				_game.sfx.play("slap", _p.head(), 2.0, 0.7)
 				if missed >= MISSES + 1:
 					_end(false)

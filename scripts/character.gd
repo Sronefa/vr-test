@@ -23,6 +23,7 @@ var faces := {}  # role in Rig.FACE: names of face shapes
 var loose: Array[String] = []  # more words for bones that swing
 var hidden: Array[String] = []  # meshes to leave out
 var materials := {}  # AnimeLook.Kind: words in material names
+var arms_out: Array[float] = [1.0, 1.0]  # how far to the side her hands hang, left and right, clear of what she wears there
 var ridges := 0.0  # skin ridges across the second UV map of the feet
 var dirt_area := Vector4.ZERO  # part of that map covered by the dirt map; zero for none
 var smell := 1.0  # how strong her feet smell, next to the usual
@@ -156,6 +157,9 @@ func _apply(f: ConfigFile) -> void:
 			var kind: int = AnimeLook.Kind.get(key.to_upper(), -1)
 			if kind >= 0:
 				materials[kind] = _words(f.get_value("materials", key))
+	var out = f.get_value("body", "arms_out", [])
+	if out is Array and out.size() == 2:
+		arms_out = [_number(out[0], arms_out[0]), _number(out[1], arms_out[1])]
 	ridges = _number(f.get_value("feet", "ridges", 0.0), 0.0)
 	smell = clampf(_number(f.get_value("feet", "smell", 1.0), 1.0), 0.0, 2.0)
 	var area = f.get_value("feet", "dirt_area", [])
