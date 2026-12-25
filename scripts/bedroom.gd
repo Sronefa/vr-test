@@ -246,7 +246,8 @@ func _bed_frame(k: Kitchen) -> void:
 	var wood := _wood()
 	var s := Kitchen.K
 	k.big(Vector3(-30, 3, 71.5), Vector3(28.8, 3, 39.4), wood)
-	k.big(Vector3(-30, 6, 71.3), Vector3(28, 4, 38.6), _cloth(MILK, Color("e9dcf5"), 1.2))
+	# As wide as the bedstead, or you would fall between the mattress and the duvet you climbed.
+	k.big(Vector3(-30, 6, 71.05), Vector3(28.9, 4, 39.1), _cloth(MILK, Color("e9dcf5"), 1.2))
 	k.big(Vector3(-30, 3, 91.2), Vector3(30, 18, 1.4), wood)
 	for x: float in [-43.6, -16.4]:
 		for z: float in [52.6, 90.6]:

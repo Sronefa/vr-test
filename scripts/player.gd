@@ -108,7 +108,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	flat = use_flat
 	sfx = sounds
 	collision_layer = Layers.PLAYER
-	collision_mask = Layers.WORLD | Layers.FOOT
+	collision_mask = Layers.WORLD | Layers.FOOT | Layers.LEDGE
 	floor_snap_length = 0.15
 	_stand.radius = 0.22
 	_stand.height = 1.6
@@ -334,7 +334,7 @@ func free_from_pin() -> void:
 	is_pinned = false
 	pinned_parts.clear()
 	health.compressed.fill(false)
-	collision_mask = Layers.WORLD | Layers.FOOT
+	collision_mask = Layers.WORLD | Layers.FOOT | Layers.LEDGE
 
 
 func _physics_process(dt: float) -> void:
@@ -876,6 +876,11 @@ func _try_grab(h: Hand) -> void:
 
 func _release(h: Hand) -> void:
 	var was_climbing := h.climbing != null
+	# Letting go at the very top means that you want over the edge, not down.
+	if was_climbing and hands[1 - h.index].climbing == null and h.climbing.has_meta("mantle"):
+		var top: float = h.climbing.get_meta("mantle")
+		if head().y > top - 0.2 and _step_over(h, top):
+			return
 	h.kept = false
 	h.let_go()
 	if was_climbing and hands[1 - h.index].climbing == null:
@@ -1085,7 +1090,10 @@ func _climb(dt: float) -> bool:
 		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0):
 			ground = true
 	if count == 0:
+		if collision_mask & Layers.FOOT:
+			collision_mask |= Layers.LEDGE
 		return false
+	collision_mask &= ~Layers.LEDGE
 	pull = _held_back(pull / count, Vector3(1, 0, 1) if ground else Vector3.ONE)
 	if ground:
 		pull.y = 0.0
@@ -1120,10 +1128,30 @@ func _try_mantle(h: Hand) -> bool:
 	var top: float = h.climbing.get_meta("mantle")
 	if head().y < top + 0.3:
 		return false
+	return _step_over(h, top)
+
+
+## Onto the nearest firm ground behind the edge: never into the crack in front of it, nor
+## onto its brink.
+func _step_over(h: Hand, top: float) -> bool:
 	var inward: Vector3 = h.climbing.get_meta("inward")
-	var p := h.anchor + inward
-	p.y = top + 0.05
-	return _hop(p)
+	var into := inward.normalized()
+	var side := into.cross(Vector3.UP)
+	var far := inward.length() + 1.5 * Kitchen.K
+	var space := get_world_3d().direct_space_state
+	var ground := func(p: Vector3) -> float:
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, top + 0.7, p.z), Vector3(p.x, top - 0.7 * Kitchen.K, p.z), Layers.WORLD)
+		var hit := space.intersect_ray(ray)
+		return hit.position.y if not hit.is_empty() and hit.normal.y > 0.7 else -INF
+	var ahead := 0.3
+	while ahead < far:
+		for aside: float in [0.0, 0.4, -0.4, 0.8, -0.8]:
+			var p := h.anchor + into * ahead + side * aside
+			var y: float = ground.call(p)
+			if y > -INF and absf(ground.call(p - into * 0.35) - y) < 0.3 and _hop(Vector3(p.x, y + 0.05, p.z)):
+				return true
+		ahead += 0.15
+	return false
 
 
 func _hop(p: Vector3) -> bool:
