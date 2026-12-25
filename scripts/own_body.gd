@@ -28,6 +28,8 @@ var _spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _wrists: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  # hand frames at rest
 var _palm: Array[float] = [0.09, 0.09]  # from wrist to the middle of the palm
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+var _air := 0.0  # where you are in a breath, in radians
+var _chest := 0.0  # radians your ribs are lifted
 var _leaning := Vector3.ZERO  # how far looking down pushes the trunk back
 var _crawl := 0.0
 var _low_time := 0.0
@@ -246,6 +248,7 @@ func settle(facing: Vector3) -> void:
 
 func follow(player: Player, dt: float) -> void:
 	_parts = []
+	_breathe(player, dt)
 	var eye := player.camera.global_transform
 	var head_turn := eye.basis.orthonormalized()
 	var head := eye.origin - head_turn * _eye
@@ -290,6 +293,18 @@ func follow(player: Player, dt: float) -> void:
 	_show_marks(player.marks)
 
 
+## Slow and shallow when you are calm, fast and deep when you are exhausted or afraid.
+## A hand over your mouth holds it.
+func _breathe(player: Player, dt: float) -> void:
+	var hard := clampf(maxf(player.out_of_breath, player.dread * 0.6), 0.0, 1.0)
+	if not player.mouth_covered:
+		_air = fmod(_air + dt * lerpf(1.5, 6.5, hard), TAU)
+	var deep := 0.0 if player.health.dead else lerpf(0.022, 0.06, hard)
+	# In is quicker than out.
+	var ribs := (0.5 + 0.5 * sin(_air + 0.35 * sin(_air))) * deep
+	_chest = lerpf(_chest, _chest if player.mouth_covered else ribs, minf(1.0, dt * 12.0))
+
+
 # --- Trunk ----------------------------------------------------------------
 
 func _turn_body(player: Player, dt: float) -> void:
@@ -329,7 +344,8 @@ func _bend_back(head: Vector3, head_turn: Basis, lean: float, twist: float) -> v
 	var n := _spine.size()
 	for i in n:
 		var share := float(i + 1) / n
-		rig._turn(_spine[i], _trunk(side, lean * lerpf(0.75, 1.3, share), twist * share))
+		# The belly gives while the ribs come up.
+		rig._turn(_spine[i], _trunk(side, lean * lerpf(0.75, 1.3, share) + _chest * (1.0 - 2.6 * share), twist * share))
 	if n > 1:
 		# The neck bridges chest and head.
 		var chest := _trunk(side, lean * 1.2, twist)
@@ -370,6 +386,14 @@ func _lie(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 
 # --- Arms -----------------------------------------------------------------
 
+## Shoulders rise a little with every breath.
+func _lift_shoulder(k: int) -> void:
+	var side: String = SIDES[k]
+	var now := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones[side + "Shoulder"])).basis.orthonormalized()
+	var up := Basis(heading, _chest * 1.6 * (1.0 if k == 0 else -1.0))
+	rig._turn(side + "Shoulder", up * now * (rig._rest[side + "Shoulder"].basis as Basis).orthonormalized().inverse())
+
+
 func _arm(player: Player, k: int, dt: float) -> void:
 	var side: String = SIDES[k]
 	var hand := player.hands[k]
@@ -391,6 +415,7 @@ func _arm(player: Player, k: int, dt: float) -> void:
 		# The shoulder goes along when the arm is stretched out or up.
 		var chest := sk.get_bone_parent(rig.bones[side + "Shoulder"])
 		sk.set_bone_pose_rotation(rig.bones[side + "Shoulder"], sk.get_bone_rest(rig.bones[side + "Shoulder"]).basis.get_rotation_quaternion())
+		_lift_shoulder(k)
 		var root := rig.joint(side + "Shoulder")
 		var from := rig.joint(side + "UpperArm")
 		var need := clampf((from.distance_to(wrist) / reach - 0.75) * 1.6, 0.0, 0.45)

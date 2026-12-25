@@ -65,6 +65,7 @@ var _snap_ready := true
 var _wheeze_timer := 0.0
 const AIR := 8.0  # seconds you can hold your breath
 var air := AIR
+var out_of_breath := 0.0  # 0 calm, 1 gasping
 var mouth_covered := false
 var _gasping := false
 var _body_parts: Array[MeshInstance3D] = []
@@ -843,6 +844,7 @@ func _gap_to(part: int, pos: Vector3) -> float:
 ## you quiet until the air runs out and you gasp.
 func _breathe(dt: float) -> void:
 	var panting := maxf(health.wheeze(), clampf(1.0 - health.stamina / 45.0, 0.0, 1.0))
+	out_of_breath = panting
 	mouth_covered = false
 	for h in hands:
 		if h.item != null or h.climbing != null:

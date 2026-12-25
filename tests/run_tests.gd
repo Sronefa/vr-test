@@ -1296,6 +1296,20 @@ func _own_body() -> void:
 	place.call(0.0, Vector3(0.25, -0.4, -0.3))
 	await wait(2.0)
 	check(absf(own.tall - 1.6) < 0.08, "it learns how tall you stand (%.2f)" % own.tall)
+	var ribs := {}
+	var had_stamina: float = pl.health.stamina
+	for tired: bool in [false, true]:
+		var low := INF
+		var high := -INF
+		for n in 72 * 5:
+			pl.health.stamina = 1.0 if tired else had_stamina
+			await physics_frame
+			low = minf(low, own._chest)
+			high = maxf(high, own._chest)
+		ribs[tired] = high - low
+	pl.health.stamina = had_stamina
+	check(ribs[false] > 0.01 and ribs[true] > ribs[false] * 1.5, "you breathe, and harder when exhausted (%.3f, %.3f)" % [ribs[false], ribs[true]])
+	check(own.rig.joint("head").distance_to(pl.camera.global_position) < 0.6, "and your eyes don't move with it")
 	var apart := func(k: int) -> float: return rig.joint(OwnBody.SIDES[k] + "Hand").distance_to(pl.hands[k].global_position)
 	check(apart.call(0) < 0.14 and apart.call(1) < 0.14, "its hands are where yours are (%.2f, %.2f)" % [apart.call(0), apart.call(1)])
 	check(rig.joint("head").distance_to(pl.head()) < 0.3 and rig.joint("head").y < pl.head().y, "its head is on your shoulders")

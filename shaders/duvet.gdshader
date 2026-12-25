@@ -26,7 +26,9 @@ float height(vec2 p) {
 		top = max(top, (a.y + ab.y * t + a.w) * (1.0 - smoothstep(a.w * 0.4, a.w + 3.0, d)));
 	}
 	float fold = 0.13 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.55)) + 0.08 * sin(p.y * 2.1 + p.x * 0.6);
-	return top + 0.4 + fold * (1.0 - tense);
+	// It folds down over the sides of the bed.
+	float side = min(min(p.x, 28.0 - p.x), p.y + 0.4) / 0.8;
+	return (top + 0.4 + fold * (1.0 - tense)) * clamp(side, 0.0, 1.0);
 }
 
 void vertex() {

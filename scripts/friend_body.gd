@@ -43,7 +43,7 @@ var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 ## Lying in bed: 1 all the way down, how far across it, and which way her front points
 ## (0 is up, positive is toward the nightstand). Places in here are in layout units.
 var bed := 0.0
-var bed_x := -21.0
+var bed_x := -23.5
 var bed_turn := PI / 2.0
 var slap = null  # Vector3 while her left hand goes for the alarm
 var edge_feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # in metres, on the floor beside it
@@ -78,6 +78,8 @@ var _roll: Array[float] = [0.0, 0.0]  # above 0 the heel is up, below 0 the toes
 var _weight := 0.0  # -1 all on her left foot, 1 on her right
 var _sway := 0.0  # sideways from the middle, from walking and from standing about
 var _dip := 0.0
+var palm_way := Vector3.ZERO  # set while her palm has to face somewhere, such as up under you
+var _palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _twist := 0.0  # turning a shoulder toward what she reaches for
 var _head_turn := 0.0
 var _hang: Array[Vector3] = [Vector3(0, -11, 0), Vector3(0, -11, 0)]  # hands, from the shoulders
@@ -88,6 +90,7 @@ var _toe_lift: Array[float] = [0.0, 0.0]
 var _ball := -1.2  # where a foot rolls over its toes, ahead of its middle
 var _mood := {}
 var _clock := 0.0
+var _step_dt := 1.0  # how much of the way to a new hand pose this tick goes
 var _blink := 3.0
 
 
@@ -215,9 +218,12 @@ func hand_rest() -> Vector3:
 
 
 func pose(dt: float, moving: bool) -> void:
+	if rig != null:
+		rig.lie_down(bed > 0.2)
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
+	_step_dt = minf(1.0, dt * 6.0)
 	_g = ground / K
 	_look = look_at_point / K
 	for i in 2:
@@ -245,8 +251,9 @@ func pose(dt: float, moving: bool) -> void:
 		var hang := Vector3(0, -11.0 + 0.05 * maxf(0.0, phase) * phase * _swing, 0) + side * 0.6 + fwd * (phase * 0.5 * _swing + 0.4)
 		_hang[i] = _hang[i].lerp(hang, minf(1.0, dt * 9.0))
 		var target := shoulder + _hang[i]
-		if crouch > 0.3:
-			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
+		# On the way down her hands pass her knees before they take her weight.
+		target = target.lerp(shoulder + Vector3(0, -9.8, 0) + fwd * 2.2, smoothstep(0.05, 0.35, crouch))
+		target = target.lerp(Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5, smoothstep(0.4, 0.75, crouch))
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1 and reach_point != null:
 			target = reach_point / K
@@ -267,7 +274,7 @@ func pose(dt: float, moving: bool) -> void:
 
 # --- In bed ---------------------------------------------------------------
 
-const BED_HIP := 70.0  # along the bed; her head is at the far end
+const BED_HIP := 71.4  # along the bed; her head is at the far end
 
 
 func lying_front() -> Vector3:
@@ -299,7 +306,7 @@ func _bed_ankle(i: int) -> Vector3:
 	var over := maxf(0.0, _uppermost(i)) * s
 	var flat := _bed_hip() + side * 2.2 - Vector3(0, 0, 15.2)
 	flat.y = Bed.TOP + 1.4
-	var curled := _bed_hip() + side * 1.4 - Vector3(0, 0, 13.6 - 2.6 * over) + front * (0.4 + 3.2 * over)
+	var curled := _bed_hip() + side * 1.4 - Vector3(0, 0, 15.0 - 1.6 * over) + front * (0.2 + 1.8 * over)
 	curled.y = Bed.TOP + 1.3 + 1.7 * over
 	return flat.lerp(curled, s)
 
@@ -384,7 +391,8 @@ func _pose_in_bed(dt: float) -> void:
 		drowsy = t
 		_show_face(dt)
 		rig.face("blink", smoothstep(0.7, 1.0, t))
-	lumps = [[hip, neck, 2.7], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
+	var full := chest * 0.9  # she is thicker in front
+	lumps = [[hip + full * 0.3, neck - spine * 1.5 + full, 3.3], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
 		[hip + across * 1.7, knees[1], 1.8], [hip - across * 1.7, knees[0], 1.8],
 		[knees[1], ankles[1], 1.4], [knees[0], ankles[0], 1.4]]
 
@@ -509,9 +517,26 @@ func _move_digits(dt: float) -> void:
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
+## Flat on the floor when she leans or grabs there, and toward her face when she eats.
+func _turn_palms(hands: Array, kneel: float) -> void:
+	for i in 2:
+		var want := Vector3.DOWN * kneel
+		if i == 1 and reach_point != null:
+			var to_face: Vector3 = _head.position - Vector3(0, 1.6, 0) - hands[1]
+			if not palm_way.is_zero_approx():
+				want = palm_way
+			elif to_face.length() < 6.0 and kneel < 0.1:
+				want = to_face.normalized() * smoothstep(6.0, 3.5, to_face.length())
+			elif hands[1].y < 9.0:
+				want = Vector3.DOWN * smoothstep(9.0, 5.0, hands[1].y)
+		_palms[i] = _palms[i].lerp(want, _step_dt)
+		rig.palms[i] = _palms[i]
+
+
 ## A model kneels properly: knees under her hips, shins flat, face near the floor.
 func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: Array) -> void:
 	var kneel := smoothstep(0.55, 1.0, crouch)
+	_turn_palms(hands, kneel)
 	rig.neck = 0.4 * (1.0 - kneel)  # or it would lift her face off the floor
 	var toes := []
 	var balls := []

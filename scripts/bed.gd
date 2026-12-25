@@ -17,7 +17,8 @@ const CELL := 1.75
 const BESIDE := Vector3(-10.5, 0, 68)
 const EDGE := Vector3(-18.3, 0, 68)
 ## The places she turns between: how far across the bed, and which way her front points.
-const STOPS := [Vector2(-38, -PI / 2.0), Vector2(-30, 0), Vector2(-21, PI / 2.0)]
+const STOPS := [Vector2(-36.5, -PI / 2.0), Vector2(-30, 0), Vector2(-23.5, PI / 2.0)]
+const LEAN := 2.3  # how far she shifts to reach the clock
 const NIGHTSTAND_SIDE := 2
 const WARNING := 2.4
 const TURN := 1.3
@@ -26,7 +27,7 @@ const BREATH := 4.6
 const BLOWS := 13.0
 const RINGS := 3.2
 const HOLDS := 1.3
-const CLOCK := Vector3(-12.6, STAND_TOP, 82.6)
+const CLOCK := Vector3(-13.3, STAND_TOP, 82.6)
 const PALM := 2.3
 
 signal tucked_in
@@ -378,6 +379,8 @@ func _ring(dt: float) -> void:
 	var above := CLOCK + Vector3(0, 9.5, 0)
 	var down := CLOCK + Vector3(0, 2.6, 0)
 	var t := ringing - RINGS
+	_lie_at(STOPS[stop] + Vector2(LEAN * smoothstep(0.0, 0.6, t) * (1.0 - smoothstep(1.0 + HOLDS, 1.9 + HOLDS, t)), 0))
+	_crush("her, reaching for the clock")
 	if t < 0.7:
 		var rest := body.sleeping_hand(0)
 		body.slap = rest.lerp(above, smoothstep(0.0, 1.0, t / 0.7))
@@ -533,7 +536,7 @@ func height(p: Vector2) -> float:
 			var t := clampf((p - Vector2(a.x, a.z)).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
 			var d := p.distance_to(Vector2(a.x, a.z) + ab * t)
 			top = maxf(top, (lerpf(a.y, b.y, t) + r) * (1.0 - smoothstep(r * 0.4, r + 3.0, d)))
-	return top + 0.4 + 0.13 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.55)) + 0.08 * sin(p.y * 2.1 + p.x * 0.6)
+	return (top + 0.4 + 0.13 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.55)) + 0.08 * sin(p.y * 2.1 + p.x * 0.6)) * minf(p.x / 0.8, 1.0) * minf((SPREAD.x - p.x) / 0.8, 1.0)
 
 
 ## An empty bed.
