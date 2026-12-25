@@ -16,8 +16,16 @@ uniform int mode = 0;
 const int MOST = 48;
 uniform vec4 balls[MOST];  // in the world, with the radius in w
 uniform int count = 0;
-uniform bool inside = false;
+uniform bool inside = false;  // else you press it down
+uniform bool steep = false;
 uniform float thick = 0.06;
+uniform float level = 0.0;  // of the floor below a sheet
+// How each part of a sheet has been dragged: x, z, how thick it still lies, and what it lies on.
+// `area` is x, z and size of the field in the space of the mesh.
+uniform bool moves = false;
+uniform sampler2D moved : filter_linear, repeat_disable, hint_default_black;
+uniform vec4 area = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec2 cells = vec2(1.0);
 uniform float unit = 2.85;
 uniform float sun = 1.0;
 uniform float breeze = 1.0;
@@ -45,7 +53,23 @@ float over(float a, float b, float k) {
 
 // How far the cloth over a ball sticks out, `away` from the line through its middle.
 float tent(float away, float radius) {
+	if (steep) {
+		// A heavy heap falls down steeply around you: at 60 degrees.
+		return away < radius * 0.866 ? sqrt(radius * radius - away * away) : (radius - away * 0.866) / 0.5;
+	}
 	return away < radius * SLOPE_SIN ? sqrt(radius * radius - away * away) : (radius - away * SLOPE_SIN) / SLOPE_COS;
+}
+
+// In the world, from a point of the mesh.
+vec3 dragged(vec3 v, mat4 model) {
+	vec3 p = (model * vec4(v, 1.0)).xyz;
+	if (moves) {
+		vec2 at = clamp((v.xz - area.xy) / area.zw, 0.0, 1.0);
+		vec4 m = textureLod(moved, (at * (cells - 1.0) + 0.5) / cells, 0.0);
+		p.xz += m.rg;
+		p.y = level + 0.02 + m.a + max(0.0, p.y - level - 0.02) * m.b;
+	}
+	return p;
 }
 
 vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
@@ -67,7 +91,7 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 		}
 		return p;
 	}
-	vec3 from = mode == 0 ? vec3(p.x, extra.y, extra.x) : vec3(p.x, 0.0, p.z);
+	vec3 from = mode == 0 ? vec3(p.x, extra.y, extra.x) : vec3(p.x, level, p.z);
 	float outer = (1.0 - lining) * thick;
 	if (mode == 0 && inside) {
 		// Look from where the body is, or it could hide from the middle of the tube.
@@ -111,7 +135,7 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 	pushed = now - r;
 	vec3 q = from + along * now;
 	// The floor stops whatever is pushed down.
-	float ground = min(p.y, mix(0.004, 0.03, lining));
+	float ground = min(p.y, level + mix(0.004, 0.03, lining));
 	if (q.y < ground && along.y < 0.0) {
 		q = from + along * min(now, (from.y - ground) / -along.y);
 	}
@@ -119,7 +143,7 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 }
 
 void vertex() {
-	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 p = dragged(VERTEX, MODEL_MATRIX);
 	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	vec3 t = normalize(mat3(MODEL_MATRIX) * TANGENT);
 	vec3 b = cross(n, t);
@@ -128,10 +152,10 @@ void vertex() {
 	float pushed;
 	vec3 q = give(p, UV2, layer, pushed);
 	lift = pushed;
-	if (count > 0 || mode == 2) {
+	if (count > 0 || mode == 2 || moves) {
 		// The new slope, from two neighbours close by.
-		vec3 qt = give(p + t * 0.06, UV2, layer, unused);
-		vec3 qb = give(p + b * 0.06, UV2, layer, unused);
+		vec3 qt = give(moves ? dragged(VERTEX + TANGENT * 0.06, MODEL_MATRIX) : p + t * 0.06, UV2, layer, unused);
+		vec3 qb = give(moves ? dragged(VERTEX + cross(NORMAL, TANGENT) * 0.06, MODEL_MATRIX) : p + b * 0.06, UV2, layer, unused);
 		vec3 m = cross(qt - q, qb - q);
 		n = length(m) > 0.0000001 ? normalize(m) : n;
 	}

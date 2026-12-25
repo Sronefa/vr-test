@@ -326,6 +326,7 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.console = Console.HIDDEN
 	kitchen.dollhouse.gamepad = Console.HIDDEN
 	kitchen.dollhouse.computer = Console.HIDDEN
+	kitchen.dollhouse.loft.reset()
 	friend.roll_traits()
 	friend.reset(mode)
 	hint("Survive as many days as you can.\nEat, drink, and sleep on the tissue in here.", 7.0)
@@ -950,6 +951,8 @@ func _run_ending(dt: float) -> void:
 					_be_taken(true)
 				else:
 					_wake_up()
+					if captivity != null and captivity.place == "attic":
+						captivity.found_out()
 		"mind gave out":
 			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9, Color(0.36, 0.38, 0.08))
 			fx.blackout = clampf((_ending - 2.0) / 1.5, 0.0, 1.0)
@@ -962,6 +965,11 @@ func _run_ending(dt: float) -> void:
 					_begin_ending("enthralled")
 				elif _found_asleep():
 					_be_taken(true)
+				elif captivity != null and captivity.place == "attic":
+					# It went quiet up there. No night goes by: the roof comes off.
+					phase = Phase.KEPT
+					captivity.found_out()
+					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
 				else:
 					_wake_up()
 					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
