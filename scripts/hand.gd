@@ -9,6 +9,7 @@ var climbing: Node3D
 var anchor := Vector3.ZERO
 var item: Item
 var kept := false  # still holding on after a pause, until you squeeze again
+var around := 0.0  # how far the fingers close around a part of your own body, 0 for not at all
 var slack := Vector3.ZERO  # how far the real hand moved from its hold during a pause
 var velocity := Vector3.ZERO  # in tracking space, so moving the body adds nothing
 const SMOOTH := 0.03  # seconds
@@ -63,6 +64,8 @@ func fingers() -> Basis:
 
 ## How far the fingers are bent, from 0 to 1.
 func closed() -> float:
+	if around > 0.0:
+		return around
 	if gripping or item != null:
 		return 0.75 if item != null else 1.0
 	return get_float("grip") * 0.9 if tracker != "" else 0.0

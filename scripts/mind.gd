@@ -82,6 +82,16 @@ func pain(lost: float) -> void:
 		broken_for = 0.0
 
 
+## Something that does you good. It can also mend a broken mind.
+func soothe(points: float) -> void:
+	if blackouts >= LAST_BLACKOUT:
+		return
+	level = minf(most, level + points)
+	if level >= WHOLE_AGAIN:
+		broken = false
+		broken_for = 0.0
+
+
 func hurt(points: float) -> void:
 	level = maxf(0.0, level - points)
 	if level <= 0.0:

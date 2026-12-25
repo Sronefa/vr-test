@@ -4,7 +4,7 @@ extends Node3D
 ## stands still, and you look through a second set of eyes. Your body stays where it is,
 ## and closing the menu puts your view back into it.
 
-enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS }
+enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES }
 
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
@@ -20,6 +20,7 @@ const HOUSE_FROM := Vector3(-59, 0.1, -30)
 const HOUSE_TO := Vector3(81, 48, 92)
 
 var page := Page.CLOSED
+var _straight := false  # the poses were opened without the pause menu
 var from_menu := false  # opened before a run, only for the options
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -130,6 +131,7 @@ func close() -> void:
 	_player.origin.current = true
 	_player.camera.current = true
 	_player.wake_from_pause(_eye, _way)
+	_straight = false
 	get_tree().paused = false
 
 
@@ -164,10 +166,26 @@ func back() -> void:
 			_show(Page.PAUSED)
 		Page.HEIGHT, Page.SHADOWS:
 			_show(Page.OPTIONS)
-		Page.OPTIONS when not from_menu:
+		Page.OPTIONS, Page.POSES when not from_menu and not _straight:
 			_show(Page.PAUSED)
 		_:
 			close()
+
+
+## Your poses, straight from the X button of the left controller.
+func open_poses() -> void:
+	open()
+	if page == Page.PAUSED:
+		_straight = true
+		_show(Page.POSES)
+
+
+func sit_down() -> void:
+	close()
+	if _player.rest.on:
+		_player.rest.leave()
+	else:
+		_player.rest.sit()
 
 
 func leave() -> void:
@@ -236,9 +254,17 @@ func _show(to: Page) -> void:
 	if to == Page.PAUSED:
 		_title.text = "PAUSED\nDay %d" % _game.day
 		_add("RESUME", "Back to it", Color("55c9a0"), close)
+		_add("POSES", "Sit down for a break", Color("ff9ec4"), _show.bind(Page.POSES))
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
 		_add("OPTIONS", "Your height, shadows", Color("c58bff"), _show.bind(Page.OPTIONS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
+	elif to == Page.POSES:
+		_title.text = "POSES"
+		if _player.rest.on:
+			_add("GET UP", "Shoes back on", Color("55c9a0"), sit_down)
+		else:
+			_add("SIT DOWN", "Stretch your legs,\nrub your sore feet", Color("55c9a0"), sit_down)
+		_add("BACK", "", Color("ff5470"), back)
 	elif to == Page.OPTIONS:
 		_title.text = "OPTIONS"
 		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
@@ -480,6 +506,8 @@ func _on_button(button: String, hand: int) -> void:
 	# Later, so that the same press doesn't also reach a body that just woke up.
 	if button == "menu_button" or hand == 0 and button == "by_button":
 		_toggle.call_deferred()
+	elif hand == 0 and button == "ax_button" and not is_open() and not _player.playing:
+		open_poses.call_deferred()
 	elif is_open() and hand == 1 and button == "by_button":
 		back.call_deferred()
 
@@ -498,6 +526,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_P]:
 		_toggle.call_deferred()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and not is_open():
+		open_poses.call_deferred()
 	elif event is InputEventMouseMotion and page == Page.FLYING:
 		_turn(-event.relative.x * 0.003)
 		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.5, 1.5)

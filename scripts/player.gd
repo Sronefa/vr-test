@@ -26,6 +26,7 @@ const GRAVITY := 9.8
 const JUMP := 4.4
 
 var health := BodyHealth.new()
+var rest := Rest.new(self)  # sitting down
 var flat := true
 var active := false
 var prone := false
@@ -180,6 +181,7 @@ func reset(pos: Vector3, yaw: float) -> void:
 	needs = Needs.new()
 	mind = Mind.new()
 	marks = Marks.new()
+	rest.fresh()
 	cold = 0.0
 	carry.clear()
 	put(pos, yaw)
@@ -187,6 +189,7 @@ func reset(pos: Vector3, yaw: float) -> void:
 
 ## Somewhere else at once, just as you are.
 func put(pos: Vector3, yaw: float) -> void:
+	rest.leave()
 	smell_from = Vector3.INF
 	still_time = 0.0
 	air = AIR
@@ -443,9 +446,11 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
 		own.waist() if own != null else Transform3D.IDENTITY)
+	if rest.on and (not active or held or is_pinned or riding or glued or limp or prone or floored > 0.0 or stuck > 0.0):
+		rest.leave()
 	if not active:
 		return
-	health.on_the_floor = prone
+	health.on_the_floor = prone or rest.on
 	if floored > 0.0:
 		_lie_there(dt)
 		return
@@ -462,6 +467,10 @@ func _physics_process(dt: float) -> void:
 		return
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
 		_set_prone(true, facing())
+	if rest.on:
+		_turn()
+		rest.tick(dt)
+		return
 	if trampled and (velocity * Vector3(1, 0, 1)).length() > 0.1:
 		_set_prone(true, facing())  # over onto your belly again
 	if prone and not trampled:
@@ -535,16 +544,35 @@ func _update_height(dt: float) -> void:
 	var low := is_low()
 	if low:
 		if not _was_low:
-			_sunk = EYE_PRONE - camera.position.y
+			_sunk = (rest.eye() if rest.on else EYE_PRONE) - camera.position.y
 		var eye := camera.position.y + _sunk
-		_sunk += clampf(eye, PRONE_RANGE.x, PRONE_RANGE.y) - eye
+		var most := Rest.EYES if rest.on else PRONE_RANGE
+		_sunk += clampf(eye, most.x, most.y) - eye
 		target = _sunk
 	_was_low = low
 	origin.position.y = lerpf(origin.position.y, target, minf(1.0, dt * 14.0))
 
 
 func is_low() -> bool:
-	return (prone or is_pinned) and not held
+	return (prone or is_pinned or rest.on) and not held
+
+
+## Down on the floor for a break, see Rest.
+func sat_down() -> void:
+	_blink = 0.9
+	_was_low = false
+	_running = false
+	velocity = Vector3.ZERO
+	_apply_shape()
+	if own != null:
+		own.settle(rest.way)
+
+
+func stood_up() -> void:
+	_blink = maxf(_blink, 0.7)
+	if not prone and not held and not is_pinned and is_inside_tree() and active and not _room_to_stand():
+		_set_prone(true, facing())
+	_apply_shape()
 
 
 ## The game stood still while you moved in your real room. Your view goes back to where it
@@ -632,10 +660,13 @@ func _turn() -> void:
 	elif absf(push_to.x) > 0.7 and absf(push_to.x) > absf(push_to.y) and _snap_ready:
 		_snap_ready = false
 		var pivot := _eyes()
-		origin.rotate_y(-signf(push_to.x) * deg_to_rad(30.0))
+		var angle := -signf(push_to.x) * deg_to_rad(30.0)
+		origin.rotate_y(angle)
 		var shift := pivot - _eyes()
 		origin.position += Vector3(shift.x, 0, shift.z)
 		_tilt()
+		if rest.on:
+			rest.turned(angle)
 
 
 ## The same stick up and down, in steps like the turns. Keep pushing to go on.
@@ -749,6 +780,8 @@ func _walk(dt: float) -> void:
 		_land(_fall_speed)
 	if is_on_floor():
 		_step_distance += Vector2(velocity.x, velocity.z).length() * dt
+		if not prone:
+			rest.walked(Vector2(velocity.x, velocity.z).length() * dt)
 		if _step_distance > 0.8:
 			_step_distance = 0.0
 			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
@@ -890,6 +923,9 @@ func collapse() -> void:
 
 
 func jump() -> void:
+	if rest.on:
+		rest.leave()
+		return
 	if active and not playing and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
 			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
 		health.use_stamina(8.0)
@@ -898,6 +934,9 @@ func jump() -> void:
 
 func toggle_prone() -> void:
 	if not active or is_pinned:
+		return
+	if rest.on:
+		rest.leave()
 		return
 	if prone:
 		if health.locomotion() == BodyHealth.Move.CRAWL or not _room_to_stand():
@@ -911,12 +950,15 @@ func _set_prone(on: bool, dir: Vector3) -> void:
 	prone = on
 	trampled = false
 	prone_dir = dir
+	if on:
+		rest.leave()
 	_apply_shape()
 
 
 func _apply_shape() -> void:
-	_shape.shape = _low if prone else _stand
-	_shape.position.y = 0.24 if prone else 0.82
+	var low := prone or rest.on
+	_shape.shape = _low if low else _stand
+	_shape.position.y = 0.24 if low else 0.82
 
 
 func _room_to_stand() -> bool:
@@ -939,7 +981,7 @@ func _update_grips(dt := 0.0) -> void:
 			h.gripping = true
 			_closing[h.index] = CLOSING
 			_try_grab(h)
-		elif want and _closing[h.index] > 0.0 and h.item == null and h.climbing == null:
+		elif want and _closing[h.index] > 0.0 and h.item == null and h.climbing == null and h.around == 0.0:
 			_try_grab(h)
 		elif not want and h.gripping:
 			h.gripping = false
@@ -976,6 +1018,8 @@ func _touching(pos: Vector3, radius: float, mask: int, most := 4) -> Array[Dicti
 
 func _try_grab(h: Hand) -> void:
 	var pos := h.global_position
+	if rest.take(h):
+		return
 	var item: Item = null
 	for hit in _touching(pos, 0.3, Layers.ITEM | Layers.TINY, 16):
 		var other := hit.collider as Item
@@ -987,7 +1031,7 @@ func _try_grab(h: Hand) -> void:
 		h.buzz(0.4, 0.05)
 		sfx.play("pop", pos, -8.0)
 		return
-	if is_pinned:
+	if is_pinned or rest.on:
 		return
 	var mask := Layers.CLIMB
 	if ground_layer == Layers.HOUSE:
@@ -1005,6 +1049,7 @@ func _try_grab(h: Hand) -> void:
 
 
 func _release(h: Hand) -> void:
+	rest.let_go(h)
 	var was_climbing := h.climbing != null
 	# Letting go at the very top means that you want over the edge, not down.
 	if was_climbing and hands[1 - h.index].climbing == null and h.climbing.has_meta("mantle"):
