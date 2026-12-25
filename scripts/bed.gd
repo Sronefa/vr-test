@@ -114,6 +114,7 @@ func _build_clock() -> void:
 		var leg := Toon.cylinder(0.12 * k, 0.6 * k, brass)
 		leg.position = Vector3(side * 0.6, 0.3, 0) * k
 		_clock.add_child(leg)
+	Toon.fuse(_clock)
 
 
 # --- Nights ---------------------------------------------------------------

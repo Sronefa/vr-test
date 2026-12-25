@@ -201,6 +201,9 @@ func _build_fan() -> void:
 		var blade := Toon.bevel(Vector3(3.8, 1.9, 0.12), blue, 0.05)
 		blade.rotation.x = 0.45
 		_put(arm, blade, Vector3(2.2, 0, 0))
+	Toon.fuse(_blades)
+	Toon.fuse(_head, [_blades])
+	Toon.fuse(stand, [_head])
 	for side: float in [-1.0, 1.0]:
 		_solid(Vector3(0.8, 6, 5), FAN + Vector3(side * 5.2, 3, 0), Layers.WORLD)
 
@@ -333,6 +336,8 @@ func _build_mouse_trap(at: Vector3) -> void:
 	for side: float in [-1.0, 1.0]:
 		_put(bar, Toon.bevel(Vector3(2.0, 0.12, 0.12), steel, 0.03), Vector3(1.0, 0, side * 1.2))
 	_put(bar, Toon.bevel(Vector3(0.14, 0.14, 2.5), steel, 0.03), Vector3(2.0, 0, 0))
+	Toon.fuse(bar)
+	Toon.fuse(root, [bar])
 	snaps.append({pos = at, state = SET, wait = 0.0, bar = bar, bait = null})
 
 
@@ -374,6 +379,7 @@ func _build_glue() -> void:
 			var wing := Toon.bevel(Vector3(0.18, 0.01, 0.5), Toon.mat(Color("cfd8e6")), 0.002)
 			wing.rotation.y = i * 1.9 + side * 0.6
 			_put(root, wing, Vector3(-1.0 + 1.0 * i, 0.25, -1.6 + 1.5 * (i % 2)))
+	Toon.fuse(root)
 
 
 # --- The cable ------------------------------------------------------------
@@ -505,6 +511,7 @@ func _build_tower() -> void:
 		for side: float in [-1.0, 1.0]:
 			_put(tower, Toon.bevel(Vector3(BOOK.x, 0.11, BOOK.z) * k, cover, 0.02 * k), at + Vector3(0, side * (BOOK.y / 2.0 - 0.06), 0) * k)
 		_put(tower, Toon.bevel(Vector3(BOOK.x, BOOK.y - 0.1, 0.1) * k, cover, 0.02 * k), at - Vector3(0, 0, BOOK.z / 2.0 - 0.06) * k)
+	Toon.fuse(tower)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(BOOK.x, BOOK.y * BOOKS, BOOK.z) * k

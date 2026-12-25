@@ -53,6 +53,7 @@ func _init(at := HINGE, yaw := 0.0, width := WIDTH, height := TALL, color := Col
 		var knob := Toon.ball(0.7 * k, brass)
 		knob.position = Vector3(side * 1.1, 19.5, -wide + 1.2) * k
 		add_child(knob)
+	Toon.fuse(self)
 
 
 ## Opens while she is close and on her way through.
