@@ -41,7 +41,7 @@ void vertex() {
 // The same tones as in light(), turned toward whatever lights this spot.
 vec3 in_kitchen_light(vec3 p, vec3 n, vec3 to_eye) {
 	vec4 seen;
-	vec3 soft = k_soft(p, vec3(0.0, 0.5, 0.0), seen);
+	vec3 soft = k_soft(p, vec3(0.0, 0.5, 0.0), seen) * mix(1.1, 1.6, kitchen_lamp_level);
 	vec3 to_lamp = normalize(K_LAMP - p);
 	vec3 to_window = normalize(K_WINDOW - p);
 	float lamp_here = k_lamplight(p + n * 0.3);
@@ -131,7 +131,7 @@ void fragment() {
 	NORMAL = n;
 	vec3 place = world_pos / kitchen_unit;
 	if (in_kitchen(place)) {
-		EMISSION = c * in_kitchen_light(place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz), normalize(CAMERA_POSITION_WORLD - world_pos));
+		EMISSION = k_calm(c * in_kitchen_light(place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz), normalize(CAMERA_POSITION_WORLD - world_pos)));
 		c = vec3(0.0);
 	}
 	ALBEDO = c;

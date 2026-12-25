@@ -164,7 +164,7 @@ void fragment() {
 	c *= mix(vec3(0.88, 0.83, 0.9), vec3(1.0), smoothstep(0.0, 6.0, place.y / unit));
 	vec3 p = place / unit;
 	if (in_kitchen(p)) {
-		EMISSION = c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
+		EMISSION = k_calm(c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
 		c = vec3(0.0);
 	}
 	ALBEDO = c;

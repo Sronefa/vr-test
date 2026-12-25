@@ -25,19 +25,19 @@ const SHADE_PIXELS := 512
 ## screen: the display on the fridge. fringe: the edge of a sunbeam.
 const LOOKS := {
 	cosy = {
-		day = {sun = ["ffe2b0", 1.0], sky = ["fff0dc", 0.62], shade = ["dcc6ea", 0.92], deep = ["9a78c4", 0.5], bounce = ["ffb676", 1.0], lamp = ["ffc37a", 0.0], neon = ["ffb0a0", 0.0], screen = ["7fe6ff", 0.1], fringe = ["ff8a4c", 0.4], fog = "ffe3c4"},
+		day = {sun = ["ffe6bc", 0.9], sky = ["fff2e2", 1.15], shade = ["f0dcee", 1.0], deep = ["a888cc", 0.6], bounce = ["ffb27a", 1.1], lamp = ["ffc37a", 0.0], neon = ["ffb0a0", 0.0], screen = ["7fe6ff", 0.1], fringe = ["ff9a5c", 0.3], fog = "ffe3c4"},
 		dusk = {sun = ["ffa65c", 1.15], sky = ["ffc09c", 0.5], shade = ["c49cdc", 0.62], deep = ["7a58b4", 0.38], bounce = ["ff8a5a", 1.2], lamp = ["ffc88c", 0.3], neon = ["ff8fa8", 0.1], screen = ["7fe6ff", 0.2], fringe = ["ff4f5a", 0.6], fog = "e8a08c"},
-		night = {sun = ["9fb0ff", 0.4], sky = ["8f98ff", 0.22], shade = ["9a84d8", 0.42], deep = ["5c48a8", 0.3], bounce = ["7f8cff", 0.3], lamp = ["ffcf98", 1.3], neon = ["8f8cff", 0.1], screen = ["7fe6ff", 0.35], fringe = ["6a5cff", 0.2], fog = "4a3a66"},
+		night = {sun = ["9fb0ff", 0.4], sky = ["8f98ff", 0.22], shade = ["9a84d8", 0.42], deep = ["7a62c0", 0.75], bounce = ["7f8cff", 0.3], lamp = ["ffcf98", 1.3], neon = ["8f8cff", 0.1], screen = ["7fe6ff", 0.35], fringe = ["6a5cff", 0.2], fog = "4a3a66"},
 	},
 	neon = {
-		day = {sun = ["fff0bc", 1.25], sky = ["e4f2ff", 0.72], shade = ["bcb4f6", 0.82], deep = ["7460dc", 0.46], bounce = ["ffa070", 1.0], lamp = ["ffc37a", 0.0], neon = ["70e0ff", 0.0], screen = ["4ff0ff", 0.25], fringe = ["ff6a3c", 0.7], fog = "dfe2ff"},
+		day = {sun = ["fff2c8", 1.1], sky = ["eef6ff", 1.2], shade = ["d4ccfa", 0.95], deep = ["8470e4", 0.6], bounce = ["ffa070", 1.0], lamp = ["ffc37a", 0.0], neon = ["70e0ff", 0.0], screen = ["4ff0ff", 0.25], fringe = ["ff6a3c", 0.45], fog = "e6e4ff"},
 		dusk = {sun = ["ff8a5c", 1.4], sky = ["ffa4c0", 0.55], shade = ["a888ee", 0.6], deep = ["5c44c8", 0.38], bounce = ["ff6a8a", 1.2], lamp = ["ffc080", 0.25], neon = ["ff6ad0", 0.25], screen = ["4ff0ff", 0.5], fringe = ["ff2f8f", 0.9], fog = "c084c8"},
-		night = {sun = ["ff4fb0", 1.1], sky = ["b070ff", 0.3], shade = ["7072f0", 0.4], deep = ["4430c0", 0.32], bounce = ["ff4fb0", 0.7], lamp = ["ffc080", 1.15], neon = ["2fd8ff", 0.7], screen = ["37f0ff", 1.3], fringe = ["8a3cff", 0.8], fog = "2c2466"},
+		night = {sun = ["ff4fb0", 1.1], sky = ["b070ff", 0.3], shade = ["7072f0", 0.4], deep = ["6a58d8", 0.8], bounce = ["ff4fb0", 0.7], lamp = ["ffc080", 1.15], neon = ["2fd8ff", 0.7], screen = ["37f0ff", 1.3], fringe = ["8a3cff", 0.8], fog = "2c2466"},
 	},
 	horror = {
-		day = {sun = ["fff4cc", 0.95], sky = ["dce8d4", 0.42], shade = ["a8b0c8", 0.62], deep = ["505888", 0.32], bounce = ["e8d0a0", 0.6], lamp = ["ffc37a", 0.0], neon = ["ffb0a0", 0.0], screen = ["9affd0", 0.1], fringe = ["c88a5c", 0.25], fog = "b8bfae"},
+		day = {sun = ["fff4cc", 0.9], sky = ["e0ead4", 0.9], shade = ["b4bcc8", 0.8], deep = ["58608c", 0.4], bounce = ["e8d0a0", 0.6], lamp = ["ffc37a", 0.0], neon = ["ffb0a0", 0.0], screen = ["9affd0", 0.1], fringe = ["c88a5c", 0.2], fog = "b8bfae"},
 		dusk = {sun = ["ff5a2f", 1.2], sky = ["d87860", 0.32], shade = ["8c78b0", 0.42], deep = ["443878", 0.26], bounce = ["ff5a3a", 0.9], lamp = ["ffc890", 0.2], neon = ["ff4040", 0.05], screen = ["9affd0", 0.3], fringe = ["b0142f", 0.7], fog = "8a4f58"},
-		night = {sun = ["7fb0d8", 0.55], sky = ["6f8fc0", 0.14], shade = ["5a6ca8", 0.26], deep = ["2c3070", 0.22], bounce = ["6f9fd0", 0.25], lamp = ["ffe0a0", 0.95], neon = ["ff2a3a", 0.12], screen = ["8affc8", 0.6], fringe = ["2f4a8a", 0.2], fog = "181a34"},
+		night = {sun = ["7fb0d8", 0.55], sky = ["6f8fc0", 0.14], shade = ["5a6ca8", 0.26], deep = ["465090", 0.7], bounce = ["6f9fd0", 0.25], lamp = ["ffe0a0", 0.95], neon = ["ff2a3a", 0.12], screen = ["8affc8", 0.6], fringe = ["2f4a8a", 0.2], fog = "181a34"},
 	},
 }
 const COLOURS := ["sun", "sky", "shade", "deep", "bounce", "lamp", "neon", "screen", "fringe"]
@@ -69,6 +69,7 @@ func _ready() -> void:
 	_tell("probe", _volume(load(FOLDER + "probe.res")))
 	_shade.size = Vector2i.ONE * SHADE_PIXELS
 	_shade.transparent_bg = true
+	_shade.msaa_3d = Viewport.MSAA_4X  # a smooth outline from few pixels
 	_shade.positional_shadow_atlas_size = 0
 	_shade.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_shade)
@@ -123,7 +124,7 @@ func _colour() -> void:
 	_tint(_halo_lamp, _strong(to.lamp) * 0.5 * lamp_on)
 	_tint(_halo_screen, glow * 0.4)
 	for shaft in _shafts:
-		_tint(shaft, _strong(from.sun).lerp(_strong(to.sun), t) * lerpf(0.09, 0.17, smoothstep(0.3, 0.9, _late)))
+		_tint(shaft, _strong(from.sun).lerp(_strong(to.sun), t) * lerpf(0.13, 0.17, smoothstep(0.3, 0.9, _late)))
 
 
 static func _strong(c: Array) -> Vector3:
@@ -161,7 +162,7 @@ func _process(dt: float) -> void:
 func _foot(i: int, here: bool) -> Vector4:
 	if not here:
 		return Vector4.ZERO
-	var at := (her.body.foot_frame(i) * Vector3.ZERO) / Kitchen.K
+	var at: Vector3 = her.body.feet[i] / Kitchen.K
 	return Vector4(at.x, at.y, at.z, 1.0)
 
 
@@ -182,7 +183,7 @@ func _cast() -> void:
 	var toward := Vector3(off.x, 0, off.z).normalized()
 	if lamp_on > 0.0:
 		_eye.projection = Camera3D.PROJECTION_PERSPECTIVE
-		var angle := clampf(rad_to_deg(2.0 * atan(20.0 / maxf(flat - 3.0, 1.0))), 30.0, 130.0)
+		var angle := clampf(rad_to_deg(2.0 * atan(18.0 / maxf(flat - 3.0, 1.0))), 30.0, 130.0)
 		_eye.fov = angle
 		_eye.near = 0.5 * k
 		_eye.far = 140.0 * k
@@ -190,7 +191,7 @@ func _cast() -> void:
 	else:
 		toward = BEAM.normalized()
 		_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_eye.size = 42.0 * k
+		_eye.size = 36.0 * k
 		_eye.near = 0.1
 		_eye.far = 200.0 * k
 		_eye.look_at_from_position((middle - toward * 60.0) * k, middle * k)

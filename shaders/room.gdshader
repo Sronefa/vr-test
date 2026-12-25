@@ -47,7 +47,7 @@ float her_shadow(vec3 p) {
 		return 0.0;
 	}
 	vec4 q = kitchen_her_view * vec4(p * unit, 1.0);
-	vec2 uv = q.xy / q.w * 0.5 + 0.5;
+	vec2 uv = q.xy / q.w * vec2(0.5, -0.5) + 0.5;
 	if (q.w <= 0.0 || any(lessThan(uv, vec2(0.005))) || any(greaterThan(uv, vec2(0.995)))) {
 		return 0.0;
 	}
@@ -68,13 +68,14 @@ vec3 kitchen_look(vec3 c, float shine, vec3 to_eye, float ground_shade) {
 		}
 	}
 	float slope = dot(n, -normalize(K_BEAM));
-	float hers = 0.0;
+	float sunlit = 0.0;
 	if (slope > 0.02) {
 		float s = k_sunbeam(place);
 		if (s > 0.0) {
 			if (kitchen_her_on.x > 0.0) {
 				s *= 1.0 - her_shadow(place);
 			}
+			sunlit = s;
 			l += kitchen_sun * s * (0.45 + 0.55 * smoothstep(0.0, 0.6, slope)) + kitchen_fringe * s * (1.0 - s) * 4.0;
 		}
 	}
@@ -85,13 +86,14 @@ vec3 kitchen_look(vec3 c, float shine, vec3 to_eye, float ground_shade) {
 	float turned = dot(n, normalize(to_lamp));
 	float by_lamp = 0.0;
 	if (turned > 0.0 && kitchen_lamp_level > 0.0) {
-		by_lamp = k_lamplight(place);
+		by_lamp = k_lamplight(place + n * 0.3);
 		if (by_lamp > 0.0 && kitchen_her_on.y > 0.0) {
 			by_lamp *= 1.0 - her_shadow(place);
 		}
 		l += kitchen_lamp * by_lamp * smoothstep(0.0, 0.12, turned) * (0.45 + 0.55 * turned);
 	}
-	vec3 out_ = c * l;
+	// A little of a strong light keeps its own colour, whatever it falls on.
+	vec3 out_ = c * l + kitchen_sun * sunlit * 0.13;
 	// Glossy things mirror the window and the lamp. Both are found by a sum, not by a reflection.
 	if (shine > 0.0) {
 		vec3 r = reflect(-to_eye, n);
@@ -112,7 +114,7 @@ vec3 kitchen_look(vec3 c, float shine, vec3 to_eye, float ground_shade) {
 			out_ += kitchen_lamp * smoothstep(0.985, 0.995, dot(r, normalize(to_lamp))) * graze * step(0.01, by_lamp);
 		}
 	}
-	return out_;
+	return k_calm(out_);
 }
 
 void fragment() {
@@ -170,7 +172,10 @@ void fragment() {
 	if (kind != 6) {
 		c *= 1.0 + 0.16 * corner;
 	}
-	bool lit_here = in_kitchen(place);
+	// Of a door in the south wall, only the side that faces the kitchen, and its edges.
+	vec3 out_from = normalize(upward) * 0.8;
+	out_from.z -= abs(out_from.z) < 0.4 ? 0.9 : 0.0;
+	bool lit_here = in_kitchen(place + out_from);
 	if (lit_here) {
 		float shine = kind == 2 ? (grounded > 0.5 ? 0.75 : 0.5) : (kind == 3 ? 0.45 : (kind == 1 ? 0.12 : 0.0));
 		float ground_shade = grounded > 0.5 ? texture(ground, (place.xz - room_middle + half_room) / (2.0 * half_room)).r : 1.0;

@@ -23,8 +23,9 @@ const ROOM_VIEWS := [
 const HER_VIEWS := [
 	["her_at_sink", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(-24, 0.55, 19), Vector3(-19, 15, -13)],
 	["her_at_sink_wide", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(6, 32, 27), Vector3(-20, 8, -4)],
-	["her_shadow_by_window", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(-18, 0.55, -2), Vector3(-9, 1.0, 24)],
-	["her_shadow_by_lamp", Vector3(-12, 0, 12), Vector3(-30, 0, 14), Vector3(-19, 0.55, 23), Vector3(-40, 11, 10)],
+	["her_shadow_by_window", Vector3(-20, 0, -13), Vector3(-20, 0, -30), Vector3(-9, 0.55, 3), Vector3(-22, 0.4, 19)],
+	["her_shadow_by_lamp", Vector3(-12, 0, 12), Vector3(-30, 0, 14), Vector3(-23, 0.55, 4), Vector3(-40, 13, 14)],
+	["her_shadow_wide", Vector3(-12, 0, 12), Vector3(-30, 0, 14), Vector3(30, 38, 0), Vector3(-34, 10, 14)],
 	["her_by_table", Vector3(-8, 0, 10), Vector3(-30, 0, 14), Vector3(-29, 0.55, 17), Vector3(-9, 15, 10)],
 	["her_by_table_wide", Vector3(-8, 0, 10), Vector3(-30, 0, 14), Vector3(-36, 34, -18), Vector3(-8, 12, 10)],
 	["her_face", Vector3(-8, 0, 10), Vector3(-30, 0, 14), Vector3(-19, 24, 13.5), Vector3(-9, 28.5, 10.3)],

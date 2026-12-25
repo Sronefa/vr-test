@@ -22,7 +22,7 @@ void fragment() {
 	}
 	vec3 p = world_pos / kitchen_unit;
 	if (in_kitchen(p)) {
-		EMISSION = c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
+		EMISSION = k_calm(c * k_loose(p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
 		c = vec3(0.0);
 	}
 	ALBEDO = c;

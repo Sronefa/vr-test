@@ -24,7 +24,7 @@ const vec3 K_WINDOW = vec3(-20.0, 33.0, -29.4);
 const vec3 K_SCREEN = vec3(35.0, 27.0, -15.5);
 
 bool in_kitchen(vec3 p) {
-	return kitchen_on > 0.5 && p.x > -40.2 && p.x < 40.6 && p.z > -31.0 && p.z < 31.6;
+	return kitchen_on > 0.5 && p.x > -40.2 && p.x < 40.6 && p.z > -32.5 && p.z < 31.0;
 }
 
 // Four stored distances around a spot, compared one by one: the edge stays sharp and smooth.
@@ -81,7 +81,14 @@ float k_lamplight(vec3 p) {
 	if (low <= 0.0 || kitchen_lamp_level <= 0.0) {
 		return 0.0;
 	}
-	return low * k_reaches(kitchen_lamp_map, k_fold(d), r - 0.2 - r * 0.015) / (1.0 + r * r / 700.0);
+	return low * k_reaches(kitchen_lamp_map, k_fold(d), r - 0.45 - r * 0.02) / (1.0 + r * r / 700.0);
+}
+
+// Very bright spots keep some of their colour instead of turning white.
+vec3 k_calm(vec3 c) {
+	float most = max(c.r, max(c.g, c.b));
+	vec3 calm = most > 0.7 ? c * (0.7 + 0.3 * (1.0 - exp(-(most - 0.7) * 1.6))) / most : c;
+	return mix(calm, min(c, vec3(1.0)), 0.6);
 }
 
 // Everything that arrives from all around, before any direct light.
