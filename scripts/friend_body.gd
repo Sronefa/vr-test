@@ -40,6 +40,8 @@ var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
+var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a walk
+var stride := 0.0  # how far the last step went
 var who: Character
 var rig: Rig
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
@@ -63,6 +65,18 @@ var _head := Node3D.new()
 var _brows: Array[MeshInstance3D] = []
 var _pupils: Array[MeshInstance3D] = []
 var _swing := 0.0
+var _roll: Array[float] = [0.0, 0.0]  # above 0 the heel is up, below 0 the toes are
+var _weight := 0.0  # -1 all on her left foot, 1 on her right
+var _sway := 0.0  # sideways from the middle, from walking and from standing about
+var _dip := 0.0
+var _twist := 0.0  # turning a shoulder toward what she reaches for
+var _head_turn := 0.0
+var _hang: Array[Vector3] = [Vector3(0, -11, 0), Vector3(0, -11, 0)]  # hands, from the shoulders
+var _shake := 0.0  # a step running up through her body, on a spring
+var _shake_speed := 0.0
+var _press: Array[float] = [0.5, 0.5]  # weight on each sole, which flattens and widens it
+var _toe_lift: Array[float] = [0.0, 0.0]
+var _ball := -1.2  # where a foot rolls over its toes, ahead of its middle
 var _mood := {}
 var _clock := 0.0
 var _blink := 3.0
@@ -105,7 +119,10 @@ func _ready() -> void:
 		for part in get_children():
 			(part as Node3D).visible = false
 		add_child(rig)
+		rig.learn_back()
 		rig.fit(HIP)
+		if rig.bones.has("rightToes"):
+			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
 	_measure_skin()
 
@@ -194,6 +211,7 @@ func pose(dt: float, moving: bool) -> void:
 	for i in 2:
 		_f[i] = feet[i] / K
 	_swing = lerpf(_swing, 1.0 if moving else 0.0, minf(1.0, dt * 3.0))
+	_move_weight(dt)
 	var hip := _hip()
 	var neck := _neck()
 	_hips.position = hip
@@ -203,19 +221,18 @@ func pose(dt: float, moving: bool) -> void:
 	var fwd := _forward()
 	for i in 2:
 		var side := _side() * (1.7 if i == 1 else -1.7)
-		var toe := Basis(Vector3.UP, foot_yaw[i])
-		_feet[i].transform = Transform3D(toe, _f[i])
-		if foot_lay[i] != null:
-			toe = foot_lay[i]
-			_feet[i].transform = Transform3D(toe, _f[i])
-		var ankle := _f[i] + toe * Vector3(0, ANKLE, 1.1)
+		_feet[i].transform = foot_frame(i)
+		var ankle: Vector3 = _feet[i].transform * Vector3(0, ANKLE, 1.1)
 		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, fwd)
 		_place(_thighs[i], hip + side, knee, THIGH)
 		_place(_shins[i], knee, ankle, SHIN)
 		var shoulder := _shoulder(i)
 		# Arms swing against the opposite foot.
 		var phase := (_f[1 - i] - _g).dot(fwd)
-		var target := shoulder + Vector3(0, -11, 0) + side * 0.6 + fwd * phase * 0.5 * _swing
+		# The elbow bends more on the way forward, and the hand trails a little.
+		var hang := Vector3(0, -11.0 + 0.05 * maxf(0.0, phase) * phase * _swing, 0) + side * 0.6 + fwd * (phase * 0.5 * _swing + 0.4)
+		_hang[i] = _hang[i].lerp(hang, minf(1.0, dt * 9.0))
+		var target := shoulder + _hang[i]
 		if crouch > 0.3:
 			target = Vector3(shoulder.x, 1.0, shoulder.z) + fwd * 1.5
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
@@ -234,6 +251,83 @@ func pose(dt: float, moving: bool) -> void:
 		_move_digits(dt)
 		# Her eyes are where the model has them.
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
+
+
+## Where a foot is and how it is tilted, before scaling. It rolls over the ball or the heel.
+func foot_frame(i: int) -> Transform3D:
+	if foot_lay[i] != null:
+		return Transform3D(foot_lay[i], _f[i])
+	var over := Vector3(0, 0, _ball if _roll[i] > 0.0 else 2.2)
+	return Transform3D(Basis(Vector3.UP, foot_yaw[i]), _f[i]) * Transform3D(Basis(Vector3.RIGHT, -_roll[i]), over) * Transform3D(Basis.IDENTITY, -over)
+
+
+## Her weight has come down on a foot.
+func jolt(i: int, force: float) -> void:
+	_shake_speed += 9.0 * force
+	_press[i] = maxf(_press[i], 0.7 + 0.6 * force)
+
+
+## Everything that makes a body look heavy: feet that roll, hips that carry the weight
+## from one leg to the other, a back that turns against them, and breath.
+func _move_weight(dt: float) -> void:
+	var fwd := _forward()
+	var upright := (1.0 - smoothstep(0.0, 0.5, crouch)) * (1.0 - sit) * (1.0 - lounge)
+	var up: Array[float] = [0.0, 0.0]
+	var raised := 0.0  # a foot held up to come down on you
+	for i in 2:
+		var far := clampf(stride / 5.0, 0.2, 1.0)
+		var want := 0.0
+		if step[i] >= 0.0:
+			var t := step[i]
+			want = lerpf(lerpf(0.8, -0.3, smoothstep(0.15, 0.7, t)), 0.0, smoothstep(0.84, 1.0, t)) * far
+			up[i] = sin(PI * t)
+		else:
+			# The heel leaves the floor when the body has moved on past the foot.
+			if _f[i].y < 0.1:
+				want = 0.5 * _swing * clampf(((_g - _f[i]).dot(fwd) - 1.0) / 3.5, 0.0, 1.0)
+			elif foot_lay[i] == null:
+				# The toes come up first, so you see all of her sole. It is flat when it lands.
+				want = -0.3 * smoothstep(1.5, 5.0, _f[i].y)
+				raised = maxf(raised, smoothstep(0.0, 6.0, _f[i].y))
+			up[i] = clampf(_f[i].y / 2.0, 0.0, 1.0)
+		_roll[i] = lerpf(_roll[i], want * upright, minf(1.0, dt * (20.0 if _f[i].y > 1.0 or step[i] >= 0.0 else 45.0)))
+		# Toes pull up in the air and press down as the weight comes onto them.
+		var lift := 0.0 if _f[i].y < 0.1 else (0.32 * clampf(_f[i].y / 2.0, 0.0, 1.0))
+		_toe_lift[i] = lerpf(_toe_lift[i], lift, minf(1.0, dt * 14.0))
+	for i in 2:
+		var on := 0.0 if _f[i].y > 0.1 or lounge > 0.5 else clampf(0.5 + (0.5 if i == 1 else -0.5) * (up[0] - up[1]) + 0.6 * _sway * (1.0 if i == 1 else -1.0), 0.15, 1.0)
+		_press[i] = lerpf(_press[i], on, minf(1.0, dt * (30.0 if on < _press[i] and on == 0.0 else 7.0)))
+	_shake_speed += (-170.0 * _shake - 13.0 * _shake_speed) * minf(dt, 0.02)
+	_shake += _shake_speed * minf(dt, 0.02)
+	if dt >= 1.0:
+		_shake = 0.0
+		_shake_speed = 0.0
+	_weight = lerpf(_weight, (up[0] - up[1]) * upright, minf(1.0, dt * 9.0))
+	# Standing about, she rests on one leg and then on the other. Not while she stares at you.
+	var idle := (1.0 - _swing) * upright * (1.0 - stare) * (1.0 - maxf(up[0], up[1]))
+	var rest := tanh(2.2 * sin(_clock * 0.55)) * idle if rig != null else 0.0
+	_sway = lerpf(_sway, 0.7 * _weight + 0.5 * rest, minf(1.0, dt * 9.0))
+	# Hips ride on the legs: lowest with the feet far apart, highest over one foot.
+	var leg := HIP - ANKLE
+	var apart := clampf(absf((_f[0] - _f[1]).dot(fwd)) / 2.0, 0.0, 7.0)
+	var soft := 0.12 if rig != null else 0.0
+	_dip = lerpf(_dip, (soft + 0.75 * (leg - sqrt(leg * leg - apart * apart))) * upright + 0.35 * raised * upright, minf(1.0, dt * 14.0))
+	if rig == null:
+		return
+	var turn := clampf(0.035 * (_f[1] - _f[0]).dot(fwd), -0.2, 0.2) * _swing * upright
+	var tip := 0.07 * _weight + 0.05 * _sway * idle
+	var breath := sin(_clock * lerpf(1.6, 2.6, maxf(_swing, angry))) * (1.0 - 0.9 * stare)
+	var want_twist := 0.0
+	if reach_point != null:
+		var far: float = ((reach_point as Vector3) / K).distance_to(_shoulder(1)) / rig.arm_length()
+		want_twist = clampf((far - 0.55) * 0.9, 0.0, 0.4)
+	_twist = lerpf(_twist, want_twist, minf(1.0, dt * 4.0))
+	var curve := 0.16 * smoothstep(0.1, 0.5, crouch) * (1.0 - smoothstep(0.55, 0.95, crouch)) + 0.06 * sit
+	rig.pelvis = Quaternion.from_euler(Vector3(curve, turn, tip))
+	rig.chest = Quaternion.from_euler(Vector3(0.014 * breath - curve + (0.09 * raised - 0.04 * _swing) * upright - 0.16 * _shake, _twist + 0.18 * _head_turn - 0.8 * turn, -0.6 * tip))
+	rig.shrug = 0.022 * (1.0 + breath) - 0.08 * _shake
+	for i in 2:
+		rig.press(i, _press[i])
 
 
 ## Call after moving her somewhere else at once.
@@ -276,31 +370,37 @@ func _move_digits(dt: float) -> void:
 		var grip := 0.55 if i == 1 and reach_point != null else 0.28
 		rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), grip * (1.0 - crouch * 0.8), minf(1.0, dt * 4.0)))
 		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3))
-		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22, minf(1.0, dt * 6.0)))
+		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
 ## A model kneels properly: knees under her hips, shins flat, face near the floor.
 func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: Array) -> void:
 	var kneel := smoothstep(0.55, 1.0, crouch)
+	rig.neck = 0.4 * (1.0 - kneel)  # or it would lift her face off the floor
 	var toes := []
+	var balls := []
 	hip = hip.lerp(_g - fwd * 3.5 + Vector3(0, rig.leg[0] + 0.6, 0), kneel)
 	var lean := fwd * maxf(0.0, ARM * 2.0 - rig.arm_length()) * smoothstep(0.0, 1.0, lunge)
 	hip += lean * lerpf(0.4, 1.0, kneel)
 	neck += lean
 	for i in 2:
 		var side := _side() * (1.7 if i == 1 else -1.7)
-		var foot := Quaternion(Vector3.UP, foot_yaw[i])
+		var frame := foot_frame(i)
+		var foot := frame.basis.get_rotation_quaternion()
 		toes.append(Basis(foot.slerp(Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -2.6), kneel)))
+		# Toes stay on the floor while the heel comes up, and hang loose in the air.
+		var loose := clampf(_f[i].y / 0.8, 0.0, 1.0) * 0.6
+		balls.append(toes[i] * Basis(Vector3.RIGHT, maxf(0.0, _roll[i]) * (1.0 - loose) * (1.0 - kneel)))
+		ankles[i] = frame * Vector3(0, rig.ankle_height * rig.squash(_press[i]).y, 1.1)
 		if foot_lay[i] != null:
 			toes[i] = foot_lay[i]
-			ankles[i] = _f[i] + toes[i] * Vector3(0, rig.ankle_height, 1.1)
+			balls[i] = foot_lay[i]
 			continue
-		ankles[i].y = _f[i].y + rig.ankle_height
 		ankles[i] = ankles[i].lerp(Vector3(hip.x, 1.0, hip.z) + side - fwd * rig.leg[1], kneel)
 	var up := (neck - hip).normalized()
 	var drop := clampf((2.0 - hip.y) / rig.torso, -0.9, 0.9)
 	up = up.slerp(fwd * sqrt(1.0 - drop * drop) + Vector3.UP * drop, kneel)
-	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes,
+	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes, balls,
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), -fwd)
 
 
@@ -315,6 +415,7 @@ func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
 	# Keep the head within what a neck can do.
 	var local := to.rotated(Vector3.UP, -yaw)
 	var turn := clampf(atan2(-local.x, -local.z), -1.2, 1.2)
+	_head_turn = lerpf(_head_turn, turn, minf(1.0, dt * 3.0))
 	var tilt := clampf(atan2(to.y, Vector2(to.x, to.z).length()), -1.15, 0.5)
 	var want := Quaternion.from_euler(Vector3(tilt, yaw + turn, 0))
 	_head.quaternion = _head.quaternion.slerp(want, minf(1.0, dt * neck_speed))
@@ -339,12 +440,12 @@ func _side() -> Vector3:
 
 
 func _hip() -> Vector3:
-	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge), 0) - _forward() * crouch * 6.0
+	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) - _forward() * crouch * 6.0 + _side() * _sway
 
 
 func _neck() -> Vector3:
 	var lean := crouch * 1.75 + 0.05
-	return _hip() + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8)
+	return _hip() + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8) - _side() * _sway * 0.6  # the head stays closer to the middle
 
 
 func _shoulder(i: int) -> Vector3:

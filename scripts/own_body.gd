@@ -73,19 +73,8 @@ static func create() -> OwnBody:
 
 func _learn() -> void:
 	var sk := rig.skeleton
-	var chain: Array[int] = []
-	var b := sk.get_bone_parent(rig.bones.head)
-	while b >= 0 and b != rig.bones.hips:
-		chain.push_front(b)
-		b = sk.get_bone_parent(b)
-	for i in chain.size():
-		var role := "spine%d" % i
-		rig.bones[role] = chain[i]
-		_spine.append(role)
-	for side: String in SIDES:
-		var shoulder := sk.get_bone_parent(rig.bones[side + "UpperArm"])
-		if shoulder >= 0 and shoulder not in chain and shoulder != rig.bones.hips:
-			rig.bones[side + "Shoulder"] = shoulder
+	rig.learn_back()
+	_spine = rig.spine
 	var eyes := Vector3.ZERO
 	var count := 0
 	for i in sk.get_bone_count():

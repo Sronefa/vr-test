@@ -76,6 +76,7 @@ var _path := PackedVector3Array()
 var _repath := 0.0
 var _spot := 0
 var _wait := 0.0
+const HEEL_DOWN := 0.86  # share of a step after which the heel is on the floor
 var _swing_foot := -1
 var _swing_t := 0.0
 var _swing_len := 0.55
@@ -88,6 +89,7 @@ var _stomp_from := Vector3.ZERO
 var _stomp_target := Vector3.ZERO
 var _hand := Vector3.ZERO
 var _crouch_goal := 0.0
+var _crouch_speed := 0.0
 var _grace := 0.0
 var _since_hunt := INF
 var _pretend_time := 0.0
@@ -210,6 +212,7 @@ func reset(new_mode: Mode) -> void:
 	_spot = 0
 	_wait = 6.0
 	_swing_foot = -1
+	body.step.fill(-1.0)
 	_path.clear()
 	_set_state(State.ROUTINE)
 	enabled = true
@@ -234,6 +237,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	_place_at(pos, atan2(-d.x, -d.z))
 	body.crouch = crouch
 	_crouch_goal = crouch
+	_crouch_speed = 0.0
 	body.look_at_point = look
 	body.reach_point = null
 	body.lounge = 0.0
@@ -241,6 +245,16 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.sit = 0.0
 	_appear(pos)
 	_set_state(State.IDLE)
+
+
+## Down on her knees and up again: she gathers speed, and slows down before the floor.
+func _kneel(dt: float) -> void:
+	var left := _crouch_goal - body.crouch
+	_crouch_speed = move_toward(_crouch_speed, clampf(left * 4.0, -1.0, 1.0), dt * 3.0)
+	body.crouch = clampf(body.crouch + _crouch_speed * dt, 0.0, 1.0)
+	if absf(left) < 0.01:
+		body.crouch = _crouch_goal
+		_crouch_speed = 0.0
 
 
 ## Up from a crouch, at her own pace.
@@ -327,7 +341,7 @@ func _physics_process(dt: float) -> void:
 	var calm_face := state in [State.NOTICED, State.PRETEND]
 	if state not in [State.MEAL, State.PINNING, State.GRAB]:
 		body.sit = move_toward(body.sit, 0.0, dt * 0.8)
-	body.crouch = move_toward(body.crouch, _crouch_goal, dt * 0.8)
+	_kneel(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
 	body.stare = move_toward(body.stare, 1.0 if state == State.NOTICED else 0.0, dt * 1.5)
 	body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
@@ -707,7 +721,7 @@ func _reach(dt: float) -> void:
 	body.look_at_point = player.head()
 	var target := player.global_position + Vector3(0, 0.6, 0) - body.palm()
 	# Fast from above, slower and more careful near the floor.
-	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6))
+	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6) * smoothstep(-0.1, 0.5, _time))
 	var shoulder := body.right_shoulder()
 	_hand = shoulder + (_hand - shoulder).limit_length(body.arm_length())
 	_hand.y = maxf(_hand.y, 0.9 * K)
@@ -1144,6 +1158,7 @@ func _place_at(pos: Vector3, yaw: float) -> void:
 		body.feet[i] = _foot_home(i)
 		body.foot_yaw[i] = yaw
 	_swing_foot = -1
+	body.step.fill(-1.0)
 	_speed = 0.0
 	body.settle.call_deferred()
 
@@ -1191,14 +1206,18 @@ func _walk(dt: float, speed: float) -> void:
 		_swing_t += dt / _swing_len
 		var i := _swing_foot
 		var t := minf(_swing_t, 1.0)
-		var p := _swing_from.lerp(_swing_to, smoothstep(0.0, 1.0, t))
-		p.y = sin(t * PI) * 2.6 * K
+		# The heel arrives first; the sole comes down after it, and that is what crushes.
+		var fly := minf(t / HEEL_DOWN, 1.0)
+		var p := _swing_from.lerp(_swing_to, smoothstep(0.0, 1.0, fly))
+		p.y = maxf(sin(fly * PI) * 2.6 * K, 0.06)
+		body.step[i] = t
 		body.feet[i] = p
 		body.foot_yaw[i] = lerp_angle(body.foot_yaw[i], body.yaw, minf(1.0, dt * 9.0))
 		if t >= 1.0:
 			p.y = 0.0
 			body.feet[i] = p
 			_swing_foot = -1
+			body.step[i] = -1.0
 			_last_foot = i
 			_land_foot(i, WALK_FORCE, "footstep")
 		return
@@ -1223,6 +1242,9 @@ func _begin_swing(i: int, to: Vector3, length: float) -> void:
 	_swing_len = length
 	_swing_from = body.feet[i]
 	_swing_to = Vector3(to.x, 0, to.z)
+	body.step.fill(-1.0)
+	body.step[i] = 0.0
+	body.stride = _swing_from.distance_to(_swing_to) / K
 
 
 func _land_foot(i: int, force: float, kind: String) -> void:
@@ -1230,6 +1252,7 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 	pos.y = 0.0
 	body.feet[i] = pos
 	var heavy := kind == "stomp"
+	body.jolt(i, 1.0 if heavy else 0.22)
 	var hush := quiet_feet and not heavy
 	dirt += DIRT_PER_STEP
 	sfx.play("thud", pos, 6.0 if heavy else (-24.0 if hush else 0.0), rng.randf_range(0.85, 1.0) * (0.8 if heavy else 1.0))
@@ -1258,5 +1281,10 @@ func _update_feet_nodes() -> void:
 		var toe := Basis(Vector3.UP, body.foot_yaw[i])
 		_shadows[i].transform = Transform3D(toe, Vector3(f.x, 0.03 + 0.01 * i, f.z))
 		(_shadows[i].material_override as StandardMaterial3D).albedo_color.a = clampf(1.0 - f.y / (9.0 * K), 0.15, 1.0)
-		_foot_bodies[i].transform = Transform3D(toe, Vector3(f.x, 0, f.z))
+		var frame := Transform3D(toe, Vector3(f.x, 0, f.z))
+		if body.foot_lay[i] == null:
+			# What you bump into tilts with the foot you see.
+			var tilted := body.foot_frame(i)
+			frame = Transform3D(tilted.basis, tilted.origin * K - Vector3(0, f.y, 0))
+		_foot_bodies[i].transform = frame
 		_foot_bodies[i].collision_layer = Layers.FOOT if f.y < 0.05 and not away else 0
