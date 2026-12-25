@@ -450,10 +450,10 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	_turn_on(lower, now, side + "Hand", turn)
 
 
-## The turn that points a right hand's fingers along `fingers` as far as possible, with its
-## thumb on the `thumb` side of what it holds.
+## The turn that brings a right hand to what it holds along `fingers`, with its thumb on the
+## `thumb` side of it as far as possible.
 func hand_turn(thumb: Vector3, fingers: Vector3) -> Basis:
-	return _pair(thumb, fingers) * _pair(grip.across, grip.ahead).inverse()
+	return _pair(fingers, thumb) * _pair(grip.at, grip.across).inverse()
 
 
 static func _pair(first: Vector3, second: Vector3) -> Basis:

@@ -589,17 +589,13 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	if grasp != null:
 		_held_at = grasp / K
 	var at := _held_at
-	# Her fingers go on where her forearm leads, which is easiest on her wrist.
-	var to := (at - shoulder).normalized() * (at - shoulder).length()
-	var elbow := Rig.bend(shoulder, shoulder + to, rig.arm[0], rig.arm[1] + 1.2, _elbows[1])
-	var fingers := (at - elbow).normalized()
-	var thumb := -_forward()
-	# Up here she holds you like a flower: her hand below you on her right, her fingers
-	# behind you and only the tip of her thumb in front, so that you see her face.
-	var high := smoothstep(-6.0, -2.0, at.y - shoulder.y) * smoothstep(8.0, 14.0, at.y)
-	fingers = fingers.lerp((_forward() * 0.15 - _side() * 0.75 + Vector3.UP * 0.65).normalized(), high)
-	thumb = thumb.lerp(-_forward() - _side() * 0.15, high)
-	var want := rig.hand_turn(thumb, fingers).get_rotation_quaternion()
+	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
+	# like a flower: her hand below you on her right, her fingers behind you and only the tip
+	# of her thumb in front, so that you see her. In between her hand goes round your side.
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y)
+	var pitch := lerpf(-1.0, 1.05, high)
+	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
+	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
 	if _holds < 0.05 or dt >= 1.0:
 		_hand_turn = want
 	_hand_turn = _hand_turn.slerp(want, minf(1.0, dt * 7.0)).normalized()
