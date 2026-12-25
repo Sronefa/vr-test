@@ -49,6 +49,7 @@ var _shod_meshes: Array[MeshInstance3D] = []
 var _bare_meshes: Array[MeshInstance3D] = []
 var _curls := {}  # bones that curl, by the hand or foot they belong to
 var _curled := {}
+var _pressed: Array[float] = [0.0, 0.0]
 var _faces := {}  # role: [[mesh, shape index]]
 var _sway: SpringBoneSimulator3D
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
@@ -57,6 +58,13 @@ var _who: Character
 var _model: Node3D
 var _to_rig := Transform3D.IDENTITY  # from skeleton space to this node
 var _helpers: Array[Dictionary] = []  # VRM bones that follow another bone, such as sleeves
+## Extra turns on top of the lean, in her own frame: x to her right, y up, z behind her.
+## The bones in between bend from one to the other.
+var pelvis := Quaternion.IDENTITY
+var chest := Quaternion.IDENTITY
+var neck := 0.4  # how much the neck goes along with the head
+var shrug := 0.0  # radians both shoulders are lifted, for breathing
+var spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _rest := {}  # rest transform of each mapped bone, in this node's space
 
 
@@ -279,6 +287,29 @@ static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D
 
 
 ## Resizes the model so that its hip joints are `height` above its soles.
+## Finds the bones between hips and head, the shoulders and the balls of the feet.
+func learn_back() -> void:
+	var chain: Array[int] = []
+	var b := skeleton.get_bone_parent(bones.head)
+	while b >= 0 and b != bones.hips:
+		chain.push_front(b)
+		b = skeleton.get_bone_parent(b)
+	for i in chain.size():
+		var role := "spine%d" % i
+		bones[role] = chain[i]
+		spine.append(role)
+	for side: String in ["left", "right"]:
+		var shoulder := skeleton.get_bone_parent(bones[side + "UpperArm"])
+		if shoulder >= 0 and shoulder not in chain and shoulder != bones.hips:
+			bones[side + "Shoulder"] = shoulder
+		for child in skeleton.get_bone_children(bones[side + "Foot"]):
+			var name_of := skeleton.get_bone_name(child).to_lower()
+			if "toe" in name_of or "ball" in name_of:
+				bones[side + "Toes"] = child
+				break
+	_measure()
+
+
 func fit(height: float) -> void:
 	_height = height
 	_model.transform = Transform3D(Basis.from_scale(Vector3.ONE * height / _hip_height())) * _model.transform
@@ -294,12 +325,14 @@ func arm_length() -> float:
 
 
 ## All in this node's space. `up` runs from the hips to the neck. Arrays are left, right.
+## `balls` is how the toes lie, which stay down while the heel comes up.
 func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Array, ankles: Array, toes: Array,
-		knees: Vector3, elbows: Vector3) -> void:
+		balls: Array, knees: Vector3, elbows: Vector3) -> void:
 	var lean := _frame(up, forward) * _frame(Vector3.UP, Vector3.FORWARD).inverse()
 	var mid: Vector3 = (_rest.leftUpperLeg.origin + _rest.rightUpperLeg.origin) / 2.0
-	_turn("hips", lean)
-	var origin: Vector3 = hips + lean * (_rest.hips.origin - mid)
+	var low := lean * Basis(pelvis)
+	_turn("hips", low)
+	var origin: Vector3 = hips + low * (_rest.hips.origin - mid)
 	_center.position = origin
 	_center.rotation.y = lerp_angle(_center.rotation.y, atan2(-forward.x, -forward.z), 0.25)
 	var parent := skeleton.get_bone_parent(bones.hips)
@@ -307,10 +340,23 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hands: Arra
 	if parent >= 0:
 		at = skeleton.get_bone_global_pose(parent).affine_inverse() * at
 	skeleton.set_bone_pose_position(bones.hips, at)
+	var below := "hips"
+	var below_turn := low
+	for i in spine.size():
+		var turn := lean * Basis(pelvis.slerp(chest, float(i + 1) / maxf(1.0, spine.size() - 1)) if i < spine.size() - 1 else chest)
+		if i > 0 and i == spine.size() - 1:
+			turn = turn.slerp(head, neck)  # the neck bridges chest and head
+		_turn_on(below, below_turn, spine[i], turn)
+		below = spine[i]
+		below_turn = turn
 	for i in 2:
 		var side: String = ["left", "right"][i]
 		_reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankles[i], leg, knees, Vector3.FORWARD)
 		_turn(side + "Foot", toes[i])
+		if bones.has(side + "Toes"):
+			_turn_on(side + "Foot", toes[i], side + "Toes", balls[i])
+		if bones.has(side + "Shoulder"):
+			_turn(side + "Shoulder", lean * Basis(chest) * Basis(Vector3.BACK, shrug * (-1.0 if i == 0 else 1.0)))
 		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hands[i], arm, elbows, Vector3.BACK)
 	_turn("head", head)
 	_follow()
@@ -344,6 +390,39 @@ func curl(group: String, amount: float) -> void:
 	_curled[group] = amount
 	for c: Array in _curls[group]:
 		skeleton.set_bone_pose_rotation(c[0], Quaternion(c[1], amount) * (c[2] as Quaternion))
+
+
+## How a bare foot gives under weight: a little lower and a little wider. People's feet get about
+## 2.5% wider and 1.5% longer from sitting to standing, and more in a step (PMC9974320).
+static func squash(weight: float) -> Vector3:
+	return Vector3(1.0 + 0.04 * weight, 1.0 - 0.06 * weight, 1.0 + 0.015 * weight)
+
+
+## Weight on a foot, 0 left or 1 right: the sole flattens and the toes spread.
+func press(i: int, weight: float) -> void:
+	if absf(_pressed[i] - weight) < 0.01:
+		return
+	_pressed[i] = weight
+	var side: String = ["left", "right"][i]
+	var give := squash(weight)
+	var foot: Basis = (_rest[side + "Foot"].basis as Basis).orthonormalized()
+	var along := Vector3.ZERO
+	for axis in 3:
+		var d := foot[axis]
+		along[axis] = give.x * d.x * d.x + give.y * d.y * d.y + give.z * d.z * d.z
+	skeleton.set_bone_pose_scale(bones[side + "Foot"], along)
+	if not bones.has(side + "Toes"):
+		return
+	var ball: Transform3D = _rest[side + "Toes"]
+	for toe in skeleton.get_bone_children(bones[side + "Toes"]):
+		var rest := skeleton.get_bone_rest(toe)
+		var aside: float = (_to_rig * skeleton.get_bone_global_rest(toe)).origin.x - ball.origin.x
+		# Outward from the middle of the foot, by where each toe starts.
+		var fan := Quaternion((ball.basis.orthonormalized().inverse() * Vector3.UP).normalized(), clampf(-aside * 0.13, -0.12, 0.12) * weight)
+		for c: Array in _curls.get(side + "Foot", []):
+			if c[0] == toe:
+				c[2] = fan * rest.basis.get_rotation_quaternion()
+				skeleton.set_bone_pose_rotation(toe, Quaternion(c[1], _curled.get(side + "Foot", 0.0)) * (c[2] as Quaternion))
 
 
 func curled(group: String) -> float:
@@ -384,6 +463,14 @@ func _turn(bone: String, turn: Basis) -> void:
 	if parent >= 0:
 		want = skeleton.get_bone_global_pose(parent).basis.orthonormalized().inverse() * want
 	skeleton.set_bone_pose_rotation(b, want.orthonormalized().get_rotation_quaternion())
+
+
+## The same for a bone right above one that was just turned. It asks the skeleton nothing,
+## which would make it work out every bone again.
+func _turn_on(parent: String, parent_turn: Basis, bone: String, turn: Basis) -> void:
+	var from := parent_turn * (_rest[parent].basis as Basis).orthonormalized()
+	var want := from.inverse() * turn * (_rest[bone].basis as Basis).orthonormalized()
+	skeleton.set_bone_pose_rotation(bones[bone], want.orthonormalized().get_rotation_quaternion())
 
 
 static func _frame(dir: Vector3, pole: Vector3) -> Basis:
