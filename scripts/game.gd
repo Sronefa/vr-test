@@ -93,6 +93,7 @@ func _ready() -> void:
 		Character.chosen = settings.get_value("friend", "character", "")
 		Character.outfit = settings.get_value("player", "outfit", "")
 		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
+		Keys.azerty = settings.get_value("player", "azerty", false)
 		_frames.visible = settings.get_value("graphics", "frame_counter", false)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
@@ -331,6 +332,9 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.console = Console.HIDDEN
 	kitchen.dollhouse.gamepad = Console.HIDDEN
 	kitchen.dollhouse.computer = Console.HIDDEN
+	kitchen.dollhouse.printed = {"keyboard": Console.HIDDEN, "mouse": Console.HIDDEN, "smartphone": Console.HIDDEN}
+	Browser.get_one().close()
+	Browser.get_one().visited.clear()
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
 	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):

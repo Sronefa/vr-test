@@ -388,7 +388,7 @@ func _screw(p: Player, h: Hand, game: Node3D, dt: float) -> void:
 
 
 static func _screw_at(part: String) -> Vector3:
-	return {"frame": Vector3(-0.3, 0.02, 0.25), "plate": Vector3(0, 0.0, 0.24), "motor": Vector3(0, 0.0, 0.13), "arm": Vector3(0.33, 0.0, 0.09), "nozzle": Vector3(0, 0.06, 0.08)}[part]
+	return {"frame": Vector3(-0.19, 0.02, 0.25), "plate": Vector3(0, 0.0, 0.24), "motor": Vector3(0, 0.0, 0.13), "arm": Vector3(0.33, 0.0, 0.09), "nozzle": Vector3(0, 0.06, 0.08)}[part]
 
 
 ## Out of whatever holds it, and gone.

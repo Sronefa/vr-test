@@ -39,7 +39,7 @@ func _house(pl: Player) -> void:
 	w._drawer.position.z += 0.2
 	await shot("drawer", d + Vector3(1.9, 1.2, -0.6), d + Workshop.DRAWER)
 	await shot("cake", d + Vector3(-4.9, 1.9, 0.6), d + Workshop.CAKE)
-	await shot("rail", d + Vector3(1.7, 1.5, -3.2), d + Workshop._rail() + Vector3(0, 0.3, 0))
+	await shot("rail", d + Vector3(4.5, 1.5, -0.3), d + Workshop._rail() + Vector3(0, 0.3, 0))
 	w.lid.rotation.x = -1.45
 	await shot("toilet", d + Vector3(4.6, 1.4, -0.7), d + Workshop.BOWL)
 	# Half built, and at work.
@@ -65,7 +65,7 @@ func _house(pl: Player) -> void:
 	w.beads = 9
 	w.show_parts()
 	pl.global_position = d + Vector3(1.8, 0.05, -1.0)
-	for k: String in ["grapple", "parachute"]:
+	for k: String in ["grapple", "keyboard"]:
 		w.order(k, 10.0, 0, 0)
 		w.job.jam = -1.0
 		w.job.left = 4.0

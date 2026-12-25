@@ -37,6 +37,7 @@ var _view := SubViewport.new()
 var _wire: MeshInstance3D
 var _since_wire := 0.0
 var _last_press := false
+var desk: WebDesk  # with what you printed for the computer
 
 
 func _init(fun: Pastimes, c: Captivity, game: Node3D) -> void:
@@ -61,6 +62,8 @@ func _init(fun: Pastimes, c: Captivity, game: Node3D) -> void:
 		game.sfx.play("heart", _p.head(), 2.0, 0.9))
 	_wire = Toon.mesh(null, Toon.mat(Color("2b2d3c")))
 	c.add_child(_wire)
+	desk = WebDesk.new(self)
+	_house.add_child(desk)
 	_show()
 
 
@@ -69,6 +72,8 @@ func leave() -> void:
 	_gone(box)
 	_gone(pad)
 	_gone(tower)
+	desk.leave()
+	desk.queue_free()
 	_p.fx.set_layer("spiral", 0.0)
 
 
@@ -90,11 +95,10 @@ func _spot(at: Vector3) -> Vector3:
 ## The channels that the knob has besides the usual ones.
 func channels() -> Array[int]:
 	var out: Array[int] = []
-	if _house.gamepad == PLUGGED:
-		if _house.console == PLUGGED:
-			out.append(Pastimes.Channel.GAME)
-		if _house.computer == PLUGGED:
-			out.append(Pastimes.Channel.COMPUTER)
+	if _house.gamepad == PLUGGED and _house.console == PLUGGED:
+		out.append(Pastimes.Channel.GAME)
+	if _house.computer == PLUGGED and PLUGGED in [_house.gamepad, _house.printed.mouse]:
+		out.append(Pastimes.Channel.COMPUTER)
 	return out
 
 
@@ -115,12 +119,15 @@ func tick(dt: float) -> void:
 		_dig()
 	if _c.place != "dollhouse":
 		_stop()
+		desk.browse(dt, false, false)
 		return
 	_find_box()
 	_dig()
 	_find_pad(dt)
 	_wear(dt)
+	desk.tick(dt)
 	_play(dt)
+	desk.browse(dt, _fun.watching(), _fun.channel == Pastimes.Channel.COMPUTER)
 
 
 # --- Finding it -----------------------------------------------------------
@@ -304,6 +311,11 @@ func show_channel(channel: int) -> void:
 func read_history() -> void:
 	desktop.write()
 	_read_orders()
+	var sites := Browser.get_one().visited
+	if not sites.is_empty():
+		desktop.surfed = sites[-1]
+		sites.clear()
+		desktop.write()
 	if desktop.history.is_empty():
 		return
 	desktop.searched = desktop.history[-1]
@@ -344,7 +356,8 @@ func _play(dt: float) -> void:
 		_turn(dt)
 		return
 	var ours: bool = _fun.channel in channels()
-	var on: bool = ours and is_instance_valid(pad) and pad.holder is Hand and not pad.stowed
+	var pad_on: bool = is_instance_valid(pad) and pad.holder is Hand and not pad.stowed
+	var on: bool = ours and (pad_on or desk.holding != null and _fun.channel == Pastimes.Channel.COMPUTER)
 	if on != playing:
 		playing = on
 		_p.playing = on
