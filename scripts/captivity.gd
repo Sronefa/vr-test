@@ -49,6 +49,7 @@ var owning: Owning
 var games: Games
 var punishments: Punishments
 var tasting: Tasting
+var teasing: Teasing
 var housing: Housing
 var filth: Filth
 var pastimes: Pastimes
@@ -95,6 +96,7 @@ var _tip := 0.0  # how far the foot has rolled over onto its side
 var _upright := false
 var _stepped := 0.0  # how far she has backed away from the counter with you
 var _stare := 0.0  # how long her feet have held your eyes
+var _last_tease := ""
 var _since := {tease = 2, food = 0}  # visits since the last one
 var _reek := 0.6  # how bad it is in there this time
 
@@ -108,6 +110,7 @@ func _init(game: Node3D) -> void:
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
 	tasting = Tasting.new(self, game)
+	teasing = Teasing.new(self, game)
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
 	pastimes = Pastimes.new(self, game)
@@ -163,7 +166,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, owning, games, punishments, housing, filth]:
+	for p: Owning in [tasting, teasing, owning, games, punishments, housing, filth]:
 		if what in p.acts():
 			return p
 	return null
@@ -177,7 +180,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, owning, games, punishments]:
+	for p: Owning in [tasting, teasing, owning, games, punishments]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -301,6 +304,12 @@ func _caught_up_there() -> void:
 	anger = minf(1.0, anger + 0.2)
 
 
+func _room(centre: Vector3, half: Vector2, height: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		_wall(centre + Vector3(s * (half.x + 0.15), height / 2.0, 0), Vector3(0.3, height, half.y * 2.0 + 0.6))
+		_wall(centre + Vector3(0, height / 2.0, s * (half.y + 0.15)), Vector3(half.x * 2.0 + 0.6, height, 0.3))
+
+
 func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD | Layers.HOUSE
@@ -339,10 +348,10 @@ func _build_jar() -> void:
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
 func smell(pos: Vector3) -> Dictionary:
-	if act == "tease" and not _p.mind.broken:
+	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
-	if act in ["scrub", "lick", "tease", "wipe"] or act == "leash" and owning.tied_to == "toe":
+	if act in ["scrub", "lick", "tease", "wipe", "hover", "nudge", "rag"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -531,7 +540,7 @@ func choose() -> String:
 	if games.insists():
 		return Games.GAMES[randi() % Games.GAMES.size()]
 	if _since.tease >= TEASE_EVERY:
-		return "tease"
+		return _tease()
 	if filth.possible("housewarming") and randf() < 0.4:
 		return "housewarming"
 	if _since.food >= FEED_EVERY and wants:
@@ -542,7 +551,13 @@ func choose() -> String:
 	elif boredom > 0.55:
 		mood = Mood.BORED
 	var pool: Array = ACTS[mood].filter(func(a: String) -> bool: return a != last_act and _possible(a))
-	return pool[randi() % pool.size()]
+	var what: String = pool.pick_random()
+	return _tease() if what == "tease" else what
+
+
+## Never the same one twice in a row.
+func _tease() -> String:
+	return (["tease"] + Teasing.WAYS).filter(func(a: String) -> bool: return a != _last_tease and _possible(a)).pick_random()
 
 
 func _feed() -> String:
@@ -581,7 +596,11 @@ func start(what: String) -> void:
 	if called:
 		boredom = maxf(0.0, boredom - 0.1)
 	last_act = what
-	_since.tease = 0 if what == "tease" else _since.tease + 1
+	if what == "tease" or what in Teasing.WAYS:
+		_since.tease = 0
+		_last_tease = what
+	else:
+		_since.tease += 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
 	var greeting: String = CALLED.pick_random() + "\n" if called else ""
@@ -635,11 +654,11 @@ func begin_act(what: String) -> void:
 func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
-	if what in Visit.SITTING + ["crush", "wipe"]:
+	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge"]:
 		_to_the_floor(what)
 	else:
 		_at_the_window()
-	if what in Visit.IN_HAND:
+	if what in Visit.IN_HAND + Visit.WITH_FEET:
 		_f.body.crouch = 0.0
 		_f.rise()
 		visit = Visit.new(self, _game)
@@ -901,6 +920,8 @@ func _be_drawn_in(dt: float) -> void:
 
 ## Where your head points: at the sole in front of you, or past it.
 func looking_at_sole() -> bool:
+	if act in Teasing.WAYS:
+		return teasing.watched()
 	if eyes_covered():
 		return false
 	var from := _p.head()

@@ -6,7 +6,8 @@ extends InHand
 
 const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare"]
 const SITTING := ["scrub", "lick", "tease"]
-const ON_THE_FLOOR := ["crush", "wipe", "music", "redlight", "flypaper", "leash"]
+const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
+const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash"]
 const BOXES := ["ice", "shaker"]
 const MOVES := ["jar", "shoe", "attic"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
@@ -24,7 +25,7 @@ var _lays: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 
 static func needed(act: String, place: String) -> bool:
-	return act in IN_HAND + SITTING + ON_THE_FLOOR + BOXES + MOVES or place != "dollhouse"
+	return act in IN_HAND + SITTING + WITH_FEET + ON_THE_FLOOR + BOXES + MOVES or place != "dollhouse"
 
 
 func begin(act: String) -> void:
@@ -54,6 +55,8 @@ func _set_out() -> void:
 		steps.append_array([["swap"], ["top in"]])
 	elif what in SITTING:
 		steps.append_array([["walk", lay - Vector3(LEGS, 0, 0) * k, FACING], ["sit"], ["set by foot"], ["show foot"]])
+	elif what in WITH_FEET:
+		steps.append_array([["walk", lay - Vector3(LEGS, 0, 0) * k, FACING], ["sit"], ["show foot"]])
 	elif what == "redlight":
 		steps.append_array([["walk", lay + Vector3(2.6, 0, 0) * k, -FACING], ["down", lay + Vector3(-Games.START_LINE, 0.05, 0)]])
 	elif what in ON_THE_FLOOR:
@@ -103,6 +106,8 @@ func _end_act() -> void:
 		steps.append_array([["top out"], ["swap back"]])
 	elif what in SITTING:
 		steps.append_array([["hide foot"], ["pick by foot"], ["stand"]])
+	elif what in WITH_FEET:
+		steps.append_array([["back up"], ["hide foot"], ["stand"]])
 	elif not _p.held:
 		_p.active = false
 		_p.is_pinned = true
@@ -181,7 +186,7 @@ func _next() -> void:
 		"walk to":
 			_f._path = _route(_f.body.ground, _beside(now[1]))
 		"beside":
-			_spot = _f.body.ground if _f._flat(_p.global_position).length() > 5.5 * Kitchen.K and _f._flat(_p.global_position).length() < 10.0 * Kitchen.K \
+			_spot = _f.body.ground if _f._flat(_p.global_position).length() > 5.5 * Kitchen.K and _f._flat(_p.global_position).length() < 8.8 * Kitchen.K \
 				else _beside(_p.global_position)
 		"window out", "top out", "roof out":
 			_chest = _chest_now()
@@ -270,6 +275,7 @@ func _run_step(now: Array, dt: float) -> bool:
 		"pull out": return _pull_out(now[1], dt)
 		"push in": return _push_in(now[1], dt)
 		"sit": return _sit(dt)
+		"back up": return _back_up(dt)
 		"set by foot": return _set_by_foot(dt)
 		"show foot": return _show_foot(dt, false)
 		"hide foot": return _show_foot(dt, true)
@@ -386,7 +392,7 @@ func _show_foot(dt: float, back: bool) -> bool:
 		_p.active = false
 		_p.is_pinned = true
 	else:
-		_f.body.bow = 1.0 - smoothstep(0.0, 0.8, time / SLIDE)
+		_f.body.bow = minf(_f.body.bow, 1.0 - smoothstep(0.0, 0.8, time / SLIDE))
 	for i in 2:
 		var goal := _c.shown_foot(i, what != "tease")
 		if back:
@@ -396,7 +402,21 @@ func _show_foot(dt: float, back: bool) -> bool:
 		var at := _feet[i].lerp(goal.origin, t)
 		at.y = _f.body.lying_height(i, turned) + 0.02 + sin(t * PI) * 0.5 * Kitchen.K
 		_f.body.feet[i] = at
+	if _p.held:
+		bring(_before_face(), dt)
+		hold(dt)
 	return time > SLIDE
+
+
+## Away from her sole and up to her face again.
+func _back_up(dt: float) -> bool:
+	const UP_AGAIN := 2.4
+	var t := smoothstep(0.0, 1.0, time / UP_AGAIN)
+	_f.body.bow = 1.0 - t
+	_f.body.grasp_thumb = maxf(_f.body.grasp_thumb, smoothstep(0.1, 0.8, t))
+	put_head((_from + _above()).lerp(_before_face(), t) + Vector3(0, sin(t * PI) * 0.8 * Kitchen.K, 0))
+	hold(dt)
+	return time > UP_AGAIN
 
 
 func _pick_by_foot(dt: float) -> bool:

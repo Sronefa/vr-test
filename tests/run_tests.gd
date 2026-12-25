@@ -946,6 +946,45 @@ func _kept() -> void:
 	await wait(4.5)  # she turns her foot over first
 	check(pl.global_position.z > from + 1.0, "once it breaks, you walk to her toes (%.1f)" % (pl.global_position.z - from))
 
+	# Her foot over you: harmless if you stay and look down.
+	c = await _capture()
+	c.start("hover")
+	pl.camera.rotation = Vector3(-0.8, 0, 0)
+	var lowest := INF
+	for i in 72 * 16:
+		await physics_frame
+		if c.time > 4.0:
+			lowest = minf(lowest, fr.body.feet[1].y - pl.head().y)
+	check(lowest > 0.3 and lowest < 0.6, "her foot stops just above your head (%.2f m)" % lowest)
+	check(c.teasing._caught < 0.0 and not pl.is_pinned, "and stays off you while you stay where you are")
+	pl.camera.rotation = Vector3.ZERO
+	c = await _capture()
+	c.start("hover")
+	await wait(5.0)
+	pl.global_position.z += 2.0 * Kitchen.K
+	await wait(4.0)
+	check(c._on_you and pl.is_pinned, "but it comes down on you if you run")
+
+	# Toes that push you over and stay on you.
+	c = await _capture()
+	c.start("nudge")
+	var start_at := pl.global_position
+	await wait(10.0)
+	check(pl.global_position.distance_to(start_at) > 1.5, "her toes push you along (%.1f m)" % pl.global_position.distance_to(start_at))
+	await wait(5.0)
+	check(pl.is_pinned and pl.prone, "and then you lie under them")
+
+	# The rag.
+	c = await _capture()
+	fr.dirt = 0.8
+	pl.marks.dirt = 0.0
+	c.start("rag")
+	await wait(12.0)
+	check(pl.held and pl.marks.dirt > 0.5, "she wipes her sole with you (%.2f)" % pl.marks.dirt)
+	await wait(12.0)
+	check(fr.dirt < 0.6, "and her foot is cleaner for it (%.2f)" % fr.dirt)
+	check(not c._possible("rag") if fr.dirt < 0.15 else c._possible("rag"), "she only needs a rag when her feet are dirty")
+
 	# How often you meet her feet, whatever her mood.
 	c = await _capture()
 	for mood: Vector2 in [Vector2(0.2, 0.0), Vector2(0.8, 0.0), Vector2(0.2, 0.8)]:
@@ -955,7 +994,7 @@ func _kept() -> void:
 		var worst := 0
 		for i in 60:
 			c.last_act = c.choose()
-			gap = 0 if c.last_act == "tease" else gap + 1
+			gap = 0 if c.last_act in ["tease"] + Teasing.WAYS else gap + 1
 			worst = maxi(worst, gap)
 			c._since.tease = gap
 		check(worst <= Captivity.TEASE_EVERY, "her feet come back at least every %d visits (%d)" % [Captivity.TEASE_EVERY + 1, worst])
@@ -1411,6 +1450,7 @@ func _games() -> void:
 	for moving: bool in [true, false]:
 		c = await _capture()
 		c.start("ice")
+		check(c._walls.size() >= 4, "the ice tray has walls you can not walk through")
 		for i in 72 * 80:
 			if c.act == "" or pl.health.dead:
 				break

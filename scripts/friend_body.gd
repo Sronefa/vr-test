@@ -31,6 +31,7 @@ var reach_point = null  # Vector3 while her right hand is reaching
 ## Between her thumb and two fingers: where you are, or null while that hand is free.
 var grasp = null
 var grasp_close := 0.0  # 0 fingers open, 1 on you
+var grasp_thumb := 1.0  # 0 keeps her thumb off you: only her fingertips press you against something
 var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
@@ -598,7 +599,7 @@ func _move_digits(dt: float) -> void:
 		var side: String = ["left", "right"][i]
 		var grip := 0.55 if i == 1 and reach_point != null else 0.28
 		if i == 1 and _holds > 0.0 and rig.grip.ready:
-			rig.pinch(grasp_close)
+			rig.pinch(grasp_close, grasp_thumb)
 		else:
 			if i == 1 and is_inf(rig.curled("rightHand")):
 				rig.relax_thumb()
@@ -739,7 +740,7 @@ func _step_far(dt: float) -> Vector3:
 	var want := Vector3.ZERO
 	for i in 2:
 		var to := (_f[i] - _g) * Vector3(1, 0, 1)
-		var over := maxf(0.0, to.length() - EASY) * upright * float(foot_lay[i] == null)
+		var over := maxf(0.0, to.length() - EASY) * upright * float(foot_lay[i] == null or (foot_lay[i] as Basis).y.y > 0.9)
 		want += to.normalized() * over * 0.65
 	_far = want if dt >= 1.0 else _far.lerp(want, minf(1.0, dt * 9.0))
 	if _far.length() < 0.05 or bed > 0.0:
