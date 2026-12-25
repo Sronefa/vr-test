@@ -14,6 +14,7 @@ const STEP_AT := 0.16  # how far a foot may trail before it steps
 const TURN_AT := 0.6  # radians the head turns before the body follows
 const STEP_TIME := 0.26
 const LIMBS := [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]
+const BARS_AT := 0.13  # from the wrist up the arm, for someone 1.6 m tall
 const SIDES := ["left", "right"]
 const HEAD_PARTS := ["head", "face", "eyes", "hair", "collar"]
 ## What the shader paints on clothes alone, and on skin alone.
@@ -26,6 +27,7 @@ var tall := 1.45  # your own eye height, learned while you stand
 var _eye := Vector3.ZERO  # from the head joint to between the eyes, at rest
 var _spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _wrists: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  # hand frames at rest
+var _over: Array[float] = [0.055, 0.055]  # from the bone to the outside of the sleeve, where the bars sit
 var _palm: Array[float] = [0.09, 0.09]  # from wrist to the middle of the palm
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
 var _air := 0.0  # where you are in a breath, in radians
@@ -105,6 +107,8 @@ func _learn() -> void:
 	_find_shapes()
 	_find_clothes()
 	_fit()
+	for k in 2:
+		_over[k] = _sleeve(k)
 
 
 ## Which way the fingers, the thumb and the palm point at rest.
@@ -137,6 +141,22 @@ static func _hand_frame(fingers: Vector3, thumb: Vector3) -> Basis:
 	var f := fingers.normalized()
 	var t := (thumb - f * thumb.dot(f)).normalized()
 	return Basis(f, t, f.cross(t))
+
+
+## How far the back of the forearm stands out from the bone where the bars sit, clothes and all.
+func _sleeve(k: int) -> float:
+	var hand: Vector3 = rig._rest[SIDES[k] + "Hand"].origin
+	var up_arm: Vector3 = (rig._rest[SIDES[k] + "LowerArm"].origin - hand).normalized()
+	var back := _wrists[k].basis.z * (-1.0 if k == 0 else 1.0)
+	back = (back - up_arm * back.dot(up_arm)).normalized()
+	var across := back.cross(up_arm)
+	var size := tall / 1.6
+	var most := 0.02 * size
+	for point in rig.skin_of(SIDES[k] + "LowerArm"):
+		var p := point - hand
+		if absf(p.dot(up_arm) - BARS_AT * size) < 0.033 * size and absf(p.dot(across)) < 0.035 * size:
+			most = maxf(most, p.dot(back))
+	return most
 
 
 ## You look out of the head, so nothing that hangs on it is drawn, nor a collar
@@ -224,6 +244,7 @@ func _fit() -> void:
 	_eye *= by
 	for k in 2:
 		_palm[k] *= by
+		_over[k] *= by
 
 
 ## Learns how tall you stand, so that the legs are neither bent nor too short.
@@ -467,7 +488,8 @@ func _roll_forearm(side: String, hand_turn: Basis) -> void:
 	rig._turn(side + "Roll", arm * Basis(rest_axis, wrapf(angle, -PI, PI) * 0.6))
 
 
-## Where to hang things on the forearm: on its back, just above the wrist.
+## Where to hang things on the forearm: on the back of the sleeve, just above the wrist. Its
+## z points away from the arm and its y towards the hand.
 func forearm(k: int) -> Transform3D:
 	var wrist := rig.joint(SIDES[k] + "Hand")
 	var along := (wrist - rig.joint(SIDES[k] + "LowerArm")).normalized()
@@ -475,7 +497,7 @@ func forearm(k: int) -> Transform3D:
 		* (rig._rest[SIDES[k] + "Hand"].basis as Basis).orthonormalized().inverse() * _wrists[k].basis
 	var back := turned.z * (-1.0 if k == 0 else 1.0)
 	back = (back - along * back.dot(along)).normalized()
-	return Transform3D(Basis(back.cross(-along), back, -along), wrist - along * 0.09 * tall / 1.6 + back * 0.055 * tall / 1.6)
+	return Transform3D(Basis(along.cross(back), along, back), wrist - along * BARS_AT * tall / 1.6 + back * (_over[k] + 0.006))
 
 
 ## The waist, scaled so that the game's belt fits around it.
