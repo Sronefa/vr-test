@@ -19,5 +19,5 @@ godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
 
 The character models were changed to run on the headset (converted, simplified and re-textured). The originals are by:
 
-- Kafka and Citlali: HairyHarzoo
-- Evelyn: Aequdsama
+- Kafka and Citlali: HairyHarzoo, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (credit the creator, no commercial use)
+- Evelyn: Aequdsama, public domain
