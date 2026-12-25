@@ -266,6 +266,16 @@ func _check_poses() -> void:
 	await press(0, "ax_button")
 	check(menu.page == Pause.Page.POSES and paused, "X opens the poses")
 	await shot("poses")
+	check(not menu._shade.visible, "and the room behind them stays bright")
+	var low := 0
+	for c in menu.cards:
+		var off := c.global_position - menu.camera.global_position
+		low += int(atan2(off.y, Vector2(off.x, off.z).length()) < deg_to_rad(-14.0))
+	check(menu.cards.size() == Pause.POSE_CARDS.size() + 1 and low == menu.cards.size(), "all of them below what you look at")
+	aim[1] = menu.origin.global_basis.inverse() * Basis.looking_at(menu.cards[7].global_position - menu.origin.global_transform * at[1])
+	await step(3)
+	check("rayon" in menu._note.text, "pointing at one says what it is for")
+	await shot("poses_pointing")
 	await press(1, "by_button")
 	check(not menu.is_open() and not pl.prone, "B closes them again, and nothing else")
 	await press(0, "menu_button")
@@ -273,7 +283,7 @@ func _check_poses() -> void:
 	check(menu.page == Pause.Page.POSES, "they are in the pause menu too")
 	await pull(1, 0)
 	await step(60)
-	check(not paused and pl.rest.on, "SIT DOWN sits you down")
+	check(not paused and pl.rest.on, "the first card sits you down")
 	var eye := pl.head()
 	await press(0, "menu_button")
 	check(menu.camera.global_position.distance_to(eye) < 0.03, "a pause while sitting keeps the view low")
