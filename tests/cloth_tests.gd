@@ -89,11 +89,32 @@ func _run() -> void:
 	for i in 200:
 		cloth._process(1.0 / 72)
 	print("  %.2f ms per frame for you in the sock, %d balls, %d points of cloth" % [(Time.get_ticks_usec() - from) / 200000.0, cloth.balls.size(), mesh[Mesh.ARRAY_VERTEX].size()])
+	_worn(game)
 	print("%d failed" % failed)
 	quit(mini(failed, 1))
 
 
 ## How many of your points can't be reached from the middle of the sock without crossing its lining.
+## A worn sock in a jar: it fills the glass, stays inside, and knows how deep you stand in it.
+func _worn(game: Node3D) -> void:
+	var sock := WornSock.in_round(1.9, 0.9, 1.0, 2.0)
+	game.add_child(sock)
+	sock.global_position = Vector3(3, 20, 4)
+	var before: int = game.kitchen.cloth.pieces.size()
+	sock.soften(game.kitchen.cloth)
+	var out := 0.0
+	var high := 0.0
+	var skin: PackedVector3Array = sock.get_child(0).mesh.get_faces()
+	for p in skin:
+		out = maxf(out, Vector2(p.x, p.z).length())
+		high = maxf(high, p.y)
+	check(out < 1.91 and out > 1.85 and high < 0.95 and high > 0.6, "a sock fills a jar and stays in it (%.2f, %.2f)" % [out, high])
+	check(sock.height_at(Vector3(3, 20, 4)) > 0.4 and sock.height_at(Vector3(5.2, 20, 4)) == 0.0, "it knows how deep it lies")
+	check(game.kitchen.cloth.pieces.size() == before + 1, "it gives way")
+	sock.free()
+	check(game.kitchen.cloth.pieces.size() == before, "and leaves nothing behind")
+
+
 func _through(cloth: Cloth, smells: Smells) -> int:
 	cloth._process(0.0001)
 	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]

@@ -16,7 +16,8 @@ uniform int mode = 0;
 const int MOST = 48;
 uniform vec4 balls[MOST];  // in the world, with the radius in w
 uniform int count = 0;
-uniform bool inside = false;
+uniform bool inside = false;  // else you press it down
+uniform bool steep = false;
 uniform float thick = 0.06;
 uniform float level = 0.0;  // of the floor below a sheet
 // How each part of a sheet has been dragged: x, z, how thick it still lies, and what it lies on.
@@ -52,7 +53,7 @@ float over(float a, float b, float k) {
 
 // How far the cloth over a ball sticks out, `away` from the line through its middle.
 float tent(float away, float radius) {
-	if (moves) {
+	if (steep) {
 		// A heavy heap falls down steeply around you: at 60 degrees.
 		return away < radius * 0.866 ? sqrt(radius * radius - away * away) : (radius - away * 0.866) / 0.5;
 	}

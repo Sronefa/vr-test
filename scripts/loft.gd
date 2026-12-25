@@ -74,6 +74,7 @@ class Sheet:
 		paint.set_shader_parameter("area", Vector4(AREA.position.x, AREA.position.y, AREA.size.x, AREA.size.y))
 		paint.set_shader_parameter("cells", Vector2(CELLS))
 		paint.set_shader_parameter("moves", true)
+		paint.set_shader_parameter("steep", true)
 		_weave()
 		settle()
 
