@@ -1119,7 +1119,7 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it: sprint\nRight stick: turn   A: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
+	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nMenu or Y: pause, and options here"
 	if player.flat:
 		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nEsc: pause"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))

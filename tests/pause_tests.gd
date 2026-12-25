@@ -99,6 +99,7 @@ func _run() -> void:
 	await shot("main_menu_options")
 	head = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
 	await _check_pause()
+	await _check_tilted()
 	await _check_flight()
 	await _check_holds()
 	await _check_height()
@@ -145,6 +146,34 @@ func _check_pause() -> void:
 	await step(30)
 	check(pl.global_position.distance_to(where) < 0.02 and pl.facing().dot(facing) > 0.999,
 		"in the same place, looking the same way (%.3f m)" % pl.global_position.distance_to(where))
+
+
+## Looking down with the stick, then a pause: standing, and lying on your back.
+func _check_tilted() -> void:
+	for lying: bool in [false, true]:
+		var how := "on your back" if lying else "standing"
+		pl.look_level()
+		head = Transform3D(Basis(Vector3.RIGHT, PI / 2.0) if lying else Basis.IDENTITY, Vector3(0, 0.4 if lying else 1.6, 0))
+		at = [Vector3(-0.25, 1.1, -0.35), Vector3(0.25, 1.1, -0.35)]
+		await fresh(Vector3(-10, 0.05, 20))
+		hands[1].set_input("primary", Vector2(0, -1))
+		await step(105 if lying else 40)
+		hands[1].set_input("primary", Vector2.ZERO)
+		await step(5)
+		await shot("look_down_" + ("lying" if lying else "standing"))
+		var eye := pl.camera.global_transform
+		var where := pl.global_position
+		await press(0, "menu_button")
+		check(menu.is_open() and menu.camera.global_position.distance_to(eye.origin) < 0.02, "a tilted view and a pause, %s" % how)
+		var to_cards := (menu.cards[1].global_position - menu.camera.global_position).normalized()
+		check((-menu.camera.global_basis.z).angle_to(to_cards) < deg_to_rad(25), "the cards are in front of you")
+		await press(0, "menu_button")
+		await step(20)
+		check(pl.camera.global_position.distance_to(eye.origin) < 0.02
+			and pl.camera.global_basis.z.angle_to(eye.basis.z) < 0.02, "and the same view afterwards")
+		check(pl.global_position.distance_to(where) < 0.02, "from the same place")
+	pl.look_level()
+	head = Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
 
 
 func _check_flight() -> void:
