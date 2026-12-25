@@ -7,6 +7,7 @@ extends AnimatableBody3D
 const WIDTH := 12.4  # layout units, like everything here
 const TALL := 39.6
 const GAP := 0.3
+const CRAWL := 0.6  # metres under it at least, so that taller players fit too
 const HINGE := Vector3(41, GAP, 27.8)
 const OPEN := 1.6  # radians
 const NEAR := 11.0
@@ -22,12 +23,12 @@ var _hurt := 0.0
 
 
 func _init(at := HINGE, yaw := 0.0, width := WIDTH, height := TALL, color := Color("fdf3e4")) -> void:
-	hinge = at
+	var k := Kitchen.K
+	hinge = Vector3(at.x, maxf(at.y, CRAWL / k), at.z)
 	turn = yaw
 	wide = width
-	tall = height
+	tall = height - (hinge.y - at.y)
 	paint = color
-	var k := Kitchen.K
 	position = hinge * k
 	rotation.y = turn
 	collision_layer = Layers.WORLD

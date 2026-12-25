@@ -155,6 +155,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	riding = false
 	glued = false
 	in_gum = false
+	in_water = false
 	push = Vector3.ZERO
 	global_position = pos
 	velocity = Vector3.ZERO
@@ -677,9 +678,10 @@ func _wants_grip(i: int) -> bool:
 	if hands[i].forced_grip:
 		return true
 	if hands[i].kept:
-		if _squeezes(i):
+		if _squeezes(i) or hands[i].item == null and hands[i].climbing == null:
 			hands[i].kept = false
-		return true
+		else:
+			return true
 	return _squeezes(i)
 
 

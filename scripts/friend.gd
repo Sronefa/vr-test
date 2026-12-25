@@ -88,6 +88,7 @@ var _swing_foot := -1
 var _swing_t := 0.0
 var _swing_len := 0.55
 var _pace := 1.0  # below 1 while she waits for a foot in a corner
+var _closer := 0.0  # she kneels this many units nearer after her hand fell short
 var _reach_on := -1.0  # for a step in a walk: seconds from the landing until she stands over the foot
 var _both_down := 0.0  # seconds since the last foot landed
 var _swing_from := Vector3.ZERO
@@ -465,7 +466,9 @@ func _react(before: int) -> void:
 			Suspicion.Level.SEARCHING: say("I know I heard something..." if knows else "Is there a bug in here?")
 			Suspicion.Level.HUNTING: say("FOUND YOU~!" if knows else "EW! A BUG!", 2.5)
 	if level == Suspicion.Level.HUNTING:
-		if state != State.HUNT:
+		# On her knees she stays down to look, unless you are out in the open again.
+		if state != State.HUNT and (state != State.PEEK or level > before
+				or sees_player > 0.0 and not kitchen.is_covered(player.global_position)):
 			_set_state(State.HUNT)
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
@@ -490,6 +493,7 @@ func _set_state(s: State) -> void:
 	if s not in [State.REACH, State.GRAB, State.MEAL, State.CLEAN, State.SNACK, State.VACUUM, State.LAUNDRY, State.SOFA, State.HOME]:
 		body.reach_point = null
 	if s == State.ROUTINE:
+		_closer = 0.0
 		_path.clear()
 	if s not in [State.MEAL, State.PINNING]:
 		_bug_stomps = 0
@@ -578,7 +582,7 @@ func _investigate(dt: float) -> void:
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 1.0
-		_path = kitchen.path(body.ground, kitchen.lookout(spot))
+		_path = kitchen.path(body.ground, kitchen.lookout(spot, _closer))
 	_walk(dt, 7.5 * K)
 	if _path.is_empty():
 		_face(spot, dt)
@@ -691,7 +695,7 @@ func _hunt(dt: float) -> void:
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 0.35
-		_path = kitchen.path(body.ground, kitchen.lookout(goal))
+		_path = kitchen.path(body.ground, kitchen.lookout(goal, _closer))
 	var d := _flat(goal).length()
 	var sure := suspicion.unseen < 0.6
 	var covered := kitchen.is_covered(player.global_position)
@@ -786,6 +790,7 @@ func _reach(dt: float) -> void:
 		_set_state(State.GRAB)
 	elif _time > 7.0:
 		say("Tch. Slippery.")
+		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
 
 
