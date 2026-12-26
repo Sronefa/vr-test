@@ -261,7 +261,7 @@ func _run_step(now: Array, dt: float) -> bool:
 			var to: Vector3 = now[1] - _f.body.ground
 			return turn_to(atan2(-to.x, -to.z), dt)
 		"down":
-			if not set_down(dt, now[1], 4.0):
+			if not set_down(dt, now[1], 4.5):
 				return false
 			_p.velocity = Vector3.ZERO
 			return true
@@ -437,14 +437,14 @@ func _pick_by_foot(dt: float) -> bool:
 		var to := _p.head() + _chest_now()
 		_hand = _hand.move_toward(to, dt * (4.0 * Kitchen.K + _hand.distance_to(to) * 1.5))
 		_f.body.grasp = _hand
-		if _hand.distance_to(to) < 0.05 * Kitchen.K and time > DOWN or time > 4.0:
+		if _hand.distance_to(to) < 0.05 * Kitchen.K and time > DOWN and _f.body.out_of_reach(to).length() < 0.1 or time > 4.0:
 			_from = _p.global_position
 			_chest = _chest_now()
 			take_hold()
 			buzz(0.8, 0.5)
 			_speed = time
 		return false
-	var t := smoothstep(0.0, 1.0, (time - _speed - 0.4) / 2.2)
+	var t := smoothstep(0.0, 1.0, (time - _speed - 0.4) / 3.2)
 	hold(dt, smoothstep(0.0, 0.35, time - _speed))
 	_f.body.bow = 1.0 - t
 	var up := _before_face() - _above()

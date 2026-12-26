@@ -9,6 +9,8 @@ const DEEP := 2.3  # from her lips to where her throat goes down
 
 var gape := 0.0  # how far her mouth opens
 var swallow := 0.0
+var threads := true  # of spit, from her palate to her tongue. You tear them when you move about.
+var bite := 0.0  # 1 with her back teeth together
 var tip := Vector3(0, -0.2, -0.25)  # where the tip of her tongue is, and
 var way := Vector3(0, 0, 1)  # which way it points
 var ripple := 0.0
@@ -136,6 +138,7 @@ func tick(dt: float) -> void:
 	_tell("tip", tip)
 	_tell("ripple", ripple)
 	_tell("swallow", swallow)
+	_tell("bite", bite)
 	_tell("open", clampf(gape, 0.0, 1.0))
 	# It gets narrower the further it stretches, and has to fit between her lips.
 	_tell("wide", lerpf(0.36, 0.23, smoothstep(-0.3, 0.1, tip.z)))
@@ -161,6 +164,7 @@ func _show_inside(on: bool) -> void:
 ## Threads of spit between her palate and her tongue.
 func _stretch_spit() -> void:
 	for i in _strands.size():
+		_strands[i].visible = threads
 		var x: float = [-0.27, 0.06, 0.21][i]
 		var z: float = [-0.6, -1.0, -0.72][i]
 		var a := Vector3(x, 0.38 - 0.4 * x * x, z)

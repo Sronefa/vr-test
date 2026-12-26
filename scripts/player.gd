@@ -37,6 +37,7 @@ var trampled := false  # on your back with her foot on you, so that you see what
 const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
 var squashed := INF  # how high your eyes can get with her foot over your face
+var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var wrapped_in := ""  # one of Sfx.AROUND, for a scene that moves what you are inside of
@@ -61,6 +62,7 @@ var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
 var riding := false  # holding on to her clothes
+var sliding := false  # down the kitchen roll, see PaperSlide
 var glued := false  # under her sole
 var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
@@ -215,10 +217,12 @@ func put(pos: Vector3, yaw: float) -> void:
 	floored = 0.0
 	trampled = false
 	squashed = INF
+	flattened = 0.0
 	sticky = 0.0
 	mire = 0.0
 	burrow = 0.0
 	riding = false
+	sliding = false
 	glued = false
 	in_gum = false
 	in_water = false
@@ -368,7 +372,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
 		# The body you see only gets there on the next frame.
 		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
-	sfx.play("crack", head(), 4.0)
+	sfx.play("crush", head(), 3.0, randf_range(0.92, 1.06))
 	for h in hands:
 		h.buzz(1.0, 0.5)
 	health.crush(cover, force, source)
@@ -505,6 +509,12 @@ func _physics_process(dt: float) -> void:
 	if not riding:
 		_recentre()
 	_turn()
+	if sliding:
+		_fall_speed = 0.0
+		for h in hands:
+			if h.climbing != null:
+				h.let_go()
+		return
 	if gadgets.reel(dt):
 		return
 	if _climb(dt):
@@ -967,7 +977,7 @@ func _land(speed: float) -> void:
 		bled.emit(global_position, 0.6)
 		crashed.emit(global_position)
 	if health.hp[BodyHealth.Part.L_LEG] < before:
-		sfx.play("crack", head())
+		sfx.play("crush" if speed > BodyHealth.LONG_FALL else "crack", head())
 		_blink = 0.8
 		for h in hands:
 			h.buzz(0.9, 0.3)
@@ -1013,6 +1023,7 @@ func _set_prone(on: bool, dir: Vector3) -> void:
 	prone = on
 	trampled = false
 	squashed = INF
+	flattened = 0.0
 	prone_dir = dir
 	if on:
 		rest.leave()
@@ -1326,6 +1337,10 @@ func _eat(dt: float) -> void:
 				consumed.emit(kind)
 			return
 	_eating = 0.0
+
+
+func climbing() -> bool:
+	return hands.any(func(h: Hand) -> bool: return h.climbing != null)
 
 
 func _climb(dt: float) -> bool:

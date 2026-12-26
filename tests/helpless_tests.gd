@@ -53,7 +53,7 @@ func _run() -> void:
 	pl = game.player
 	fr = game.friend
 	await wait(0.3)
-	var parts := {a = [_check_blood, _check_falls, _check_under_her], b = [_check_who_comes], c = [_check_endings]}
+	var parts := {a = [_check_blood, _check_falls, _check_under_her], b = [_check_who_comes], c = [_check_spat_out, _check_endings]}
 	var asked := OS.get_cmdline_user_args()
 	for part: String in parts:
 		if asked.is_empty() or part in asked:
@@ -213,6 +213,34 @@ func _check_who_comes() -> void:
 	check(game.captivity == null and fr.state != Friend.State.FELL and t < 40.0, "if you are gone she searches instead (%.0f s, %s)" % [t, Friend.State.keys()[fr.state]])
 
 
+## Her sole over a place: how far it is above it, and above the floor. INF beside her foot.
+func skin_over(at: Vector3) -> Vector2:
+	var foot := Transform3D(fr.body.foot_lay[1], fr.body.feet[1])
+	var local := foot.affine_inverse() * at / Kitchen.K
+	var sole: Footprint.Sole = Footprint.soles[1]
+	var low := sole.under(local.x, local.z) if sole != null else (0.0 if absf(local.x) < 1.0 and absf(local.z) < 2.5 else INF)
+	return Vector2((low - local.y) * Kitchen.K, (foot * (Vector3(local.x, low, local.z) * Kitchen.K)).y if low < INF else INF)
+
+
+## You were not to her taste. Her foot has to find you, wherever she has spat you.
+func _check_spat_out() -> void:
+	for n in 3:
+		await fresh()
+		seed(n)
+		game.rehearse("taste", "finished")
+		var t := 0.0
+		var near := INF
+		while not pl.health.dead and t < 90.0:
+			await physics_frame
+			t += 1.0 / 72
+			if pl.trampled and fr.body.foot_lay[1] != null and Footprint.soles[1] != null and skin_over(pl.camera.global_position).y < INF:
+				near = minf(near, skin_over(pl.camera.global_position).x)
+		check(pl.health.cause == "spat out and stepped on", "spat out, she steps on you (%.0f s, %s)" % [t, pl.health.cause])
+		var under := skin_over(pl.under_middle())
+		check(under.y < 0.6, "and not next to you: her sole is %.2f m over the floor where you lie" % under.y)
+		check(near > 0.05, "without going through your eyes (%.2f m)" % near)
+
+
 func _check_endings() -> void:
 	for end: Array in [["crush", "ground into the floor under her bare foot"], ["eat", "swallowed alive"], ["toilet", "flushed down her toilet"]]:
 		await fresh()
@@ -228,15 +256,34 @@ func _check_endings() -> void:
 		f.begin(end[0])
 		t = 0.0
 		var dark := 0.0
+		var near := INF
+		var near_at := 0.0
+		var low := INF
+		var bitten := 0
+		var shut := false
 		while not pl.health.dead and t < 90.0:
 			await physics_frame
 			t += 1.0 / 72
 			if pl.fx.blackout > 0.9:
 				dark += 1.0 / 72
+			if end[0] == "crush" and fr.body.foot_lay[1] != null and Footprint.soles[1] != null:
+				var skin := skin_over(pl.camera.global_position)
+				if skin.x < near:
+					near = skin.x
+					near_at = game.captivity.finish.time
+			if end[0] == "eat" and game.captivity.tasting.maw != null:
+				var now: bool = game.captivity.tasting.maw.bite > 0.9
+				bitten += int(now and not shut)
+				shut = now
 		check(pl.health.cause == end[1] and t > 20.0, "%s: slow (%.0f s), and then it is over: %s" % [end[0], t, pl.health.cause])
 		check(dark < 2.0, "and you see nearly all of it (%.1f s dark)" % dark)
 		if end[0] == "crush":
 			check(fr.soles[1].size() > 0, "your blood is on her sole")
+			low = skin_over(pl.under_middle()).y
+			check(low < 0.6 and (fr.body.foot_lay[1] as Basis).y.y > 0.999, "at the end her whole foot lies flat on you (%.2f m over the floor)" % low)
+			check(near > 0.05, "and her skin never goes through your eyes (%.2f m, after %.1f s)" % [near, near_at])
+		if end[0] == "eat":
+			check(bitten == Tasting.BITES, "she chews you first (%d bites)" % bitten)
 		await wait(12.0)
 		check(game.phase == game.Phase.CARD, "then the card")
 		game.to_menu()

@@ -14,6 +14,9 @@ const SHIN := 8.2
 const ANKLE := 1.4
 const ARM := 6.2
 const BOW := 1.35  # radians at a full bend
+const CLEAR := 0.16  # metres of air between your eyes and her fingers
+const TIGHT := 0.1  # with less than this her hand tries another way
+const ASIDE := 0.7  # how far her hand gives way for that
 const THICK := 0.24  # metres between her fingertips and her thumb while she holds you
 
 const SKIN := Color("ffdcc5")
@@ -61,6 +64,7 @@ var gape := 0.0  # how far her mouth is open, whatever she says
 var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
+var _strain := 0.0  # and how much further than that, sliding forward, for an arm that is too short
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
@@ -80,6 +84,12 @@ var who: Character
 var rig: Rig
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
+var spares: Node3D  # your eyes, while she handles you
+var _sent_to := Vector3.ZERO  # her wrist, the last time
+var _turned := Quaternion.IDENTITY  # and which way it was turned
+var _room := 0.0  # between your eyes and her fingers
+var _aside := Vector3.ZERO  # how far her hand gives way for them, in metres
+var _fingers: Array[Array] = []  # [bone, middle, how far its skin reaches from there, points on it, which way they face]
 var model_error := ""
 var _g := Vector3.ZERO
 var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -224,6 +234,72 @@ func _measure_skin() -> void:
 		taken[Vector3i((hand[n] / 0.12).floor())] = n
 	for n: int in taken.values():
 		_hand_skin.append([owners[n], (rig._to_rig * rig.skeleton.get_bone_global_rest(owners[n])).affine_inverse() * hand[n]])
+	_measure_fingers(hand, owners)
+
+
+## The skin of her fingers, bone by bone, to keep it out of your eyes. `skin` holds three
+## corners for every triangle.
+func _measure_fingers(skin: PackedVector3Array, owners: PackedInt32Array) -> void:
+	const FINE := 0.035
+	_fingers.clear()
+	var points := {}
+	for t in range(0, skin.size(), 3):
+		var bone := owners[t]
+		if bone == rig.bones.rightHand:
+			continue  # her palm never gets that near
+		if not points.has(bone):
+			points[bone] = {}
+		var u := skin[t + 1] - skin[t]
+		var v := skin[t + 2] - skin[t]
+		var steps := maxi(1, ceili(maxf(maxf(u.length(), v.length()), (u - v).length()) / FINE))
+		for i in steps + 1:
+			for j in steps + 1 - i:
+				var p := skin[t] + u * (float(i) / steps) + v * (float(j) / steps)
+				points[bone][Vector3i((p / FINE).floor())] = [p, v.cross(u)]
+	for bone: int in points:
+		var middle := Vector3.ZERO
+		for p: Array in points[bone].values():
+			middle += p[0] / points[bone].size()
+		var into := (rig._to_rig * rig.skeleton.get_bone_global_rest(bone)).affine_inverse()
+		var far := 0.0
+		var there := PackedVector3Array()
+		var out := PackedVector3Array()
+		for p: Array in points[bone].values():
+			far = maxf(far, p[0].distance_to(middle))
+			there.append(into * p[0])
+			out.append((into.basis * p[1]).normalized())
+		_fingers.append([bone, into * middle, far, there, out])
+
+
+## From a place in the world to the nearest skin of her right fingers, as a direction and how
+## many metres. Below 0 it is inside, and the direction leads out the shortest way, reversed.
+func to_fingers(at: Vector3, most := 0.6) -> Array:
+	var room := most
+	var way := Vector3.UP
+	if rig == null:
+		return [way, room]
+	var into := global_transform * rig.transform * rig._to_rig
+	for f: Array in _fingers:
+		var pose := into * rig.skeleton.get_bone_global_pose(f[0])
+		if at.distance_to(pose * (f[1] as Vector3)) - f[2] * K > absf(room):
+			continue
+		var here := pose.affine_inverse() * at
+		var skin: PackedVector3Array = f[3]
+		var near := INF
+		var n := 0
+		for i in skin.size():
+			var far := here.distance_squared_to(skin[i])
+			if far < near:
+				near = far
+				n = i
+		var to: Vector3 = pose * skin[n] - at
+		if to.length() < absf(room):
+			room = to.length()
+			way = to / maxf(room, 0.001)
+			if (skin[n] - here).dot(f[4][n]) > 0.0:
+				room = -room
+				way = -way
+	return [way, room]
 
 
 ## Between her thumb and her fingertips, wherever that hand is now, in the world.
@@ -757,7 +833,51 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 		_hand_turn = want
 	_hand_turn = _hand_turn.slerp(want, minf(1.0, dt * 7.0)).normalized()
 	rig.hands[1] = Basis(_hand_turn)
-	return free.lerp(at - _hand_turn * rig.grip.at, smoothstep(0.0, 1.0, _holds))
+	if grasp != null and lounge > 0.5:
+		var missing := shoulder.distance_to(at - _hand_turn * rig.grip.at + _aside / K) - rig.arm_length() * 0.94
+		_strain = clampf(_strain + clampf(missing * 1.5, -0.4, 2.0) * dt, 0.0, 1.0)
+	else:
+		_strain = move_toward(_strain, 0.0, dt * 0.4)
+	return _spare_eyes(dt, free.lerp(at - _hand_turn * rig.grip.at, smoothstep(0.0, 1.0, _holds)))
+
+
+## Her fingers are as thick as you are. Where one of them would go through your eyes, her hand
+## gives way, and it comes back once there is room. `wrist` is where it wants to be.
+func _spare_eyes(dt: float, wrist: Vector3) -> Vector3:
+	if spares == null:
+		_aside = Vector3.ZERO
+		return wrist
+	_aside = _aside.move_toward(Vector3.ZERO, dt * lerpf(0.15, 0.5, smoothstep(CLEAR, CLEAR * 2.0, _room)))
+	# Her fingers are still where they were a tick ago, so this looks from where your eyes would
+	# have been then. And her arm may not have got as far as it should.
+	var hand := rig.joint("rightHand")
+	var short := (hand - _sent_to).limit_length(1.2) if _holds >= 1.0 else Vector3.ZERO
+	var back := _turned * _hand_turn.inverse()
+	rig.pinch(grasp_close, grasp_thumb)  # closed as far as they are about to be
+	var eyes := hand * K + back * (spares.global_position - (wrist + short) * K)
+	var best := _way_out(eyes, back, _aside)
+	if best[1] < TIGHT:
+		# Stuck between two fingers: another way round one of them may have more room.
+		for from: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var other := _way_out(eyes, back, from * ASIDE * 0.3)
+			if minf(other[1], CLEAR) - other[0].length() * 0.1 > minf(best[1], CLEAR) - best[0].length() * 0.1 + 0.02:
+				best = other
+	_aside = best[0]
+	_room = best[1]
+	_turned = _hand_turn
+	_sent_to = wrist + _aside / K
+	return _sent_to
+
+
+## From `aside` to where your eyes are clear of her fingers: [how far her hand moves, the room there].
+func _way_out(eyes: Vector3, back: Quaternion, aside: Vector3) -> Array:
+	var to := to_fingers(eyes - back * aside)
+	for i in 5:
+		if to[1] >= CLEAR:
+			break
+		aside = (aside + back.inverse() * (to[0] as Vector3) * (CLEAR - to[1]) * 0.7).limit_length(ASIDE)
+		to = to_fingers(eyes - back * aside)
+	return [aside, to[1]]
 
 
 ## Flat on the floor when she leans or grabs there, and toward her face when she eats.
@@ -1043,13 +1163,13 @@ func _step_far(dt: float) -> Vector3:
 
 func _hip(low := crouch) -> Vector3:
 	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, low), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) \
-		- _forward() * (low * 6.0 + bend * 1.6 + squat * 0.35) + _side() * _sway + Vector3.DOWN * squat
+		- _forward() * (low * 6.0 + bend * 1.6 + squat * 0.35 - bow * lounge * _strain * 2.6) + _side() * _sway + Vector3.DOWN * squat
 
 
 func _neck(low := crouch) -> Vector3:
 	# Nobody sits down or gets up with a straight back: her weight has to stay over her feet.
 	var over := 0.5 * pow(sin(PI * sit), 2.0) + 0.6 * pow(sin(PI * lounge), 2.0)
-	var lean := low * 1.75 + 0.05 + bow * lounge * 1.1 + over + bend * BOW
+	var lean := low * 1.75 + 0.05 + bow * lounge * (1.1 + _strain * 0.3) + over + bend * BOW
 	return _hip(low) + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8) - _side() * _sway * 0.6  # the head stays closer to the middle
 
 

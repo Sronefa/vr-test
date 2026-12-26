@@ -285,6 +285,7 @@ func break_bone(part: int) -> void:
 	fractured[part] = true
 	splinted[part] = false
 	bruised[part] = 1.0
+	part_fractured.emit(part)
 
 
 ## Someone else dressed the wound.

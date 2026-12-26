@@ -304,6 +304,8 @@ func follow(player: Player, dt: float) -> void:
 		head += (Vector3.DOWN * 0.1 - side * signf(look.dot(side)) * 0.16) * back
 	var under := _floor_under(player.global_position, 0.3)
 	var floor_y := under if under != INF else player.global_position.y
+	var thick := lerpf(1.0, 0.35, player.flattened)
+	transform = Transform3D(Basis.from_scale(Vector3(1.0, thick, 1.0)), Vector3(0, floor_y * (1.0 - thick), 0))
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
 	var sits := player.rest.low()

@@ -93,6 +93,8 @@ func _check_visit(what: String) -> void:
 	var sunk := 0.0
 	var t := 0.0
 	var held := 0.0
+	var near := 9.0
+	var nearest := ""
 	# One loser goes into a box and the other under her foot. PRICE picks something else.
 	c.games.owed = OS.get_environment("PRICE") if OS.has_environment("PRICE") else ("ice" if what == "redlight" else "crush")
 	var short := 0.0
@@ -131,6 +133,11 @@ func _check_visit(what: String) -> void:
 		if pl.held:
 			held += 1.0 / 72
 			turned = maxf(turned, view.angle_to(pl.facing()))
+			if c.tasting.maw == null or not c.tasting.maw.inside:
+				var room: float = fr.body.to_fingers(pl.camera.global_position)[1]
+				if room < near:
+					near = room
+					nearest = here
 			if held > 1.5 and fr.body.grasp_close > 0.95 and fr.body.rig != null:
 				if pl.gap_to(fr.body.fingertips()) > gap:
 					gap = pl.gap_to(fr.body.fingertips())
@@ -146,7 +153,10 @@ func _check_visit(what: String) -> void:
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
-	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
+	if near < 9.0:
+		check(near > 0.05, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
+	# Her hand gives way for your eyes, so it is not always tight round you.
+	check(gap < 0.55, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
 	check(short < 0.4, "%s: her leg is long enough for where she steps (%.2f m short)" % [what, short])
 	if what == "heel":
 		var leg := BodyHealth.Part.L_LEG + c.trample.leg

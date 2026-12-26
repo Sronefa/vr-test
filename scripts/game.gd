@@ -65,7 +65,10 @@ var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
 var _enthralled: Enthralled
-var captivity: Captivity  # while she keeps you
+var captivity: Captivity:  # while she keeps you
+	set(to):
+		captivity = to
+		kitchen.dollhouse.shut_out(to == null)
 var _lost_in := ""  # which of her things you blacked out in
 var _health_before := -1.0
 var _phantom := 0.0  # seconds until you hear steps that aren't there
@@ -358,6 +361,7 @@ func start(mode: Friend.Mode) -> void:
 	player.goo.warm_up()
 	player.active = true
 	player.health.died.connect(_on_died)
+	player.health.part_fractured.connect(func(_part: int) -> void: sfx.snap(player.head()))
 	kitchen.settle()
 	accidents.reset()
 	_groceries = false
@@ -673,6 +677,7 @@ func _hazards(dt: float) -> void:
 	kitchen.living.tick(dt, player, friend, _items, sfx)
 	kitchen.living.snacks.tick(dt, clock / Needs.DAY, player, sfx)
 	kitchen.sink.tick(dt, player, sfx)
+	kitchen.paper.tick(dt, player, sfx)
 	handling.tick(dt, player, _items, kitchen, sfx)
 	player.lit = handling.bright()
 	player.push = friend.suction(player.global_position) + wind \
@@ -1034,6 +1039,7 @@ func tied_in_sock() -> void:
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
+	kitchen.paper.let_go(player)
 	accidents.release()
 	_end_captivity()
 	_erase_run()
@@ -1051,6 +1057,7 @@ func _be_taken(woke: bool, end := "") -> void:
 
 func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
+	kitchen.paper.let_go(player)
 	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind
@@ -1060,7 +1067,10 @@ func _begin_ending(kind: String) -> void:
 	if kind != "died":
 		sfx.set_loop(sfx.hum, false)
 	else:
-		sfx.play("crack", player.head(), 6.0, 0.8)
+		if player.health.hp[BodyHealth.Part.HEAD] <= 0.0:
+			sfx.play("skull", player.head(), 3.0)
+		elif player.health.hp[BodyHealth.Part.THORAX] <= 0.0:
+			sfx.snap(player.head())
 		for h in player.hands:
 			h.buzz(1.0, 1.2)
 
@@ -1184,21 +1194,24 @@ func _get_away() -> void:
 		var line := kitchen.smells.line(place)
 		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 2.2 + Vector3(0, 0.05, 0), atan2(line[1].x - line[0].x, line[1].z - line[0].z))
 	phase = Phase.PLAYING
-	hint("OUT. Before she notices, run.", 5.0)
+	if Kitchen.house_at == "kitchen" and place in ["dollhouse", "jar", "attic"]:
+		hint("OUT. Before she notices, run.\nOn your right a kitchen roll hangs down to the floor. Slide.", 7.0)
+	else:
+		hint("OUT. Before she notices, run.", 5.0)
 
 
 func _end_captivity() -> void:
 	if captivity != null:
 		captivity.queue_free()
 		captivity = null
-	kitchen.dollhouse.visible = false
+	kitchen.push_aside(false)
+	kitchen.spare_jar.away(false)
 	friend.body.lounge = 0.0
 
 
 ## Her face fills the window.
 func wake_in_dollhouse() -> void:
 	player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
-	kitchen.dollhouse.visible = true
 	stage_at_window()
 
 

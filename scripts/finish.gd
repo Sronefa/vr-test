@@ -163,7 +163,9 @@ func _do(step: String, dt: float) -> bool:
 		"close": return close_fingers(dt)
 		"lift": return lift(dt)
 		"foot": _under_her_foot(dt)
-		"taste": _c.perform("taste", dt)
+		"taste":
+			_c.perform("taste", dt)
+			hold(dt, _c.pinching)
 		"squish": return _squish(dt)
 		"there": return _go_there(dt)
 		"over bowl": return _over_the_bowl(dt)
@@ -231,7 +233,9 @@ func _under_her_foot(dt: float) -> void:
 		if int(t / 0.6) != int((t - dt) / 0.6) and t < TWIST:
 			_grind(hard)
 		if n >= TWISTS:
-			_kill("ground into the floor under her bare foot")
+			_p.fx.set_layer("grip", 0.0)
+			_c.trample.crush_whole(down - cycle * TWISTS, dt, "ground into the floor under her bare foot")
+			return
 	if press > 0.0:
 		_f.body.toe_grip[1] = press * (0.5 + 0.5 * sin(time * 3.0))
 	_p.fx.set_layer("shadow", 0.25 * smoothstep(0.0, RAISE + HANG, time))
@@ -245,6 +249,7 @@ func _under_her_foot(dt: float) -> void:
 		_c.trample.measure(_base, _yaw)
 	foot = _pivot + (foot - _pivot).rotated(Vector3.UP, turn)
 	var lean: float = _c.trample.leans(SOFT + maxf(0.0, -high)) + Trample.TILT * smoothstep(1.0, 4.0, high / Kitchen.K)
+	lean = _c.trample.spare_face(foot, _yaw + turn, lean, press)
 	_c.trample.lay(foot, _yaw + turn, lean * smoothstep(0.0, RAISE * 0.4, time), maxf(0.0, high))
 
 
@@ -256,7 +261,7 @@ func _grind(hard: float) -> void:
 	const WHERE := [BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG, BodyHealth.Part.STOMACH, BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM]
 	_hurt(WHERE[_count % WHERE.size()], lerpf(6.0, 22.0, hard), "her bare foot, slowly")
 	_hurt(BodyHealth.Part.THORAX, 4.0 * hard, "her bare foot, slowly")
-	_game.sfx.play("crack" if _count % 3 == 0 else "squelch", _p.head() - _p.prone_dir, -5.0 + 5.0 * hard, randf_range(0.7, 0.95))
+	_game.sfx.play("crush" if _count % 4 == 0 else "grind", _p.head() - _p.prone_dir, -5.0 + 5.0 * hard, randf_range(0.8, 1.0))
 	_f.bloody(1, _p.under_middle(), 0.25 * hard)
 	buzz(0.5 + 0.5 * hard, 0.35)
 
@@ -277,7 +282,7 @@ func _squish(dt: float) -> bool:
 		_count += 1
 		_hurt(BodyHealth.Part.STOMACH + _count % 5, lerpf(5.0, 24.0, t), "her fingers")
 		_hurt(BodyHealth.Part.THORAX, 4.0 * t, "her fingers")
-		_game.sfx.play("crack" if _count % 2 == 0 else "squelch", _p.head(), -4.0, randf_range(0.8, 1.1))
+		_game.sfx.play("bone" if _count % 2 == 0 else "squelch", _p.head(), -4.0, randf_range(0.8, 1.1))
 		buzz(1.0, 0.3)
 	if time < SQUISH + 1.6:
 		return false

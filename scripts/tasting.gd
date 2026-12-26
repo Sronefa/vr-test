@@ -13,6 +13,12 @@ const UNDER := Vector3(0, 0.03, -0.24)  # your eyes with your head in there, bet
 const WATCH := Vector3(0, 0.22, 0.3)  # and with your legs in there
 const IN := 6.2  # seconds until you are in
 const CHEWS := 6.5  # seconds in there
+const SAVOURS := 3.2  # but if you are food, she only sucks on you that long before she chews
+const BITES := 6
+const BITE := 1.25  # seconds from one to the next
+const CRUNCH := 0.5  # of them until her teeth meet
+const BESIDE := Vector3(0.17, 0.03, -0.32)  # your eyes next to her back teeth
+const THROWN := Vector2(0.75, 0.4)  # radians your view turns and rolls when her tongue throws you there
 
 var maw: Maw
 var doom := ""  # set this and it ends that way: "spat", "swallowed" or "finished"
@@ -22,6 +28,7 @@ var _slap := 0.0
 var _floor := Vector3.ZERO
 var _fell := 0.0
 var _turned := false
+var _throw := Basis.IDENTITY  # how her tongue has turned your head
 
 
 func acts() -> Array:
@@ -82,6 +89,8 @@ func clear() -> void:
 		maw.queue_free()
 		maw = null
 	_p.goo.shade(Color.WHITE)
+	_throw_head(Basis.IDENTITY)
+	_p.fx.set_layer("grip", 0.0)
 	_p.dive = 0.0
 	_p.legs_up = 0.0
 	_f.body.chewing = false
@@ -163,10 +172,14 @@ func _run_bite(dt: float) -> void:
 		_c._fate = "swallowed" if luck < deadly * 0.5 else ("finished" if luck < deadly and _c.trip == null else "spat")
 	if _c._fate == "swallowed":
 		legs = false
-	if t < IN + CHEWS:
+	if _c._fate == "swallowed" and t >= IN + SAVOURS:
+		var since := t - IN - SAVOURS
+		if since < BITES * BITE:
+			_chew(since, dt)
+		else:
+			_swallow(since - BITES * BITE, dt)
+	elif t < IN + CHEWS:
 		_put_in(t, dt)
-	elif _c._fate == "swallowed":
-		_swallow(t - IN - CHEWS, dt)
 	else:
 		_spit_out(t - IN - CHEWS, dt)
 
@@ -242,6 +255,65 @@ func _play_inside(t: float) -> void:
 	maw.lick(Vector3(0.2 * sin(a), -0.16 + 0.07 * sin(a * 2.0), -0.42 + 0.05 * cos(a)), Vector3(-0.5 * sin(a), 0.45, 1.0), 5.0)
 
 
+## Turns your view around your eyes to this, seen from in front of her.
+func _throw_head(to: Basis) -> void:
+	if to.is_equal_approx(_throw):
+		return
+	var eyes := _c.fingers().head_now() if _c.fingers() != null else _p.head()
+	var by := to * _throw.inverse()
+	_throw = to
+	_p.origin.global_basis = by * _p.origin.global_basis
+	if _c.fingers() != null:
+		_c.fingers().put_head(eyes)
+
+
+## All of you is in there now. Her tongue throws you from one side to the other, and her back
+## teeth come down next to your face, on whatever of you is between them.
+func _chew(t: float, dt: float) -> void:
+	var n := int(t / BITE)
+	var part := fmod(t, BITE)
+	var side := 1.0 if n % 2 == 0 else -1.0
+	var fresh := t - dt <= 0.0 or int((t - dt) / BITE) != n
+	if fresh:
+		_sound("squelch", -2.0, 0.9)
+	# The sound begins a moment before her teeth meet.
+	if part - dt < CRUNCH - 0.25 and part >= CRUNCH - 0.25:
+		_game.sfx.play("chew", maw.at(Vector3(side * 0.45, 0, -0.65)), 3.0, randf_range(0.9, 1.05))
+	_c.pinching = 1.0 - smoothstep(0.0, 0.4, t)
+	_c.fingers().apart = 1.6 * smoothstep(0.1, 0.8, t)
+	if part < CRUNCH - 0.1:
+		# It drags most of the spit off your face, so you see what is coming.
+		_p.goo.stroke(Vector2(side * lerpf(-0.7, 0.7, part / (CRUNCH - 0.1)), 0.12 * sin(part * 20.0)), Vector2(side, 0), 0.5, 1.0)
+	# Over there in one throw, a jolt when it cracks, and shaken while she grinds.
+	var before := 0.0 if n == 0 else -side
+	var across := lerpf(before, side, smoothstep(0.0, CRUNCH - 0.12, part))
+	var bitten := smoothstep(CRUNCH - 0.14, CRUNCH, part) * (1.0 - smoothstep(BITE - 0.3, BITE - 0.05, part))
+	var shake := bitten * exp(-6.0 * maxf(0.0, part - CRUNCH)) * sin((part - CRUNCH) * 40.0)
+	var grind := bitten * sin(t * 14.0)
+	maw.bite = bitten
+	maw.threads = false
+	maw.gape = lerpf(0.8, 0.5, bitten)
+	maw.ripple = 1.0
+	var spot := Vector3(BESIDE.x * across, BESIDE.y + 0.05 * sin(part / BITE * TAU) + 0.03 * shake, BESIDE.z - 0.08 * absf(across) + 0.02 * grind)
+	maw.lick(Vector3(-0.2 * across, -0.27, -0.45), Vector3(0.7 * across, 0.3, 0.6), 9.0)
+	var face := Basis(Vector3.UP, _f.body.yaw + PI)
+	var turn := Basis(Vector3.UP, -THROWN.x * across + 0.05 * grind) * Basis(Vector3.BACK, THROWN.y * across + 0.12 * shake) * Basis(Vector3.RIGHT, 0.15 * shake)
+	_throw_head(face * turn * face.inverse())
+	_eyes_to(spot, dt, 16.0)
+	_game.sfx.muffle(0.6)
+	_p.fx.set_layer("mouth", 0.2, Color(0.32, 0.05, 0.07))
+	_p.fx.set_layer("grip", 0.45 * bitten, Color(0.4, 0.0, 0.03))
+	if part - dt < CRUNCH and part >= CRUNCH:
+		_buzz(1.0, 0.5)
+		_p.marks.smear("saliva")
+		const WHERE := [BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG, BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.STOMACH]
+		# She swallows you alive.
+		var limb: int = WHERE[n % WHERE.size()]
+		_p.health.damage(limb, 999.0 if limb >= BodyHealth.Part.L_ARM else 10.0, "her teeth")
+		if n == 1:
+			_f.say("Mmh. Crunchy.", 2.5)
+
+
 ## Out again, wet from head to toe on that end.
 func _spit_out(t: float, dt: float) -> void:
 	if _fell > 0.0:
@@ -286,7 +358,10 @@ func _swallow(t: float, dt: float) -> void:
 		_f.body.grasp_close = 0.0
 		_c.pinching = 0.0
 		_sound("squelch", 2.0, 0.7)
-	_c.pinching = 1.0 - smoothstep(0.0, 0.6, t)
+	_c.pinching = 0.0
+	maw.bite = 0.0
+	_p.fx.set_layer("grip", 0.0)
+	_throw_head(_throw.slerp(Basis.IDENTITY, minf(1.0, dt * 4.0)))
 	maw.swallow = smoothstep(0.5, 1.5, t)
 	maw.gape = 1.0 - 0.95 * smoothstep(0.3, 1.6, t)
 	var going := smoothstep(0.6, SLIDE, t)
@@ -311,10 +386,13 @@ func _turn_away(dt: float) -> bool:
 		_floor = _f.body.ground
 		_turned = true
 	var hand := _c.fingers()
-	var spot := _f.body.ground + _f._forward() * 5.0 * Kitchen.K
+	var spot := _f.body.ground + _f._forward() * Finish.STAND * Kitchen.K
+	# Room for you, and for her foot. And both of her feet have to come round first.
 	if _game.kitchen.can_stand(spot) and not _game.kitchen.is_covered(spot):
+		_f._walk(dt, 0.0)
+		hand.bring(hand._carried(), dt)
 		_floor = spot
-		return true
+		return _f._swing_foot < 0 and absf(angle_difference(_f.body.foot_yaw[1], _f.body.yaw)) < 0.3 or _c.time > IN + CHEWS + 14.0
 	_f._walk(dt, 0.0)
 	_f.body.yaw += InHand.TURN * dt
 	hand.bring(hand._carried(), dt)
@@ -333,19 +411,20 @@ func _drop() -> void:
 	_p.is_pinned = true
 
 
-## Down to the floor in front of her, on your back or not, and then her foot.
+## Down to the floor in front of her, on your back, and then her foot.
 func _fall(dt: float) -> void:
 	const FALL := 1.3
+	const LOOKS := 2.4
 	_fell += dt
 	var t := minf(1.0, _fell / FALL)
 	var to := _floor * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
-	var at := _c._hand.lerp(to, t)
-	at.y = lerpf(_c._hand.y, to.y, t * t)
 	if _step == 0:
+		var at: Vector3 = _c._hand.lerp(to, t)
+		at.y = lerpf(_c._hand.y, to.y, t * t)
 		_p.global_position = at
-	_f._walk(dt, 0.0)
 	_f.body.look_at_point = _p.head()
 	if t < 1.0:
+		_f._walk(dt, 0.0)
 		return
 	if _step == 0:
 		_step = 1
@@ -353,8 +432,16 @@ func _fall(dt: float) -> void:
 		_game.sfx.play("slap", _p.head(), 2.0, 0.7)
 		_p.health.damage(BodyHealth.Part.L_LEG + randi() % 2, 20.0, "spat out on the floor")
 		_buzz(1.0, 0.6)
-	var since := _fell - FALL
-	_c._foot_down(lerpf(6.0, 0.0, smoothstep(2.2, 5.4, since)))
-	_p.fx.set_layer("shadow", 0.4 * smoothstep(2.0, 5.0, since))
-	if since > 5.4:
-		_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")
+		_p.lie_back(_f.body.ground - _p.global_position)
+		# Some of her spit stays behind on the floor.
+		for i in 12:
+			_p.goo.stroke(Vector2(lerpf(-0.5, 0.5, (i % 6) / 5.0), 0.3 - 0.4 * (i / 6)), Vector2.RIGHT, 0.4, 1.0)
+	var since := _fell - FALL - LOOKS
+	if since <= 0.0:
+		_f._walk(dt, 0.0)
+		return
+	var foot := _c.trample
+	if since - dt <= 0.0:
+		foot.way = "flat"
+		foot.last = "spat out and stepped on"
+	foot.step_on(since, dt)

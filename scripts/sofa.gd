@@ -220,7 +220,7 @@ func _hurt(cover: float, source: String) -> void:
 	for h in player.hands:
 		h.let_go()
 		h.buzz(1.0, 0.6)
-	player.sfx.play("crack", player.head(), 5.0)
+	player.sfx.play("crush", player.head(), 3.0, 0.9)
 	var all: Array[float] = []
 	all.resize(7)
 	all.fill(cover)

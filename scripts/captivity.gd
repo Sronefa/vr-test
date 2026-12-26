@@ -114,6 +114,7 @@ func _init(game: Node3D) -> void:
 	tasting = Tasting.new(self, game)
 	teasing = Teasing.new(self, game)
 	trample = Trample.new(self, game)
+	_f.body.spares = _p.camera
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
 	pastimes = Pastimes.new(self, game)
@@ -124,7 +125,6 @@ func begin(woke := false) -> void:
 	_f.knows = true
 	place = "hand"
 	act = "trip"
-	_game.kitchen.dollhouse.visible = true
 	trip = Trip.new(self, _game)
 	trip.begin(woke)
 
@@ -134,7 +134,6 @@ func finish_off(how: String, held := false) -> void:
 	_f.knows = true
 	place = "hand"
 	act = "finish"
-	_game.kitchen.dollhouse.visible = true
 	finish = Finish.new(self, _game)
 	finish.begin(how, held)
 
@@ -145,7 +144,6 @@ func rehearse(what: String, way := "") -> void:
 	const LYING := 11.0  # layout units from you to her when you start on the floor
 	_f.knows = true
 	_f.dirt = 0.7
-	_game.kitchen.dollhouse.visible = true
 	_asked = way
 	last_act = what
 	var on_floor := LAY * Kitchen.K + Vector3(0, 0.05, 0)
@@ -199,7 +197,6 @@ func tied() -> void:
 	_f.pin = null
 	_f._path.clear()
 	_f._set_state(Friend.State.IDLE)
-	_game.kitchen.dollhouse.visible = true
 	_p.prone_dir = -_game.kitchen.smells.sock.way()
 	settle("sock")
 	_leave()
@@ -283,10 +280,11 @@ func go_to(where: String) -> void:
 	_wall_in(where)
 
 
-## What stands on the counter: the dollhouse, or the jar in its place.
+## What stands on the counter: the dollhouse, or the jar in its place with the house behind it.
 func build(where: String) -> void:
 	_clear_walls()
-	_game.kitchen.dollhouse.visible = where != "jar"
+	_game.kitchen.push_aside(where == "jar")
+	_game.kitchen.spare_jar.away(where == "jar")
 	if _jar != null:
 		_jar.queue_free()
 		_jar = null
@@ -929,7 +927,7 @@ func _run_squeeze(dt: float) -> void:
 		# Going limp bores her. Fighting is what she wants to feel.
 		var limb: int = BodyHealth.Part.L_ARM + randi() % 4
 		_p.health.damage(limb, lerpf(3.0, 8.0, _struggle), "her fingers")
-		_game.sfx.play("crack", _p.head(), -10.0, 1.3)
+		_game.sfx.play("bone", _p.head(), -10.0, 1.3)
 		for h in _p.hands:
 			h.buzz(0.9, 0.3)
 	if time > lerpf(7.5, 11.5, _struggle):
@@ -1039,7 +1037,6 @@ func _run_move() -> void:
 ## She sits with her legs out and one sole is a wall in front of you, here at once.
 func _to_the_floor(what: String) -> void:
 	_clear_walls()
-	_game.kitchen.dollhouse.visible = false
 	var at := LAY * Kitchen.K
 	_f.stage(at - Vector3(Visit.LEGS, 0, 0) * Kitchen.K, at + Vector3(4, 2, 0) * Kitchen.K, 0.0)
 	_f.body.lounge = 1.0

@@ -89,7 +89,7 @@ func mock(_dt: float) -> void:
 ## A small closed room of one material, where the dollhouse was.
 func build_box(what: String) -> void:
 	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
+	_game.kitchen.push_aside(true)
 	var half: Vector2 = BOX[what]
 	_box = Node3D.new()
 	_box.position = Kitchen.DOLLHOUSE
@@ -211,7 +211,6 @@ func _run_shaker(dt: float) -> void:
 			_p.knock_down()
 			if randf() < 0.45 and not _p.health.fractured[limb]:
 				_p.health.break_bone(limb)
-				_game.sfx.play("crack", _p.head(), 2.0)
 
 
 ## Arms spread, both hands on the cardboard.

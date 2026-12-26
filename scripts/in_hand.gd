@@ -37,6 +37,7 @@ var _off := 0.0  # radians you still have to turn
 var _off_all := 0.0
 var _off_time := 0.0
 var _chest := Vector3(0, -0.45, 0)  # from your eyes to where her fingers are
+var apart := 0.0  # layout units her hand is away from you, while something else of hers has you
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -111,8 +112,9 @@ func hold(dt: float, close := 1.0) -> void:
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
 		# Without her thumb, her fingertips have to come right up to your back.
 		_hand = _p.head() + _chest - _forward() * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
+		_hand += (_forward() - Vector3.UP * 0.5) * apart * Kitchen.K
 	_f.body.grasp = _hand
-	_f.body.grasp_close = close
+	_f.body.grasp_close = move_toward(_f.body.grasp_close, close, dt * 3.0)
 	_f.body.reach_point = null
 
 
@@ -126,6 +128,7 @@ func let_go() -> void:
 	_f.body.grasp_close = 0.0
 	_f.body.grasp_thumb = 1.0
 	_p.held = false
+	apart = 0.0
 	_p.legs_up = 0.0
 	_p.dive = 0.0
 
@@ -359,7 +362,7 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var aside := lerpf((_from - _f.body.ground).dot(_right()), (to - _f.body.ground).dot(_right()), t)
 	var at := _f.body.ground + _forward() * out + _right() * aside
 	at.y = lerpf(_from.y, to.y, t)
-	_p.global_position = at
+	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position) * 0.7 * sin(t * PI)
 	hold(dt, 1.0 - smoothstep(seconds - 0.6, seconds - 0.2, time))
 	if time < seconds:
 		return false

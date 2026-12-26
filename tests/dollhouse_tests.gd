@@ -62,6 +62,8 @@ func _run() -> void:
 	if part in ["all", "rooms"]:
 		await _rooms()
 		await _sizes()
+	if part in ["all", "outside"]:
+		await _outside()
 	if part in ["all", "filth"]:
 		await _filth()
 	if part in ["all", "pastimes"]:
@@ -81,6 +83,67 @@ func _run() -> void:
 		await _move()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed else 0)
+
+
+## Both stand in the house while you are free, and you can walk up to them.
+func _outside() -> void:
+	game.to_menu()
+	game.start(Friend.Mode.HUNTER)
+	game.friend.enabled = false
+	var k: Kitchen = game.kitchen
+	var h: Dollhouse = k.dollhouse
+	var jar: SpareJar = k.spare_jar
+	var pl: Player = game.player
+	await wait(0.2)
+	check(h.far.visible and not h.visible and jar.visible, "from the floor you see the dollhouse, a simple one, and the jar")
+	var corners := h.far.mesh.get_faces().size()
+	check(h.far.mesh.get_surface_count() == 1 and corners < 15000, "it is a single mesh (%d triangles)" % (corners / 3))
+	for way: Array in [[Vector3(0, 0.05, 5), Vector3.FORWARD], [Vector3(-9.5, 0.05, 0), Vector3.RIGHT], [Vector3(8.6, 0.05, 0), Vector3.LEFT], [Vector3(-5, 0.05, 4.5), Vector3.FORWARD]]:
+		pl.global_position = h.position + way[0]
+		await walk(way[1], 2.0)
+		if h.room_at(pl.global_position) != "" or absf(pl.global_position.y - h.position.y) > 0.6:
+			check(false, "you can't walk into it (%s)" % (pl.global_position - h.position))
+	check(h.visible and not h.far.visible, "close by it is the real one, and solid")
+	pl.global_position = h.position + Vector3(1.0, 6.3, 1.2)
+	await walk(Vector3.ZERO, 0.5)
+	check(pl.global_position.y - h.position.y > 4.5, "its roof carries you")
+	for i in 6:
+		var from := Vector3.BACK.rotated(Vector3.UP, i * TAU / 6.0)
+		pl.global_position = jar.position + from * 3.4 + Vector3(0, 0.05, 0)
+		await walk(-from, 1.0)
+		var off := (pl.global_position - jar.position) * Vector3(1, 0, 1)
+		if off.length() < Jar.OUTER or off.length() > 3.1:
+			check(false, "you reach the jar but don't get in (%.2f)" % off.length())
+	# It doesn't stand in anything, however big you are.
+	var before := Kitchen.size_cm
+	for cm: float in game.SIZES:
+		Kitchen.size_cm = cm
+		var at := Kitchen.house_stands("kitchen") / Kitchen.K
+		var left := at.x - 6.9 / Kitchen.K
+		var right := at.x + 6.3 / Kitchen.K
+		check(left > -40.1 and right < Sink.AT.x - Sink.HOLE.x + 0.01 and at.z + 2.4 / Kitchen.K < -17.8 and at.z - 5.0 / Kitchen.K > -30.0,
+			"at %.1f cm it stands beside the sink" % cm)
+	Kitchen.size_cm = before
+	# She puts you in the jar: the house makes room, and there is only one jar.
+	var c := await capture()
+	check(h.visible and h.out_there.collision_layer == 0, "inside, the walls of its rooms take over")
+	var cake: Item = game._add_item("cheese", h.position + Vector3(1.0, 0.3, 0.5))
+	await wait(0.3)
+	c.go_to("jar")
+	await wait(0.3)
+	check(jar.is_away and not jar.visible and jar.collision_layer == 0, "you are in the jar, so the other one is gone")
+	check((h.visible or h.far.visible) and h.position.distance_to(Kitchen.DOLLHOUSE) > 12.0 and h.room_at(cake.global_position) != "", "the dollhouse stands behind it, with what lies in it")
+	c.go_to("dollhouse")
+	await wait(0.3)
+	check(h.visible and h.position == Kitchen.DOLLHOUSE and jar.visible and h.room_at(cake.global_position) == "bedroom", "and everything goes back")
+	c.go_to("jar")
+	game.rehearse("tease")
+	await wait(0.3)
+	check(h.position == Kitchen.DOLLHOUSE and not jar.is_away, "also when a run ends in there")
+	await capture()
+	game._get_away()
+	await wait(0.5)
+	check(h.visible and h.out_there.collision_layer != 0 and h.room_at(pl.global_position) == "", "you got out, and it still stands there")
 
 
 func _rooms() -> void:
