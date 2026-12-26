@@ -104,14 +104,14 @@ func _check_falls() -> void:
 	check(pl.health.dead and pl.health.cause == "a long fall", "it kills you if you were badly hurt already (%s)" % pl.health.cause)
 
 
-func on_your_body(what: String, foot: Vector3, yaw: float, side: int) -> void:
+func on_your_body(what: String, foot: Vector3, yaw: float, side: int, clear := Player.OVERHEAD) -> void:
 	var flat := foot * Vector3(1, 0, 1)
 	var over_eyes := Footprint.under(pl.head() * Vector3(1, 0, 1), flat, yaw, side)
 	var on := 0
 	for i in 12:
 		if Footprint.contains((pl.head() - pl.prone_dir * (0.7 + 0.08 * i)) * Vector3(1, 0, 1), flat, yaw, side):
 			on += 1
-	check(pl.trampled and pl.facing().dot(-pl.prone_dir) > 0.8 and over_eyes >= Player.OVERHEAD and on >= 6,
+	check(pl.trampled and pl.facing().dot(-pl.prone_dir) > 0.8 and over_eyes >= clear and on >= 6,
 		"%s: you look along your body, and her foot is on it (%.1f above your eyes, %d of 12)" % [what, over_eyes, on])
 
 
@@ -177,7 +177,8 @@ func _check_under_her() -> void:
 		game.captivity.start(act)
 		await wait(6.0 if act == "wipe" else 11.0)
 		check(pl.fx.blackout < 0.1, "you see it")
-		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1)
+		# With your face in the crease, in_the_crease() looks at the room for it.
+		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1, 0.0 if act == "crush" else Player.OVERHEAD)
 		rests_on_you("captive, " + act)
 		if act == "crush":
 			in_the_crease()
