@@ -660,7 +660,10 @@ func _settle_at_gap(dt: float) -> void:
 	var to := gap / K + (Vector3(6.0, 1.5, 4.5) if gap_part == "chest" else Vector3.ZERO)
 	_gap_by += (to - part).limit_length(6.0) * minf(1.0, dt * 3.0)
 	if poke != null:
-		_poke_by = (_poke_by + ((poke as Vector3) / K - rig.fingertip()) * minf(1.0, dt * 5.0)).limit_length(3.0)
+		# Only the last bit. While her arm is still on its way there is nothing to correct, and
+		# what adds up until then would throw her finger far into the hole when it gets there.
+		var miss := (poke as Vector3) / K - rig.fingertip()
+		_poke_by = (_poke_by + miss * minf(1.0, dt * 5.0)).limit_length(3.0) if miss.length() < 1.0 else _poke_by.lerp(Vector3.ZERO, minf(1.0, dt * 5.0))
 
 
 ## Where her wrist has to be for her finger to go through the hole to `poke`.
