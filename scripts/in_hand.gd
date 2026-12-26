@@ -297,7 +297,7 @@ func lift(dt: float) -> bool:
 	var at := _f.body.ground + _forward() * lerpf(_p_ahead(_open), _p_ahead(to), smoothstep(0.45, 1.0, t))
 	at += _right() * (_open - _f.body.ground).dot(_right()) * (1.0 - t)
 	at.y = lerpf(_open.y, to.y, t)
-	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position)
+	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position) * smoothstep(0.0, 1.1, since)
 	hold(dt)
 	return since > UP and _p.global_position.distance_to(to) < 0.5 * Kitchen.K or since > UP + 1.0
 
