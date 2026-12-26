@@ -154,6 +154,8 @@ func tick(dt: float) -> void:
 		Phase.SITTING:
 			var t := smoothstep(0.0, 1.0, minf(1.0, _t / 1.6))
 			_perch(t, dt)
+			var at := _from.lerp(Vector2(EDGE.x, EDGE.z) * Kitchen.K, t)  # from where she really stands
+			body.ground = Vector3(at.x, 0, at.y)
 			if _t > 1.6:
 				friend.sfx.play("thud", EDGE * Kitchen.K, 2.0, 0.9)
 				_crush("her, sitting down")
@@ -204,10 +206,10 @@ func _next(p: Phase) -> void:
 
 
 ## Between standing beside the bed (0) and sitting on its edge (1).
-func _perch(t: float, _dt: float) -> void:
+func _perch(t: float, dt: float) -> void:
 	var body := friend.body
 	body.ground = Vector3(lerpf(BESIDE.x, EDGE.x, t), 0, EDGE.z) * Kitchen.K
-	body.yaw = lerp_angle(body.yaw, -PI / 2.0, 0.2)
+	body.yaw = lerp_angle(body.yaw, -PI / 2.0, minf(1.0, dt * 4.0))
 	body.sit = t
 	body.look_at_point = Vector3(4, 14, 68) * Kitchen.K
 

@@ -121,6 +121,9 @@ var _lean_goal := Vector2.ZERO  # bend and squat, see FriendBody
 var _lean_speed := Vector2.ZERO
 var _lunge_goal := 0.0
 var _out_of_reach := 0.0  # seconds she has stood before you with too short an arm
+var _sit_speed := 0.0
+var _turn_speed := 0.0
+var _turned := 0  # the last frame in which she did
 var _grace := 0.0
 var _since_hunt := INF
 var _pretend_time := 0.0
@@ -298,10 +301,15 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 
 ## Down on her knees and up again: she gathers speed, and slows down before the floor.
 func _kneel(dt: float) -> void:
+	const FASTEST := 0.5
 	var left := _crouch_goal - body.crouch
-	_crouch_speed = move_toward(_crouch_speed, clampf(left * 4.0, -1.0, 1.0), dt * 3.0)
+	if _crouch_goal > 0.99 or body.crouch > 0.99:
+		body.by_knees = true
+	elif left != 0.0 and _crouch_goal > 0.0 or body.crouch == 0.0:
+		body.by_knees = false  # she only bends for this
+	_crouch_speed = move_toward(_crouch_speed, clampf(left * 2.6, -FASTEST, FASTEST), dt * 1.3)
 	body.crouch = clampf(body.crouch + _crouch_speed * dt, 0.0, 1.0)
-	if absf(left) < 0.01:
+	if absf(left) < 0.004:
 		body.crouch = _crouch_goal
 		_crouch_speed = 0.0
 
@@ -557,7 +565,10 @@ func _physics_process(dt: float) -> void:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
 	if state not in [State.MEAL, State.PINNING, State.REACH, State.GRAB, State.BED, State.SOFA]:
-		body.sit = move_toward(body.sit, 0.0, dt * 0.8)
+		_sit_speed = move_toward(_sit_speed, minf(0.8, body.sit * 3.0 + 0.02), dt * 1.8)
+		body.sit = move_toward(body.sit, 0.0, dt * _sit_speed)
+	else:
+		_sit_speed = 0.0
 	_kneel(dt)
 	_bow(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
@@ -1542,8 +1553,10 @@ func _eat(dt: float) -> void:
 		body.yaw = rotate_toward(body.yaw, 0.0, dt * 2.6)
 		body.sit = t
 		for i in 2:
-			body.feet[i] = _seat_from[i].lerp(_seat_foot(i), t) + Vector3(0, sin(t * PI) * 2.0 * K, 0)
-			body.foot_yaw[i] = lerp_angle(body.foot_yaw[i], 0.0, t)
+			# One foot after the other.
+			var on := smoothstep(0.35 * i, 0.65 + 0.35 * i, _meal / 2.0)
+			body.feet[i] = _seat_from[i].lerp(_seat_foot(i), on) + Vector3(0, sin(on * PI) * 1.2 * K, 0)
+			body.foot_yaw[i] = lerp_angle(body.foot_yaw[i], 0.0, on)
 		if _meal + dt >= 2.0:
 			for i in 2:
 				body.feet[i] = _seat_foot(i)
@@ -1749,7 +1762,14 @@ func _flat(p: Vector3) -> Vector3:
 func _face(p: Vector3, dt: float) -> void:
 	var d := _flat(p)
 	if d.length() > 1.0:
-		body.yaw = rotate_toward(body.yaw, atan2(-d.x, -d.z), dt * 2.6)
+		# She gathers speed as she turns, and slows down before she faces it.
+		var now := Engine.get_physics_frames()
+		if now > _turned + 2:
+			_turn_speed = 0.0
+		_turned = now
+		var goal := atan2(-d.x, -d.z)
+		_turn_speed = move_toward(_turn_speed, minf(2.6, 0.15 + 5.0 * absf(angle_difference(body.yaw, goal))), dt * 9.0)
+		body.yaw = rotate_toward(body.yaw, goal, dt * _turn_speed)
 
 
 func _facing(p: Vector3) -> bool:
@@ -1761,6 +1781,11 @@ func _walk(dt: float, speed: float) -> void:
 	if body.sit > 0.1:
 		_speed = 0.0  # still getting up from the chair
 		return
+	if body.crouch > 0.12 and body.by_knees:
+		speed = 0.0  # or from her knees
+		_speed = 0.0
+		if _swing_foot < 0:
+			return
 	var want := 0.0 if _path.is_empty() else speed
 	_speed = move_toward(_speed, want, dt * (9.0 if want > 0.0 else 14.0) * K)
 	if not _path.is_empty() and speed > 0.0:
