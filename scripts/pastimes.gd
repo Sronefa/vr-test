@@ -18,7 +18,7 @@ const LINES := {
 }
 const READS := 4.5  # seconds for each line
 const CALM := {Channel.CARTOON: 0.7, Channel.NEWS: -0.1, Channel.SHOP: 0.25}  # points of mind a second
-const CONTENT := 85.0  # better than this it doesn't get in here
+const CONTENT := 0.85 * Mind.FULL  # better than this it doesn't get in here
 const LOUD := 0.25  # seconds sooner that she comes, for each second it runs
 const TWIST := 0.55  # radians for one click of the knob
 const LIVE := 0.3  # seconds between two pictures of the camera
@@ -249,7 +249,7 @@ func _show(dt: float) -> void:
 		_house.screen.set_shader_parameter("ghost", _ghost)
 		return
 	_calm(CALM.get(channel, 0.0) * dt)
-	if channel == Channel.NOISE and (night or _p.mind.level < 50.0):
+	if channel == Channel.NOISE and (night or _p.mind.share() < 0.5):
 		# Look at nothing for long enough, and there is something in it.
 		_seen += dt
 		_ghost = clampf((_seen - 5.0) / 4.0, 0.0, 1.0)

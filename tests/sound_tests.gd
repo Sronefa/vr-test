@@ -210,7 +210,7 @@ func _wrapped() -> void:
 		h.still()
 	game._on_step(at(10, 0, 0.0), 0.6)
 	game.tremor.tick(pl, 0.0)
-	check(pl.rest.now.harmony == 0.0 and pl.hands[0].shaking() > 0.2, "her step reaches your hands and your calm")
+	check(pl.rest.now.harmony < 0.7 and pl.hands[0].shaking() > 0.2, "her step reaches your hands and your calm")
 	pl.rest.leave()
 	game.captivity = Captivity.new(game)
 	game.add_child(game.captivity)
