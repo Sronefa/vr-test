@@ -23,10 +23,15 @@ const HEEL_TILT := 0.65
 const TWISTS := 3
 const TWIST := 2.4
 const TURNS := 0.34  # radians to either side
+const LIFTS := 2.0  # seconds until her whole foot hangs over you, at the very end
+const TOUCHES := 4.6  # and until it is on you
+const GIVES := 3.4  # seconds later you give way
+const NOSE := 0.1  # metres between your eyes and her skin then
 const RARE := 0.1  # her heel
 const OFTEN := 0.45  # her spit
 const SPITS := ["Eyes open. Look at me.", "You look thirsty down there.", "Hold still. I want to hit your face."]
 const HIT := ["Bullseye~", "Right in the face! Hahaha!", "Aww. Did you swallow some?"]
+const ALL_OF_IT := ["That was only my toes. Now you get the rest of me.", "Hold still. I want to feel all of you at once.", "Shhh. Flat now."]
 const HIDDEN := ["Hiding behind your hands? It still drips through."]
 const HEELS := ["You keep running away from me. I know how to fix that.", "Which leg do you like better? Never mind. This one."]
 const SNAPPED := ["Oh. Was that your leg?", "Crunchy.", "There. Now you'll stay where I put you."]
@@ -34,6 +39,7 @@ const SNAPPED := ["Oh. Was that your leg?", "Crunchy.", "There. Now you'll stay 
 static var only := ""  # flat, spit or heel, for tests
 
 var way := "flat"
+var last := ""  # what you die of when she doesn't mean to let you go again
 var leg := 0  # the one under her heel
 var _leaves := -1.0  # when she has had enough
 var _from := Vector3.ZERO
@@ -105,7 +111,9 @@ func clear() -> void:
 	_f.body.bend = 0.0
 	_f.body.toe_grip[1] = 0.0
 	_f.body.foot_lay[1] = null
+	last = ""
 	_p.squashed = INF
+	_p.flattened = 0.0
 	_p.fx.set_layer("grip", 0.0)
 	_p.fx.set_layer("shadow", 0.0)
 	_game.sfx.muffle(0.0)
@@ -130,6 +138,9 @@ func step_on(t: float, dt: float) -> bool:
 		_aim()
 	var stays := TWISTS * TWIST + 0.6 if way == "heel" else lerpf(5.5, 11.0, _c._struggle)
 	var down := RAISE + HANG + LOWER
+	if last != "" and t > down + PULSE * 3.0:
+		crush_whole(t - down - PULSE * 3.0, dt, last)
+		return false
 	if _leaves < 0.0 and t > down + stays:
 		_leaves = t
 	var up := smoothstep(0.0, OFF, t - _leaves) if _leaves >= 0.0 else 0.0
@@ -269,12 +280,81 @@ func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var hard: float = _c._struggle
 	for limb: int in [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
 		_p.health.damage(limb, lerpf(2.0, 6.0, hard), "her bare foot, slowly")
-	_p.health.damage(BodyHealth.Part.THORAX, lerpf(2.5, 8.0, hard), "her bare foot, slowly")
+	var ribs := lerpf(2.5, 8.0, hard)
+	if last != "":
+		ribs = minf(ribs, _p.health.hp[BodyHealth.Part.THORAX] - 3.0)  # not yet
+	_p.health.damage(BodyHealth.Part.THORAX, maxf(0.0, ribs), "her bare foot, slowly")
 	_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.1 * _f.dirt))
 	_f.bloody(1, _p.under_middle(), 0.12)
-	_game.sfx.play("crack", _p.head(), -12.0, 0.9)
-	_game.sfx.play("squelch", _p.head(), -10.0, 0.6)
+	_game.sfx.play("crush", _p.head(), -7.0, 0.9)
 	_buzz(1.0, 0.5)
+
+
+# --- All of it ------------------------------------------------------------
+
+## The end. She takes her foot off you, just far enough for you to see her whole sole over
+## you, and lays it down flat, heel and all. Then her weight comes, without any hurry.
+func crush_whole(t: float, dt: float, cause: String) -> void:
+	if t - dt <= 0.0:
+		_from = _f.body.feet[1]
+		_yaw = _f.body.foot_yaw[1]
+		_tilted = (_f.body.foot_lay[1] as Basis).get_euler().x if _f.body.foot_lay[1] != null else 0.0
+		_from.y = maxf(0.0, _from.y + _heel_at(_tilted).y)
+		_ground = _f.body.ground
+		# The broadest part of her sole over the middle of you.
+		_spot = Footprint.landing(_p.under_middle(), _yaw)
+		_said = 0
+		_f.say(ALL_OF_IT.pick_random(), 3.6)
+	var over := smoothstep(0.0, LIFTS, t)
+	var since := t - TOUCHES
+	var sinks := _sinks(since)
+	var height := lerpf(_from.y, _comes_down(t), over)
+	var ahead := -Footprint.heel_way(_yaw)
+	_f.body.ground = _ground + ahead * 0.5 * Kitchen.K * smoothstep(LIFTS, TOUCHES + GIVES, t)
+	_f.body.look_at_point = _p.head()
+	_f.body.smug = 1.0
+	_f.body.toe_grip[1] = 0.0
+	lay(_from.lerp(_spot, over), _yaw, _tilted * (1.0 - over), height)
+	var skin := INF
+	for i in 9:
+		var out := 0.0 if i == 8 else NOSE
+		skin = minf(skin, Footprint.under((_p.head() + Vector3(out, 0, 0).rotated(Vector3.UP, i * TAU / 8.0)) * Vector3(1, 0, 1), _f.body.feet[1] * Vector3(1, 0, 1), _yaw))
+	# Your head gives way before she gets there.
+	_p.squashed = _comes_down(t + 0.15) + skin - NOSE - _p.global_position.y if over >= 1.0 else INF
+	_p.flattened = sinks
+	_p.fx.set_layer("shadow", 0.5 * smoothstep(LIFTS, TOUCHES, t))
+	_p.fx.set_layer("grip", 0.6 * sinks, Color(0.3, 0.0, 0.03))
+	_game.sfx.muffle(0.8 * smoothstep(LIFTS + 0.8, TOUCHES, t))
+	if since < 0.0:
+		return
+	if since - dt < 0.0:
+		_game.sfx.play("crush_slow", _p.head(), 4.0)
+		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.3 * _f.dirt))
+	_buzz(0.3 + 0.7 * sinks, 0.05)
+	# Limb by limb.
+	var n := int(since / (GIVES / ONE_BY_ONE.size()))
+	if n < ONE_BY_ONE.size() and n != int((since - dt) / (GIVES / ONE_BY_ONE.size())):
+		_p.health.damage(ONE_BY_ONE[n], 999.0 if n < 4 else 8.0, cause)
+		_f.bloody(1, _p.under_middle(), 0.15)
+	if since >= GIVES and not _p.health.dead:
+		_f.bloody(1, _p.under_middle(), 0.6)
+		_p.health.damage(BodyHealth.Part.THORAX, 999.0, cause)
+
+
+## How far your ribs have given way. They hold for a moment, and then for another one.
+func _sinks(since: float) -> float:
+	return smoothstep(0.0, GIVES, since) * 0.8 + 0.2 * smoothstep(GIVES * 0.55, GIVES * 0.7, since)
+
+
+## How high her flat sole is over the floor, once it hangs over you.
+func _comes_down(t: float) -> float:
+	return lerpf(lerpf(1.35 * Kitchen.K, THICKEST, smoothstep(LIFTS + 0.8, TOUCHES, t)), PRESSED, _sinks(t - TOUCHES))
+
+
+const THICKEST := 0.44  # metres from the floor to her sole when it touches you
+const PRESSED := 0.32
+const ONE_BY_ONE := [BodyHealth.Part.L_LEG, BodyHealth.Part.R_ARM, BodyHealth.Part.R_LEG, BodyHealth.Part.L_ARM, BodyHealth.Part.STOMACH]
+var _tilted := 0.0  # how far her toes were up before
 
 
 # --- Her heel -------------------------------------------------------------
@@ -315,14 +395,13 @@ func _heel(t: float, there: float, height: float, on: float, dt: float) -> void:
 		_p.health.fractured[limb] = true
 		_p.health.splinted[limb] = false
 		_f.bloody(1, _shin() * Vector3(1, 0, 1), 0.3)
-		_game.sfx.play("crack", _p.head(), 6.0, 0.55)
-		_game.sfx.play("crack", _p.head(), 2.0, 0.8)
+		_game.sfx.play("crush", _p.head(), 2.0, 0.9)
 		_p.mind.hurt(10.0)
 		_buzz(1.0, 1.0)
 		_f.say(SNAPPED.pick_random(), 4.0)
 	elif not gone:
 		_p.health.damage(limb, minf(5.0 * hard, _p.health.hp[limb] - 2.0), "her heel")
-		_game.sfx.play("crack", _p.head(), -10.0, 1.0 - 0.2 * hard)
+		_game.sfx.play("grind", _shin(), -4.0, 1.0 - 0.2 * hard)
 
 
 func _buzz(hard: float, seconds: float) -> void:

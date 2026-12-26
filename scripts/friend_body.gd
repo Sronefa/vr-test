@@ -80,6 +80,7 @@ var who: Character
 var rig: Rig
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
+var _fingers: Array[Array] = []  # [bone, middle, how far its skin reaches from there, points on it, which way they face]
 var model_error := ""
 var _g := Vector3.ZERO
 var _f: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -224,6 +225,72 @@ func _measure_skin() -> void:
 		taken[Vector3i((hand[n] / 0.12).floor())] = n
 	for n: int in taken.values():
 		_hand_skin.append([owners[n], (rig._to_rig * rig.skeleton.get_bone_global_rest(owners[n])).affine_inverse() * hand[n]])
+	_measure_fingers(hand, owners)
+
+
+## The skin of her fingers, bone by bone, to keep it out of your eyes. `skin` holds three
+## corners for every triangle.
+func _measure_fingers(skin: PackedVector3Array, owners: PackedInt32Array) -> void:
+	const FINE := 0.035
+	_fingers.clear()
+	var points := {}
+	for t in range(0, skin.size(), 3):
+		var bone := owners[t]
+		if bone == rig.bones.rightHand:
+			continue  # her palm never gets that near
+		if not points.has(bone):
+			points[bone] = {}
+		var u := skin[t + 1] - skin[t]
+		var v := skin[t + 2] - skin[t]
+		var steps := maxi(1, ceili(maxf(maxf(u.length(), v.length()), (u - v).length()) / FINE))
+		for i in steps + 1:
+			for j in steps + 1 - i:
+				var p := skin[t] + u * (float(i) / steps) + v * (float(j) / steps)
+				points[bone][Vector3i((p / FINE).floor())] = [p, v.cross(u)]
+	for bone: int in points:
+		var middle := Vector3.ZERO
+		for p: Array in points[bone].values():
+			middle += p[0] / points[bone].size()
+		var into := (rig._to_rig * rig.skeleton.get_bone_global_rest(bone)).affine_inverse()
+		var far := 0.0
+		var there := PackedVector3Array()
+		var out := PackedVector3Array()
+		for p: Array in points[bone].values():
+			far = maxf(far, p[0].distance_to(middle))
+			there.append(into * p[0])
+			out.append((into.basis * p[1]).normalized())
+		_fingers.append([bone, into * middle, far, there, out])
+
+
+## From a place in the world to the nearest skin of her right fingers, as a direction and how
+## many metres. Below 0 it is inside, and the direction leads out the shortest way, reversed.
+func to_fingers(at: Vector3, most := 0.6) -> Array:
+	var room := most
+	var way := Vector3.UP
+	if rig == null:
+		return [way, room]
+	var into := global_transform * rig.transform * rig._to_rig
+	for f: Array in _fingers:
+		var pose := into * rig.skeleton.get_bone_global_pose(f[0])
+		if at.distance_to(pose * (f[1] as Vector3)) - f[2] * K > absf(room):
+			continue
+		var here := pose.affine_inverse() * at
+		var skin: PackedVector3Array = f[3]
+		var near := INF
+		var n := 0
+		for i in skin.size():
+			var far := here.distance_squared_to(skin[i])
+			if far < near:
+				near = far
+				n = i
+		var to: Vector3 = pose * skin[n] - at
+		if to.length() < absf(room):
+			room = to.length()
+			way = to / maxf(room, 0.001)
+			if (skin[n] - here).dot(f[4][n]) > 0.0:
+				room = -room
+				way = -way
+	return [way, room]
 
 
 ## Between her thumb and her fingertips, wherever that hand is now, in the world.

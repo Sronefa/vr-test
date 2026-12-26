@@ -929,7 +929,7 @@ func _run_squeeze(dt: float) -> void:
 		# Going limp bores her. Fighting is what she wants to feel.
 		var limb: int = BodyHealth.Part.L_ARM + randi() % 4
 		_p.health.damage(limb, lerpf(3.0, 8.0, _struggle), "her fingers")
-		_game.sfx.play("crack", _p.head(), -10.0, 1.3)
+		_game.sfx.play("bone", _p.head(), -10.0, 1.3)
 		for h in _p.hands:
 			h.buzz(0.9, 0.3)
 	if time > lerpf(7.5, 11.5, _struggle):

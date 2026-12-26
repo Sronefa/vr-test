@@ -9,6 +9,7 @@ uniform int kind = 0;  // 0 gums and palate, 1 teeth, 2 tongue
 uniform float open = 1.0;  // how far her jaw is down
 uniform float within = 1.0;  // 0 while you see it from outside
 uniform float swallow = 0.0;  // her throat works
+uniform float bite = 0.0;  // her back teeth come together
 uniform sampler2D speckle : filter_linear_mipmap, repeat_enable;
 
 // The tongue is a flat grid, bent along a curve from its root to its tip.
@@ -28,6 +29,8 @@ varying vec2 skin;
 float jaw(float y, float z) {
 	float shut = 1.0 - open;
 	float near = smoothstep(-0.9, 0.0, z);
+	// Each row of teeth comes half of the way.
+	y -= sign(y) * min(abs(y), 0.23) * bite * smoothstep(-1.7, -1.1, z) * smoothstep(0.05, -0.15, z);
 	return y < 0.0 ? y * (1.0 - 0.75 * shut * near) + 0.1 * shut * near : y * (1.0 - 0.45 * shut * near);
 }
 
