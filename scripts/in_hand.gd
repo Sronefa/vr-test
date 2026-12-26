@@ -323,6 +323,7 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var t := smoothstep(0.5, seconds - 0.7, time)
 	_f.body.crouch = t
 	_f._crouch_goal = t
+	_f.body.by_knees = t > 0.0
 	if time <= dt:
 		_far = _too_far(to)
 	if _far > 0.0:
