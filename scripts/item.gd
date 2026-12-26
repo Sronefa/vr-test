@@ -15,7 +15,7 @@ const KINDS := {
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
 	"console": {food = false, label = "game console"},
-	"computer": {food = false, label = "computer, needs both arms", heavy = true},
+	"computer": {food = false, label = "computer, hold on and it comes along", heavy = true},
 	"gamepad": {food = false, label = "controller"},
 	"ball": {food = false, label = "ball: throw it at the pans"},
 	"keyboard": {food = false, label = "keyboard: bring it to the television"},
@@ -523,4 +523,6 @@ func _physics_process(_dt: float) -> void:
 			release(Vector3.ZERO)
 			return
 		pull.y = 0.0
-		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * 3.0).limit_length(0.9)
+		# The computer is meant to come along with you, however fast you walk.
+		var fast := kind == "computer"
+		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * (6.0 if fast else 3.0)).limit_length(2.4 if fast else 0.9)

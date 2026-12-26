@@ -2,7 +2,7 @@ class_name Console
 extends RefCounted
 ## The game console you can find while she keeps you, and what happens when you lose. The
 ## box lies in the attic, and the controller is stuck in the mould. The computer is the hard
-## one: it is up there too, stuck in the heap of her socks, and takes both arms to carry.
+## one: it is up there too, deep in the heap of her socks. You crawl in and drag it out.
 
 enum { HIDDEN, FOUND, PLUGGED }
 const PULL := 2.6  # metres of pulling to get the controller out of the mould
@@ -176,8 +176,8 @@ func _find_box() -> void:
 			_show()
 
 
-## The computer sticks out of the heap, where her socks end. You can pull it out as it is. It is
-## yours once you have it down in your rooms.
+## The computer hums deep in the heap. The cloth gives way around you, so you go in, take hold of
+## it and come out again: it comes along. It is yours once you have it down in your rooms.
 func _dig() -> void:
 	if _house.computer == PLUGGED:
 		return
@@ -186,12 +186,14 @@ func _dig() -> void:
 			tower = _game._add_item("computer", _spot(Loft.COMPUTER))
 			tower.rotation.y = -PI / 2.0  # its lamp towards the hatch
 			tower.freeze = true
+			_hum(tower)
+			_house.loft.prize = tower
 			_fell = 0.0
 		elif tower.freeze and tower.holder == null:
 			tower.global_position = _spot(Loft.COMPUTER)
 			if _c.place == "attic" and not _seen_tower:
 				_seen_tower = true
-				_game.hint("Something hums in her socks: a computer!\nPull it out with both arms and push it down the hatch.", 6.0)
+				_game.hint("Something hums deep in her sock. A computer!\nGo in, grab it and hold on: it comes with you.", 6.0)
 		elif _house.room_at(tower.global_position) not in ["attic", ""]:
 			_house.computer = FOUND
 			_fell = 1.0 if tower.holder == null else 0.0
@@ -202,6 +204,17 @@ func _dig() -> void:
 			tower = null
 			_house.computer = PLUGGED
 			_show()
+
+
+## You hear where it stands before you see it.
+func _hum(item: Item) -> void:
+	var fan := AudioStreamPlayer3D.new()
+	fan.bus = Sfx.WALLS[0]
+	fan.stream = _game.sfx.sounds["fan"]
+	fan.unit_size = 1.0
+	fan.max_distance = 6.0
+	item.add_child(fan)
+	fan.play()
 
 
 ## It came down the hatch. On bare boards she hears it, on a sock she doesn't.
