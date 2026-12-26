@@ -70,10 +70,13 @@ const COATED := [
 const COAT_WIDE := 1.7  # the picture of a splat is this much wider than what sticks
 const SHELVES := [Vector3(-6.4, 1.05, -1.5), Vector3(-6.4, 1.05, -0.75), Vector3(-6.4, 1.05, 0.0), Vector3(-6.4, 1.05, 0.75), Vector3(-4.7, 0.95, 1.1)]
 const TOYS := ["apple", "cheese", "cake", "egg", "apple"]
+const CLOSE := 7.0  # metres from its walls, and you see the real house instead of `far`
 const PEEL := 5.0  # metres of pulling to get the tape off one door
 
 var taped := {"kitchen": false, "bathroom": false, "living": false}
 var peeled: Array[String] = []  # doors you opened yourself since she last looked
+var far := DollhouseFar.new()  # what you see of it from across the room
+var out_there := StaticBody3D.new()  # what stops you outside while she doesn't keep you
 var bars := Node3D.new()  # in the window of the bedroom
 var roof := Node3D.new()  # off while she puts you into the attic
 var loft := Loft.new()  # the heap, the honey and the hatch up there
@@ -142,6 +145,11 @@ func _ready() -> void:
 	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
+	var unseen: Array[Node] = [knob, bell, console_box, stuck_pad, computer_box, puddle, sock, finger]
+	unseen.append_array(coat)
+	unseen.append_array(_leaves.values() + _tapes.values())
+	far.take(self, unseen)
+	far.done()
 	Toon.fuse(self, apart)
 	Toon.fuse(knob)
 	Toon.fuse(bell)
@@ -160,6 +168,7 @@ func _ready() -> void:
 	add_child(loft)
 	add_child(workshop)
 	Toon.in_doll(self)
+	_build_outside()
 	settle()
 	process_priority = 100  # after everything that moves the house
 
@@ -167,12 +176,58 @@ func _ready() -> void:
 ## Tells the shaders where the house is: they light its rooms themselves, see k_doll in
 ## house_light.gdshaderinc.
 func _process(_dt: float) -> void:
-	var here := is_visible_in_tree()
+	var here := is_visible_in_tree() or far.is_visible_in_tree()
 	# The tube in the bathroom is about to give up.
 	var t := Time.get_ticks_msec() / 1000.0
 	var tube := 1.0 - 0.45 * smoothstep(0.93, 1.0, sin(t * 0.9) * sin(t * 0.37 + 1.0)) - 0.05 * sin(t * 5.0)
 	HouseLight._tell("doll", Vector4(position.x, position.y, position.z, tube if here else 0.0))
 	HouseLight._tell("doll_pull", Vector4(pulled_by.x, pulled_by.y, pulled_by.z, 0.0 if pulled == "" else (1.0 if pulled == "kitchen" else 2.0)))
+
+
+## The real house when `eye` is close, or when some of it is open, and else the simple one.
+func seen_from(eye: Vector3, shown: bool) -> void:
+	var off := eye - position
+	var beside := Vector3(maxf(maxf(-6.9 - off.x, off.x - 6.3), 0.0), maxf(off.y - RIDGE, 0.0), maxf(maxf(-5.0 - off.z, off.z - 2.5), 0.0))
+	var close := beside.length() < (CLOSE + 1.0 if visible else CLOSE) or not roof.visible or pulled != ""
+	visible = shown and close
+	far.visible = shown and not close
+	far.position = position
+
+
+## Solid from outside, or not, because the rooms have walls of their own while you live there.
+func shut_out(on: bool) -> void:
+	out_there.collision_layer = Layers.WORLD if on else 0
+	loft.visible = not on  # nobody sees into the attic from there
+
+
+func _build_outside() -> void:
+	out_there.collision_mask = 0
+	add_child(out_there)
+	for part: Array in [[Vector3(-0.3, 1.7, 0), Vector3(13.1, 3.4, 4.8)], [Vector3(0, 1.75, -3.65), Vector3(6.8, 3.5, 2.8)], [Vector3(0, 3.85, 0), Vector3(6.8, 0.9, 4.8)]]:
+		var box := BoxShape3D.new()
+		box.size = part[1]
+		_add_outside(box, part[0])
+	# The roofs, by their edges and the ridge. That of a wing runs up from its sides.
+	for wing: Array in [[-5.05, 1.85], [4.75, 1.55]]:
+		_roof_outside([Vector3(wing[0] - wing[1], 3.3, 0), Vector3(wing[0] + wing[1], 3.3, 0), Vector3(wing[0], 4.4, 0)], Vector3(0, 0, 2.45))
+	_roof_outside([Vector3(0, EAVES - 0.1, -2.5), Vector3(0, EAVES - 0.1, 2.5), Vector3(0, RIDGE + 0.1, 0)], Vector3(3.5, 0, 0))
+	shut_out(true)
+
+
+func _roof_outside(end: Array, along: Vector3) -> void:
+	var points := PackedVector3Array()
+	for p: Vector3 in end:
+		points.append_array([p - along, p + along])
+	var prism := ConvexPolygonShape3D.new()
+	prism.points = points
+	_add_outside(prism, Vector3.ZERO)
+
+
+func _add_outside(what: Shape3D, at: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	shape.shape = what
+	shape.position = at
+	out_there.add_child(shape)
 
 
 func _exit_tree() -> void:
@@ -648,6 +703,8 @@ static func _blot(radius: float, height: float, mat: Material) -> MeshInstance3D
 	var patch := SphereMesh.new()
 	patch.radius = radius
 	patch.height = height
+	patch.radial_segments = 12 if radius < 0.05 else 28
+	patch.rings = 4
 	return Toon.mesh(patch, mat)
 
 
