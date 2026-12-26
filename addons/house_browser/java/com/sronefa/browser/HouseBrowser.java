@@ -285,23 +285,6 @@ public class HouseBrowser extends GodotPlugin {
 		});
 	}
 
-	/** For finding out why a page stays white. */
-	@UsedByGodot
-	public void nudge(int how) {
-		withPage(() -> {
-			Log.i(TAG, "nudge " + how + " " + page.getWidth() + "x" + page.getHeight() + " accelerated " + page.isHardwareAccelerated() + " shown " + page.isShown());
-			switch (how) {
-				case 0: page.invalidate(); break;
-				case 1: page.onPause(); page.onResume(); break;
-				case 2: page.setVisibility(View.GONE); ui.postDelayed(() -> page.setVisibility(View.VISIBLE), 300); break;
-				case 3: frame.removeView(page); frame.addView(page); break;
-				case 4: page.reload(); break;
-				case 5: page.setLayerType(View.LAYER_TYPE_HARDWARE, null); break;
-				case 6: page.setLayerType(View.LAYER_TYPE_SOFTWARE, null); break;
-			}
-		});
-	}
-
 	/** A page that nobody looks at stands still, and is silent. */
 	@UsedByGodot
 	public void rest(boolean on) {
