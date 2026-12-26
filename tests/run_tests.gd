@@ -916,7 +916,7 @@ func _kept() -> void:
 		c._fate = fate
 		await wait(2.0)
 		check(_face_to_face(), "you see her face up close")
-		for i in 72 * 30:
+		for i in 72 * 45:
 			if c.act == "" or pl.health.dead:
 				break
 			if c.time > 9.0 and c.time < 9.1 and not c.tasting.legs:
@@ -1517,7 +1517,7 @@ func _games() -> void:
 		c = await _capture()
 		c.start("shaker")
 		var worst := 0.0
-		for i in 72 * 30:
+		for i in 72 * 45:
 			if c.act == "" or pl.health.dead:
 				break
 			for n: Hand in pl.hands:

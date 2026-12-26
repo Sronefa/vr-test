@@ -4,13 +4,16 @@ extends Node3D
 ## down from up there: step onto it and you slide to the floor, next to the gap behind the
 ## skirting board. Close your hands and you slide slowly, and quietly. Nobody climbs it.
 
-const X := -35.6  # layout units, like everything here
+## Layout units, like everything here. The bigger you are, the bigger the dollhouse is next to it.
+static var X: float:
+	get: return minf(-35.6, (Kitchen.house_stands("kitchen").x - 3.1) / Kitchen.K - HALF - 0.4)
 const HALF := 1.3
 const TOP := 18.0
 const EDGE := -18.0
 const TRIM := 0.52  # metres: the wooden edge of the worktop, which the paper lies over
 const END := -6.8  # where it ends on the floor
-const ROLL := Vector3(X, TOP, -26.6)
+static var ROLL: Vector3:
+	get: return Vector3(X, TOP, -26.6)
 const THICK := 0.05
 const SECONDS := 6.0  # from top to bottom at full speed
 const FASTEST := 11.0  # metres a second
