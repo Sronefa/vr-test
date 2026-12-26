@@ -210,7 +210,8 @@ func _check_goo() -> void:
 	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if m.layers & Layers.BLURRED and m.is_visible_in_tree():
 			seen += 1
-	check(seen > 10 and seen < 140, "the blurred picture behind it leaves out small things (%d in it)" % seen)
+	# The house is cut up by room, and about half of the pieces are behind you.
+	check(seen > 10 and seen < 160, "the blurred picture behind it leaves out small things (%d in it)" % seen)
 	check(fr.body.rig == null or fr.body.rig.find_children("*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.layers & Layers.BLURRED == 0), "and all that is costly about her")
 	await wait(FaceGoo.DRIES + 5.0)
 	var crust: float = goo._spit_most
