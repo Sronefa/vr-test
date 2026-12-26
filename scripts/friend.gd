@@ -48,6 +48,9 @@ const SNACK_TIME := 45.0
 const DIRT_PER_STEP := 0.000065  # about 1500 steps a day
 const DIRT_PER_NIGHT := 0.05
 const WASH_CHANCE := 0.35
+const LOW := 6.0  # units: she kneels for anything below this
+const REACH_FOR_IT := 14.0  # units from her shoulder when she kneels
+const TEASE := 9.0  # seconds she waits for you to come nearer
 const TOUCH := 0.2  # her hand counts as touching you from here, a third of a centimetre
 const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
@@ -114,6 +117,12 @@ var _stomp_target := Vector3.ZERO
 var _hand := Vector3.ZERO
 var _crouch_goal := 0.0
 var _crouch_speed := 0.0
+var _lean_goal := Vector2.ZERO  # bend and squat, see FriendBody
+var _lean_speed := Vector2.ZERO
+var _lunge_goal := 0.0
+var _stand_for := Vector3.INF
+var _stand_at := Vector3.ZERO
+var _out_of_reach := 0.0  # seconds she has stood before you with too short an arm
 var _sit_speed := 0.0
 var _turn_speed := 0.0
 var _turned := 0  # the last frame in which she did
@@ -285,6 +294,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.reach_point = null
 	body.grasp = null
 	body.lounge = 0.0
+	lean(Vector2.ZERO, 0.0, true)
 	body.angry = 0.0
 	body.sit = 0.0
 	_appear(pos)
@@ -304,6 +314,26 @@ func _kneel(dt: float) -> void:
 	if absf(left) < 0.004:
 		body.crouch = _crouch_goal
 		_crouch_speed = 0.0
+
+
+## Bows her over a table or a shelf: bend and squat, see FriendBody.
+func lean(to: Vector2, lunge := 0.0, at_once := false) -> void:
+	_lean_goal = to
+	_lunge_goal = lunge
+	if at_once:
+		_lean_speed = Vector2.ZERO
+		body.bend = to.x
+		body.squat = to.y
+
+
+func _bow(dt: float) -> void:
+	var now := Vector2(body.bend, body.squat / 7.0)
+	var left := _lean_goal / Vector2(1.0, 7.0) - now
+	for i in 2:
+		_lean_speed[i] = move_toward(_lean_speed[i], clampf(left[i] * 4.0, -1.1, 1.1), dt * 3.5)
+	now += _lean_speed * dt
+	body.bend = clampf(now.x, 0.0, 1.0)
+	body.squat = clampf(now.y, 0.0, 1.0) * 7.0
 
 
 ## Your blood sticks to her sole, thinly, and wears off as she walks.
@@ -536,18 +566,19 @@ func _physics_process(dt: float) -> void:
 	if enabled:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
-	if state not in [State.MEAL, State.PINNING, State.GRAB, State.BED, State.SOFA]:
+	if state not in [State.MEAL, State.PINNING, State.REACH, State.GRAB, State.BED, State.SOFA]:
 		_sit_speed = move_toward(_sit_speed, minf(0.8, body.sit * 3.0 + 0.02), dt * 1.8)
 		body.sit = move_toward(body.sit, 0.0, dt * _sit_speed)
 	else:
 		_sit_speed = 0.0
 	_kneel(dt)
+	_bow(dt)
 	body.angry = move_toward(body.angry, 1.0 if enabled and hostile and not calm_face and suspicion.level >= Suspicion.Level.SEARCHING else 0.0, dt * 2.0)
 	body.stare = move_toward(body.stare, 1.0 if state == State.NOTICED else 0.0, dt * 1.5)
 	if enabled:
 		body.smug = 1.0 if knows and hostile and state in [State.HUNT, State.REACH, State.PINNING, State.GRAB, State.PEEK] else 0.0
 		body.sullen = false
-	body.lunge = move_toward(body.lunge, 1.0 if state == State.REACH else 0.0, dt * 1.2)
+	body.lunge = move_toward(body.lunge, _lunge_goal, dt * 1.2)
 	body.drowsy = 1.0 if state == State.SNACK else 0.0
 	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0 or state == State.SOFA and kitchen.living.sofa.phase == Sofa.Phase.WATCHING
 	for i in 2:
@@ -689,9 +720,10 @@ func _react(before: int) -> void:
 			Suspicion.Level.SEARCHING: cut_in("I know I heard something..." if knows else "Is there a bug in here?")
 			Suspicion.Level.HUNTING: cut_in("FOUND YOU~!" if knows else "EW! A BUG!", 2.5)
 	if level == Suspicion.Level.HUNTING:
-		# On her knees she stays down to look, unless you are out in the open again.
+		# On her knees she stays down to look, unless you are on the open floor again.
 		if state != State.HUNT and (state != State.PEEK or level > before
-				or sees_player > 0.0 and not kitchen.is_covered(player.global_position)):
+				or sees_player > 0.0 and player.global_position.y < 1.5
+				and not kitchen.is_covered(player.global_position)):
 			_set_state(State.HUNT)
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
@@ -720,6 +752,14 @@ func _set_state(s: State) -> void:
 		body.reach_point = null
 	if s not in [State.REACH, State.GRAB]:
 		body.grasp = null
+	if s not in [State.REACH, State.GRAB, State.IDLE]:
+		lean(Vector2.ZERO)
+		body.lean_on = null
+	elif s == State.IDLE and body.crouch > 0.5:
+		_lunge_goal = 0.0
+	if s != State.HUNT:
+		_out_of_reach = 0.0
+		_stand_for = Vector3.INF
 	if s == State.ROUTINE:
 		wits.give_up()
 		_closer = 0.0
@@ -898,6 +938,8 @@ func _peek() -> void:
 	_walk(0.0, 0.0)
 	# Sweep her eyes from side to side along the floor.
 	var side := _forward().cross(Vector3.UP) * sin(_time * 1.3) * 9.0 * K
+	if suspicion.last_known.y >= 1.5 and suspicion.unseen < 0.6:
+		side = Vector3.ZERO  # you are standing right there
 	body.look_at_point = suspicion.last_known + side + Vector3(0, 0.5, 0)
 	if sees_player > 0.05 and _time > 1.5:
 		body.look_at_point = player.head()
@@ -992,21 +1034,23 @@ func _hunt(dt: float) -> void:
 		_go_and_look()
 		return
 	var goal := suspicion.last_known
+	var covered := kitchen.is_covered(player.global_position)
+	# On something: a foot is no use there, but a hand is.
+	var up := goal.y >= 1.5 and not kitchen.is_covered(goal)
 	body.look_at_point = goal + Vector3(0, 0.5, 0)
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 0.35
-		_path = kitchen.path(body.ground, kitchen.lookout(goal, _closer))
+		_path = kitchen.path(body.ground, _beside(goal) if up else kitchen.lookout(goal, _closer))
 	var d := _flat(goal).length()
 	var sure := suspicion.unseen < 0.6
-	var covered := kitchen.is_covered(player.global_position)
 	if sure and not covered and player.global_position.y < 1.5 and d < STOMP_RANGE and _swing_foot < 0:
 		_start_stomp()
 		return
 	if _path.is_empty():
 		_face(goal, dt)
 		if (covered or player.global_position.y >= 1.5) and _facing(goal) and _swing_foot < 0:
-			if goal.y < 6.0 * K:
+			if goal.y < LOW * K:
 				cut_in("You can't hide from me~" if knows else "Don't you crawl under there!")
 				_set_state(State.PEEK)
 				_crouch_goal = 1.0
@@ -1017,7 +1061,85 @@ func _hunt(dt: float) -> void:
 			if _can_reach():
 				_start_reach()
 				return
-	_walk(dt, 0.0 if d < 5.0 * K and not covered else 11.0 * K)
+			_wait_for_you(dt)
+	_walk(dt, 0.0 if d < 5.0 * K and not covered and not up else 11.0 * K)
+
+
+## You are too far back, on her bed for example. She tells you so, and in the end she goes.
+## Or does she?
+func _wait_for_you(dt: float) -> void:
+	if _out_of_reach == 0.0:
+		say(["Come here. Closer.", "You have to come down sometime~", "I've got time. Do you?"][rng.randi() % 3])
+	_out_of_reach += dt
+	if _out_of_reach < TEASE * float(traits.patience):
+		return
+	wits.note(player.global_position, 1.0)
+	suspicion.calm()
+	_set_state(State.ROUTINE)
+	if traits.get("cunning", 1.0) > 0.0:
+		perform(Tricks.DoubleBack.new())
+
+
+## Where she stands to take something off a table or a shelf: the nearest place from where
+## she can get at it, or as close as there is room for her.
+func _beside(p: Vector3) -> Vector3:
+	# Working it out takes a while on the headset, so not again while you stand still.
+	if state == State.HUNT and _stand_for.distance_to(p) < 0.5 * K:
+		return _stand_at
+	var low := p.y < LOW * K
+	var best := Vector3.INF
+	var least := INF
+	for ring in 24:
+		var away := 3.5 + ring
+		if low and ring < 14:
+			# On her knees her face is far in front of her feet: around 10, then either side.
+			away = 10.0 + ceilf(ring / 2.0) * (1.0 if ring % 2 else -1.0)
+		var how := Vector3.ZERO if low else _posture(p, away * K)
+		if how.z > 1.0 and best != Vector3.INF:
+			break  # any further is out of reach
+		var strain := (how.x * 4.0 + how.y * 0.5 + how.z * 6.0) * K
+		for i in 24:
+			var at := p * Vector3(1, 0, 1) + Vector3(away * K, 0, 0).rotated(Vector3.UP, TAU * i / 24.0)
+			var cost := at.distance_to(body.ground) + strain
+			if cost < least and kitchen.can_stand(at) and Kitchen._between_walls(at) == Kitchen._between_walls(p):
+				least = cost
+				best = at
+		if best != Vector3.INF and (low or how.z > 1.0):
+			break
+	_stand_for = p
+	_stand_at = p if best == Vector3.INF else best
+	return _stand_at
+
+
+## How she gets her shoulder near enough to `p`: bend, squat, and how much she stretches on
+## top of that. A stretch above 1 is too far. `away` is how far she stands from it.
+func _posture(p: Vector3, away := -1.0) -> Vector3:
+	const TORSO := 7.9  # from her hips to her shoulders
+	const ASIDE := 2.6
+	var far := (_flat(p).length() if away < 0.0 else away) / K
+	var high := p.y / K
+	var arm := body.arm_length() / K * 0.95
+	var more := maxf(0.1, FriendBody.ARM * 2.0 - body.arm_length() / K)
+	var hips := lerpf(FriendBody.HIP, 10.8, body.sit)
+	var best := Vector3(1, 0, INF)
+	var least := INF
+	for b in 11:
+		for q in (8 if body.sit < 0.5 else 1):
+			var turn := 0.05 + b * 0.1 * FriendBody.BOW
+			var ahead := sin(turn) * TORSO - b * 0.16 - q * 0.35
+			var over := cos(turn) * TORSO + hips - q
+			var gap := Vector3(ASIDE, high - over, 0).length()
+			# What is left for her arm once she stretches as far as it takes.
+			var flat := sqrt(maxf(0.0, arm * arm - gap * gap)) if gap < arm else -(gap - arm) * 2.0
+			var stretch := maxf(0.0, (far - ahead - flat) / more)
+			if far < ahead - 1.0:
+				# Past it with her shoulders, where stretching does not help.
+				stretch = 0.3 if ahead - far < flat else 2.0 + ahead - far - flat
+			var cost := b * 0.1 + q * 0.12 + stretch * (1.0 if stretch <= 1.0 else 20.0)
+			if cost < least:
+				least = cost
+				best = Vector3(b * 0.1, q, stretch)
+	return best
 
 
 func _start_stomp() -> void:
@@ -1066,19 +1188,29 @@ func _stomp(dt: float) -> void:
 
 func _can_reach() -> bool:
 	# The mouse hole is too small for her hand.
-	return not Kitchen.in_hole(player.global_position, 0.5) \
-		and body.right_shoulder().distance_to(player.global_position) < 14.0 * K
+	if Kitchen.in_hole(player.global_position, 0.5):
+		return false
+	if body.crouch > 0.5:
+		return body.right_shoulder().distance_to(player.global_position) < REACH_FOR_IT * K
+	return _posture(player.middle()).z <= 1.0
 
 
 func _start_reach() -> void:
 	_set_state(State.REACH)
 	_hand = body.grip_point()
+	_lunge_goal = 1.0
 	cut_in("Gotcha... come here...")
 
 
 func _reach(dt: float) -> void:
 	body.look_at_point = player.head()
 	var target := player.middle()
+	if body.crouch < 0.5 and _crouch_goal < 0.5:
+		var how := _posture(target)
+		lean(Vector2(how.x, how.y), minf(how.z, 1.0))
+		if body.sit < 0.1:
+			_face(target, dt)
+		body.lean_on = _table_beside(target)
 	# Fast from above, slower and more careful near the floor.
 	_hand = _hand.move_toward(target, dt * (5.0 + _hand.distance_to(target) * 0.6) * smoothstep(-0.1, 0.5, _time))
 	var shoulder := body.right_shoulder()
@@ -1094,6 +1226,16 @@ func _reach(dt: float) -> void:
 		cut_in("Tch. Slippery.")
 		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
+
+
+## A place on the same table top for her other hand, or null if there is none.
+func _table_beside(p: Vector3) -> Variant:
+	var left := _forward().cross(Vector3.UP) * -1.0
+	var at := body.right_shoulder() + (left * 5.4 + _forward() * 1.2) * K
+	at.y = p.y
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.5 * K, 0), at - Vector3(0, 1.5 * K, 0), Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return null if hit.is_empty() else hit.position + Vector3(0, 0.5 * K, 0)
 
 
 func _pinning(dt: float) -> void:
@@ -1467,7 +1609,16 @@ func _chew(dt: float) -> void:
 
 ## Seated feet shuffle without a thought, and stamp when she spots a "bug".
 func _feet_at_rest(dt: float) -> void:
-	if hostile and _bug_stomps == 0:
+	if hostile and player.active and player.global_position.y > 10.0 * K and suspicion.level >= Suspicion.Level.SEARCHING:
+		# You are on the table with her dinner. She only has to put out her hand.
+		if suspicion.level == Suspicion.Level.HUNTING and _foot_t < 0.0 and _can_reach():
+			var first := not knows
+			knows = true
+			body.reach_point = null
+			_start_reach()
+			cut_in("...wait. You're so... SMALL." if first else "Ooh. Dessert~", 3.0)
+			return
+	elif hostile and _bug_stomps == 0:
 		_glance -= dt
 		if _glance < -2.5:
 			_glance = rng.randf_range(12.0, 22.0)

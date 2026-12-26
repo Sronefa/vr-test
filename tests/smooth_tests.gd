@@ -3,7 +3,7 @@ extends SceneTree
 ## Whatever she does, no part of her body may jump. It follows her joints from frame to frame
 ## and complains about any that suddenly go somewhere else. Names of parts after -- run only those.
 
-const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit"]
+const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit", "table"]
 const JUMP := 0.9  # how far a joint may stray in one frame from where it was going. One is 5 cm on her.
 const JOINTS := ["hips", "head", "leftHand", "rightHand", "leftFoot", "rightFoot", "leftLowerLeg", "rightLowerLeg", "leftLowerArm", "rightLowerArm",
 	"leftToes", "rightToes"]
@@ -193,3 +193,25 @@ func _visit() -> void:
 		_going.clear()
 		game.captivity.start(what)
 		await _follow(90.0, func() -> bool: return game.captivity.act == "" or pl.health.dead)
+
+
+## Taking you off a low table, a counter and a skirting board, and standing up with you.
+func _table() -> void:
+	for spot: Vector3 in [Vector3(74, 7.1, 65), Vector3(-10, 18.1, -20), Vector3(12, 15.1, 13), Vector3(38, 5.1, 71)]:
+		await _start(Friend.Mode.HUNTER)
+		pl.active = true
+		pl.global_position = spot * Kitchen.K
+		var near: Vector2i = game.kitchen._nearest_free(pl.global_position)
+		fr.traits = Friend.PLAIN
+		fr._place_at(Vector3(near.x, 0, near.y) * Kitchen.CELL, 0.0)
+		fr._set_state(Friend.State.ROUTINE)
+		fr.knows = true
+		for i in 36:
+			await physics_frame
+		_at.clear()
+		_going.clear()
+		await _follow(25.0, func() -> bool:
+			fr.suspicion.see(1.0, pl.global_position, 5.0)
+			return fr.state == Friend.State.GRAB)
+		check(fr.state == Friend.State.GRAB, "table: she takes you at %s" % spot)
+		await _follow(12.0)
