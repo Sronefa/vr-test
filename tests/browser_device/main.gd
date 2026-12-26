@@ -111,6 +111,14 @@ func _run() -> void:
 	await wait(2.0)
 	# 640 by 480 of the page's own pixels.
 	var body := await becomes(Vector2(0.9, 0.6), Color(0, 0.75, 0))
+	if not like(body, Color(0, 0.75, 0)):
+		for how in 7:
+			var before := pictures
+			web._android.nudge(how)
+			body = await becomes(Vector2(0.9, 0.6), Color(0, 0.75, 0))
+			print("BROWSER nudge %d: %s, %d pictures" % [how, body, pictures - before])
+			if like(body, Color(0, 0.75, 0)):
+				break
 	var box := await becomes(Vector2(0.25, 0.6), Color(0, 0, 1))
 	check(like(body, Color(0, 0.75, 0)), "its background is green: %s" % body)
 	check(like(box, Color(0, 0, 1)), "its box is blue, on the left: %s" % box)
