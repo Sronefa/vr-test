@@ -79,10 +79,43 @@ func _run() -> void:
 		await _housewarming()
 	if part in ["all", "acts"]:
 		await _acts()
+	if part in ["all", "recover"]:
+		await _recover()
 	if part in ["all", "move"]:
 		await _move()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed else 0)
+
+
+## However she caught you, and whatever is left of you, you can get your mind back here.
+func _recover() -> void:
+	var c: Captivity = await capture()
+	var pl: Player = game.player
+	pl.dread = 0.7  # as it is when she grabs you
+	await wait(2.0)
+	check(pl.dread == 0.0 and not game.sfx.heart.playing, "alone in the dollhouse your fear and your heart calm down")
+	pl.mind.level = 0.0
+	pl.mind.broken = true
+	pl.health.hp[BodyHealth.Part.L_LEG] = 0.0
+	pl.health.hp[BodyHealth.Part.R_LEG] = 0.0
+	await wait(0.3)
+	check(pl.prone and pl.rest.begin(Rest.Kind.CALM), "even with crushed legs you can sit down to meditate")
+	for i in 72 * 20:
+		if pl.rest.on:
+			pl.rest.now.harmony = 1.0
+		await physics_frame
+	check(pl.rest.on and not pl.mind.broken and pl.mind.level > 80.0, "which mends a broken mind (%.0f)" % pl.mind.level)
+	pl.rest.leave()
+	await wait(0.3)
+	check(pl.prone, "and then you crawl again")
+	c.act = "order"
+	pl.mind.level = 50.0
+	var before := pl.mind.level
+	pl.dread = 1.0
+	pl.rest.clear_up(10.0)
+	check(is_equal_approx(pl.mind.level - before, 10.0 * Rest.SCARED), "fear makes it slower and never stops it (%.1f)" % (pl.mind.level - before))
+	check(c.dread() > 0.25, "she does frighten you while she is busy with you")
+	c.act = ""
 
 
 ## Both stand in the house while you are free, and you can walk up to them.

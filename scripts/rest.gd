@@ -22,6 +22,7 @@ const RUB_TIME := 14.0
 const RUBBED := 14.0  # points of mind for a foot as sore as it gets
 const SORE_AFTER := 400.0  # metres on foot until stiff legs and sore feet are at their worst
 const UP := 0.6  # stick
+const SCARED := 0.4  # fear never takes more than the rest of this from your meditation
 const EASE := 30.0  # points of mind that all the other poses give before you need a walk
 const GAP := 0.42  # from your hips to your feet, for someone 1.6 m tall
 const ROOM := Vector3(0.7, 0.3, 0.6)
@@ -113,7 +114,8 @@ func begin(which: int) -> bool:
 func _refusal(next: Pose) -> String:
 	if not _p.active or _p.is_pinned or _p.held or _p.riding or _p.glued or _p.limp or _p.floored > 0.0 or not _p.is_on_floor():
 		return "You can't do that now"
-	if _p.health.locomotion() == BodyHealth.Move.CRAWL:
+	# Sitting still to breathe is the one thing you can do on ruined legs.
+	if _p.health.locomotion() == BodyHealth.Move.CRAWL and not next is Pose.Calm:
 		return "Your legs are too hurt for that"
 	if _p.stuck > 0.0:
 		return "Your foot is stuck"
@@ -453,12 +455,20 @@ func unwind(points: float) -> void:
 
 ## Meditating: the same, but it never stops helping.
 func clear_up(points: float) -> void:
-	_soothe(points * (Headphones.CALM if Headphones.inside(_p.head()) else 1.0))
+	var calm := _calm()
+	if calm < SCARED:
+		tell("dread", "You are scared. Keep breathing:\nit goes slower, but it works.")
+	_p.mind.soothe(points * maxf(calm, SCARED) * (Headphones.CALM if Headphones.inside(_p.head()) else 1.0))
+
+
+## How little she frightens you: 1 not at all.
+func _calm() -> float:
+	return 1.0 - clampf(_p.dread * 1.6, 0.0, 1.0)
 
 
 ## You can't unwind while she is close.
 func _soothe(points: float) -> void:
-	var calm := 1.0 - clampf(_p.dread * 1.6, 0.0, 1.0)
+	var calm := _calm()
 	if calm < 0.3:
 		tell("dread", "You are too scared to relax.")
 	_p.mind.soothe(points * calm)

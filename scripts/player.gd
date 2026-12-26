@@ -116,6 +116,7 @@ var _winded := false
 var _wheeze_timer := 0.0
 const FLOORED := Vector2(24.0, 40.0)  # seconds on the floor after a long fall
 var _faint_in := 10.0
+const PALE := 0.25  # of the way to fainting: only from here on your heart races to keep up
 const AIR := 8.0  # seconds you can hold your breath
 var air := AIR
 var out_of_breath := 0.0  # 0 calm, 1 gasping
@@ -495,7 +496,7 @@ func _physics_process(dt: float) -> void:
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
 	if is_pinned or glued:
 		return
-	if health.locomotion() == BodyHealth.Move.CRAWL and not prone:
+	if health.locomotion() == BodyHealth.Move.CRAWL and not prone and not rest.on:
 		_set_prone(true, facing())
 	if rest.on:
 		_turn()
@@ -1489,8 +1490,10 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
-	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
-		dread * 5.0 - (9.0 if mind.broken else 0.0), 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
+	# Deep in thought it makes way for the slow one that belongs to it.
+	var lost := rest.away()
+	sfx.set_loop(sfx.heart, lost < 1.0 and (health.adrenaline > 0.0 or blood_loss > PALE or is_pinned or dread > 0.25),
+		dread * 5.0 - (9.0 if mind.broken else 0.0) - 30.0 * lost, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
 	var wheeze := health.wheeze()
 	var puffed := _puffed(60.0)
 	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1 and not mouth_covered, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
