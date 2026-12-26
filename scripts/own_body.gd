@@ -581,12 +581,13 @@ func forearm(k: int) -> Transform3D:
 	return Transform3D(Basis(along.cross(back), along, back), wrist - along * BARS_AT * tall / 1.6 + back * (_over[k] + 0.006))
 
 
-## The waist, scaled so that the game's belt fits around it.
-func waist() -> Transform3D:
+## The waist, scaled so that the game's belt fits around it. It is where
+## you are now, also if someone who carries you moved you since the last picture.
+func waist(player: Player) -> Transform3D:
 	var turn: Basis = (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones.hips).basis).orthonormalized() \
 		* (rig._rest.hips.basis as Basis).orthonormalized().inverse()
 	var by := tall / 1.6
-	return Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012)
+	return Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012 + player.global_position - _was_at)
 
 
 ## False until the model has caught up with a jump or with lying down.

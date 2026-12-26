@@ -58,6 +58,7 @@ var mind := Mind.new()
 var smell_from := Vector3.INF  # what a broken mind can't walk away from
 var still_time := 0.0  # how long the player has been lying still
 var carry := Carry.new()
+var _belted_at := Vector3.ZERO  # where you were when the belt was put around you
 var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
@@ -466,7 +467,8 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
-		own.waist() if own != null else Transform3D.IDENTITY)
+		own.waist(self) if own != null else Transform3D.IDENTITY)
+	_belted_at = global_position
 	if rest.on and (not active or held or is_pinned or riding or glued or limp or prone or floored > 0.0 or stuck > 0.0):
 		rest.leave()
 	if not active or is_pinned or glued or floored > 0.0:
@@ -1509,6 +1511,9 @@ func _build_body() -> void:
 func _update_body(dt: float) -> void:
 	if own != null:
 		own.follow(self, dt)
+		# When she swings you around, your belt would trail behind and hang before your eyes.
+		carry.global_position += global_position - _belted_at
+		_belted_at = global_position
 		_board.global_transform = own.forearm(0)
 	var points := body_points()
 	for i in 4:
