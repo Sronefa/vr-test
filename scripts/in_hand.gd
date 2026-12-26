@@ -15,8 +15,6 @@ const CHIN := 0.95  # how far your eyes are below hers
 const UP := 5.0  # seconds from the floor to her face
 const DRAG := 6.0  # layout units a second, out from under something
 const TURN_YOU := 0.8  # seconds to turn you round to face her
-const CLEAR := 0.16  # metres of air between your eyes and her fingers
-const ASIDE := 0.7  # how far her hand gives way for that
 
 var time := 0.0
 var _c: Captivity
@@ -40,7 +38,6 @@ var _off_all := 0.0
 var _off_time := 0.0
 var _chest := Vector3(0, -0.45, 0)  # from your eyes to where her fingers are
 var apart := 0.0  # layout units her hand is away from you, while something else of hers has you
-var _aside := Vector3.ZERO  # metres
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -115,23 +112,10 @@ func hold(dt: float, close := 1.0) -> void:
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
 		# Without her thumb, her fingertips have to come right up to your back.
 		_hand = _p.head() + _chest - _forward() * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
-		_spare_your_eyes(dt)
-		_hand += _aside + (_forward() - Vector3.UP * 0.5) * apart * Kitchen.K
+		_hand += (_forward() - Vector3.UP * 0.5) * apart * Kitchen.K
 	_f.body.grasp = _hand
 	_f.body.grasp_close = move_toward(_f.body.grasp_close, close, dt * 3.0)
 	_f.body.reach_point = null
-
-
-## Her fingers are as thick as you are. Where one of them would go through your eyes, her hand
-## gives way, and it comes back once there is room.
-func _spare_your_eyes(dt: float) -> void:
-	var to: Array = _f.body.to_fingers(_p.camera.global_position)
-	var room: float = to[1]
-	if room < CLEAR:
-		_aside += to[0] * (CLEAR - room) * minf(1.0, dt * 45.0)
-	elif room > CLEAR + 0.05:
-		_aside = _aside.move_toward(Vector3.ZERO, dt * 0.15)
-	_aside = _aside.limit_length(ASIDE)
 
 
 ## Nearer to `at`, where your eyes should be.
@@ -378,7 +362,7 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var aside := lerpf((_from - _f.body.ground).dot(_right()), (to - _f.body.ground).dot(_right()), t)
 	var at := _f.body.ground + _forward() * out + _right() * aside
 	at.y = lerpf(_from.y, to.y, t)
-	_p.global_position = at
+	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position) * 0.7 * sin(t * PI)
 	hold(dt, 1.0 - smoothstep(seconds - 0.6, seconds - 0.2, time))
 	if time < seconds:
 		return false

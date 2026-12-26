@@ -249,6 +249,7 @@ func _under_her_foot(dt: float) -> void:
 		_c.trample.measure(_base, _yaw)
 	foot = _pivot + (foot - _pivot).rotated(Vector3.UP, turn)
 	var lean: float = _c.trample.leans(SOFT + maxf(0.0, -high)) + Trample.TILT * smoothstep(1.0, 4.0, high / Kitchen.K)
+	lean = _c.trample.spare_face(foot, _yaw + turn, lean, press)
 	_c.trample.lay(foot, _yaw + turn, lean * smoothstep(0.0, RAISE * 0.4, time), maxf(0.0, high))
 
 

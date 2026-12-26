@@ -14,6 +14,8 @@ const SHIN := 8.2
 const ANKLE := 1.4
 const ARM := 6.2
 const BOW := 1.35  # radians at a full bend
+const CLEAR := 0.16  # metres of air between your eyes and her fingers
+const ASIDE := 0.7  # how far her hand gives way for that
 const THICK := 0.24  # metres between her fingertips and her thumb while she holds you
 
 const SKIN := Color("ffdcc5")
@@ -80,6 +82,10 @@ var who: Character
 var rig: Rig
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
+var spares: Node3D  # your eyes, while she handles you
+var _sent_to := Vector3.ZERO  # her wrist, the last time
+var _turned := Quaternion.IDENTITY  # and which way it was turned
+var _aside := Vector3.ZERO  # how far her hand gives way for them, in metres
 var _fingers: Array[Array] = []  # [bone, middle, how far its skin reaches from there, points on it, which way they face]
 var model_error := ""
 var _g := Vector3.ZERO
@@ -824,7 +830,30 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 		_hand_turn = want
 	_hand_turn = _hand_turn.slerp(want, minf(1.0, dt * 7.0)).normalized()
 	rig.hands[1] = Basis(_hand_turn)
-	return free.lerp(at - _hand_turn * rig.grip.at, smoothstep(0.0, 1.0, _holds))
+	return _spare_eyes(dt, free.lerp(at - _hand_turn * rig.grip.at, smoothstep(0.0, 1.0, _holds)))
+
+
+## Her fingers are as thick as you are. Where one of them would go through your eyes, her hand
+## gives way, and it comes back once there is room. `wrist` is where it wants to be.
+func _spare_eyes(dt: float, wrist: Vector3) -> Vector3:
+	if spares == null:
+		_aside = Vector3.ZERO
+		return wrist
+	_aside = _aside.move_toward(Vector3.ZERO, dt * 0.15)
+	# Her fingers are still where they were a tick ago, so this looks from where your eyes would
+	# have been then. And her arm may not have got as far as it should.
+	var hand := rig.joint("rightHand")
+	var short := (hand - _sent_to).limit_length(0.5) if _holds >= 1.0 else Vector3.ZERO
+	var back := _turned * _hand_turn.inverse()
+	for i in 5:
+		var to := to_fingers(hand * K + back * (spares.global_position - (wrist + short) * K - _aside))
+		if to[1] >= CLEAR:
+			break
+		_aside += back.inverse() * (to[0] as Vector3) * (CLEAR - to[1]) * 0.7
+	_aside = _aside.limit_length(ASIDE)
+	_turned = _hand_turn
+	_sent_to = wrist + _aside / K
+	return _sent_to
 
 
 ## Flat on the floor when she leans or grabs there, and toward her face when she eats.

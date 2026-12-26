@@ -114,6 +114,7 @@ func _init(game: Node3D) -> void:
 	tasting = Tasting.new(self, game)
 	teasing = Teasing.new(self, game)
 	trample = Trample.new(self, game)
+	_f.body.spares = _p.camera
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
 	pastimes = Pastimes.new(self, game)

@@ -218,6 +218,14 @@ func _press_face(tilt: float, on: float) -> float:
 	return maxf(tilt, (_p.head().y - face.x) / face.y)
 
 
+## For other scenes: how far her toes have to be up there to stay out of your eyes.
+func spare_face(spot: Vector3, yaw: float, tilt: float, on: float) -> float:
+	_spot = spot
+	_yaw = yaw
+	_p.squashed = INF
+	return _press_face(tilt, on)
+
+
 ## The lowest point of her foot with the toes that far up, from its middle, in metres.
 func _heel_at(tilt: float) -> Vector3:
 	var sole: Footprint.Sole = Footprint.soles[1]
