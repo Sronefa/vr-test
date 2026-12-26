@@ -30,6 +30,7 @@ const HOUSE_SPOTS := {
 	"living": {at = Vector3(73.7, Living.TABLE, 65.4), lay = Vector3(80, 0, 74)},
 }
 static var house_at := "kitchen"
+const ASIDE := Vector3(-13, 0, -8)  # metres: where she pushes it to have its place for something else
 static var house_carried := Vector3.INF  # while she has it in her hands
 ## Clearance under skirting boards and litter: 4 cm in the real kitchen.
 static var GAP: float:
@@ -87,6 +88,8 @@ var hooks: Array[Dictionary] = []
 var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _hot_shown := -1.0
+var spare_jar: SpareJar
+var put_aside := false  # the dollhouse, see push_aside()
 var _slicks: Array[Dictionary] = []
 var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
@@ -156,8 +159,10 @@ func _ready() -> void:
 	_paint_floor(tiles, Rect2(41, -14, 43, 44))
 	_paint_floor(bedroom.floor_paint, Bedroom.AREA, Vector2(-34, 35))
 	add_child(dollhouse)
+	add_child(dollhouse.far)
 	dollhouse.loft.soften(cloth)
-	dollhouse.visible = false
+	spare_jar = SpareJar.new()
+	add_child(spare_jar)
 	house_to("kitchen")
 	_build_grid()
 
@@ -772,11 +777,38 @@ func house_to(where: String, carried := false) -> void:
 	if not carried:
 		house_carried = Vector3.INF
 		dollhouse.position = DOLLHOUSE
+		put_aside = false
+		spare_jar.away(false)
 	living.clear_table(where == "living")
 
 
 static func house_stands(where: String) -> Vector3:
-	return HOUSE_SPOTS[where].at * K
+	var at: Vector3 = HOUSE_SPOTS[where].at
+	if where == "kitchen":
+		# The bigger you are, the bigger it is: then it moves away from the sink and what lies there.
+		at.x = minf(at.x, Sink.AT.x - Sink.HOLE.x - 6.3 / K)
+		# In front of it there is always room for you to stand.
+		at.z = minf(maxf(at.z, -25.3 + 5.0 / K), COUNTER_FRONT - 3.35 / K)
+	return at * K
+
+
+## Something else takes the place of the house, or gives it back. The house stands behind
+## it meanwhile, if there is room for both.
+func push_aside(on: bool) -> void:
+	if on == put_aside:
+		return
+	put_aside = on
+	if not room_aside():
+		return
+	var to := DOLLHOUSE + (ASIDE if on else Vector3.ZERO)
+	for item: Item in get_tree().get_nodes_in_group("items"):
+		if item.holder == null and dollhouse.room_at(item.global_position) != "":
+			item.global_position += to - dollhouse.position
+	dollhouse.position = to
+
+
+static func room_aside() -> bool:
+	return K > 2.8
 
 
 # --- Hair and gum ---------------------------------------------------------
@@ -1163,6 +1195,9 @@ func show_around(p: Vector3) -> void:
 	# These belong to two rooms at once.
 	for d: Array in doors:
 		(d[2] as SwingDoor).visible = show[d[0]] or show[d[1]]
+	var camera := get_viewport().get_camera_3d()
+	dollhouse.seen_from(camera.global_position if camera != null else p, shows(dollhouse.position) and (room_aside() or not put_aside))
+	spare_jar.visible = show[KITCHEN] and not spare_jar.is_away
 	if her != null:
 		her.body.visible = shows(her.body.ground)
 	_since_items -= 1

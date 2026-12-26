@@ -65,7 +65,10 @@ var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
 var _enthralled: Enthralled
-var captivity: Captivity  # while she keeps you
+var captivity: Captivity:  # while she keeps you
+	set(to):
+		captivity = to
+		kitchen.dollhouse.shut_out(to == null)
 var _lost_in := ""  # which of her things you blacked out in
 var _health_before := -1.0
 var _phantom := 0.0  # seconds until you hear steps that aren't there
@@ -1191,14 +1194,14 @@ func _end_captivity() -> void:
 	if captivity != null:
 		captivity.queue_free()
 		captivity = null
-	kitchen.dollhouse.visible = false
+	kitchen.push_aside(false)
+	kitchen.spare_jar.away(false)
 	friend.body.lounge = 0.0
 
 
 ## Her face fills the window.
 func wake_in_dollhouse() -> void:
 	player.put(Kitchen.DOLLHOUSE + Vector3(0, 0.05, -0.8), PI)
-	kitchen.dollhouse.visible = true
 	stage_at_window()
 
 

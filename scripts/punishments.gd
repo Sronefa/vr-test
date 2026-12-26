@@ -89,7 +89,7 @@ func mock(_dt: float) -> void:
 ## A small closed room of one material, where the dollhouse was.
 func build_box(what: String) -> void:
 	_c._clear_walls()
-	_game.kitchen.dollhouse.visible = false
+	_game.kitchen.push_aside(true)
 	var half: Vector2 = BOX[what]
 	_box = Node3D.new()
 	_box.position = Kitchen.DOLLHOUSE
