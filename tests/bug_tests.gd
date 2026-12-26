@@ -212,6 +212,7 @@ func _check_climbs() -> void:
 		game.kitchen.hang_hair(i)
 	var fell: Array[String] = []
 	var count := 0
+	var on_paper := 0
 	var ways := game.find_children("*", "CollisionObject3D", true, false).filter(func(b: Node) -> bool:
 		# The tower of books falls over when you climb it, as it should.
 		return b.has_meta("mantle") and b.collision_layer & Layers.CLIMB != 0 and b != game.kitchen.bedroom.traps.tower)
@@ -237,12 +238,18 @@ func _check_climbs() -> void:
 		var grip := minf(top, shape.global_position.y + size.y / 2.0) - 0.05
 		var along := into.cross(Vector3.UP)
 		for spot: float in [-0.45, 0.0, 0.45]:
+			var at := shape.global_position + along * spot * (size * along.abs()).length() - into * ((size * into.abs()).length() / 2.0 + 0.05)
+			# Where the kitchen paper hangs over the edge you slide down again, as you should.
+			var lies := PaperSlide.EDGE * Kitchen.K
+			if absf(at.z - lies) < 1.5 * Kitchen.K and absf(at.x - PaperSlide.X * Kitchen.K) < PaperSlide.HALF * Kitchen.K + 0.3:
+				on_paper += 1
+				continue
 			for early: bool in [false, true]:
 				count += 1
-				var at := shape.global_position + along * spot * (size * along.abs()).length() - into * ((size * into.abs()).length() / 2.0 + 0.05)
 				if not await _over_the_top(at, into, top, grip, early):
 					fell.append("%s%s" % [(at / Kitchen.K).snapped(Vector3.ONE * 0.1), " letting go" if early else ""])
 	pl.flat = true
+	check(on_paper <= 1, "the kitchen paper is in the way of one climb at most (%d)" % on_paper)
 	check(fell.is_empty(), "at %.1f cm you get onto the furniture from all %d climbs (%d tries, fell at: %s)" % [Kitchen.size_cm, ways.size(), count, ", ".join(fell)])
 
 
