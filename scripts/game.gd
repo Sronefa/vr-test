@@ -126,6 +126,8 @@ func _ready() -> void:
 	sfx.setup(kitchen)
 	add_child(soundscape)
 	soundscape.setup(sfx, kitchen, friend)
+	Layers.in_blur(kitchen)
+	player.goo.warm_up()
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
@@ -331,6 +333,7 @@ func start(mode: Friend.Mode) -> void:
 	_health_before = -1.0
 	_phantom = 20.0
 	_menu.visible = false
+	player.goo.warm_up()
 	player.active = true
 	player.health.died.connect(_on_died)
 	kitchen.settle()

@@ -168,8 +168,7 @@ func _ready() -> void:
 		_arms_out = who.arms_out
 	model_error = Rig.last_error
 	if rig != null:
-		for part in get_children():
-			(part as Node3D).visible = false
+		_be_blurred(who)
 		add_child(rig)
 		rig.firm.fill(0.0)
 		rig.learn_back()
@@ -180,6 +179,21 @@ func _ready() -> void:
 		rig.barefoot(true)  # she leaves her boots at the front door
 		rig.learn_grip(THICK / K)
 	_measure_skin()
+
+
+## Under a real model the plain body is only seen out of focus, through the spit on your face.
+## It costs next to nothing there, and she would cost as much as all the rest of the picture.
+func _be_blurred(who_: Character) -> void:
+	const COLOURS := {SKIN: "skin", HAIR: "hair", JEANS: "legs", SWEATER: "top"}
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var size := m.get_aabb().size * m.scale
+		m.visible = maxf(size.x, size.y) > 1.7
+		m.layers = Layers.BLURRED
+		var color: Color = (m.material_override as ShaderMaterial).get_shader_parameter("color")
+		var part: String = COLOURS.get(color, "")
+		if m in _uppers or m in _lowers:
+			part = "arms"
+		m.material_override = Toon.mat(who_.colours.get(part, color) if who_ != null else color, 0.0)
 
 
 func arm_length() -> float:
