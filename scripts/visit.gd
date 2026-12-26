@@ -261,7 +261,7 @@ func _run_step(now: Array, dt: float) -> bool:
 			var to: Vector3 = now[1] - _f.body.ground
 			return turn_to(atan2(-to.x, -to.z), dt)
 		"down":
-			if not set_down(dt, now[1], 4.0):
+			if not set_down(dt, now[1], 4.5):
 				return false
 			_p.velocity = Vector3.ZERO
 			return true
