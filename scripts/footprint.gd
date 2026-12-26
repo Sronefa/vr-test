@@ -126,6 +126,47 @@ class Sole:
 					ties += 1
 		heart = origin + sum / maxi(1, ties) * CELL
 
+	## How high the middle of a ball of radius `r` can go there before it touches skin.
+	func room(x: float, z: float, r: float) -> float:
+		var high := 0.14  # up between two toes, but not out of the other side
+		var cells := ceili(r / CELL) + 1
+		for j in range(-cells, cells + 1):
+			for i in range(-cells, cells + 1):
+				# The skin may be anywhere in its cell.
+				var away := maxf(0.0, Vector2(i, j).length() - 0.75) * CELL
+				if away < r:
+					var skin := under(x + i * CELL, z + j * CELL)
+					if skin < INF:
+						high = minf(high, skin - sqrt(r * r - away * away))
+		return high
+
+	## From one edge of the sole to the other, `z` along it.
+	func across(z: float) -> Vector2:
+		var out := Vector2(INF, -INF)
+		for i in width:
+			var x := origin.x + (i + 0.5) * CELL
+			if under(x, z) < 0.25:
+				out = Vector2(minf(out.x, x), maxf(out.y, x))
+		return out if out.x < INF else Vector2.ZERO
+
+	## The four deepest places for a ball of radius `r` under and between her toes, side by side.
+	func gaps(r: float) -> Array[Vector2]:
+		var out: Array[Vector2] = []
+		for n in 4:
+			var best := heart
+			var most := -INF
+			for j in range(4, 15):
+				var z := origin.y + (j + 0.5) * CELL
+				var row := across(z)
+				for step in 5:
+					var x := lerpf(row.x, row.y, 0.14 + 0.18 * n + 0.036 * step)
+					var high := room(x, z, r) if under(x, z) < INF else -INF
+					if high > most:
+						most = high
+						best = Vector2(x, z)
+			out.append(best)
+		return out
+
 	## Height of the underside there, or INF beside the foot.
 	func under(x: float, z: float) -> float:
 		var i := floori((x - origin.x) / CELL)

@@ -166,6 +166,28 @@ func _nearest(p: Dictionary, pos: Vector3) -> Dictionary:
 	return best
 
 
+func _hideout(place: String, line: Array, high: Array, wide: Array, outside: Material, inside: Material,
+		strength: float, kitchen: Kitchen) -> void:
+	var raised := []
+	for i in line.size():
+		raised.append(line[i] + Vector3(0, high[i] * 0.8, 0))
+	var walls := ConcavePolygonShape3D.new()
+	walls.set_faces(_tube(raised, high, wide, Vector3.UP, outside, inside))
+	_wall(walls, Vector3.ZERO)
+	var metres := PackedVector3Array()
+	var half := PackedFloat32Array()
+	for i in line.size():
+		metres.append(raised[i] * Kitchen.K)
+		half.append(wide[i] * Kitchen.K)
+	places.append({name = place, line = metres, wide = half, strength = strength})
+
+
+func _part(node: MeshInstance3D, pos: Vector3) -> void:
+	node.position = pos * Kitchen.K
+	node.scale *= Kitchen.K
+	add_child(node)
+
+
 func _wall(form: Shape3D, pos: Vector3) -> CollisionShape3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD

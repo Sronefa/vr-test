@@ -490,7 +490,9 @@ func _floor_things(k: Kitchen) -> void:
 	for i in 14:
 		var fluff := Toon.ball(1.0, _cloth(Color("a49bab")))
 		fluff.scale = Vector3(0.5 + 0.12 * (i % 4), 0.2 + 0.06 * (i % 3), 0.45)
-		k.deco(fluff, Vector3(-41.5 + 25.0 * fposmod(i * 0.618, 1.0), 0.16, 55.0 + 33.0 * fposmod(i * 0.382, 1.0)))
+		var lies := Vector3(-41.5 + 25.0 * fposmod(i * 0.618, 1.0), 0.16, 55.0 + 33.0 * fposmod(i * 0.382, 1.0))
+		if not Rect2(-40.5, 73.5, 10, 10).has_point(Vector2(lies.x, lies.z)):  # not in her old boot
+			k.deco(fluff, lies)
 
 
 func _on_the_walls(k: Kitchen) -> void:

@@ -77,6 +77,8 @@ var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
 var recap := Recap.new()
+var den := Den.new()  # the mouse hole, with power in it
+var heists := Heists.new()  # what you can carry home from all over the house
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
 var _hint_time := 0.0
@@ -150,6 +152,10 @@ func _ready() -> void:
 	player.drew.connect(gallery.add)
 	add_child(accidents)
 	add_child(handling)
+	add_child(den)
+	den.setup(self)
+	add_child(heists)
+	heists.setup(self)
 	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
@@ -340,6 +346,8 @@ func to_menu() -> void:
 	gallery.clear()
 	_end_captivity()
 	_menu.visible = true
+	den.leave()
+	heists.tow.clear()
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
 	player.active = false
 	player.reset(Kitchen.HOME, START_YAW)
@@ -382,6 +390,8 @@ func start(mode: Friend.Mode) -> void:
 	friend.wits = Wits.new()
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
+	den.reset()
+	heists.reset()
 	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):
 		_add_item("bead", p + Vector3(0.5, 0.1, 0.4))
 	friend.roll_traits()
@@ -494,6 +504,8 @@ func around_you() -> String:
 		return "shoe"
 	if Headphones.inside(player.head()):
 		return "cup"
+	if kitchen.old_boot.at(player.global_position).inside != "":
+		return "boot"
 	var inside: String = kitchen.smells.at(player.global_position).inside
 	return inside if inside != "sock" or kitchen.smells.sock_open else ""
 
@@ -664,6 +676,7 @@ func _smell(dt: float) -> void:
 func _hazards(dt: float) -> void:
 	kitchen.dry(dt)
 	if player.held:
+		den.leave()
 		# In her sock, far from everything that lies about.
 		InHand.swing_doors(self, dt)
 		kitchen.hall.front.watch(friend)
@@ -674,6 +687,8 @@ func _hazards(dt: float) -> void:
 	accidents.tick(dt)
 	gallery.tick(dt, friend)
 	kitchen.phone.tick(dt, player, friend, _plans)
+	den.tick(dt)
+	heists.tick(dt)
 	var wind := accidents.wind(player.global_position)
 	if wind != Vector3.ZERO:
 		for i in _items:
@@ -843,6 +858,8 @@ func _found_asleep() -> bool:
 
 
 func _wake_up() -> void:
+	if captivity == null:
+		den.slept(maxf(0.0, Needs.DAY - clock))
 	day += 1
 	clock = 0.0
 	player.needs.sleep()
@@ -859,6 +876,7 @@ func _wake_up() -> void:
 	_keep_record()
 	player.active = true
 	_lay_out_food()
+	heists.morning()
 	_set_daylight()
 	if captivity != null:
 		friend.pass_night()
@@ -898,6 +916,8 @@ func _save_run() -> void:
 	f.set_value("run", "health", player.health.to_dict())
 	f.set_value("run", "marks", player.marks.to_dict())
 	f.set_value("run", "gadgets", player.gadgets.to_dict())
+	f.set_value("run", "den", den.to_dict())
+	f.set_value("run", "heists", heists.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
 	f.save(SAVE)
@@ -908,7 +928,7 @@ func _lying_about() -> Array:
 	var out := []
 	for i in _items:
 		if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
-			out.append([i.kind, i.global_position, i.bites, i.look, i.uses])
+			out.append([i.kind, i.global_position, i.bites, i.look, i.uses, i.global_rotation])
 	return out
 
 
@@ -961,6 +981,10 @@ func resume() -> void:
 				item.bite()
 			if thing.size() > 4:
 				item.uses = thing[4]
+			if thing.size() > 5:
+				item.rotation = thing[5]
+	heists.from_dict(f.get_value("run", "heists", {}))
+	den.from_dict(f.get_value("run", "den", {}))
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
@@ -1035,6 +1059,8 @@ func _on_captured() -> void:
 
 ## In her sock, with a knot in it. That is where she keeps you now.
 func tied_in_sock() -> void:
+	den.leave()
+	heists.tow.clear()
 	accidents.release()
 	_end_captivity()
 	_erase_run()
@@ -1049,6 +1075,8 @@ func tied_in_sock() -> void:
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
 	kitchen.paper.let_go(player)
+	den.leave()
+	heists.tow.clear()
 	accidents.release()
 	_end_captivity()
 	_erase_run()
@@ -1067,6 +1095,8 @@ func _be_taken(woke: bool, end := "") -> void:
 func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
 	kitchen.paper.let_go(player)
+	den.leave()
+	heists.tow.clear()
 	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind

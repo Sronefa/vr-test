@@ -51,6 +51,7 @@ const BEADS := [
 ]
 const LYING := 3  # beads there are at most
 
+var whir := "printer"  # the sound it works with
 var parts := {}
 var plastic := 0
 var beads := 0  # paid in
@@ -143,7 +144,7 @@ func busy() -> bool:
 
 ## Something you can bump into, once it stands.
 func wall_in(c: Captivity) -> void:
-	_body = c._wall(global_position + SPOT + Vector3(0, 0.38, 0), Vector3(0.74, 0.76, 0.5))
+	_body = c._wall(to_global(SPOT + Vector3(0, 0.38, 0)), Vector3(0.74, 0.76, 0.5))
 	_block()
 
 
@@ -171,7 +172,7 @@ func tick(c: Captivity, game: Node3D, dt: float) -> void:
 
 
 func _near(p: Player, h: Hand, at: Vector3, close: float) -> bool:
-	return h.global_position.distance_to(global_position + at) < (0.95 if p.flat else close)
+	return h.global_position.distance_to(to_global(at)) < (0.95 if p.flat else close)
 
 
 ## Metres that an empty fist at `at` pulls in this tick.
@@ -220,10 +221,10 @@ func _search(game: Node3D, dt: float) -> void:
 			if _pull.nozzle >= 1.0:
 				_stink = STINK
 				lid.rotation.x = -1.45
-				game.sfx.play("squelch", global_position + BOWL, 2.0, 0.7)
+				game.sfx.play("squelch", to_global(BOWL), 2.0, 0.7)
 				_find("nozzle", BOWL, game, "She has used this one. Spat in it, at least.\nSomething of brass sticks out.")
 	if not earring_found and not is_instance_valid(_items.get("earring")):
-		_items.earring = game._add_item("earring", global_position + LOST)
+		_items.earring = game._add_item("earring", to_global(LOST))
 
 
 ## Below the frame of the picture that changes.
@@ -234,13 +235,13 @@ static func _rail() -> Vector3:
 
 func _creak(game: Node3D, at: Vector3) -> void:
 	if Engine.get_physics_frames() % 40 == 0:
-		game.sfx.play("joint", global_position + at, -8.0, randf_range(0.6, 0.9))
+		game.sfx.play("joint", to_global(at), -8.0, randf_range(0.6, 0.9))
 
 
 func _find(part: String, at: Vector3, game: Node3D, text: String) -> void:
 	parts[part] = FOUND
-	_items[part] = game._add_item("printer_" + part, global_position + at)
-	game.sfx.play("pop", global_position + at, 0.0, 0.7)
+	_items[part] = game._add_item("printer_" + part, to_global(at))
+	game.sfx.play("pop", to_global(at), 0.0, 0.7)
 	var left := PARTS.size() - found()
 	game.hint(text + ("" if left == 0 or part == "frame" else "\n%d more to find." % left), 5.0)
 	show_parts()
@@ -250,7 +251,7 @@ func _find(part: String, at: Vector3, game: Node3D, text: String) -> void:
 func _shake_cake(game: Node3D) -> void:
 	var cake: Variant = _items.get("cake")
 	if not is_instance_valid(cake):
-		_items.cake = game._add_item("rattler", global_position + CAKE)
+		_items.cake = game._add_item("rattler", to_global(CAKE))
 		_speed = 0.0
 		return
 	if cake.holder != null:
@@ -268,9 +269,9 @@ func _shake_cake(game: Node3D) -> void:
 		var at: Vector3 = cake.global_position - global_position
 		cake.queue_free()
 		_items.erase("cake")
-		game.sfx.play("crack", global_position + at, 2.0, 1.5)
+		game.sfx.play("crack", to_global(at), 2.0, 1.5)
 		_find("motor", at + Vector3(0, 0.15, 0), game, "Crack! There was a motor in it.")
-		game._add_item("shard", global_position + at + Vector3(0.15, 0.2, 0))
+		game._add_item("shard", to_global(at + Vector3(0.15, 0.2, 0)))
 		return
 	_speed = now
 	if game.kitchen.dollhouse.room_at(cake.global_position) == "":
@@ -284,10 +285,10 @@ func _keep(game: Node3D) -> void:
 			continue
 		var item: Variant = _items.get(p)
 		if not is_instance_valid(item) or item.is_queued_for_deletion():
-			_items[p] = game._add_item("printer_" + p, global_position + SPOT + Vector3(0.3 * (PARTS.find(p) - 2), 0.4, 1.0))
+			_items[p] = game._add_item("printer_" + p, to_global(SPOT + Vector3(0.3 * (PARTS.find(p) - 2), 0.4, 1.0)))
 		elif item.holder == null and game.kitchen.dollhouse.room_at(item.global_position) == "":
 			item.linear_velocity = Vector3.ZERO
-			item.global_position = global_position + SPOT + Vector3(0, 0.4, 0.75)
+			item.global_position = to_global(SPOT + Vector3(0, 0.4, 0.75))
 	if stands() or parts.frame != FOUND or _told.has("place"):
 		return
 	if (_items.frame as Item).holder != null and game.kitchen.dollhouse.room_at(_items.frame.global_position) == "bedroom":
@@ -314,19 +315,19 @@ func _assemble(game: Node3D, dt: float) -> void:
 				game.hint("It needs a frame first.", 3.0)
 			continue
 		if part == "nozzle" and parts.arm < FITTED:
-			if not _told.has("rail") and item.global_position.distance_to(global_position + SPOT) < 1.2:
+			if not _told.has("rail") and item.global_position.distance_to(to_global(SPOT)) < 1.2:
 				_told.rail = true
 				game.hint("That goes on the rail.", 3.0)
 			continue
 		wanted = part
-		if item.global_position.distance_to(global_position + _place(part)) > (1.2 if p.flat else 0.42 if part == "frame" else 0.2):
+		if item.global_position.distance_to(to_global(_place(part))) > (1.2 if p.flat else 0.42 if part == "frame" else 0.2):
 			continue
 		item.holder.buzz(0.7, 0.1)
 		_take(item)
 		_items.erase(part)
 		parts[part] = FITTED
 		_tight[part] = 0.0
-		game.sfx.play("joint", global_position + _place(part), 0.0, 1.2)
+		game.sfx.play("joint", to_global(_place(part)), 0.0, 1.2)
 		if not _told.has("screw"):
 			_told.screw = true
 			game.hint("It is still loose.\nTake hold of the screw and turn your hand.", 5.0)
@@ -351,7 +352,7 @@ func _loose_at(p: Player, h: Hand) -> String:
 		return on
 	for part: String in PARTS:
 		var at := _place(part) + _screw_at(part)
-		var far := h.global_position.distance_to(global_position + at)
+		var far := h.global_position.distance_to(to_global(at))
 		if parts[part] == FITTED and _near(p, h, at, 0.22) and far < near:
 			near = far
 			on = part
@@ -410,13 +411,13 @@ func _feed(game: Node3D) -> void:
 		if not is_instance_valid(i) or i.is_queued_for_deletion() or i.holder != null:
 			continue
 		if WORTH.has(i.kind) and house.computer == Console.PLUGGED \
-				and i.global_position.distance_to(global_position + SLOT) < 0.42:
+				and i.global_position.distance_to(to_global(SLOT)) < 0.42:
 			beads += WORTH[i.kind]
 			earring_found = earring_found or i.kind == "earring"
 			_take(i)
-			game.sfx.play("bell", global_position + SLOT, -8.0, 2.0)
+			game.sfx.play("bell", to_global(SLOT), -8.0, 2.0)
 			game.hint("%s\nYou have %d bead%s." % ["Her lost earring! That is worth %d." % WORTH.earring if i.kind == "earring" else "Clink.", beads, "" if beads == 1 else "s"], 2.5)
-		elif stands() and i.global_position.distance_to(global_position + SPOT + HOPPER) < 0.34:
+		elif stands() and i.global_position.distance_to(to_global(SPOT + HOPPER)) < 0.34:
 			if i.kind.begins_with("toy_") or i.kind in ["shard", "robot_arm"]:
 				if plastic >= ROOM:
 					_say_once(game, "It is full.")
@@ -424,7 +425,7 @@ func _feed(game: Node3D) -> void:
 				plastic = mini(ROOM, plastic + (HAND if i.kind == "robot_arm" else 1))
 				_take(i)
 				_show_heap()
-				game.sfx.play("crack", global_position + SPOT + HOPPER, -10.0, 1.9)
+				game.sfx.play("crack", to_global(SPOT + HOPPER), -10.0, 1.9)
 				game.hint("Crunch. Plastic: %d" % plastic, 2.0)
 			elif i.is_food():
 				_say_once(game, "It only eats plastic. That is food.")
@@ -448,7 +449,7 @@ func scatter(game: Node3D) -> void:
 	for at: Vector3 in spots:
 		if lying.size() >= LYING:
 			return
-		var there: Vector3 = global_position + at
+		var there: Vector3 = to_global(at)
 		if lying.any(func(other: Vector3) -> bool: return other.distance_to(there) < 1.0) or there.distance_to(game.player.global_position) < 1.2:
 			continue
 		lying.append(there)
@@ -503,22 +504,22 @@ func _print(c: Captivity, game: Node3D, dt: float) -> void:
 		_quiet()
 		var middle := SPOT + Vector3(0, 0.5, 0)
 		for h in p.hands:
-			var hit := h.global_position.distance_to(global_position + middle) < 0.55 and h.velocity.length() > 1.3
+			var hit := h.global_position.distance_to(to_global(middle)) < 0.55 and h.velocity.length() > 1.3
 			if p.flat:
 				hit = _near(p, h, middle, 0.5) and h.gripping and h.item == null
 			if hit:
 				job.stuck = false
 				job.jam = -1.0
 				h.buzz(0.9, 0.1)
-				game.sfx.play("clang", global_position + middle, 0.0, 0.7)
-				c.pastimes._heard(3.0)
+				game.sfx.play("clang", to_global(middle), 0.0, 0.7)
+				_disturb(c, 3.0)
 				game.hint("That did it.", 1.5)
 				return
 		return
 	if not _voice.playing:
-		_voice.stream = game.sfx.sounds.printer
+		_voice.stream = game.sfx.sounds[whir]
 		_voice.play()
-	c.pastimes._heard(LOUD * dt)
+	_disturb(c, LOUD * dt)
 	job.left -= dt
 	var t := progress()
 	_grow()
@@ -530,16 +531,16 @@ func _print(c: Captivity, game: Node3D, dt: float) -> void:
 	_growing.position.z = _nodes.plate.position.z
 	if job.jam > 0.0 and t > job.jam:
 		job.stuck = true
-		game.sfx.play("crack", global_position + SPOT, -4.0, 0.8)
+		game.sfx.play("crack", to_global(SPOT), -4.0, 0.8)
 		game.hint("The printer is jammed.\nGive it a slap!", 4.0)
 	if job.left > 0.0:
 		return
 	var kind: String = job.kind
 	_stop()
 	made.append(kind)
-	_done = game._add_item(kind, global_position + SPOT + PLACES.plate + Vector3(0, 0.05 + _done_height(kind), 0))
+	_done = game._add_item(kind, to_global(SPOT + PLACES.plate + Vector3(0, 0.05 + _done_height(kind), 0)))
 	_done.freeze = true
-	game.sfx.play("bell", global_position + SPOT, 0.0, 1.7)
+	game.sfx.play("bell", to_global(SPOT), 0.0, 1.7)
 	game.hint("Done! It is still warm.", 4.0)
 	printed.emit(kind)
 
@@ -557,6 +558,11 @@ func _stop() -> void:
 	for p: String in PLACES:
 		if _nodes.has(p):
 			_nodes[p].position = SPOT + PLACES[p]
+
+
+## How much sooner she comes for it, in seconds.
+func _disturb(c: Captivity, seconds: float) -> void:
+	c.pastimes._heard(seconds)
 
 
 func _quiet() -> void:
@@ -589,7 +595,7 @@ func bury(house: Dollhouse) -> void:
 
 ## How bad the open toilet smells at `pos`.
 func smell(pos: Vector3) -> Dictionary:
-	var at := global_position + BOWL
+	var at := to_global(BOWL)
 	var near := 1.0 - clampf((pos.distance_to(at) - 0.9) / 1.8, 0.0, 1.0)
 	return {strength = 0.7 * near * minf(1.0, _stink / 15.0), from = at}
 

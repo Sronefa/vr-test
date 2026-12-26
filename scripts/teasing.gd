@@ -10,6 +10,9 @@ const SAID := {
 	"nudge": ["You're in my way, speck.", "Oh? What's this, in front of my toes?"],
 	"rag": ["My feet are filthy. And I have a rag right here.", "Come here, you. I need something small and soft."],
 }
+const ANGRY := ["Useless. Then YOU are the sponge.", "Fine. I'll do it myself. With your face.", "You call that clean? Hold still. Actually, don't."]
+const STROKE := 0.5  # seconds from one place on her sole to the next, when she is angry
+const SKIN := 0.2  # metres between your eyes and her skin, at the least
 const FAR := 1.5  # layout units you may go before her foot comes after you
 const LOW := 0.4  # metres between your head and her sole, at the lowest
 const FALLS := 12.0  # seconds until she lets it drop, almost
@@ -20,6 +23,9 @@ const OVER_YOU := 0.75  # metres further up you than a foot that crushes
 const ON_YOU := 7.0  # seconds under her toes
 const STROKES := 8.0  # seconds along her sole
 
+var harsh := false  # you are the rag because you did a bad job
+var _route: Array[Vector3] = []  # where she rubs you then: across, along, and 1 for a push between two toes
+var _deep := 0.0  # layout units your eyes are under her sole
 var _home := Vector3.ZERO  # where you were when it began
 var _foot_home := Vector3.ZERO
 var _ground := Vector3.ZERO
@@ -33,7 +39,7 @@ func acts() -> Array:
 
 
 func lines(what: String) -> Array:
-	return SAID[what]
+	return ANGRY if harsh and what == "rag" else SAID[what]
 
 
 func possible(what: String) -> bool:
@@ -41,6 +47,13 @@ func possible(what: String) -> bool:
 
 
 func start(what: String) -> void:
+	if what == "rag":
+		var way := _c.asked_for()
+		harsh = harsh and way == "" or way == "harsh"
+		if harsh:
+			_plan_rubbing()
+	else:
+		harsh = false
 	_step = 0
 	_caught = -1.0
 	_down = 0.0
@@ -64,6 +77,8 @@ func mock(_dt: float) -> void:
 
 func clear() -> void:
 	super()
+	harsh = false
+	_c.tasting.throw_head(Basis.IDENTITY)
 	_f.body.toe_grip = [0.0, 0.0]
 	_p.fx.set_layer("shadow", 0.0)
 	_game.sfx.muffle(0.0)
@@ -281,6 +296,9 @@ func _run_rag(dt: float) -> void:
 	var hand := _c.visit
 	if hand == null:
 		return
+	if harsh:
+		_run_harsh(hand, dt)
+		return
 	var t := _c.time
 	if t - dt <= 0.0:
 		_was = hand.head_now()
@@ -333,3 +351,108 @@ func _run_rag(dt: float) -> void:
 		_f.say("Look at that. Good as new. Me, not you.", 4.0)
 		_game.hint("The dirt of her feet is all over you.\nIt smells worse every hour. Only water helps.", 6.0)
 		_c._finish(-0.35, -0.3)
+
+
+## Heel, ball, along the crease and into every gap between her toes, twice, and then all of it.
+func _plan_rubbing() -> void:
+	_route.clear()
+	var sole: Footprint.Sole = Footprint.soles[1]
+	var gaps: Array[Vector2] = [Vector2(-0.45, -1.7), Vector2(-0.1, -1.75), Vector2(0.2, -1.7), Vector2(0.45, -1.6)]
+	var crease := -1.35
+	var heel := 1.6
+	if sole != null:
+		crease = sole.crease.y
+		heel = sole.origin.y + sole.length * Footprint.Sole.CELL - 0.55
+		gaps = sole.gaps(SKIN / Kitchen.K)
+	# How far across, from -1 at one edge to 1 at the other, and how far along.
+	var spot := func(share: float, z: float) -> Vector3:
+		var row := sole.across(z) if sole != null else Vector2(-0.9, 0.9)
+		return Vector3(lerpf(row.x, row.y, 0.5 + 0.5 * share), z, 0)
+	for round in 2:
+		for at: Vector2 in [Vector2(-0.2, heel), Vector2(0.3, heel - 0.4), Vector2(0.1, heel), Vector2(0.1, -0.7), Vector2(-0.4, -0.9), Vector2(0.4, -0.8)]:
+			_route.append(spot.call(at.x, at.y))
+		for share: float in [-0.5, 0.5]:
+			_route.append(spot.call(share, crease))
+		var order := gaps.duplicate()
+		order.shuffle()
+		for g: Vector2 in order:
+			_route.append(Vector3(g.x, g.y + 0.35, 0))
+			_route.append(Vector3(g.x, g.y, 1))
+	for at: Vector2 in [Vector2(-0.2, heel), Vector2(0.1, -1.0), Vector2(0.0, heel), Vector2(0.0, crease)]:
+		_route.append(spot.call(at.x, at.y))
+
+
+## Where your eyes can be under that place, in layout units from her sole. Below 0 is away from it.
+func _under(x: float, z: float) -> float:
+	var sole: Footprint.Sole = Footprint.soles[1]
+	return sole.room(x, z, SKIN / Kitchen.K) if sole != null else -SKIN / Kitchen.K
+
+
+## You did a bad job, so now you are the sponge. She doesn't care which way your head goes.
+func _run_harsh(hand: InHand, dt: float) -> void:
+	const THERE := 1.5
+	const OFF := 1.2
+	var t := _c.time
+	if t - dt <= 0.0:
+		_was = hand.head_now()
+		_deep = -0.6
+	var ends := THERE + _route.size() * STROKE
+	var since := clampf(t - THERE, 0.0, _route.size() * STROKE - 0.001)
+	var n := int(since / STROKE)
+	var part := fmod(since, STROKE) / STROKE
+	var from := _route[maxi(0, n - 1)]
+	var to := _route[n]
+	var go := smoothstep(0.0, 0.8, part)
+	var x := lerpf(from.x, to.x, go)
+	var z := lerpf(from.y, to.y, go)
+	var on := smoothstep(THERE - 0.4, THERE, t) * (1.0 - smoothstep(ends, ends + 0.4, t))
+	# Between two toes she grinds you in.
+	var push := to.z * smoothstep(0.7, 0.85, part) + from.z * (1.0 - smoothstep(0.0, 0.2, part))
+	x += 0.03 * sin(t * 31.0) * push * on
+	var want := _under(x, z)
+	if to.z < 1.0 and from.z < 1.0:
+		want = minf(want, -0.02)
+	want -= 0.5 * (1.0 - on)
+	_deep = minf(want, lerpf(_deep, want, minf(1.0, dt * 25.0)))
+	var lay: Basis = _f.body.foot_lay[1]
+	var spot := _f.body.feet[1] + lay * Vector3(x, _deep, z) * Kitchen.K
+	var going := smoothstep(0.0, THERE, t)
+	_f.body.bow = going
+	_f.body.grasp_thumb = 1.0 - smoothstep(0.55, 0.95, going)
+	# Your head goes after the rest of you, whichever way that is.
+	var speed := Vector2(to.x - from.x, to.y - from.y) * sin(minf(1.0, part / 0.8) * PI)
+	var face := Basis(Vector3.UP, _f.body.yaw + PI)
+	var toes := signf(lay.z.dot(face.x))
+	var turn := Basis(Vector3.UP, clampf(-toes * speed.y * 0.22, -0.6, 0.6)) \
+		* Basis(Vector3.BACK, clampf(toes * speed.y * 0.16 + speed.x * 0.25, -0.5, 0.5) + 0.35 * push * sin(t * 13.0)) \
+		* Basis(Vector3.RIGHT, clampf(-0.2 - speed.x * 0.2, -0.6, 0.4) + 0.12 * push * sin(t * 19.0))
+	_c.tasting.throw_head(face * Basis.IDENTITY.slerp(turn, on) * face.inverse())
+	hand.put_head(_was.lerp(spot, going) + Vector3(0, sin(going * PI) * 0.8 * Kitchen.K, 0))
+	_p.fx.set_layer("goo", 0.4 * on * (0.7 + 0.3 * sin(t * 5.0)), Color(0.12, 0.09, 0.07))
+	_p.fx.set_layer("shadow", 0.3 * on)
+	_game.sfx.muffle(0.45 * push * on)
+	if t > THERE and t < ends and n + 1 != _step:
+		_step = n + 1
+		_game.sfx.play("wipe", _p.head(), 1.0, randf_range(0.6, 0.85))
+		if to.z > 0.0:
+			_game.sfx.play("squelch", _p.head(), -4.0, 0.8)
+		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.0, "being a rag")
+		_p.mind.hurt(3.0)
+		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.06 * (0.4 + _f.dirt)))
+		for h in _p.hands:
+			h.buzz(1.0, 0.35)
+		if n == 8:
+			_f.say("Get in there. All the way.", 3.0)
+		elif n == 22:
+			_f.say("See? THAT is how you clean.", 3.0)
+	if t > THERE and t < ends and int(t / 0.3) != int((t - dt) / 0.3):
+		_c.washed.append(Vector4(spot.x, spot.y, spot.z, 1.1))
+		if _c.washed.size() > 12:
+			_c.washed.pop_front()
+		if _f.body.rig != null:
+			_f.body.rig.wash(_c.washed)
+	if t > ends + OFF:
+		_f.dirt *= 0.6
+		_f.say("Next time you do it right.", 4.0)
+		_game.hint("The dirt of her feet is all over you.\nIt smells worse every hour. Only water helps.", 6.0)
+		_c._finish(-0.35, -0.4)

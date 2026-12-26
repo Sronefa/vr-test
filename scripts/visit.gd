@@ -10,11 +10,14 @@ const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
 const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
+## On the floor with your own legs under you. The others hold you down.
+const LOOSE := ["scrub", "lick", "tease", "hover", "nudge", "leash"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
 const LANDING := Vector3(1.0, 0, -0.75)  # where she puts you down in the attic, clear of the honey
 const STROLL := 6.5
+const NEAR_FOOT := 2.2  # layout units from where she put you down
 
 var what := ""
 var dest := ""  # where you end up
@@ -52,8 +55,18 @@ func begin_held(act: String) -> void:
 
 ## You lost. She doesn't take you home first: she picks you up and does this to you now.
 func go_on(act: String) -> void:
+	var seated := what in SITTING and act in WITH_FEET
 	_end_act()
 	what = act
+	if seated:
+		# She stays where she is, and only shows you the foot again.
+		_c.choose_posture(what)
+		if steps[1][0] == "pick by foot":
+			steps.pop_back()
+			steps.insert(0, ["say", _c.lines_for(act).pick_random()])
+			steps.append_array([["show foot"], ["act"]])
+			_next()
+			return
 	steps.append(["say", _c.lines_for(act).pick_random()])
 	if what in BOXES:
 		steps.append(["walk", _game.window_pose().at, 0.0])
@@ -68,6 +81,7 @@ func _set_out() -> void:
 
 func _plan() -> void:
 	var k := Kitchen.K
+	_c.choose_posture(what)
 	var lay := Captivity.LAY * k
 	if what in BOXES:
 		steps.append_array([["swap"], ["top in"]])
@@ -120,8 +134,11 @@ func _end_act() -> void:
 	steps.clear()
 	if what in BOXES:
 		steps.append_array([["top out"], ["swap back"]])
-	elif what in SITTING:
+	elif what in SITTING and _p.global_position.distance_to(by_foot()) < NEAR_FOOT * Kitchen.K:
 		steps.append_array([["hide foot"], ["pick by foot"], ["stand"]])
+	elif what in SITTING:
+		# You have walked too far for her to reach you from where she sits.
+		steps.append_array([["hide foot"], ["stand"], ["beside"], ["reach"], ["close"], ["lift"]])
 	elif what in WITH_FEET:
 		steps.append_array([["back up"], ["hide foot"], ["stand"]])
 	elif not _p.held:
@@ -197,6 +214,8 @@ func _next() -> void:
 			take_hold()
 		"act":
 			_act_on = true
+			if what in LOOSE and not _p.held:
+				_c._let_go()
 			_c.begin_act(what)
 
 
@@ -463,7 +482,8 @@ func _stand(dt: float) -> bool:
 	for i in 2:
 		_f.body.feet[i] = _f._foot_home(i) + _forward() * DRAWN_UP * Kitchen.K * (1.0 - t)
 	_f.body.bow = 0.0
-	put_head(head_now().lerp(_before_face(), minf(1.0, dt * 3.0)))
-	hold(dt)
+	if _p.held:
+		put_head(head_now().lerp(_before_face(), minf(1.0, dt * 3.0)))
+		hold(dt)
 	_eyes = _f.body.eye().y
 	return time > RISE + 0.2

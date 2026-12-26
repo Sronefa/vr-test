@@ -280,7 +280,7 @@ static func _facet(st: SurfaceTool, points: PackedVector3Array, corner: float) -
 static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 	var tools := {}
 	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if m.has_meta("fused"):
+		if m.has_meta("fused") or m.mesh == null:
 			continue  # and on its way out
 		if apart.any(func(n: Node) -> bool: return n == m or n.is_ancestor_of(m)):
 			continue
@@ -298,6 +298,77 @@ static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if m.has_meta("fused") and not m.is_queued_for_deletion():
 			m.queue_free()
+
+
+## Like fuse(), but all plain colours end up in one mesh that carries them in its points, so
+## that a thing of many colours costs three draws: with an outline, that outline, and without.
+static func paint(root: Node3D, apart: Array[Node] = []) -> void:
+	var points := {}  # by the width of the outline
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var look := m.material_override as ShaderMaterial
+		if m.mesh == null or m.is_queued_for_deletion() or look == null or look.shader != SHADER or look.get_shader_parameter("painted") == true or look.get_shader_parameter("stripe_size") != 0.0:
+			continue
+		if apart.any(func(n: Node) -> bool: return n == m or n.is_ancestor_of(m)):
+			continue
+		var at := Transform3D.IDENTITY
+		var n: Node = m
+		while n != root:
+			at = (n as Node3D).transform * at
+			n = n.get_parent()
+		var line := look.next_pass as ShaderMaterial
+		var width := 0.0 if line == null else (0.006 if float(line.get_shader_parameter("width")) < 0.0075 else 0.01)
+		if not points.has(width):
+			points[width] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array()]
+		var into: Array = points[width]
+		var from := m.mesh.surface_get_arrays(0)
+		var first: int = into[0].size()
+		var spots: PackedVector3Array = at * (from[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var ways: PackedVector3Array = Transform3D(at.basis.inverse().transposed(), Vector3.ZERO) * (from[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+		for i in ways.size():
+			ways[i] = ways[i].normalized()
+		var tint := PackedColorArray()
+		tint.resize(spots.size())
+		tint.fill(look.get_shader_parameter("color"))
+		var order: PackedInt32Array = PackedInt32Array(range(spots.size())) if from[Mesh.ARRAY_INDEX] == null else from[Mesh.ARRAY_INDEX]
+		for i in order.size():
+			order[i] += first
+		into[0].append_array(spots)
+		into[1].append_array(ways)
+		into[2].append_array(tint)
+		into[3].append_array(order)
+		m.set_meta("fused", true)
+	for width: float in points:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points[width][0]
+		arrays[Mesh.ARRAY_NORMAL] = points[width][1]
+		arrays[Mesh.ARRAY_COLOR] = points[width][2]
+		arrays[Mesh.ARRAY_INDEX] = points[width][3]
+		var whole := ArrayMesh.new()
+		whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		root.add_child(mesh(whole, _paint(width)))
+	clear_fused(root)
+
+
+## What was fused goes at once, before anything else can take it for a part of `root`.
+static func clear_fused(root: Node3D) -> void:
+	var done := root.find_children("*", "MeshInstance3D", true, false)
+	done.reverse()  # children before their parents
+	for m: MeshInstance3D in done:
+		if m.has_meta("fused"):
+			if m.get_child_count() == 0:
+				m.get_parent().remove_child(m)
+			if not m.is_queued_for_deletion():
+				m.queue_free()
+
+
+static func _paint(width: float) -> ShaderMaterial:
+	var key := ["painted", width]
+	if not _cache.has(key):
+		var out: ShaderMaterial = mat(Color.WHITE, width).duplicate()
+		out.set_shader_parameter("painted", true)
+		_cache[key] = out
+	return _cache[key]
 
 
 ## Everything below `node` also gets the light of the lamp in the mouse hole.

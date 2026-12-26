@@ -41,9 +41,13 @@ var page := Page.HOME
 var arrow := Vector2(96, 80)
 var history: Array[String] = []  # what you looked for since she last checked
 var searched := ""  # the last thing she read
+var answers := ANSWERS  # in the mouse hole there are others
+var greeting := "Welcome home, tiny"
+var letters_in: Array = []  # her own mail instead of yours: subject, text and sender
 var letters := 1  # how many have come
 var unread := 1
 var back_in := 40.0  # seconds until she is back, told by Pastimes
+var outing := ""  # when she goes out next, if anybody knows
 var live: Texture2D
 var market: Market
 var receipts: Array = []  # mail about what you bought
@@ -98,7 +102,7 @@ func spots() -> Array:
 			out.append([Rect2(20, 2, 152, 14), "address"])
 		Page.SEARCH:
 			for i in ROWS - 1:
-				out.append([Rect2(8, 38 + 17 * i, 176, 15), "ask %d" % posmod(_from + i, ANSWERS.size())])
+				out.append([Rect2(8, 38 + 17 * i, 176, 15), "ask %d" % posmod(_from + i, answers.size())])
 			out.append([Rect2(60, 125, 72, 14), "more"])
 		Page.VIDEOS:
 			for i in 3:
@@ -112,6 +116,8 @@ func spots() -> Array:
 
 
 func _box() -> Array:
+	if not letters_in.is_empty():
+		return letters_in.slice(0, ROWS)
 	var out := receipts.duplicate()
 	if searched != "" and letters > 1:
 		out.append(["I saw that", "You looked for\n'%s'.\nCute.  E." % searched])
@@ -153,9 +159,9 @@ func _click() -> void:
 			"ask":
 				_open = which
 				page = Page.ANSWER
-				if ANSWERS[which][0] not in history:
-					history.append(ANSWERS[which][0])
-				_scare("ask %d" % which, ANSWERS[which][2])
+				if answers[which][0] not in history:
+					history.append(answers[which][0])
+				_scare("ask %d" % which, answers[which][2])
 			"watch":
 				_open = which
 				_time = 0.0
@@ -271,11 +277,11 @@ func _draw() -> void:
 			_text(Vector2(12, 31), "I want to know..." + ("|" if fmod(_time, 1.0) < 0.5 else ""), 9, Color("8a80a0"))
 		Page.ANSWER:
 			_window("Peek")
-			_text(Vector2(8, 32), ANSWERS[_open][0], 9, Color("4a3fc0"))
+			_text(Vector2(8, 32), answers[_open][0], 9, Color("4a3fc0"))
 			draw_line(Vector2(8, 38), Vector2(184, 38), Color("c8c0dc"), 1.0)
-			var answer: String = ANSWERS[_open][1]
+			var answer: String = answers[_open][1]
 			if answer == "":
-				answer = "She is here." if back_in <= 0.0 else "In about %d seconds.\nSource: her." % (maxi(1, roundi(back_in / 5.0)) * 5)
+				answer = outing if outing != "" else "She is here." if back_in <= 0.0 else "In about %d seconds.\nSource: her." % (maxi(1, roundi(back_in / 5.0)) * 5)
 			_text(Vector2(8, 56), answer, 10)
 		Page.VIDEOS: _window("TinyTube")
 		Page.VIDEO: _draw_video()
@@ -287,9 +293,9 @@ func _draw() -> void:
 			_text(Vector2(183, 12), "x", 10, Color.WHITE, true)
 		Page.LETTER:
 			_window("Mail")
-			_text(Vector2(8, 32), "From: Evelyn", 9, Color("8a80a0"))
-			_text(Vector2(8, 46), _box()[_open][0], 11, Color("4a3fc0"))
-			_text(Vector2(8, 68), _box()[_open][1], 10)
+			_text(Vector2(8, 32), "From: Evelyn" if letters_in.is_empty() else _box()[mini(_open, _box().size() - 1)][2], 9, Color("8a80a0"))
+			_text(Vector2(8, 46), _box()[mini(_open, _box().size() - 1)][0], 11, Color("4a3fc0"))
+			_text(Vector2(8, 68), _box()[mini(_open, _box().size() - 1)][1], 10)
 	for spot: Array in spots():
 		var on: bool = (spot[0] as Rect2).has_point(arrow)
 		var what: String = spot[1].get_slice(" ", 0)
@@ -299,13 +305,13 @@ func _draw() -> void:
 			"ask":
 				if on:
 					draw_rect(r, Color("ffd9e8"))
-				_text(r.position + Vector2(4, 11), ANSWERS[which][0], 9, Color("4a3fc0"))
+				_text(r.position + Vector2(4, 11), answers[which][0], 9, Color("4a3fc0"))
 			"more":
 				draw_rect(r, Color("ffb3d0") if on else Color("e2d8f2"))
 				_text(r.position + Vector2(36, 11), "more", 9, INK, true)
 			"read":
 				draw_rect(r, Color("ffd9e8") if on else Color.WHITE)
-				_text(r.position + Vector2(4, 12), "Evelyn    " + _box()[which][0], 9)
+				_text(r.position + Vector2(4, 12), ("Evelyn    " if letters_in.is_empty() else "") + _box()[which][0], 9)
 			"watch":
 				draw_rect(r.grow(2), Color("ff7fae") if on else Color("d8cfe8"))
 				_still(Rect2(r.position, Vector2(56, 42)), which, 0)
@@ -352,7 +358,7 @@ func _draw_home() -> void:
 	draw_rect(Rect2(0, 0, 192, 144), Color("7fb8f0"))
 	draw_circle(Vector2(150, 190), 92, Color("8fd07a"))
 	draw_circle(Vector2(30, 200), 88, Color("7cc468"))
-	_text(Vector2(96, 18), "Welcome home, tiny", 13, Color.WHITE, true)
+	_text(Vector2(96, 18), greeting, 13, Color.WHITE, true)
 	draw_rect(Rect2(0, 130, 192, 14), Color("4a3f78"))
 	_text(Vector2(5, 141), "CrumbOS", 9, Color.WHITE)
 	for spot: Array in spots():

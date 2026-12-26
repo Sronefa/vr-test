@@ -46,7 +46,16 @@ func _run() -> void:
 		await _check_goo()
 		await _check_sneeze()
 	for what: String in SOME if acts.is_empty() else (ALL if acts[0] == "all" else acts):
-		await _check_visit(what)
+		if what.begins_with("clean"):
+			var parts := what.split("-")  # like clean-scrub-side-lazy
+			await _check_cleaning(parts[1], parts[2], parts.size() > 3)
+		else:
+			await _check_visit(what)
+	if acts.is_empty():
+		for way: String in Captivity.POSTURES:
+			await _check_cleaning("scrub", way)
+		await _check_cleaning("lick", "over")
+		await _check_cleaning("scrub", "side", true)
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -67,6 +76,107 @@ func _kept() -> Captivity:
 	await wait(0.5)
 	game.captivity._at_the_window()
 	return game.captivity
+
+
+## How far your eyes are under the skin of her sole there, in metres.
+func _under_sole(i: int) -> float:
+	if fr.body.foot_lay[i] == null or Footprint.soles[i] == null:
+		return 9.0
+	var at: Vector3 = Transform3D(fr.body.foot_lay[i], fr.body.feet[i]).affine_inverse() * pl.camera.global_position / Kitchen.K
+	var least := 9.0
+	for a in 9:
+		var r := 0.0 if a == 0 else 0.03
+		var low: float = Footprint.soles[i].under(at.x + r * cos(a * TAU / 8.0), at.z + r * sin(a * TAU / 8.0))
+		if low < INF and at.y < 1.0:
+			least = minf(least, (low - at.y) * Kitchen.K)
+	return least
+
+
+func _key(on: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = KEY_W
+	e.pressed = on
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+## On your own legs from spot to spot, for every way she can hold her feet. `lazy` leaves the
+## last one, and what that costs you.
+func _check_cleaning(what: String, way: String, lazy := false) -> void:
+	seed(hash(what + way))
+	game.rehearse(what, way)
+	var c: Captivity = game.captivity
+	var label := "%s %s" % [what, way]
+	for i in 72 * 40:
+		await physics_frame
+		if c.act == what:
+			break
+	check(c.act == what and c.spots.size() == Captivity.SPOTS, "%s: %d dirty spots" % [label, c.spots.size()])
+	pl.flat = true
+	var near := 9.0
+	var far: Array[String] = []
+	var spots: Array = c.spots.duplicate()
+	var arm: Vector3 = pl.hands[0].position
+	if lazy:
+		spots[-1].left = 3.0  # not done by accident either
+	for n in spots.size() - int(lazy):
+		var s: Dictionary = spots[n]
+		var t := 0.0
+		_key(true)
+		var way_there := func() -> Vector3: return (s.pos + Vector3(0.35 if what == "scrub" else 0.2, 0, 0) - pl.head()) * Vector3(1, 0, 1)
+		while t < 9.0 and way_there.call().length() > 0.12:
+			var to: Vector3 = way_there.call()
+			pl.origin.rotate_y(pl.facing().signed_angle_to(to.normalized(), Vector3.UP))
+			await physics_frame
+			t += 1.0 / 72
+			near = minf(near, minf(_under_sole(0), _under_sole(1)))
+		_key(false)
+		pl.flat = false
+		var eyes := pl.head()
+		if s.left > 0.0 and eyes.distance_to(s.pos) > (1.2 if what == "scrub" else 1.0):
+			far.append("%s from %s" % [s.pos.snappedf(0.1), eyes.snappedf(0.1)])
+		for i in 72 * 5:
+			if s.left <= 0.0 or c.act != what:
+				break
+			if what == "lick":
+				pl.camera.global_position = s.pos + (s.lay as Basis).y * -0.3
+			else:
+				pl.hands[0].global_position = s.pos + Vector3(0.05, 0.12 * sin(i * 0.5), 0)
+			await physics_frame
+		pl.camera.position = Vector3(0, 1.6, 0)
+		pl.hands[0].position = arm
+		pl.flat = true
+	check(far.is_empty(), "%s: you can walk to every one of them (not %s)" % [label, ", ".join(far)])
+	check(near > 0.05, "%s: her foot stays out of your eyes (%.2f m)" % [label, near])
+	if not lazy:
+		await physics_frame
+		check(c.act != what and c.forfeit == "" and fr.dirt < 0.45, "%s: and then her foot is clean (%.2f)" % [label, fr.dirt])
+	var t := 0.0
+	var rubbed := 0.0
+	var fastest := 0.0
+	near = 9.0
+	var fingers := 9.0
+	var was := pl.head()
+	while t < 220.0 and c.act != "":
+		await physics_frame
+		t += 1.0 / 72
+		if OS.has_environment("DBG") and (was.distance_to(pl.head()) > 0.6 or _under_sole(1) < 0.1):
+			print("SCRIPT %s t=%.2f d=%.2f sole=%.2f deep=%.2f held=%s step=%s at=%s" % [c.act, c.time, was.distance_to(pl.head()), _under_sole(1), c.teasing._deep, pl.held, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", ((Transform3D(fr.body.foot_lay[1], fr.body.feet[1]).affine_inverse() * pl.camera.global_position / Kitchen.K).snappedf(0.01) if fr.body.foot_lay[1] != null else null)])
+		fastest = maxf(fastest, was.distance_to(pl.head()))
+		was = pl.head()
+		if not pl.held:
+			near = minf(near, minf(_under_sole(0), _under_sole(1)))
+		if c.act == "rag":
+			rubbed += 1.0 / 72
+			near = minf(near, _under_sole(1))
+			if fr.body.rig != null:
+				fingers = minf(fingers, fr.body.to_fingers(pl.camera.global_position)[1])
+	if lazy:
+		check(rubbed > 12.0 and not pl.health.dead, "%s: miss one, and she rubs her sole with you (%.0f s)" % [label, rubbed])
+		check(pl.marks.dirt > 0.4, "%s: which leaves its marks (%.2f)" % [label, pl.marks.dirt])
+	check(c.act == "" and pl.origin.basis.y.y > 0.999, "%s: you get home, with your head on straight (%.0f s)" % [label, t])
+	check(fastest < JUMP, "%s: without a jump (%.2f m in a frame)" % [label, fastest])
+	check(near > 0.05 and fingers > 0.03, "%s: nothing goes through your eyes (sole %.2f m, fingers %.2f m)" % [label, near, fingers])
 
 
 ## From the dollhouse out to wherever she wants you, all of it, and back in.
