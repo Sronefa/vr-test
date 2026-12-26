@@ -127,6 +127,7 @@ func _ready() -> void:
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
 	friend.tricks.append(SockTrick.new(self))
+	friend.tricks.append(ShoeTrick.new(self))
 	kitchen.light.her = friend
 	sfx.setup(kitchen)
 	add_child(soundscape)
@@ -488,6 +489,8 @@ func around_you() -> String:
 		return "jar"
 	if kitchen.laundry.visible and Bathroom.in_basket(player.head()):
 		return "laundry"
+	if kitchen.shoe_at(player.global_position + Vector3(0, 0.3, 0)) != null:
+		return "shoe"
 	var inside: String = kitchen.smells.at(player.global_position).inside
 	return inside if inside != "sock" or kitchen.smells.sock_open else ""
 
@@ -674,6 +677,8 @@ func _hazards(dt: float) -> void:
 				i.apply_central_force(accidents.wind(i.global_position) * i.mass * 2.0)
 	kitchen.bedroom.tick(dt, player, friend, _items, sfx)
 	kitchen.hall.tick(dt, player, _items, sfx)
+	for shoe in kitchen.shoes:
+		shoe.tick(player, self)
 	kitchen.living.tick(dt, player, friend, _items, sfx)
 	kitchen.living.snacks.tick(dt, clock / Needs.DAY, player, sfx)
 	kitchen.sink.tick(dt, player, sfx)

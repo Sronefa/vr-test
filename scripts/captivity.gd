@@ -275,7 +275,7 @@ func go_to(where: String) -> void:
 			# The sock and the boot lie where they are, with the opening tied shut.
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
-			_p.put(line[line.size() - 4] * Vector3(1, 0, 1) + Vector3(0, 0.1, 0), atan2(way.x, way.z))
+			_p.put(_game.kitchen.smells.bed(where), atan2(way.x, way.z))
 			_p._set_prone(true, -way)
 	_wall_in(where)
 

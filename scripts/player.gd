@@ -1346,12 +1346,14 @@ func climbing() -> bool:
 func _climb(dt: float) -> bool:
 	var count := 0
 	var pull := Vector3.ZERO
+	var tiring := 1.0
 	var ground := false
 	for h in hands:
 		if h.climbing == null:
 			continue
 		count += 1
 		pull += h.anchor - h.global_position - h.slack
+		tiring = maxf(tiring, h.climbing.get_meta("tiring", 1.0))
 		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0) and not gadgets.sucks(h):
 			ground = true
 	if count == 0:
@@ -1368,7 +1370,7 @@ func _climb(dt: float) -> bool:
 		if count == 2 and pull.length() < 0.004:
 			health.rest(dt * 0.4)
 		else:
-			health.use_stamina((1.0 if count == 2 else 1.6) * (1.6 if Mind.Scar.SHAKING in mind.scars else 1.0) * dt)
+			health.use_stamina((1.0 if count == 2 else 1.6) * (1.6 if Mind.Scar.SHAKING in mind.scars else 1.0) * tiring * dt)
 	velocity = (pull / dt).limit_length(1.6 if ground else 5.0)
 	if ground:
 		velocity.y = -1.0

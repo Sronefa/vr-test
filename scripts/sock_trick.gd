@@ -433,19 +433,19 @@ func _before_her() -> Transform3D:
 	return Sock.held(_her.body.eye() + (ahead.cross(Vector3.UP) + Vector3.UP * 1.2) * Kitchen.K + toes * 3.0 * Kitchen.K, toes, ahead * 0.7 + Vector3.UP * 0.72, SHORT)
 
 
-## The way she has to turn to have room for the sock in front of her.
-func _open_way() -> float:
+## The way she has to turn to have room in front of her for what she holds.
+static func open_way(her: Friend) -> float:
 	const ENOUGH := 14.0
 	const SIDE := 5.0  # as far out as the sock on her foot
-	var space := _game.get_world_3d().direct_space_state
-	var best := _her.body.yaw
+	var space := her.get_world_3d().direct_space_state
+	var best := her.body.yaw
 	var most := -INF
 	for i in 16:
-		var yaw := _her.body.yaw + TAU * i / 16.0
+		var yaw := her.body.yaw + TAU * i / 16.0
 		var room := ENOUGH
 		var ahead := Vector3.FORWARD.rotated(Vector3.UP, yaw)
 		for high: float in [1.0, 20.0]:
-			var middle := _her.body.ground * Vector3(1, 0, 1) + Vector3(0, high * Kitchen.K, 0)
+			var middle := her.body.ground * Vector3(1, 0, 1) + Vector3(0, high * Kitchen.K, 0)
 			for side: float in [-SIDE, 0.0, SIDE]:
 				var from := middle + ahead.cross(Vector3.UP) * side * Kitchen.K
 				if side != 0.0 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(middle, from, Layers.WORLD)).is_empty():
@@ -454,7 +454,7 @@ func _open_way() -> float:
 				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * ENOUGH * Kitchen.K, Layers.WORLD))
 				if not hit.is_empty():
 					room = minf(room, from.distance_to(hit.position) / Kitchen.K)
-		var good := room - 1.2 * absf(angle_difference(yaw, _her.body.yaw))
+		var good := room - 1.2 * absf(angle_difference(yaw, her.body.yaw))
 		if good > most:
 			most = good
 			best = yaw
@@ -482,7 +482,7 @@ func _lift_step(dt: float) -> bool:
 		_take()
 		_from = sock.global_transform
 		_seat_from = _seat
-		_yaw = _open_way()
+		_yaw = open_way(_her)
 	_her._walk(dt, 0.0)
 	var t := minf(1.0, time / UP)
 	var turned := time > UP and _turn_to(_yaw, dt)

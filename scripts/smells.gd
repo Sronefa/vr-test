@@ -4,14 +4,17 @@ extends Node3D
 ## sock. The last two can be crawled into. They are the best cover in the room, and the
 ## worst place to stay.
 
-const LEATHER := Color("4a3140")
-const LINING := Color("c79a86")
 const KNIT := Color("f1e6dc")
 const KNIT_STRIPE := Color("e58aa6")
 const GRIME := Color("a08c7c")
 ## Where her socks lie, in layout units, and which way they point.
 const SOCKS := [[Vector3(-2.6, 0, 25.6), 0.0], [Vector3(-1.0, 0, 88.2), PI], [Vector3(49.0, 0, 36.0), 0.0]]
 const SEGMENTS := 18
+const LEAN := 0.04  # of the boot that fell over: it lies on the edges of its sole and its shaft
+## Through the middle of it, from its mouth to the toes, in the space of the model.
+const FALLEN := [Vector3(0, 4.8, 1.2), Vector3(0, 3.8, 1.2), Vector3(0, 2.8, 1.1), Vector3(0, 1.9, 1.0), Vector3(0, 1.35, 0.3),
+	Vector3(0, 1.1, -0.5), Vector3(0, 0.95, -1.3), Vector3(0, 0.9, -2.0), Vector3(0, 0.9, -2.6)]
+const FALLEN_WIDE := [1.3, 1.25, 1.15, 1.2, 1.1, 0.75, 0.55, 0.45, 0.4]
 const THICK := 0.12  # layout units, of leather
 
 ## True while you are in one of her socks. It then makes as much room as its cloth can stretch.
@@ -27,31 +30,29 @@ var places: Array[Dictionary] = []
 ## In layout units, along the wall by the door, where she never needs to walk.
 func build(kitchen: Kitchen) -> void:
 	kitchen.add_child(self)
-	var leather := Toon.room(Toon.Kind.PAINT, LEATHER)
-	var lining := Toon.room(Toon.Kind.CLOTH, LINING, LINING.lightened(0.15), 0.5)
-	# On its side: in through the shaft, then round the heel to the toes.
-	var fallen := [Vector3(7.2, 0, 26.2), Vector3(8.6, 0, 26.2), Vector3(10.0, 0, 26.2), Vector3(11.1, 0, 26.0),
-		Vector3(11.8, 0, 25.3), Vector3(12.0, 0, 24.3), Vector3(12.0, 0, 23.3), Vector3(12.0, 0, 22.5), Vector3(12.0, 0, 22.0)]
-	_hideout("boot", fallen, [1.05, 1.0, 0.95, 1.0, 1.0, 0.95, 0.8, 0.6, 0.3],
-		[1.55, 1.45, 1.35, 1.35, 1.3, 1.15, 1.1, 0.9, 0.45], leather, lining, 1.0, kitchen)
-	_part(Toon.bevel(Vector3(0.45, 2.1, 5.6), leather), Vector3(13.2, 1.05, 24.6))  # sole
-	_part(Toon.bevel(Vector3(1.0, 1.6, 1.7), leather), Vector3(13.8, 0.9, 26.5))  # heel
-	kitchen._cover(Rect2(7.2 * Kitchen.K, 21.8 * Kitchen.K, 6.3 * Kitchen.K, 6.0 * Kitchen.K), 2.2 * Kitchen.K, Vector3(-1, 0, 0))
-	kitchen._keep_off(7.2, 21.8, 7.2, 6.0)
-	kitchen._shades.append([Rect2(7.2, 22.0, 7.2, 5.8), 0.0])
-	# The other one still stands where she stepped out of it.
-	var standing := [Vector3(14.6, 0.95, 26.0), Vector3(15.0, 1.1, 26.0), Vector3(16.0, 1.3, 26.0), Vector3(17.2, 1.5, 26.0),
-		Vector3(18.2, 2.1, 26.0), Vector3(18.6, 3.2, 26.0), Vector3(18.6, 4.6, 26.0), Vector3(18.7, 6.0, 26.0)]
-	_tube(standing, [0.35, 0.8, 1.05, 1.1, 1.1, 1.0, 1.0, 1.05], [0.3, 0.6, 0.9, 1.1, 1.3, 1.25, 1.3, 1.4],
-		Vector3.BACK, leather, lining)
-	_part(Toon.bevel(Vector3(5.4, 0.4, 2.1), leather), Vector3(17.1, 0.3, 26.0))
-	_part(Toon.bevel(Vector3(1.6, 1.0, 1.8), leather), Vector3(19.0, 0.5, 26.0))
-	var solid := BoxShape3D.new()
-	solid.size = Vector3(5.6, 6.0, 2.2) * Kitchen.K
-	_wall(solid, Vector3(17.2, 3.0, 26.0) * Kitchen.K)
-	kitchen._keep_off(14.4, 24.9, 5.6, 2.2)
-	kitchen._shades.append([Rect2(14.4, 24.9, 5.6, 2.2), 0.0])
-	var top := Vector3(18.7, 6.0, 26.0) * Kitchen.K
+	# On its side, zip up: in through the shaft, then round the heel to the toes by the wall.
+	var fallen := Toon.thing("boot_left")
+	fallen.transform = Transform3D(Basis(Vector3.BACK, LEAN) * Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) * Kitchen.K, Vector3(12.6, 1.36, 26.8) * Kitchen.K)
+	add_child(fallen)
+	var skin := ConcavePolygonShape3D.new()
+	skin.backface_collision = true
+	skin.set_faces(fallen.transform * fallen.mesh.get_faces())
+	_wall(skin, Vector3.ZERO)
+	var line := PackedVector3Array()
+	for p: Vector3 in FALLEN:
+		line.append(fallen.transform * p)
+	places.append({name = "boot", line = line, wide = PackedFloat32Array(FALLEN_WIDE.map(func(w: float) -> float: return w * Kitchen.K)), strength = 1.0, bottom = 0.42 * Kitchen.K})
+	kitchen._cover(Rect2(7.6 * Kitchen.K, 24.0 * Kitchen.K, 5.2 * Kitchen.K, 5.9 * Kitchen.K), 2.2 * Kitchen.K, Vector3(-1, 0, 0))
+	kitchen._keep_off(7.4, 23.8, 5.6, 6.4)
+	kitchen._shades.append([Rect2(7.6, 24.0, 5.2, 5.9), 0.0])
+	# The other one still stands where she stepped out of it. That one she may put on again.
+	var standing := Shoe.new("boot", false)
+	standing.place(Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(17.2, 0, 26.2) * Kitchen.K))
+	add_child(standing)
+	kitchen.shoes.append(standing)
+	kitchen._keep_off(14.0, 24.6, 6.3, 3.2)
+	kitchen._shades.append([Rect2(14.1, 24.8, 6.2, 2.8), 0.0])
+	var top := Vector3(18.4, 4.6, 26.2) * Kitchen.K
 	places.append({name = "standing boot", line = PackedVector3Array([top, top]), wide = PackedFloat32Array([0.0, 0.0]), strength = 0.8})
 	# Pulled off and dropped: one here, one between her bed and the wardrobe, and one where
 	# she watches television.
@@ -108,6 +109,16 @@ func line(place: String) -> PackedVector3Array:
 	return PackedVector3Array()
 
 
+## Where you lie in one of them, near the toes.
+func bed(place: String) -> Vector3:
+	var way := line(place)
+	var low := 0.1
+	for p in places:
+		if p.name == place and p.has("bottom"):
+			low += p.bottom
+	return way[way.size() - 4] * Vector3(1, 0, 1) + Vector3(0, low, 0)
+
+
 ## Where sweat still beads in her socks.
 func sweat_spots() -> Array:
 	var out := []
@@ -155,22 +166,6 @@ func _nearest(p: Dictionary, pos: Vector3) -> Dictionary:
 	return best
 
 
-func _hideout(place: String, line: Array, high: Array, wide: Array, outside: Material, inside: Material,
-		strength: float, kitchen: Kitchen) -> void:
-	var raised := []
-	for i in line.size():
-		raised.append(line[i] + Vector3(0, high[i] * 0.8, 0))
-	var walls := ConcavePolygonShape3D.new()
-	walls.set_faces(_tube(raised, high, wide, Vector3.UP, outside, inside))
-	_wall(walls, Vector3.ZERO)
-	var metres := PackedVector3Array()
-	var half := PackedFloat32Array()
-	for i in line.size():
-		metres.append(raised[i] * Kitchen.K)
-		half.append(wide[i] * Kitchen.K)
-	places.append({name = place, line = metres, wide = half, strength = strength})
-
-
 func _wall(form: Shape3D, pos: Vector3) -> CollisionShape3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
@@ -181,12 +176,6 @@ func _wall(form: Shape3D, pos: Vector3) -> CollisionShape3D:
 	body.add_child(shape)
 	add_child(body)
 	return shape
-
-
-func _part(node: MeshInstance3D, pos: Vector3) -> void:
-	node.position = pos * Kitchen.K
-	node.scale *= Kitchen.K
-	add_child(node)
 
 
 ## A hollow shape along a line, closed at the end where it gets narrow. `axis` is the

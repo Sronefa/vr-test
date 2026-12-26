@@ -29,6 +29,8 @@ const PRESS := 0.55  # half the width of what sets it off
 const CLICK := 0.5  # seconds between the click and the bang
 const SPREAD := 6.0
 const STINK := 0.75  # of the shoe rack
+## Her trainers: which pair, whether it is the left one, and where it stands.
+const SHOES := [["trainer_a", true, 48.4], ["trainer_a", false, 51.0], ["trainer_b", true, 54.3], ["trainer_b", false, 57.0]]
 
 enum { LOADED, CLICKED, OPEN }
 
@@ -76,14 +78,26 @@ static func supplies() -> Array:
 	var s := Kitchen.K
 	var up := Vector3(0, 0.4, 0)
 	return [
-		["thread", Vector3(19, RACK + 0.4, 57.4) * s + up],
+		["thread", Vector3(20.2, RACK + 0.4, 52.7) * s + up],
 		["nail", Vector3(17.2, 0, 53) * s + up],
 		["match", Vector3(37.8, 0, 74) * s + up],
 		["tissue", Vector3(17.6, CONSOLE, 74.6) * s + up],
+		["nail", in_toes(1)],
 	]
 
 
-## What a new day brings. The mints beside the bowl are the prize.
+## Where a trainer stands, with its toes toward the room.
+static func shoe_home(z: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(18.8, RACK + 0.4, z) * Kitchen.K)
+
+
+## At the very front of a shoe, where nobody but you gets to.
+static func in_toes(which: int) -> Vector3:
+	var home := shoe_home(SHOES[which][2])
+	return home * (Vector3(0, 0.62, -1.55) * Kitchen.K)
+
+
+## What a new day brings. The mints beside the bowl are the prize, and what fell into her shoes.
 static func food() -> Array:
 	var s := Kitchen.K
 	var up := Vector3(0, 0.4, 0)
@@ -93,6 +107,8 @@ static func food() -> Array:
 		["sugar", Vector3(20.4, CONSOLE, 71.6) * s + up],
 		["sugar", Vector3(20.8, CONSOLE, 68.4) * s + up],
 		["water", Vector3(20.5, 0, 85.5) * s + up],
+		["chocolate", in_toes(3)],
+		["sugar", in_toes(0)],
 	]
 
 
@@ -555,11 +571,11 @@ func _shoe_rack(k: Kitchen) -> void:
 		k.big(Vector3(18.7, y, 53), Vector3(5, 0.4, 13), oak)
 	k._cover(Rect2(16.2 * s, 46.0 * s, 5.0 * s, 14.0 * s), RACK * s, Vector3(1, 0, 0))
 	k._keep_off(16, 46, 5.2, 14)
-	var y := RACK + 0.4
-	for i in 2:
-		_trainer(k, Vector3(18.8, y, 48.4 + 2.6 * i), Color("f4f6ff"), Color("5a78c8"))
-	for i in 2:
-		_trainer(k, Vector3(18.8, y, 54.2 + 2.6 * i), Color("3a3d4e"), Color("ff8a5c"))
+	for one: Array in SHOES:
+		var shoe := Shoe.new(one[0], one[1])
+		shoe.place(shoe_home(one[2]))
+		add_child(shoe)
+		k.shoes.append(shoe)
 	for i in 2:
 		for n in 2:
 			var name_: String = [["heel_red", "heel_black"], ["heel_beige", "heel_red"]][i][n]
@@ -580,24 +596,6 @@ func _shoe_rack(k: Kitchen) -> void:
 	k.deco(brim, Vector3(18.7, 12.6, 56.4))
 	k.deco(Toon.cylinder(1.6, 1.6, _cloth(Color("6b4a6e")), 1.3), Vector3(18.7, 13.4, 56.4))
 	k.deco(Toon.cylinder(1.65, 0.4, _paint(RED)), Vector3(18.7, 12.9, 56.4))
-
-
-## A shoe with its toe toward the room.
-static func _trainer(k: Kitchen, at: Vector3, color: Color, stripe: Color) -> void:
-	k.deco(Toon.bevel(Vector3(4.6, 0.5, 1.9), _paint(CREAM)), at + Vector3(0, 0.25, 0))
-	var body := _cloth(color)
-	var toe := Toon.ball(1.0, body)
-	toe.scale = Vector3(1.4, 0.75, 0.9)
-	k.deco(toe, at + Vector3(1.0, 0.7, 0))
-	k.deco(Toon.bevel(Vector3(2.4, 1.7, 1.7), body, 0.3), at + Vector3(-1.0, 1.2, 0))
-	k.deco(Toon.bevel(Vector3(1.5, 0.1, 1.2), _paint(Color("241f2c"))), at + Vector3(-1.2, 2.05, 0))
-	for side: float in [-1.0, 1.0]:
-		var swoosh := Toon.bevel(Vector3(1.8, 0.35, 0.1), _paint(stripe))
-		swoosh.rotation.z = 0.4
-		k.deco(swoosh, at + Vector3(-0.5, 1.0, side * 0.9))
-	for i in 3:
-		k.deco(Toon.bevel(Vector3(0.18, 0.1, 1.0), _paint(CREAM)), at + Vector3(0.1 + 0.4 * i, 1.75 - 0.2 * i, 0))
-	k.big(at, Vector3(4.6, 1.3, 1.9), null)
 
 
 ## A narrow table under a mirror. The bowl on it is where her keys go.

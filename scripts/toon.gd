@@ -13,10 +13,14 @@ const ROOM_OLD := preload("res://shaders/room_old.gdshader")
 enum Kind { PAINT, WOOD, TILES, METAL, CLOTH, PAPER, PICTURE }
 const PROPS := "res://props/props.glb"
 const PROPS_COLORS := preload("res://props/props_colors.png")
+const THINGS := "res://props/things.glb"
+const THINGS_COLORS := preload("res://props/things_colors.png")
 
 static var _cache := {}
 static var _noise: ImageTexture
 static var _props := {}
+static var _things := {}
+static var _things_look: ShaderMaterial
 static var _still := {}  # for each material made by room(): its versions for what never moves
 
 
@@ -104,13 +108,29 @@ static func tell(m: ShaderMaterial, what: String, value: Variant) -> void:
 ## share one picture and one material, so all of them together cost a single draw.
 static func prop(name: String) -> MeshInstance3D:
 	if _props.is_empty():
-		var file := (load(PROPS) as PackedScene).instantiate()
-		for m: MeshInstance3D in file.find_children("*", "MeshInstance3D", true, false):
-			_props[String(m.name)] = m.mesh
-		file.free()
+		_props = _meshes_of(PROPS)
 	var m := room(Kind.PICTURE, Color.WHITE)
 	m.set_shader_parameter("picture", PROPS_COLORS)
 	return mesh(_props[name], m)
+
+
+## The same from props/things.glb, which tools/things.py makes: her shoes, the controller,
+## the lucky cat, the headphones and the figures.
+static func thing(name: String) -> MeshInstance3D:
+	if _things.is_empty():
+		_things = _meshes_of(THINGS)
+		_things_look = room(Kind.PICTURE, Color.WHITE).duplicate()
+		_things_look.set_shader_parameter("picture", THINGS_COLORS)
+	return mesh(_things[name], _things_look)
+
+
+static func _meshes_of(path: String) -> Dictionary:
+	var out := {}
+	var file := (load(path) as PackedScene).instantiate()
+	for m: MeshInstance3D in file.find_children("*", "MeshInstance3D", true, false):
+		out[String(m.name)] = m.mesh
+	file.free()
+	return out
 
 
 ## A box with narrow slanted edges, which catch the light.

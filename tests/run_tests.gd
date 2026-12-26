@@ -802,7 +802,7 @@ func _her_things() -> void:
 		pl.velocity = Vector3.ZERO
 		pl.global_position.y += 0.1
 		await wait(1.0)
-		check(pl.global_position.y > -0.05 and pl.global_position.y < 0.5, "and holds you up")
+		check(pl.global_position.y > -0.05 and pl.global_position.y < (0.5 if place == "sock" else 1.8), "and holds you up (%.2f)" % pl.global_position.y)
 		if place == "boot":
 			break
 		# Climbing or dragging yourself out does not work either.
