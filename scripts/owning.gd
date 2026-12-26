@@ -78,9 +78,18 @@ func possible(what: String) -> bool:
 	return true
 
 
+## Makes true what this needs, when it is chosen from the ActionList.
+func prepare(what: String) -> void:
+	match what:
+		"leash": _p.marks.collar = true
+		"nurse": _p.health.break_bone(BodyHealth.Part.L_LEG)
+
+
 func start(what: String) -> void:
 	_step = 0
-	_meal = SLOP.keys()[randi() % SLOP.size()]
+	_meal = _c.asked_for() if what == "slop" else ""
+	if _meal == "":
+		_meal = SLOP.keys().pick_random()
 	_swallowed.clear()
 	_wait = 5.0
 	dragged = 0.0
@@ -332,7 +341,9 @@ func _run_wipe(dt: float) -> void:
 
 
 func _begin_walk() -> void:
-	tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
+	tied_to = _c.asked_for()
+	if tied_to == "":
+		tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
 	var k := Kitchen.K
 	if Captivity.hurry:
 		var from := (Captivity.LAY - Vector3(15, 0, 0)) * k

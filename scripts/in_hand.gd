@@ -71,6 +71,28 @@ func take_hold() -> void:
 	_off_time = 0.0
 
 
+## In front of her face from one moment to the next.
+func at_once() -> void:
+	_chest = _chest_now()
+	_f.body.settle()
+	_eyes = _f.body.eye().y
+	take_hold()
+	_p.origin.rotate_y(_off_all)
+	_off = 0.0
+	put_head(_carried())
+	_c.place = "hand"
+
+
+## Wherever you both were: she stands there, turned that way, with you in her hand.
+func seize(at: Vector3, yaw: float) -> void:
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	_f.stage(at * Vector3(1, 0, 1), at * Vector3(1, 0, 1) + ahead, 0.0)
+	_p.put(_f.body.ground + ahead * AHEAD * Kitchen.K, yaw + PI)
+	at_once()
+	hold(1.0)
+	_f.body.settle()
+
+
 ## Keeps your body under her fingers, and you turned to her. Call it every tick.
 func hold(dt: float, close := 1.0) -> void:
 	if _p.held:

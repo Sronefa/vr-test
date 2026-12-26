@@ -292,7 +292,8 @@ func _offer() -> void:
 	contents = ["treat", "punishment"]
 	if randf() < 0.5:
 		contents.reverse()
-	if randf() < 0.2 + 0.3 * _c.anger:
+	var way := _c.asked_for()
+	if way == "both" or way == "" and randf() < 0.2 + 0.3 * _c.anger:
 		contents = ["punishment", "punishment"]
 	_box = Node3D.new()
 	_box.position = Kitchen.DOLLHOUSE + Vector3(0, 0, 3.6)
