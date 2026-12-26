@@ -157,7 +157,7 @@ static func landing(p: Vector3, yaw: float, side := 1) -> Vector3:
 
 ## Where the foot has to come down for the crease under its toes to be over `p`.
 static func over_crease(p: Vector3, yaw: float, side := 1) -> Vector3:
-	var to: Vector2 = soles[side].crease * Kitchen.K if soles[side] != null else Vector2(0, -HALF.y * 0.6)
+	var to: Vector2 = soles[side].crease * Kitchen.K
 	return p - Vector3(to.x, 0, to.y).rotated(Vector3.UP, yaw)
 
 

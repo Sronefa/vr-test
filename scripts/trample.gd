@@ -235,7 +235,8 @@ func on_chest(yaw: float) -> Vector3:
 func _aim() -> void:
 	if way != "heel":
 		# The ball of her foot is on your chest, her toes close over your head.
-		_spot = Footprint.over_crease(_p.head() * Vector3(1, 0, 1), _yaw)
+		# The simple body has a plain box for a foot, with no crease to be under.
+		_spot = on_chest(_yaw) if Footprint.soles[1] == null else Footprint.over_crease(_p.head() * Vector3(1, 0, 1), _yaw)
 		measure(_spot, _yaw)
 		return
 	# Low on your shin: nearer to you, her sole would be in your eyes.

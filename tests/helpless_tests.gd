@@ -138,10 +138,10 @@ func in_the_crease() -> void:
 	for past: float in [-0.75, 0.0, 0.75]:
 		var at := pl.head() + pl.prone_dir * past
 		var local := foot.affine_inverse() * at / Kitchen.K
-		var low := sole.under(local.x, local.z) if sole != null else (0.0 if absf(local.x) < 1.0 and absf(local.z) < 2.5 else INF)
+		var low := sole.under(local.x, local.z)
 		gaps.append((low - local.y) * Kitchen.K)
 	check(gaps[0] < INF and gaps[1] < INF and gaps[2] < INF, "her toes close over your head (%s)" % [gaps])
-	check(sole == null or gaps[1] > 0.08 and gaps[1] < 0.9 and gaps[1] > maxf(gaps[0], gaps[2]), "and your face is in the crease under them, with room for your eyes")
+	check(gaps[1] > 0.08 and gaps[1] < 0.9 and gaps[1] > maxf(gaps[0], gaps[2]), "and your face is in the crease under them, with room for your eyes")
 
 
 func _check_under_her() -> void:
@@ -180,7 +180,7 @@ func _check_under_her() -> void:
 		# With your face in the crease, in_the_crease() looks at the room for it.
 		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1, 0.0 if act == "crush" else Player.OVERHEAD)
 		rests_on_you("captive, " + act)
-		if act == "crush":
+		if act == "crush" and Footprint.soles[1] != null:
 			in_the_crease()
 	Captivity.hurry = false
 
