@@ -33,6 +33,7 @@ const BRASS := Color("e8b45a")
 var door := SwingDoor.new(Vector3(40, 0.3, 68.7), 0.0, 12.4, 39.6, Color("fdf3e4"))
 var sofa := Sofa.new()
 var lounge := Lounge.new()
+var snacks := Snacks.new()
 var floor_paint: ShaderMaterial
 var _sun_glow: StandardMaterial3D
 var _lamp: StandardMaterial3D
@@ -40,7 +41,7 @@ var _on_table: Node3D
 
 
 func _ready() -> void:
-	for part: Node in [door, sofa, lounge]:
+	for part: Node in [door, sofa, lounge, snacks]:
 		add_child(part)
 
 
@@ -51,6 +52,7 @@ static func holds(p: Vector3) -> bool:
 func settle() -> void:
 	door.goal = 0.0
 	lounge.settle()
+	snacks.settle()
 
 
 static func supplies() -> Array:
@@ -73,7 +75,7 @@ static func food() -> Array:
 	return [
 		["crumb", Vector3(68, 0, 81.5) * s + up],
 		["stale", Vector3(83, 0, 88) * s + up],
-		["biscuit", Vector3(73.5, TABLE, 62.5) * s + up],
+		["biscuit", Vector3(70.4, TABLE, 66.6) * s + up],
 		["chocolate", Vector3(82.4, TABLE, 61.6) * s + up],
 		["cheese", Lounge.SPEAKER * s + Vector3(0, 0.4, -4.6 * s)],
 		["grape", Vector3(45.4, SIDEBOARD, 85.6) * s + Vector3(0, 0.6, 0)],
@@ -251,18 +253,10 @@ func _table(k: Kitchen) -> void:
 	# Popcorn, a mug and the remote. She clears them away when the dollhouse comes.
 	_on_table = Node3D.new()
 	k.add_child(_on_table)
-	var bowl := _paint(Color("ffd36a"))
-	_lay(k.big(Vector3(76.8, TABLE, 63.6), Vector3(2.8, 0.6, 2.8), null))
-	_lay(_deco(k, Toon.cylinder(1.3, 1.5, bowl, 2.2), Vector3(76.8, TABLE + 0.75, 63.6)))
-	for i in 22:
-		var a := i * 2.4
-		var corn := Toon.ball(0.42, _paint(Color("fff3cf") if i % 3 else Color("ffdc8a")))
-		_lay(_deco(k, corn, Vector3(76.8 + cos(a) * 0.36 * sqrt(i), TABLE + 1.55 + 0.04 * (22 - i), 63.6 + sin(a) * 0.36 * sqrt(i))))
-	_lay(k.big(Vector3(66.6, TABLE, 62.2), Vector3(1.7, 1.9, 1.7), _paint(Color("7cc6b8"))))
-	_lay(_deco(k, Toon.cylinder(0.66, 0.05, _paint(Color("5a2f22"))), Vector3(66.6, TABLE + 1.92, 62.2)))
 	_lay(k.big(Vector3(74.6, TABLE, 66.4), Vector3(1.0, 0.35, 3.4), _paint(Color("2b2d3c"))))
 	for i in 6:
 		_lay(_deco(k, Toon.bevel(Vector3(0.2, 0.06, 0.2), _paint(Color("e0405a") if i == 0 else CREAM), 0.02), Vector3(74.4 + 0.4 * (i % 2), TABLE + 0.37, 65.2 + 0.5 * floorf(i / 2.0))))
+	snacks.build(k, _on_table)
 	Toon.fuse(_on_table)
 	for m: MeshInstance3D in _on_table.find_children("*", "MeshInstance3D", true, false):
 		if m.is_queued_for_deletion():
@@ -283,7 +277,7 @@ func _lay(thing: Node3D) -> void:
 func clear_table(empty: bool) -> void:
 	_on_table.visible = not empty
 	for body: StaticBody3D in _on_table.find_children("*", "StaticBody3D", true, false):
-		body.collision_layer = 0 if empty else Layers.WORLD
+		body.collision_layer = 0 if empty else body.get_meta("layer", Layers.WORLD)
 
 
 ## Deep, soft and low. She sits in the left half.
@@ -437,9 +431,6 @@ func _floor_things(k: Kitchen) -> void:
 		bit.rotation = Vector3(PI / 2.0, 0.5 * sin(i * 1.4), 0)
 		k.deco(bit, Vector3(79.6 + 0.5 * sin(i * 1.2), 0.1, 44.3 - 1.1 * i))
 	k._keep_off(77, 44, 5.4, 4)
-	# Popcorn that never reached her mouth.
-	for i in 12:
-		k.deco(Toon.ball(0.34, _paint(Color("fff3cf"))), Vector3(66 + 13.0 * fposmod(i * 0.618, 1.0), 0.28, 70.5 + 7.0 * fposmod(i * 0.755, 1.0)))
 
 
 func _on_the_walls(k: Kitchen) -> void:

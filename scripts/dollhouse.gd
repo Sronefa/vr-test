@@ -911,7 +911,7 @@ func _build_tv() -> void:
 	caption.modulate = Color("fff6c8")
 	_glass.add_child(caption)
 	# Your console, once you have one.
-	console_box = Item.console_box()
+	console_box = Gear.console()
 	console_box.position = CONSOLE
 	add_child(console_box)
 	var plug := PackedVector3Array()
@@ -920,7 +920,7 @@ func _build_tv() -> void:
 		plug.append(Vector3(-0.15 - 0.3 * t, -0.02 + 0.28 * t * t, 0.12 + 0.1 * sin(t * PI)))
 	console_box.add_child(Toon.mesh(Carry.tube(plug, 0.013), dark))
 	console_box.visible = false
-	computer_box = Item.tower()
+	computer_box = Gear.tower()
 	computer_box.position = COMPUTER
 	add_child(computer_box)
 	computer_box.visible = false
@@ -975,7 +975,7 @@ func _build_collection(paper: Material) -> void:
 	for i in 11:
 		var at := Vector3((i % 4 + 0.5) / 4.0 - 0.5, 0.5 - (i / 4 + 0.5) / 3.0 - 0.01, 0) * Vector3(size.x, size.y, 0)
 		var big := i in [0, 6]  # from her big toes
-		var nail := Toon.mesh(Item._crescent(), _paint(["e2cf9a", "d3b877", "c9b48c", "b9a05e"][luck.randi() % 4], 0.006))
+		var nail := Toon.mesh(_crescent(), _paint(["e2cf9a", "d3b877", "c9b48c", "b9a05e"][luck.randi() % 4], 0.006))
 		nail.rotation = Vector3(PI / 2.0, 0, luck.randf_range(-0.5, 0.5))
 		nail.scale = Vector3.ONE * (0.38 if big else luck.randf_range(0.26, 0.36))
 		_put(nail, at + Vector3(0, 0, 0.045), frame)
@@ -987,6 +987,28 @@ func _build_collection(paper: Material) -> void:
 		# There is still something under them.
 		for n in 3:
 			_put(_blot(luck.randf_range(0.007, 0.014), 0.014, _paint("4b382c")), nail.position + nail.basis * Vector3(luck.randf_range(-0.2, 0.2), 0.02, luck.randf_range(-0.16, -0.08)), frame)
+
+
+## A curved clipping, thin and pointed at both ends.
+static func _crescent() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	const N := 10
+	for i in N:
+		var ring := []
+		for j in 2:
+			var a := lerpf(0.35, PI - 0.35, float(i + j) / N)
+			var wide := 0.09 * sin(PI * float(i + j) / N) + 0.004
+			var out := Vector3(cos(a) * 0.34, 0, 0.14 - sin(a) * 0.34)
+			var dir := Vector3(cos(a), 0, -sin(a))
+			ring.append([out + dir * wide, out - dir * wide * 0.6 + Vector3(0, 0.02, 0), out - dir * wide * 0.6 - Vector3(0, 0.02, 0)])
+		for side in 3:
+			var n := (side + 1) % 3
+			for v: Vector3 in [ring[0][side], ring[1][n], ring[1][side], ring[0][side], ring[0][n], ring[1][n]]:
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 ## The print of a wet foot, as tall as you are, long ago. It has grown a fur since then.
@@ -1022,7 +1044,7 @@ func _build_mould() -> void:
 		patch.call(at, Vector2(r, r * luck.randf_range(0.7, 1.2)), black if i % 3 else fur, 0.012)
 		if i % 3 == 0:
 			_put(Toon.ball(r * 0.45, fur), Vector3(at.x, at.y, 0.02), wall)
-	stuck_pad = Item.game_pad()
+	stuck_pad = Gear.game_pad()
 	stuck_pad.position = MOULD + PAD_STUCK
 	stuck_pad.rotation = Vector3(0.5, 0.0, 0.35 - PI / 2.0)
 	wings.bathroom.add_child(stuck_pad)

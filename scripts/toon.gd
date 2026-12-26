@@ -153,6 +153,94 @@ static func bevel(size: Vector3, material: Material, cut := 0.12) -> MeshInstanc
 	return mesh(st.commit(), material)
 
 
+## A surface through several rings of points, which all have the same number of them. Each
+## ring goes round once, unless it is `open`. Seen along the way from the first ring to the
+## last, a ring that turns to the right shows its outside. Edges sharper than a crease stay sharp.
+static func loft(rings: Array[PackedVector3Array], material: Material, open := false) -> MeshInstance3D:
+	const CREASE := 0.72
+	var count := rings[0].size()
+	var last := count - 1 if open else count
+	var bands := []  # the normal in the middle of each strip and each side of it
+	for i in rings.size() - 1:
+		var band := PackedVector3Array()
+		for s in last:
+			var n := (s + 1) % count
+			var across := (rings[i][n] + rings[i + 1][n]) - (rings[i][s] + rings[i + 1][s])
+			var along := (rings[i + 1][s] + rings[i + 1][n]) - (rings[i][s] + rings[i][n])
+			band.append(across.cross(along).normalized())
+		bands.append(band)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in bands.size():
+		for s in last:
+			var own: Vector3 = bands[i][s]
+			var corners := []
+			for c: Array in [[i, s], [i, s + 1], [i + 1, s + 1], [i + 1, s]]:
+				var out := Vector3.ZERO
+				for a: int in [c[0] - 1, c[0]]:
+					for b: int in [c[1] - 1, c[1]]:
+						if a < 0 or a >= bands.size() or open and (b < 0 or b >= last):
+							continue
+						var beside: Vector3 = bands[a][posmod(b, last)]
+						if beside.dot(own) > CREASE:
+							out += beside
+				corners.append([rings[c[0]][c[1] % count], out.normalized() if out != Vector3.ZERO else own])
+			for v: int in [0, 2, 1, 0, 3, 2]:
+				st.set_normal(corners[v][1])
+				st.set_uv(Vector2.ZERO)
+				st.set_uv2(Vector2.ZERO)
+				st.add_vertex(corners[v][0])
+	st.index()
+	return mesh(st.commit(), material)
+
+
+## Something turned on a wheel. Each point of `profile` is a radius and a height. Going up
+## you see it from outside, going down from inside.
+static func lathe(profile: PackedVector2Array, material: Material, sides := 24) -> MeshInstance3D:
+	var rings: Array[PackedVector3Array] = []
+	for p in profile:
+		rings.append(circle(p.x, p.y, sides))
+	return loft(rings, material)
+
+
+static func circle(radius: float, height: float, sides := 24) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for s in sides:
+		var a := -TAU * s / sides
+		ring.append(Vector3(cos(a) * radius, height, sin(a) * radius))
+	return ring
+
+
+## A rectangle with round corners, lying flat, with its middle at `at`.
+static func slab(half: Vector2, corner: float, at: Vector3, steps := 5) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for c in 4:
+		var way := Vector2([1.0, -1.0, -1.0, 1.0][c], [-1.0, -1.0, 1.0, 1.0][c])
+		for i in steps:
+			var a := -PI / 2.0 * (c + float(i) / (steps - 1))
+			ring.append(at + Vector3(way.x * (half.x - corner) + cos(a) * corner, 0, way.y * (half.y - corner) + sin(a) * corner))
+	return ring
+
+
+## A round cord along some points, closed at both ends.
+static func cord(points: PackedVector3Array, radius: float, material: Material, sides := 6) -> MeshInstance3D:
+	var rings: Array[PackedVector3Array] = []
+	var side := Vector3.ZERO
+	for i in points.size():
+		var ahead := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		if side == Vector3.ZERO:
+			side = ahead.cross(Vector3.UP if absf(ahead.y) < 0.9 else Vector3.RIGHT)
+		side = (side - ahead * side.dot(ahead)).normalized()
+		var up := side.cross(ahead)
+		for r: float in ([0.0, 1.0] if i == 0 else ([1.0, 0.0] if i == points.size() - 1 else [1.0])):
+			var ring := PackedVector3Array()
+			for s in sides:
+				var a := -TAU * s / sides
+				ring.append(points[i] + (side * cos(a) + up * sin(a)) * maxf(radius * r, 0.0001))
+			rings.append(ring)
+	return loft(rings, material)
+
+
 ## A flat, convex piece of a shape around the origin, facing outward.
 static func _facet(st: SurfaceTool, points: PackedVector3Array, corner: float) -> void:
 	var normal := (points[1] - points[0]).cross(points[2] - points[0]).normalized()
@@ -172,6 +260,8 @@ static func _facet(st: SurfaceTool, points: PackedVector3Array, corner: float) -
 static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 	var tools := {}
 	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.has_meta("fused"):
+			continue  # and on its way out
 		if apart.any(func(n: Node) -> bool: return n == m or n.is_ancestor_of(m)):
 			continue
 		var at := Transform3D.IDENTITY

@@ -26,6 +26,7 @@ var _drop_in := 0.0
 const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
+var handling := Handling.new()
 var blood := Blood.new()
 var gallery := Gallery.new()
 var _groceries := false
@@ -143,6 +144,8 @@ func _ready() -> void:
 	add_child(gallery)
 	player.drew.connect(gallery.add)
 	add_child(accidents)
+	add_child(handling)
+	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
 	accidents.setup(friend, player, kitchen, sfx)
@@ -550,6 +553,8 @@ func _lay_out_food() -> void:
 	for i: Item in _items.duplicate():
 		if not i.is_queued_for_deletion() and i.holder == null and i.position.y < 0.7 and not Kitchen.in_hole(i.position, 0.0):
 			_scatter(i, randi_range(2, 5))
+	handling.settle()
+	kitchen.sink.settle()
 	kitchen.bedroom.settle()
 	kitchen.hall.settle()
 	kitchen.living.settle()
@@ -571,7 +576,7 @@ func _on_consumed(kind: String) -> void:
 		hint("Plastic. Your teeth hurt.", 2.0)
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
-	player.needs.consume(kind)
+	player.needs.consume(kind, player.portion)
 	if phase == Phase.PLAYING and not at_home():
 		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
@@ -626,6 +631,7 @@ func _smell(dt: float) -> void:
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
+	strongest *= kitchen.living.snacks.clears(player.head())
 	player.marks.tick(dt)
 	if player.marks.reek() > strongest:
 		strongest = player.marks.reek()
@@ -665,6 +671,10 @@ func _hazards(dt: float) -> void:
 	kitchen.bedroom.tick(dt, player, friend, _items, sfx)
 	kitchen.hall.tick(dt, player, _items, sfx)
 	kitchen.living.tick(dt, player, friend, _items, sfx)
+	kitchen.living.snacks.tick(dt, clock / Needs.DAY, player, sfx)
+	kitchen.sink.tick(dt, player, sfx)
+	handling.tick(dt, player, _items, kitchen, sfx)
+	player.lit = handling.bright()
 	player.push = friend.suction(player.global_position) + wind \
 		+ kitchen.wind(player.global_position) * (0.3 if player.prone else 1.0)
 	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:

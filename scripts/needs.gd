@@ -14,6 +14,7 @@ const GIVES := {
 	"chocolate": {"food": 45.0, "energy": 20.0},
 	"water": {"water": 40.0},
 	"grape": {"food": 12.0, "water": 15.0},
+	"popcorn": {"food": 9.0, "water": -3.0},
 	"biscuit": {"food": 25.0, "water": -5.0},
 	"sweat": {"water": 25.0},
 	"grime": {"food": 15.0},
@@ -51,9 +52,10 @@ func dying() -> bool:
 	return failing >= DESPERATE
 
 
-func consume(kind: String) -> void:
+## `share` is how much of it was left.
+func consume(kind: String, share := 1.0) -> void:
 	for k: String in GIVES[kind]:
-		level[k] = clampf(level[k] + GIVES[kind][k], 0.0, 100.0)
+		level[k] = clampf(level[k] + GIVES[kind][k] * share, 0.0, 100.0)
 
 
 ## Old or dirty food fills you a little, and sometimes poisons you.
