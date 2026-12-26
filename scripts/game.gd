@@ -128,6 +128,7 @@ func _ready() -> void:
 	friend.setup(kitchen, player, sfx)
 	friend.tricks.append(SockTrick.new(self))
 	friend.tricks.append(ShoeTrick.new(self))
+	friend.tricks.append(ConsoleTrick.new(self))
 	kitchen.light.her = friend
 	sfx.setup(kitchen)
 	add_child(soundscape)
@@ -491,6 +492,8 @@ func around_you() -> String:
 		return "laundry"
 	if kitchen.shoe_at(player.global_position + Vector3(0, 0.3, 0)) != null:
 		return "shoe"
+	if Headphones.inside(player.head()):
+		return "cup"
 	var inside: String = kitchen.smells.at(player.global_position).inside
 	return inside if inside != "sock" or kitchen.smells.sock_open else ""
 
@@ -513,6 +516,7 @@ func _add_item(kind: String, pos: Vector3, look := -1) -> Item:
 	item.position = pos
 	add_child(item)
 	_items.append(item)
+	kitchen.bedroom.figures.hold(item)
 	return item
 
 

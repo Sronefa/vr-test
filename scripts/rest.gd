@@ -453,7 +453,7 @@ func unwind(points: float) -> void:
 
 ## Meditating: the same, but it never stops helping.
 func clear_up(points: float) -> void:
-	_soothe(points)
+	_soothe(points * (Headphones.CALM if Headphones.inside(_p.head()) else 1.0))
 
 
 ## You can't unwind while she is close.

@@ -31,6 +31,7 @@ var door := SwingDoor.new(HINGE, -PI / 2.0, 12.4, 39.6, Color("f3e6f5"))
 var closet := SwingDoor.new(CLOSET_HINGE, PI, 9.4, 36.0, Color("f2e4ef"))
 var bed := Bed.new()
 var traps := Traps.new()
+var figures := Figures.new()
 var floor_paint: ShaderMaterial
 var _sun_glow: StandardMaterial3D
 var _bulbs: StandardMaterial3D
@@ -39,7 +40,7 @@ var _closet_for := -1.0  # seconds since she opened the wardrobe
 
 
 func _ready() -> void:
-	for part: Node in [door, closet, bed, traps]:
+	for part: Node in [door, closet, bed, traps, figures]:
 		add_child(part)
 	closet.angle = AJAR
 	closet.goal = AJAR
@@ -52,6 +53,7 @@ static func holds(p: Vector3) -> bool:
 
 ## Everything back in its place, for a new morning.
 func settle() -> void:
+	figures.gap = Vector3.INF
 	traps.settle()
 	_closet_for = -1.0
 	closet.goal = AJAR
@@ -68,7 +70,7 @@ static func supplies() -> Array:
 		["hair", Vector3(6.4, VANITY, 41) * s + up],
 		["nail", Vector3(6.0, VANITY, 48.4) * s + up],
 		["match", Vector3(-55, 0, 82) * s + up],
-	]
+	] + Figures.supplies()
 
 
 ## Crumbs and drips of a new day.
@@ -113,6 +115,7 @@ func tick(dt: float, player: Player, friend: Friend, items: Array, sfx: Sfx) -> 
 			_closet_for = -1.0
 	door.swing(dt, player, sfx)
 	closet.swing(dt, player, sfx)
+	figures.tick(dt, player, friend, sfx)
 	if holds(player.global_position):
 		traps.tick(dt, player, friend, items, sfx)
 	else:
@@ -449,14 +452,8 @@ func _shelves(k: Kitchen) -> void:
 			var tall := rng.randf_range(4.6, 6.6)
 			k.deco(Toon.bevel(Vector3(4.6, tall, thick - 0.06), _paint(spines[rng.randi() % 8])), Vector3(-54 + rng.randf_range(-0.3, 0.3), y + 0.6 + tall / 2.0, z + thick / 2.0))
 			z += thick
-	# Little figures and a camera where the books stop, a globe and a plant on top.
-	for i in 3:
-		var at := Vector3(-53.4, 17.8, 43.6 + 2.2 * i)
-		var tint: Color = [ROSE, Color("8fb7ff"), Color("ffd36a")][i]
-		k.deco(Toon.cylinder(0.8, 0.3, _paint(Color("2f2a3c"))), at + Vector3(0, 0.15, 0))
-		k.deco(Toon.cylinder(0.7, 1.8, _paint(tint), 0.25), at + Vector3(0, 1.2, 0))
-		k.deco(Toon.ball(0.55, _paint(FriendBody.SKIN)), at + Vector3(0, 2.5, 0))
-		k.deco(Toon.ball(0.62, _paint(tint.darkened(0.25))), at + Vector3(-0.15, 2.65, 0))
+	# Figures where the books stop, a globe and a plant on top.
+	Figures.build(k)
 	k.deco(Toon.ball(2.2, _paint(Color("6fa8dc"))), Vector3(-54, 36.8, 38))
 	k.deco(Toon.cylinder(1.4, 0.6, wood), Vector3(-54, 34.2, 38))
 	k.deco(Toon.prop("plant"), Vector3(-54, 34, 46))

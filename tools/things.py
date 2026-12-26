@@ -394,6 +394,53 @@ def cut(m, inside):
     return take(m, ~k), take(m, k)
 
 
+def turn_x(a):
+    return np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+
+
+def along(m):
+    """The long axis of a thing, toward -Z, and how far each triangle is along it, from 0 to 1."""
+    mid = m[0][m[4]].mean(1); p = m[0] - m[0].mean(0)
+    v = np.linalg.svd(p, full_matrices=False)[2][0]; v = -v if v[2] > 0 else v
+    t = m[0] @ v
+    return v, (mid @ v - t.min()) / np.ptp(t)
+
+
+def beyond(m, share):
+    t = along(m)[1]
+    return take(m, t > share), take(m, t <= share)
+
+
+def snapped(m, share):
+    """The same with a clean break right through the triangles."""
+    v, _ = along(m); t = m[0] @ v; at = t.min() + share * np.ptp(t); far = t > at
+    ends = []
+    for side in (True, False):
+        rows, faces = [], []
+        for f in m[4]:
+            loop = []
+            for k in range(3):
+                a, b = f[k], f[(k + 1) % 3]
+                if far[a] == side:
+                    loop.append([x[a] for x in m[:4]])
+                if far[a] != far[b]:
+                    w = (at - t[a]) / (t[b] - t[a])
+                    loop.append([x[a] * (1 - w) + x[b] * w for x in m[:4]])
+            for k in range(1, len(loop) - 1):
+                faces.append([len(rows), len(rows) + k, len(rows) + k + 1])
+            rows += loop
+        ends.append(tuple(np.array([r[k] for r in rows]) for k in range(4)) + (np.array(faces),))
+    return ends
+
+
+def straight(name, m):
+    """Around its own middle and along -Z. Prints where it was, for scripts/figures.gd."""
+    v = along(m)[0]; x = np.cross(v, [0, 1, 0]); x /= np.linalg.norm(x); y = np.cross(x, v)
+    turn = np.array([x, y, -v]); p = m[0] @ turn.T; mid = (p.min(0) + p.max(0)) / 2
+    print(name, "at", (turn.T @ mid).round(3).tolist(), "along", v.round(3).tolist(), "size", np.ptp(p, 0).round(3).tolist())
+    return moved(m, 1.0, -mid, turn)
+
+
 meshes = {}
 
 
@@ -417,16 +464,22 @@ def main():
     h = load("headphones"); h = moved(h, 1.0, (0, 0, 0), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)); low = h[0].min(0)[1]
     meshes["headphones"] = moved(h, 6.4, (0, -low * 6.4, 0))
     m = load("swordswoman"); part = pieces(m); sizes = np.bincount(part); sword = np.isin(part, [k for k in range(len(sizes)) if sizes[k] == 194])
-    meshes["swordswoman"] = moved(take(m, ~sword), FIGURE); meshes["sword"] = moved(take(m, sword), FIGURE)
+    # Her point rests on the shelf, where you can get at it. What breaks off it is the length of a blade for you.
+    her, blade = moved(take(m, ~sword), FIGURE), moved(take(m, sword), FIGURE)
+    blade = moved(blade, 1.0, GUARD - turn_x(-0.42) @ GUARD, turn_x(-0.42))
+    tip, rest = snapped(blade, 0.78)
+    meshes["swordswoman"] = join(her, rest); meshes["sword"] = straight("sword", tip)
     m = load("robot"); part = pieces(m); q = m[0][m[4]]; mid = np.array([q[part == k].reshape(-1, 3).mean(0) for k in range(part.max() + 1)])
     lance = np.isin(part, [k for k in range(len(mid)) if ROBOT(mid[k], (part == k).sum())])
-    meshes["robot"] = moved(take(m, ~lance), FIGURE); meshes["robot_arm"] = moved(take(m, lance), FIGURE)
+    hand, rest = beyond(moved(take(m, lance), FIGURE), 0.5)
+    meshes["robot"] = join(moved(take(m, ~lance), FIGURE), rest); meshes["robot_arm"] = straight("robot_arm", hand)
     meshes["witch"] = moved(load("witch"), FIGURE)
     write()
 
 
 CAT = 7.9
 FIGURE = 3.0
+GUARD = np.array([0.35, 1.5, 0.05])  # where she holds the sword
 SHOULDER = (-0.255, 0.44, 0.0)
 ARM = lambda p: (p[:, 0] < -0.225) & (p[:, 1] > 0.44)
 ROBOT = lambda at, n: at[1] > 0.7 and at[2] < -0.2 and n > 100

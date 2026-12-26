@@ -815,8 +815,10 @@ func _walk(dt: float) -> void:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
 	elif health.locomotion() == BodyHealth.Move.LIMP:
-		speed = 0.95
-		step_noise = 0.16
+		# With something to lean on it is almost a walk.
+		var stick_ := hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "wand")
+		speed = 1.5 if stick_ else 0.95
+		step_noise = 0.12 if stick_ else 0.16
 	elif running:
 		speed = SPRINT
 		step_noise = 0.5
@@ -890,7 +892,7 @@ func _gum(dt: float) -> void:
 	if stuck > 0.0:
 		var work := 1.0 if flat and Input.is_key_pressed(KEY_E) else clampf((hand_speed() - 0.8) / 2.0, 0.0, 1.0)
 		for h in hands:
-			if h.item != null and h.item.kind == "nail":
+			if h.item != null and h.item.kind in Item.SHARP:
 				work *= 4.0
 		stuck = maxf(0.0, stuck - work * dt / 5.0)
 		if work > 0.0 and randf() < dt * 2.0:
@@ -1214,7 +1216,7 @@ func _clean_up(dt: float) -> void:
 					_rinsed[h.index] = 0.0
 					h.drop(Vector3.ZERO).queue_free()
 					sfx.play("pop", at, -8.0, 0.8)
-		elif kind == "nail" and (marks.bell or marks.collar):
+		elif kind in Item.SHARP and (marks.bell or marks.collar):
 			_saw(h, work, spots)
 	if marks.costume and hands.all(func(h: Hand) -> bool: return h.item == null and h.climbing == null and (flat or h.gripping)):
 		var chest: Vector3 = spots[BodyHealth.Part.THORAX][1]

@@ -15,6 +15,9 @@ const KINDS := {
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"sword": {food = false, label = "point of a plastic sword: a sharp blade", big = true},
+	"wand": {food = false, label = "a witch's wand: lean on it when a leg is broken", big = true},
+	"robot_arm": {food = false, label = "hand of a robot: a lot of plastic for the printer", big = true},
 	"console": {food = false, label = "game console"},
 	"computer": {food = false, label = "computer, hold on and it comes along", heavy = true},
 	"gamepad": {food = false, label = "controller"},
@@ -73,6 +76,7 @@ const LOOKS := {
 	"leftover": [["chewed", 0.75]],
 	"solecrumb": [["trodden", 0.65]],
 }
+const SHARP := ["nail", "sword"]
 const TINY := 24  # versions of the tiny ones, see Scraps
 
 var kind := ""
@@ -131,6 +135,14 @@ static func create(item_kind: String, as_look := -1) -> Item:
 			item._tall = size.y
 			size = size.max(Vector3(0.05, 0.05, 0.05) if item_kind == "tiny" else Vector3(0.2, 0.1, 0.2))
 			visual.position.y = -size.y / 2.0
+		"sword", "robot_arm":
+			visual = Toon.thing(item_kind)
+			visual.scale *= Kitchen.K
+			size = visual.mesh.get_aabb().size * Kitchen.K
+			size = size.max(Vector3(0.08, 0.08, 0.08))
+		"wand":
+			visual = Figures.wand()
+			size = Vector3(0.12, 0.12, 1.6)
 		"sugar":
 			visual = Held.centred("sugar", item.look)
 		"water":
