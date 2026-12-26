@@ -27,10 +27,10 @@ const SECTIONS := [
 		{id = "hover", name = "HOVERING FOOT", note = "Stay under it"},
 		{id = "nudge", name = "HER TOES", note = "They push you over"},
 		{id = "tease", name = "TWO SOLES", note = "Look away"},
-		{id = "rag", name = "FOOT RAG", note = "You are the rag"},
+		{id = "rag", name = "FOOT RAG", note = "You are the rag", ways = [["calm", "SLOWLY"], ["harsh", "AS A PUNISHMENT"]]},
 		{id = "wipe", name = "DOORMAT", note = "She wipes her feet on you"},
-		{id = "scrub", name = "SCRUB", note = "Clean her sole by hand"},
-		{id = "lick", name = "LICK IT CLEAN", note = "Clean her sole"},
+		{id = "scrub", name = "SCRUB", note = "Clean her sole by hand", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
+		{id = "lick", name = "LICK IT CLEAN", note = "Clean her sole", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
 		{id = "leash", name = "WALKIES", note = "On a thread", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
 	]},
 	{name = "GAMES", note = "Losing one costs you", color = Color("6fa8ff"), actions = [

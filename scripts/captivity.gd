@@ -39,6 +39,10 @@ const PRY := 14.0  # metres of pulling to break the loose spot
 const EXIT := Vector3(24.5, 0, 39.0)  # in the hallway, layout units: where she goes when she leaves you
 const PACE := 8.0
 const SPOTS := 8  # patches of dirt within reach on her sole
+## How she holds her feet while you clean them: one on its side, that one or the other, both
+## upright on their heels, both fallen open, or one with its toes up like a roof over you.
+const POSTURES := ["side", "other", "heels", "open", "over"]
+const ROOF := 1.88  # metres of room under the ball of her foot, when it is over you
 ## Her foot, in layout units, on the clear floor beside wherever the dollhouse stands.
 static var LAY: Vector3:
 	get: return Kitchen.HOUSE_SPOTS[Kitchen.house_at].lay
@@ -96,6 +100,9 @@ var _gone := false
 var _on_you := false  # her foot has come over from where it stood
 var _tip := 0.0  # how far the foot has rolled over onto its side
 var _upright := false
+var posture := ""  # one of POSTURES while you clean, or "" for how she sits otherwise
+var _last_posture := ""
+var _foot := 1  # the one you clean, if it is only one
 var _stepped := 0.0  # how far she has backed away from the counter with you
 var _stare := 0.0  # how long her feet have held your eyes
 var _last_tease := ""
@@ -425,7 +432,10 @@ func smell(pos: Vector3) -> Dictionary:
 	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
-	if act in ["scrub", "lick", "tease", "wipe", "hover", "nudge", "rag"] or act == "leash" and owning.tied_to == "toe":
+	if act in ["scrub", "lick"]:
+		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
+		return {strength = minf(_f.foot_smell(pos), 0.6), from = Vector3.INF}
+	if act in ["tease", "wipe", "hover", "nudge", "rag"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -733,6 +743,7 @@ func begin_act(what: String) -> void:
 func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
+	choose_posture(what)
 	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge"]:
 		_to_the_floor(what)
 	else:
@@ -965,6 +976,9 @@ func _run_tease(dt: float) -> void:
 			_p.push = Vector3.ZERO
 			_f.say("Good. You don't even fight it.", 4.0)
 			_finish(-0.3, -0.3)
+	elif _strayed():
+		_f.say("And where do you think you're going?", 4.0)
+		_finish(-0.3, 0.3)
 	elif time > 15.0:
 		_f.say("Hmph. Stubborn." if _p.mind.share() > 0.3 else "You looked. I saw you looking.", 3.0)
 		_finish(-0.1 if _p.mind.share() > 0.3 else -0.4, 0.1)
@@ -1051,6 +1065,8 @@ func _to_the_floor(what: String) -> void:
 ## Where a foot of hers rests while she shows it to you: on its outer edge, toes to your
 ## left, or upright on its heel with the toes high above you. It lies on the floor, never in it.
 func shown_foot(i: int, on_side: bool) -> Transform3D:
+	if posture != "":
+		return _postured(i)
 	var at := LAY * Kitchen.K
 	var upright := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, 0.1 if i == 1 else -0.1) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)
 	var lay := Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) if on_side and i == 1 else upright
@@ -1062,8 +1078,63 @@ func shown_foot(i: int, on_side: bool) -> Transform3D:
 	return Transform3D(lay, at)
 
 
+## Never the same one twice in a row.
+func choose_posture(what: String) -> void:
+	posture = ""
+	_foot = 1
+	if what not in ["scrub", "lick"]:
+		return
+	posture = asked_for()
+	if posture == "":
+		posture = POSTURES.filter(func(p: String) -> bool: return p != _last_posture).pick_random()
+	_last_posture = posture
+	_foot = 0 if posture == "other" else randi() % 2 if posture == "over" else 1
+
+
+func _postured(i: int) -> Transform3D:
+	var side := 1.0 if i == 1 else -1.0  # her right foot is on your left
+	var at := LAY * Kitchen.K
+	var fall := 0.1
+	if posture == "open":
+		fall = 0.72
+		at.z += side * 1.5 * Kitchen.K
+	elif posture == "heels":
+		at.z += side * 1.25 * Kitchen.K
+	elif i != _foot:
+		at += Vector3(-0.6, 0, side * 4.4) * Kitchen.K
+	var lay := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, fall * side) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)
+	if i == _foot and posture in ["side", "other"]:
+		lay = Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) if i == 1 else Basis(Vector3.UP, Vector3.LEFT, Vector3.BACK)
+	elif i == _foot and posture == "over":
+		at.x -= 2.6 * Kitchen.K
+		lay = Basis(Vector3.UP, Visit.FACING) * Basis(Vector3.RIGHT, asin(minf(0.5, ROOF / (3.4 * Kitchen.K))))
+	at.y = _f.body.lying_height(i, lay) + 0.02
+	return Transform3D(lay, at)
+
+
+## The feet that are there to be cleaned.
+func _dirty_feet() -> Array:
+	return [0, 1] if posture in ["heels", "open"] else [_foot]
+
+
+## A point on her sole: `x` across and `z` along, in layout units from its middle, `below` metres under it.
+func on_sole(i: int, x: float, z: float, below := 0.0) -> Vector3:
+	var sole: Footprint.Sole = Footprint.soles[i]
+	var y := sole.under(x, z) if sole != null else 0.0
+	return _f.body.feet[i] + (_f.body.foot_lay[i] as Basis) * Vector3(x * Kitchen.K, (y if y < INF else 0.0) * Kitchen.K - below, z * Kitchen.K)
+
+
+func _strayed() -> bool:
+	return (_p.global_position - _sole_centre()).length() > 6.0 * Kitchen.K
+
+
 func _foot_wall() -> void:
 	_clear_walls()
+	if posture != "":
+		for i in 2:
+			var lay: Basis = _f.body.foot_lay[i]
+			_wall(_f.body.feet[i] + lay * Vector3(0, 0.35, 0) * Kitchen.K, Vector3(1.9, 0.7, 4.9) * Kitchen.K).basis = lay
+		return
 	var at := LAY * Kitchen.K
 	var high := 5.0 if _upright else 2.0
 	_wall(at + Vector3(-0.35, high / 2.0, 0) * Kitchen.K, Vector3(0.7, high, 5.6 if _upright else 5.0) * Kitchen.K)
@@ -1073,29 +1144,61 @@ func _foot_wall() -> void:
 func _sole_centre() -> Vector3:
 	if _upright and _tip < 0.5:
 		return (_f.body.feet[0] + _f.body.feet[1]) / 2.0
-	return _f.body.feet[1]
+	return _f.body.feet[_foot]
 
 
 func _toes_way() -> Vector3:
-	return -(_f.body.foot_lay[1] as Basis).z
+	return -(_f.body.foot_lay[_foot] as Basis).z
 
 
-## The dirt you can reach, from her heel to between her toes.
+## The dirt you can reach, spread out over what is near enough, between her toes too.
 func _dirty_spots() -> void:
 	spots.clear()
-	for i in SPOTS:
-		# Heel, ball and toes. The arch hardly touches the floor, and may be covered.
-		var along: float = [-1.55, -1.3, -1.05, 0.5, 0.85, 1.2, 1.55, 1.85][i]
-		var high := randf_range(1.45, 1.85) if along < 0.0 else randf_range(0.8, 1.7)
-		var pos := _sole_centre() * Vector3(1, 0, 1) + _toes_way() * along * Kitchen.K + Vector3(0.02, high, 0)
-		spots.append({pos = pos, left = 1.0, toes = i >= SPOTS - 2})
+	var reach := Vector2(ROOF - 0.15, ROOF + 0.3) if posture == "over" else (Vector2(0.9, 1.8) if act == "lick" else Vector2(0.5, 2.05))  # metres over the floor
+	var deep := 0.2 if posture == "over" else 0.07  # layout units
+	var toes: Array[Dictionary] = []
+	var rest: Array[Dictionary] = []
+	for i: int in _dirty_feet():
+		var lay: Basis = _f.body.foot_lay[i]
+		for n in 900:
+			var x := -0.95 + 0.16 * (n % 13)
+			var z := -2.4 + 0.07 * (n / 13)
+			var sole: Footprint.Sole = Footprint.soles[i]
+			if absf(z) > 2.3 or sole != null and [x - 0.14, x, x + 0.14].any(func(at: float) -> bool: return sole.under(at, z) > deep):
+				continue  # beside her foot, or where you can only get with your fingertips
+			var pos := on_sole(i, x, z, 0.02)
+			if pos.y > reach.x and pos.y < reach.y:
+				(toes if z < -1.5 else rest).append({pos = pos, left = 1.0, toes = z < -1.5, foot = i, lay = lay})
+	while spots.size() < SPOTS and not (toes.is_empty() and rest.is_empty()):
+		var from := toes if spots.size() < 2 and not toes.is_empty() or rest.is_empty() else rest
+		var best := {}
+		var most := -1.0
+		for n in 50:
+			var one: Dictionary = from.pick_random()
+			var room := 99.0
+			for s in spots:
+				room = minf(room, (s.pos as Vector3).distance_to(one.pos))
+			if room > most:
+				most = room
+				best = one
+		from.erase(best)
+		spots.append(best)
+	for s in spots:
+		var lay: Basis = s.lay
 		var mark := Node3D.new()
-		for n in 7:
-			var bit := Toon.ball(randf_range(0.05, 0.12), Toon.mat(FriendBody.DIRT.darkened(randf() * 0.3)))
-			bit.position = Vector3(0, randf_range(-0.22, 0.22), randf_range(-0.22, 0.22))
-			bit.scale = Vector3(0.35, 1.0, 1.0)
+		# Caked on: flat crusts in the middle, and crumbs of it around them.
+		for n in 16:
+			var big := n < 5
+			var bit := Toon.ball(randf_range(0.08, 0.13) if big else randf_range(0.015, 0.045), Toon.mat(FriendBody.DIRT.lightened(randf() * 0.12), 0.0))
+			var out := randf_range(0.0, 0.13) if big else randf_range(0.1, 0.32)
+			var way := randf() * TAU
+			bit.position = Vector3(0, cos(way) * out, sin(way) * out)
+			bit.scale = Vector3(0.16 if big else 0.5, randf_range(0.6, 1.2), randf_range(0.6, 1.2))
+			bit.rotation.x = way
 			mark.add_child(bit)
-		mark.position = pos
+		mark.transform = Transform3D(Basis(-lay.y, lay.z, (-lay.y).cross(lay.z)), s.pos)
+		mark.scale = Vector3.ONE * randf_range(0.8, 1.35)
+		s.size = mark.scale.x
 		add_child(mark)
 		_marks.append(mark)
 
@@ -1105,6 +1208,9 @@ func _run_cleaning(dt: float) -> void:
 	var tongue := act == "lick"
 	if time - dt < 4.0 and time >= 4.0:
 		_f.say("Every spot. Between the toes too.", 4.0)
+	if time - dt < 1.0 and time >= 1.0:
+		_game.hint("Put your face to the dirty spots.\nMiss one, and she uses you as the rag." if tongue \
+			else "Rub the dirty spots with your hands.\nMiss one, and she uses you as the rag.", 6.0)
 	var left := 0
 	for i in spots.size():
 		var s := spots[i]
@@ -1121,7 +1227,7 @@ func _run_cleaning(dt: float) -> void:
 					work += minf(h.velocity.length(), 2.5) * 0.3 * dt
 		if work > 0.0:
 			s.left -= work
-			_marks[i].scale = Vector3.ONE * maxf(0.05, s.left)
+			_marks[i].scale = Vector3.ONE * maxf(0.05, s.left) * s.size
 			for h in _p.hands:
 				h.buzz(0.15, 0.03)
 			if s.left <= 0.0:
@@ -1135,17 +1241,19 @@ func _run_cleaning(dt: float) -> void:
 					_game.hint("Your stomach turns.", 3.0)
 				if s.toes and randf() < 0.35:
 					# She closes them on you, because she can.
-					_f.body.toe_grip[1] = 1.0
+					_f.body.toe_grip[s.foot] = 1.0
 					_p.health.damage(BodyHealth.Part.L_ARM + randi() % 2, 7.0, "her toes")
 					_f.say("Oops~", 2.0)
 		if s.left > 0.0:
 			left += 1
-	_f.body.toe_grip[1] = move_toward(_f.body.toe_grip[1], 0.0, dt * 0.5)
-	if (_p.global_position - _sole_centre()).length() > 6.0 * Kitchen.K:
+	for i in 2:
+		_f.body.toe_grip[i] = move_toward(_f.body.toe_grip[i], 0.0, dt * 0.5)
+	if _strayed():
 		_f.say("And where do you think you're going?", 4.0)
+		_punish()
 		_finish(-0.3, 0.45)
 		return
-	var limit := 75.0 if tongue else 60.0
+	var limit := 120.0 if tongue else 100.0  # it is a long walk from her heel to her toes
 	if left > 0 and time < limit:
 		return
 	var share := 1.0 - left / float(SPOTS)
@@ -1155,7 +1263,15 @@ func _run_cleaning(dt: float) -> void:
 		_finish(0.3, -0.4)
 	else:
 		_f.say("You missed %d. I counted." % left, 4.0)
+		_punish()
 		_finish(0.0, 0.1 + 0.4 * (1.0 - share))
+
+
+## Not clean enough. Then she does it herself, with you.
+func _punish() -> void:
+	if visit != null:
+		forfeit = "rag"
+		teasing.harsh = true
 
 
 func _stand_over() -> void:
