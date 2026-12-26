@@ -2,10 +2,10 @@ extends Node3D
 ## Runs on an Android emulator, see .github/workflows/browser.yml. It opens pages with the
 ## game's own browser and shader, uses them, and looks at the pixels of what comes out.
 
-const PAGE := """<html><head><meta name=viewport content='width=device-width'><title>start</title></head>
+const PAGE := """<html><head><meta name=viewport content='width=device-width'><title>start</title><script>var red=false</script></head>
 <body style='margin:0;background:#00c000;height:3000px'>
 <input id=i style='position:absolute;left:40px;top:40px;width:300px;height:60px;font-size:30px' oninput='document.title=this.value'>
-<div style='position:absolute;left:0;top:200px;width:50%%;height:200px;background:#0000ff' onclick="document.body.style.background='#ff0000'"></div>
+<div style='position:absolute;left:0;top:200px;width:50%%;height:200px;background:#0000ff' onclick="red=!red;document.body.style.background=red?'#ff0000':'#00c000'"></div>
 <form action='https://example.com/' style='position:absolute;top:120px'><input id=f name=q></form>
 </body></html>"""
 
@@ -118,6 +118,14 @@ func _run() -> void:
 	await tap(Vector2(0.25, 0.6))
 	body = await becomes(Vector2(0.9, 0.6), Color(1, 0, 0))
 	check(like(body, Color(1, 0, 0)), "touching the box turns it red: %s" % body)
+	# The page stands still after each: the last picture of it must not be left waiting.
+	var late := 0
+	for i in 14:
+		await tap(Vector2(0.25, 0.6))
+		var wanted := Color(1, 0, 0) if i % 2 == 1 else Color(0, 0.75, 0)
+		late += int(not like(await pixel(Vector2(0.9, 0.6)), wanted))
+	body = await becomes(Vector2(0.9, 0.6), Color(1, 0, 0))
+	check(like(body, Color(1, 0, 0)), "and back and forth, %d of 14 later than a second: %s" % [late, body])
 	await tap(Vector2(0.3, 0.145))
 	check(await until(web.writable, 5.0), "touching the field asks for text")
 	web.type("Hi, you@")
@@ -127,6 +135,12 @@ func _run() -> void:
 	web.type("é")
 	check(await until(func() -> bool: return web.title() == "Hi, youé", 30.0), "so do backspace and accents: " + web.title())
 	print("BROWSER that took %d ms" % (Time.get_ticks_msec() - typed))
+	# Accents, letters and erasing in one go: nothing may overtake anything.
+	for i in 12:
+		for letter: String in ["a", "\b", "é", "\b", "ç", "b", "\b", "è"]:
+			web.type(letter)
+	var mixed := "Hi, youé" + "çè".repeat(12)
+	check(await until(func() -> bool: return web.title() == mixed, 30.0), "fast typing stays in order: " + web.title())
 	await send("typed")
 	web.scroll(Vector2(0.7, 0.8), -3.0)
 	await wait(1.5)
