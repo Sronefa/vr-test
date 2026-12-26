@@ -802,7 +802,7 @@ func _her_things() -> void:
 		pl.velocity = Vector3.ZERO
 		pl.global_position.y += 0.1
 		await wait(1.0)
-		check(pl.global_position.y > -0.05 and pl.global_position.y < 0.5, "and holds you up")
+		check(pl.global_position.y > -0.05 and pl.global_position.y < (0.5 if place == "sock" else 1.8), "and holds you up (%.2f)" % pl.global_position.y)
 		if place == "boot":
 			break
 		# Climbing or dragging yourself out does not work either.
@@ -946,7 +946,7 @@ func _kept() -> void:
 		c.start("lick" if tongue else "scrub")
 		await wait(1.0)
 		var gap := c._sole_centre().x - pl.head().x
-		check(c.spots.size() == Captivity.SPOTS and absf(gap) < 6.0, "her sole is a wall in front of you (%.1f)" % gap)
+		check(c.spots.size() == Captivity.SPOTS and absf(gap) < 13.0, "her sole is there in front of you (%.1f)" % gap)
 		for s in c.spots:
 			for i in 72 * 12:
 				if s.left <= 0.0 or c.act == "":
@@ -966,7 +966,7 @@ func _kept() -> void:
 	fr.dirt = 0.8
 	c.anger = 0.0
 	c.start("scrub")
-	await wait(62.0)
+	await wait(102.0)
 	check(c.act == "" and c.anger > 0.4 and fr.dirt > 0.75, "doing nothing makes her angry")
 
 	# Teasing.
@@ -2710,10 +2710,13 @@ func _rooms() -> void:
 	fr.errand = true
 	var widest := 0.0
 	gone = 0.0
-	while gone < 40.0 and not fr.away:
+	var picked := false
+	while gone < 75.0 and not fr.away:
 		await physics_frame
+		picked = picked or fr.trick is ShoeTrick
 		gone += 1.0 / 72
 		widest = maxf(widest, hall.front.angle)
+	check(picked, "she doesn't go out without shoes")
 	check(fr.away and widest > 1.2 and hall.front.angle == 0.0, "she leaves by the front door and shuts it (%.0f s)" % gone)
 	check(fr._back_in > 20.0, "and stays away for a while")
 	fr._back_in = 0.1

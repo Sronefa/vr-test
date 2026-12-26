@@ -39,6 +39,8 @@ const AROUND := {
 	"hand": {top = 3600.0, ring = 0.5, loud = 0.0, low = 1.5, echo = 0.0, size = 0.1, damp = 0.5},
 	"sock": {top = 1300.0, ring = 0.5, loud = -3.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
 	"boot": {top = 750.0, ring = 0.7, loud = -4.0, low = 1.3, echo = 0.22, size = 0.15, damp = 0.8},
+	"shoe": {top = 900.0, ring = 0.6, loud = -4.0, low = 1.3, echo = 0.12, size = 0.1, damp = 0.95},
+	"cup": {top = 420.0, ring = 0.5, loud = -12.0, low = 0.8, echo = 0.0, size = 0.1, damp = 1.0},
 	"laundry": {top = 2400.0, ring = 0.5, loud = -2.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
 }
 

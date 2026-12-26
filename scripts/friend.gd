@@ -807,6 +807,12 @@ func _routine(dt: float) -> void:
 		_path = kitchen.path(body.ground, Bathroom.AT_BASKET * K)
 		return
 	if errand and _swing_foot < 0:
+		# Not without shoes. Those take her a moment.
+		var picks := tricks.filter(func(t: Trick) -> bool: return t is ShoeTrick)
+		if not picks.is_empty() and not picks[0].done_for and perform(picks[0]):
+			return
+		if not picks.is_empty():
+			picks[0].done_for = false
 		errand = false
 		say("Just popping out for a minute~")
 		_back_in = rng.randf_range(45.0, 70.0)
