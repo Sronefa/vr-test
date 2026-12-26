@@ -63,7 +63,7 @@ var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
-var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
+var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something, below 0 while she keeps them up
 
 ## Lying in bed: 1 all the way down, how far across it, and which way her front points
 ## (0 is up, positive is toward the nightstand). Places in here are in layout units.
