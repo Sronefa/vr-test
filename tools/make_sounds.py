@@ -595,6 +595,12 @@ def hypno():
     return band(x, 60, 2500) * swell(5.0, [(0, 0), (0.4, 1), (3.5, 0.8), (5.0, 0)])
 
 
+def bowl():
+    """A singing bowl, struck softly."""
+    x = struck(4.0, [(262, 1.1, 1.0), (263.4, 1.1, 0.7), (708, 2.0, 0.28), (1330, 3.6, 0.08)])
+    return x * np.clip(span(4.0) * 60, 0, 1)
+
+
 def zap():
     t = span(0.7)
     gate = band((rng.random(len(t) // 240 + 1).repeat(240)[:len(t)] < 0.6).astype(float), None, 400, 1)
@@ -649,7 +655,7 @@ SOUNDS = {
     "clang": (clang, HIT, -4, 1), "tv_tune": (tv_tune, BED, -20, 0), "tv_talk": (tv_talk, BED, -21, 0),
     "tv_hiss": (lambda: air(700, 6000, -1), BED, -25, 0),
     "printer": (printer, BED, -21, 0), "hypno": (hypno, HIT, -6, 1),
-    "bell": (bell, HIT, -5, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
+    "bell": (bell, HIT, -5, 1), "bowl": (bowl, HIT, -6, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
     "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
 }
 

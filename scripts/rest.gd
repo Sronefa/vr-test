@@ -441,6 +441,11 @@ func unwind(points: float) -> void:
 	_soothe((before - ease) * EASE)
 
 
+## Meditating: the same, but it never stops helping.
+func clear_up(points: float) -> void:
+	_soothe(points)
+
+
 ## You can't unwind while she is close.
 func _soothe(points: float) -> void:
 	var calm := 1.0 - clampf(_p.dread * 1.6, 0.0, 1.0)

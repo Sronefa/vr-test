@@ -270,15 +270,30 @@ class Edge extends Pose:
 # --- Breathing --------------------------------------------------------------
 
 ## Cross-legged, hands on your knees. A ring of light breathes, and you with it: squeeze as
-## it grows, let go as it shrinks. The headset can't hear you breathe.
+## it grows, let go as it shrinks. The headset can't hear you breathe. Nothing else gives
+## back as much of your mind, and it never runs out. The deeper you are in it, the further
+## away the world is. The lights around the ring are your mind.
 class Calm extends Pose:
 	const IN := 4.0
 	const OUT := 5.0
-	const NEAR := 0.24
+	const NEAR := 0.42  # metres from your knees: your own knees are somewhere else than hers
+	const GIVES := 3.0  # points of mind a second, once you are deep in it
+	const DEEP := 8.0  # seconds of good breathing until you are
+	const LOST := 5.0  # and of bad breathing until you are out of it
+	const TURN := 1.0  # seconds you may be late when the ring turns
+	const SWING := 0.4  # how much your hands must open and close
+	const FORGET := 20.0  # seconds; much longer than a breath, or slow hands would count as still
+	const LIGHTS := 24
+	const LIT := Color("ff5fc4")  # like the bar on your sleeve
 	var harmony := 0.0  # 0 to 1
 	var _ring: MeshInstance3D
+	var _lights: MultiMeshInstance3D
 	var _paint := StandardMaterial3D.new()
 	var _follow := 0.0
+	var _least := 0.0  # how open and how closed your hands were lately
+	var _tightest := 0.0
+	var _astray := 0.0  # seconds without getting anywhere
+	var _good := 0.0  # seconds of this breath that you were with it
 
 	func _init() -> void:
 		tip = "Rest your hands on your knees\nSqueeze as the ring grows, let go as it shrinks"
@@ -296,18 +311,53 @@ class Calm extends Pose:
 		_ring = Toon.mesh(torus, _paint)
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		show(_ring)
+		_light_up()
 		return ""
+
+	func _light_up() -> void:
+		var bead := SphereMesh.new()
+		bead.radius = 0.014
+		bead.height = 0.028
+		bead.radial_segments = 8
+		bead.rings = 4
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.vertex_color_use_as_albedo = true
+		bead.material = glow
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_colors = true
+		many.mesh = bead
+		many.instance_count = LIGHTS
+		for i in LIGHTS:
+			# From the top, clockwise.
+			var angle := TAU * i / LIGHTS
+			many.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(sin(angle), cos(angle), 0) * 0.42))
+		_lights = MultiMeshInstance3D.new()
+		_lights.multimesh = many
+		_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		show(_lights)
 
 	func end() -> void:
 		_ring.queue_free()
+		_lights.queue_free()
+		p.fx.set_layer("focus", 0.0)
+		p.sfx.focus = 0.0
 
 	func shows() -> float:
 		return 0.7
 
+	## Smells and worries get to you less.
+	func shelter() -> float:
+		return 1.0 - 0.5 * harmony
+
 	func shaken(force: float) -> void:
-		if force > 0.2 and harmony > 0.0:
-			harmony = 0.0
-			r.tell("calm", "Her steps broke your calm.\nStart again.")
+		if force > 0.25 and harmony > 0.0:
+			harmony = maxf(0.0, harmony - force)
+			r.tell("calm", "Her steps shook you.\nKeep breathing.")
+
+	func _growing() -> bool:
+		return fmod(_time, IN + OUT) < IN
 
 	## How full your lungs should be now, 0 to 1.
 	func breath() -> float:
@@ -317,7 +367,19 @@ class Calm extends Pose:
 	func knee(k: int) -> Vector3:
 		return joint(OwnBody.SIDES[k] + "LowerLeg", r.way * 0.25 + r.side(k) * 0.35 + Vector3(0, 0.12, 0))
 
+	## Are your hands doing what the ring does? You can follow it closely, or simply close
+	## them while it grows and open them while it shrinks.
+	func _in_time(dt: float) -> bool:
+		_least = minf(_follow, _least + dt / FORGET)
+		_tightest = maxf(_follow, _tightest - dt / FORGET)
+		if _tightest - _least < SWING:
+			return false  # holding still is not breathing
+		var t := fmod(_time, IN + OUT)
+		var since := t if t < IN else t - IN
+		return since < TURN or absf(_follow - breath()) < 0.35 or (_follow > 0.5) == _growing()
+
 	func tick(dt: float, by_key: bool) -> void:
+		var grew := _growing()
 		_time += dt
 		var want := breath()
 		var squeeze := 0.0
@@ -325,17 +387,54 @@ class Calm extends Pose:
 		for h in p.hands:
 			var on_knee := h.global_position.distance_to(knee(h.index) + Vector3(0, 0.05, 0)) < NEAR
 			rests = rests and (on_knee or p.flat)
-			squeeze += (maxf(h.get_float("grip"), h.get_float("trigger")) if not p.flat else want * float(by_key)) / 2.0
+			squeeze = maxf(squeeze, maxf(h.get_float("grip"), h.get_float("trigger")) if not p.flat else want * float(by_key))
 			h.around = 0.12
+			if _growing() and harmony > 0.15 and fmod(_time, 0.25) < dt:
+				h.buzz(0.05 + 0.1 * want, 0.05)
 		_follow = lerpf(_follow, squeeze, minf(1.0, dt * 6.0))
-		var with := rests and absf(_follow - want) < 0.42
-		# Holding still is not breathing: near the turns nothing is won.
-		harmony = clampf(harmony + (dt / 12.0 if with else -dt / 3.0), 0.0, 1.0)
-		if with and harmony > 0.15:
-			r.unwind(harmony * 2.2 * PACE * dt)
-		_ring.global_position = p.global_position + r.way * 1.3 * r.size() + Vector3(0, 0.5, 0) * r.size()
+		var with := _in_time(dt) and rests
+		harmony = clampf(harmony + (dt / DEEP if with else -dt / LOST), 0.0, 1.0)
+		if harmony > 0.15:
+			r.clear_up(harmony * GIVES * dt)
+		_help(dt, rests)
+		_good += dt * float(with)
+		if _growing() and not grew:
+			_breathed()
+		_draw_in(want)
+		_place(want)
+
+	## Tells you what is missing.
+	func _help(dt: float, rests: bool) -> void:
+		_astray = _astray + dt if harmony < 0.15 else 0.0
+		if _astray > IN + OUT:
+			_astray = 0.0
+			p.hinted.emit("Squeeze while the ring grows\nLet go while it shrinks" if rests else "Rest both hands on your knees")
+
+	## A whole breath is over.
+	func _breathed() -> void:
+		if _good > (IN + OUT) * 0.75 and harmony > 0.15 and p.mind.level < p.mind.most:
+			# A little higher with every bit of your mind that is back.
+			p.sfx.play("bowl", _ring.global_position, -8.0, lerpf(0.8, 1.2, p.mind.share()))
+			r.tell("clearing", "Your mind is clearing.\nThe lights show how much is back.")
+		if harmony > 0.15 and p.mind.level >= p.mind.most:
+			r.tell("clear", "Your mind is clear.")
+		_good = 0.0
+
+	## The world goes quiet, and there is less and less of it around the ring.
+	func _draw_in(want: float) -> void:
+		var deep := harmony
+		p.fx.set_layer("focus", deep * (0.6 + 0.06 * want), Color(0.04, 0.05, 0.16))
+		p.sfx.focus = deep * 0.7
+
+	func _place(want: float) -> void:
+		var middle := p.global_position + (r.way * 1.3 + Vector3(0, 0.5, 0)) * r.size()
+		_ring.global_position = middle
 		_ring.global_basis = Basis(r.way.cross(Vector3.UP), PI / 2.0).scaled(Vector3.ONE * lerpf(0.12, 0.34, want) * r.size())
 		_paint.albedo_color = Color(Color("9fb4ff").lerp(Color("ffe28a"), harmony), 0.75 + 0.2 * harmony)
+		_lights.global_transform = Transform3D(Basis.looking_at(r.way).scaled(Vector3.ONE * r.size()), middle)
+		var lit := p.mind.share() * LIGHTS
+		for i in LIGHTS:
+			_lights.multimesh.set_instance_color(i, Color("2a2f4a").lerp(LIT, clampf(lit - i, 0.0, 1.0)))
 
 	func leg(own: OwnBody, k: int) -> Array:
 		var s := r.size()

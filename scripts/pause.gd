@@ -18,7 +18,7 @@ const POSE_CARDS := [  # in the order of Rest.Kind
 	["LIE BACK", "Hands behind your head: the fastest rest"],
 	["HUG KNEES", "Hold your shins: small, and safer from fear and smell"],
 	["EDGE", "At an edge: swing your legs, feel her steps"],
-	["MEDITATE", "Hands on your knees, breathe with the ring"],
+	["MEDITATE", "Breathe with the ring: the best way to clear your mind"],
 	["TIDY UP", "Comb your hair, rub off dried spit"],
 	["LEAN", "By a wall: cross your arms and hum"],
 	["DRAW", "Crayons and paper. She may find your drawing"],

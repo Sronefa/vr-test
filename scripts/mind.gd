@@ -4,13 +4,15 @@ extends RefCounted
 ## stamina at once; staying in it wears the mind down. A broken mind can't walk out
 ## of the smell, and has no strength left if it is taken away.
 
+const FULL := 200.0  # points in a whole mind
 const SAFE := 0.2  # smell the mind can stand for good
 const WEAR := 4.0  # points a second in the worst smell, at most
 const HEAL := 0.3  # points a second in clean air
 const WHOLE_AGAIN := 15.0  # points that end the broken state
 const BLACKOUT := 45.0  # seconds broken in the smell before passing out
-const SCAR := 25.0  # taken off the maximum by every blackout, for good
+const SCAR := 50.0  # taken off the maximum by every blackout, for good
 const LAST_BLACKOUT := 3
+const CRAVED := 60.0  # where clean air leaves a mind that misses the smell
 const PAIN := 0.9  # points given back for each point of health lost
 const CLEAN := 0.03  # less smell than this is clean air to someone who craves it
 const VILE := {"sweat": 22.0, "grime": 16.0, "leftover": 14.0, "solecrumb": 18.0, "saliva": 14.0,
@@ -25,8 +27,8 @@ const SCAR_TEXT := {
 	Scar.VOICE: "Her voice sounds kind now. Your heart no longer warns you.",
 }
 
-var level := 100.0
-var most := 100.0
+var level := FULL
+var most := FULL
 var blackouts := 0
 var smell := 0.0  # 0 clean air, 1 the worst there is
 var broken := false
@@ -42,7 +44,7 @@ func tick(dt: float, strength: float, grief := 0.0, share := 1.0) -> void:
 	if smell > SAFE:
 		level = maxf(0.0, level - (smell - SAFE) / (1.0 - SAFE) * WEAR * share * dt)
 	elif Scar.CRAVING in scars and smell < CLEAN:
-		level = move_toward(level, minf(most, 30.0), 0.12 * dt)
+		level = move_toward(level, minf(most, CRAVED), 0.12 * dt)
 	elif grief <= 0.0:
 		level = minf(most, level + HEAL * dt)
 	level = maxf(0.0, level - grief * share * dt)
@@ -63,7 +65,7 @@ func black_out() -> bool:
 	var left := Scar.values().filter(func(s: int) -> bool: return s not in scars)
 	if blackouts < LAST_BLACKOUT:
 		scars.append(left[randi() % left.size()])
-	most = 100.0 - SCAR * mini(blackouts, LAST_BLACKOUT)
+	most = FULL - SCAR * mini(blackouts, LAST_BLACKOUT)
 	level = most
 	broken = false
 	broken_for = 0.0
@@ -101,8 +103,13 @@ func hurt(points: float) -> void:
 
 func sleep() -> void:
 	numb = 0.0
-	level = minf(most, level + 40.0)
+	level = minf(most, level + 80.0)
 	smell = 0.0
+
+
+## From 0 to 1, of a mind without scars.
+func share() -> float:
+	return level / FULL
 
 
 ## What is left of the player's stamina.
@@ -118,11 +125,13 @@ static func fade(source: float, distance: float, reach: float) -> float:
 
 
 func to_dict() -> Dictionary:
-	return {"level": level, "most": most, "blackouts": blackouts, "scars": scars}
+	return {"full": FULL, "level": level, "most": most, "blackouts": blackouts, "scars": scars}
 
 
 func from_dict(d: Dictionary) -> void:
-	level = d.get("level", level)
-	most = d.get("most", most)
+	# Runs saved before the bar was twice as long say nothing about its length.
+	var longer: float = FULL / d.get("full", 100.0)
+	level = d.level * longer if d.has("level") else level
+	most = d.most * longer if d.has("most") else most
 	blackouts = d.get("blackouts", blackouts)
 	scars.assign(d.get("scars", []))
