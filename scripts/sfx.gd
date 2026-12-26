@@ -56,6 +56,13 @@ var _doors := {}  # room: [its door, the middle of the frame in layout units]
 var _ears := Vector3.ZERO
 var _around := ""
 var _now: Dictionary = AROUND[""].duplicate()
+## How far the world has gone away because you are lost in thought, whatever else is over
+## your ears.
+var focus := 0.0:
+	set(to):
+		focus = to
+		muffle(_muffled)
+var _muffled := 0.0
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
@@ -322,7 +329,8 @@ func _apply() -> void:
 
 ## 0 is clear, 1 is as if a foot were over your ears.
 func muffle(amount: float) -> void:
-	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(amount, 0.0, 1.0)))
+	_muffled = amount
+	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(maxf(amount, focus), 0.0, 1.0)))
 
 
 func set_loop(player: Node, on: bool, volume := 0.0, pitch := 1.0) -> void:

@@ -115,7 +115,7 @@ func _run_hover(dt: float) -> void:
 	if t > HOVERS:
 		if _step == 4:
 			_step = 5
-			_f.say("Good little speck. You shook so nicely." if _p.mind.level > 30.0 else "Aww. Are you still in there?", 3.5)
+			_f.say("Good little speck. You shook so nicely." if _p.mind.share() > 0.3 else "Aww. Are you still in there?", 3.5)
 		_p.fx.set_layer("shadow", 0.0)
 		if _put_back(dt) or t > HOVERS + 5.0:
 			_c._finish(-0.35, -0.15)

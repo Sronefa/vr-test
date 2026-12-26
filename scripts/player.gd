@@ -1257,10 +1257,17 @@ func _gap_to(part: int, pos: Vector3) -> float:
 	return best
 
 
+## 0 to 1. Strength that the smell or a broken mind took from you is not breath you lost
+## by running: you don't pant for as long as that lasts.
+func _puffed(below: float) -> float:
+	var left := mind.strength()
+	return clampf(1.0 - health.stamina / (below * left), 0.0, 1.0) if left > 0.0 else 0.0
+
+
 ## Out of breath, you pant, and she can hear it. A hand over your mouth keeps
 ## you quiet until the air runs out and you gasp.
 func _breathe(dt: float) -> void:
-	var panting := maxf(health.wheeze(), clampf(1.0 - health.stamina / 45.0, 0.0, 1.0))
+	var panting := maxf(health.wheeze(), _puffed(45.0))
 	out_of_breath = panting
 	mouth_covered = false
 	for h in hands:
@@ -1444,14 +1451,14 @@ func _update_effects(dt: float) -> void:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
 	fx.set_layer("smell", mind.smell * 0.5, Color(0.36, 0.38, 0.08))
-	fx.set_layer("mind", clampf(1.0 - mind.level / 50.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
+	fx.set_layer("mind", clampf(1.0 - mind.share() * 2.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)
 	fx.set_layer("tired", clampf(0.3 - health.stamina / 100.0, 0.0, 0.3))
 	sfx.set_loop(sfx.heart, health.adrenaline > 0.0 or blood_loss > 0.0 or is_pinned or dread > 0.25,
-		dread * 5.0, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
+		dread * 5.0 - (9.0 if mind.broken else 0.0), 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
 	var wheeze := health.wheeze()
-	var puffed := clampf(1.0 - health.stamina / 60.0, 0.0, 1.0)
+	var puffed := _puffed(60.0)
 	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1 and not mouth_covered, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
 		1.0 + wheeze * 0.4)
 
@@ -1550,7 +1557,7 @@ func update_wrist() -> void:
 	_gauge.position.y = -0.065 if little_body else 0.0
 	for i in 3:
 		_bars[i].scale.x = maxf(0.02, needs.level[["food", "water", "energy"][i]] / 100.0)
-	_bars[3].scale.x = maxf(0.02, mind.level / 100.0)
+	_bars[3].scale.x = maxf(0.02, mind.share())
 	for i in _wrist.size():
 		var share: float = health.hp[i] / BodyHealth.MAX_HP[i]
 		var c := Color("d02040").lerp(Color("55e08a"), share) if share > 0.0 else Color("241018")

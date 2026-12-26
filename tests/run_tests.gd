@@ -144,16 +144,16 @@ func _rules() -> void:
 	for i in 72 * 90:
 		filthy.tick(1.0 / 72, 1.0)
 	check(filthy.broken and filthy.passing_out(), "staying in it breaks the mind, then you pass out")
-	check(not filthy.black_out() and filthy.most == 75.0 and not filthy.broken, "a blackout takes some of the mind for good")
+	check(not filthy.black_out() and filthy.most == 150.0 and not filthy.broken, "a blackout takes some of the mind for good")
 	var scar: int = filthy.scars[0]
 	filthy.scars.clear()
 	for i in 72 * 600:
 		filthy.tick(1.0 / 72, 0.0)
-	check(is_equal_approx(filthy.level, 75.0), "clean air heals the rest, but never past the scar")
+	check(is_equal_approx(filthy.level, 150.0), "clean air heals the rest, but never past the scar")
 	filthy.scars.assign([Mind.Scar.CRAVING])
-	for i in 72 * 600:
+	for i in 72 * 800:
 		filthy.tick(1.0 / 72, 0.0)
-	check(is_equal_approx(filthy.level, 30.0), "unless you crave the smell, then clean air wears you down")
+	check(is_equal_approx(filthy.level, 60.0), "unless you crave the smell, then clean air wears you down")
 	filthy.scars.assign([scar])
 	filthy.level = 10.0
 	filthy.broken = true
@@ -173,6 +173,8 @@ func _rules() -> void:
 	var saved := Mind.new()
 	saved.from_dict(filthy.to_dict())
 	check(saved.scars == filthy.scars and saved.most == filthy.most, "which stay with a saved run")
+	saved.from_dict({"level": 40.0, "most": 75.0})
+	check(saved.level == 80.0 and saved.most == 150.0, "a run saved with the short bar keeps its share")
 	check(filthy.black_out(), "the third blackout is the last")
 	filthy.level = 5.0
 	filthy.pain(50.0)
@@ -613,7 +615,7 @@ func _life() -> void:
 		"dirty feet smell much stronger (%.2f, clean %.2f), and not from afar" % [fr.foot_smell(beside), fresh_smell])
 	pl.global_position = beside * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
 	await wait(3.0)
-	check(pl.mind.smell > 0.4 and pl.mind.level < 100.0 and pl.health.max_stamina() < 90.0, "next to them your mind and strength drain")
+	check(pl.mind.smell > 0.4 and pl.mind.level < Mind.FULL and pl.health.max_stamina() < 90.0, "next to them your mind and strength drain")
 	var sane := await _step_away(pl)
 	pl.mind.level = 0.0
 	await wait(0.2)
@@ -830,7 +832,7 @@ func _her_things() -> void:
 	await fresh(Friend.Mode.CLUELESS, Vector3(-28, 0.05, 0))
 	pl.needs.level.water = 10.0
 	game._on_consumed("sweat")
-	check(pl.needs.level.water > 30.0 and pl.mind.level < 80.0, "her sweat keeps you alive and costs you some of your mind")
+	check(pl.needs.level.water > 30.0 and pl.mind.level < Mind.FULL - 20.0, "her sweat keeps you alive and costs you some of your mind")
 	pl.mind.level = 40.0
 	await wait(0.1)
 	pl.health.damage(BodyHealth.Part.L_ARM, 15.0, "a squeeze")
@@ -986,7 +988,7 @@ func _kept() -> void:
 	await wait(1.0)
 	check(calm - pl.mind.level < 0.5 and not pl.fx._narrow.has("tease"), "looking away stops it (%.1f, %s)" % [calm - pl.mind.level, pl.fx._narrow])
 	pl.origin.look_at(pl.origin.global_position + Vector3.LEFT)
-	pl.mind.hurt(100.0)
+	pl.mind.hurt(Mind.FULL)
 	pl.global_position += Vector3(0, 0, -6)
 	await wait(0.3)
 	var from := pl.global_position.z

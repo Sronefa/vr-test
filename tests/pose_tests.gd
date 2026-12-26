@@ -168,13 +168,50 @@ func _check_calm() -> void:
 			hands[k].set_input("grip", now.breath())
 		await step()
 	check(now.harmony > 0.8, "breathing with the ring brings harmony (%.2f)" % now.harmony)
-	check(player.mind.level > 43.0, "which does your mind good (%.1f)" % player.mind.level)
-	player.rest.shaken(0.6)
-	check(now.harmony == 0.0, "a heavy step breaks it")
-	for k in 2:
-		hands[k].set_input("grip", 0.5)
-	await step(72 * 10)
-	check(now.harmony < 0.3, "holding your breath is no use (%.2f)" % now.harmony)
+	check(player.mind.level > 60.0, "which does your mind good (%.1f)" % player.mind.level)
+	check(player.fx.narrow_of("focus") > 0.35 and player.sfx._filter.cutoff_hz < 6000.0, "the world narrows and goes quiet")
+	player.sfx.muffle(0.0)
+	check(player.sfx._filter.cutoff_hz < 6000.0, "whatever else is over your ears")
+	player.rest.shaken(1.0)
+	check(now.harmony == 0.0, "a stomp breaks it")
+	player.rest.ease = 0.0
+	var before := player.mind.level
+	await _press_along(now, 72 * 60)
+	var gained := player.mind.level - before
+	check(gained > 100.0, "simply pressing and letting go is enough, and it never runs out (%.0f)" % gained)
+	await _press_along(now, 72 * 40)
+	check(player.mind.level == Mind.FULL and "clear." in said, "until your mind is whole (%.0f)" % player.mind.level)
+	for how: float in [0.5, 1.0, 0.0]:
+		for k in 2:
+			hands[k].set_input("grip", how)
+		await step(72 * 20)
+		check(now.harmony < 0.1, "holding still at %.1f is no use (%.2f)" % [how, now.harmony])
+	player.mind.level = 0.0
+	player.mind.broken = true
+	await _press_along(now, 72 * 27)
+	check(not player.mind.broken, "it mends a broken mind")
+	player.rest.leave()
+	check(player.fx.narrow_of("focus") == 0.0 and player.sfx._filter.cutoff_hz > 20000.0, "getting up brings the world back")
+	# A mind that took all your strength is not a run you are out of breath from.
+	player.mind.level = 0.0
+	player.mind.broken = true
+	player.health.stamina = 0.0
+	await step(5)
+	check(player.out_of_breath == 0.0 and not player.sfx.breath.playing, "a broken mind doesn't pant")
+	player.mind.broken = false
+	player.mind.level = 100.0
+	player.health.stamina = 0.0
+	await step(1)
+	check(player.out_of_breath > 0.5 and player.sfx.breath.playing, "running until you drop does")
+
+
+## Like someone who only knows open and closed, and is always a little late.
+func _press_along(now: Pose.Calm, steps: int) -> void:
+	for i in steps:
+		for k in 2:
+			_hand(k, now.knee(k) + Vector3(0.12, 0.2, 0.1))
+			hands[k].set_input("grip", 1.0 if fmod(now._time - 0.4 + 9.0, 9.0) < Pose.Calm.IN else 0.0)
+		await step()
 
 
 func _check_tidy() -> void:

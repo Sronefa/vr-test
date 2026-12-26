@@ -698,7 +698,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	anger = clampf(anger + more_angry, 0.0, 1.0)
 	var was := act
 	act = ""
-	if not learned and _p.mind.level < 60.0:
+	if not learned and _p.mind.share() < 0.6:
 		learned = true
 		_f.say("Oh? Your eyes went all funny. Is it the smell?", 5.0)
 	if _part(was) != null:
@@ -911,8 +911,8 @@ func _run_tease(dt: float) -> void:
 			_f.say("Good. You don't even fight it.", 4.0)
 			_finish(-0.3, -0.3)
 	elif time > 15.0:
-		_f.say("Hmph. Stubborn." if _p.mind.level > 30.0 else "You looked. I saw you looking.", 3.0)
-		_finish(-0.1 if _p.mind.level > 30.0 else -0.4, 0.1)
+		_f.say("Hmph. Stubborn." if _p.mind.share() > 0.3 else "You looked. I saw you looking.", 3.0)
+		_finish(-0.1 if _p.mind.share() > 0.3 else -0.4, 0.1)
 
 
 func _roll_over(t: float) -> void:
