@@ -317,8 +317,8 @@ func _build_player() -> void:
 	# Low enough to step on, from a stack of singles on either side.
 	for z: float in [-4.3, 4.7]:
 		for i in 2:
-			var single := Vector3(4.4 - 0.4 * i, 0.4, 1.4 - 0.7 * i)
-			var at := Vector3(0, 0.2 + 0.4 * i, z + signf(-z) * 0.35 * i)
+			var single := Vector3((4.4 if z > 0.0 else 2.8) - 0.4 * i, 0.4, 1.4 - 0.7 * i)
+			var at := Vector3(0.0 if z > 0.0 else -1.4, 0.2 + 0.4 * i, z + signf(-z) * 0.35 * i)
 			_put(root, Toon.bevel(single, Toon.room(Toon.Kind.PAPER, [Color("ffd36a"), Color("d86a5a")][i], Color.WHITE, 0.8), 0.02), at)
 			_solid(single, Vector3(DISC.x, Living.SIDEBOARD, DISC.z) + at, Layers.WORLD)
 	_solid(Vector3(DISC_RADIUS * 1.75, 0.2, DISC_RADIUS * 1.75), DISC + Vector3(0, -0.1, 0), Layers.WORLD)

@@ -2710,10 +2710,13 @@ func _rooms() -> void:
 	fr.errand = true
 	var widest := 0.0
 	gone = 0.0
-	while gone < 40.0 and not fr.away:
+	var picked := false
+	while gone < 75.0 and not fr.away:
 		await physics_frame
+		picked = picked or fr.trick is ShoeTrick
 		gone += 1.0 / 72
 		widest = maxf(widest, hall.front.angle)
+	check(picked, "she doesn't go out without shoes")
 	check(fr.away and widest > 1.2 and hall.front.angle == 0.0, "she leaves by the front door and shuts it (%.0f s)" % gone)
 	check(fr._back_in > 20.0, "and stays away for a while")
 	fr._back_in = 0.1

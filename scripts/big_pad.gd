@@ -29,20 +29,34 @@ static func build(k: Kitchen) -> void:
 	k.shell(pad)
 	k._keep_off(AT.x - 3.4, AT.z - 1.7, 6.8, 3.4)
 	# The cable comes out in an arch, then runs to the console. The arch is the way up.
-	var dark := Living._paint(Color("33284a"))
-	var line: Array[Vector3] = [Vector3(0, 1.0, -0.55), Vector3(0, 1.5, -0.95), Vector3(0, 1.45, -1.35), Vector3(0.05, 0.8, -1.6), Vector3(0.1, 0.14, -1.9)]
-	for i in 9:
-		line.append(Vector3(-0.2 - 1.75 * i, 0.12, -2.6 - 0.45 * i + 0.8 * sin(i * 1.3)))
-	line.append(Vector3(-15.0, 0.12, -6.0))
-	for i in line.size() - 1:
-		var bit := Toon.cylinder(0.12, line[i].distance_to(line[i + 1]) + 0.08, dark)
-		bit.basis = Basis(Quaternion(Vector3.UP, (line[i + 1] - line[i]).normalized()))
-		k.deco(bit, AT + (line[i] + line[i + 1]) / 2.0)
-	k.climb((AT + Vector3(0, 0, -1.3)) * Kitchen.K, Vector3(0.9, 1.5, 0.9) * Kitchen.K, null, 1.45 * Kitchen.K, Vector3(0, 0, 1.6))
+	var bends := Curve3D.new()
+	bends.bake_interval = 0.22
+	var line: Array[Vector3] = [Vector3(0, 0.85, -0.45), Vector3(0, 1.35, -0.95), Vector3(0.05, 1.3, -1.45), Vector3(0.1, 0.4, -1.85), Vector3(0.0, 0.13, -2.5)]
+	for i in 8:
+		line.append(Vector3(-1.6 - 1.7 * i, 0.13, -3.3 - 0.4 * i + 0.8 * sin(i * 1.3)))
+	line.append(Vector3(-15.0, 0.13, -6.4))
+	line.append(Vector3(-15.0, 0.6, -8.6))
+	for i in line.size():
+		var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]) / 6.0
+		bends.add_point(line[i], -way, way)
+	k.deco(Toon.mesh(Carry.tube(bends.get_baked_points(), 0.12), Living._paint(Color("33284a"))), AT)
+	# Where it leaves the case it is ribbed, so that it doesn't break.
+	for i in 6:
+		var rib := Toon.lathe(PackedVector2Array([Vector2(0, -0.05), Vector2(0.21 - 0.012 * i, -0.04), Vector2(0.21 - 0.012 * i, 0.04), Vector2(0, 0.05)]), Living._paint(Color("4b3c69")), 12)
+		var at := bends.sample_baked(0.25 + 0.13 * i)
+		rib.basis = Basis(Quaternion(Vector3.UP, (bends.sample_baked(0.35 + 0.13 * i) - at).normalized()))
+		k.deco(rib, AT + at)
+	k.climb((AT + Vector3(0, 0, -1.05)) * Kitchen.K, Vector3(0.9, 1.5, 1.2) * Kitchen.K, null, 1.45 * Kitchen.K, Vector3(0, 0, 1.6))
 
 
 func _ready() -> void:
-	_cap = Toon.cylinder(WIDE, TALL, Living._paint(Color("ff9a3c")), WIDE * 0.86)
+	var h := TALL / 2.0
+	_cap = Toon.lathe(PackedVector2Array([Vector2(WIDE, -h - 0.15), Vector2(WIDE, h * 0.3), Vector2(WIDE * 0.95, h * 0.72), Vector2(WIDE * 0.84, h),
+		Vector2(WIDE * 0.7, h), Vector2(WIDE * 0.62, h * 0.7), Vector2(0, h * 0.55)]), Living._paint(Color("ff9a3c")), 28)
+	var collar := Toon.lathe(PackedVector2Array([Vector2(WIDE * 1.22, -0.12), Vector2(WIDE * 1.2, 0.03), Vector2(WIDE * 1.1, 0.06), Vector2(WIDE * 1.02, 0.02), Vector2(WIDE * 1.02, -0.12)]), Living._paint(Color("33284a")), 28)
+	collar.position = (AT + BUTTON) * Kitchen.K
+	collar.scale *= Kitchen.K
+	add_child(collar)
 	_cap.scale *= Kitchen.K
 	add_child(_cap)
 	var solid := StaticBody3D.new()

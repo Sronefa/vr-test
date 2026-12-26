@@ -14,12 +14,14 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = sys.argv[1]
 WIDE, TALL = 2048, 2560
 SPOTS = {"trainer_a": (0, 0, 1024), "trainer_b": (1024, 0, 1024), "boot": (0, 1024, 1024), "cat": (1024, 1024, 512),
-    "headphones": (1536, 1024, 512), "controller": (1024, 1536, 512), "swordswoman": (1536, 1536, 512),
+    "headphones": (1536, 1024, 512), "swordswoman": (1536, 1536, 512),
     "robot": (0, 2048, 512), "witch": (512, 2048, 512)}
 SWATCHES = {"fluff": ((1792, 2048, 128, 128), (168, 160, 176)), "white": ((1792, 2304, 256, 256), (250, 246, 244)),
-    "lime": ((1920, 2048, 128, 128), (206, 236, 60)), "brass": ((1792, 2176, 128, 128), (240, 176, 96)), "dark": ((1920, 2176, 128, 128), (72, 44, 92))}
+    "lime": ((1920, 2048, 128, 128), (206, 236, 60)), "brass": ((1792, 2176, 128, 128), (240, 176, 96)), "dark": ((1920, 2176, 128, 128), (72, 44, 92)),
+    "lilac": ((1024, 1536, 128, 128), (216, 178, 246)), "violet": ((1152, 1536, 128, 128), (122, 84, 204)), "navy": ((1280, 1536, 128, 128), (58, 44, 96)),
+    "orange": ((1408, 1536, 128, 128), (255, 154, 60)), "cyan": ((1024, 1664, 128, 128), (66, 214, 232)), "felt": ((1152, 1664, 128, 128), (112, 92, 150)), "pad": ((1280, 1664, 128, 128), (66, 40, 124))}
 LININGS = {"trainer_a": (1024, 2048), "trainer_b": (1280, 2048), "boot": (1536, 2048)}  # 256 wide: half insole, half wall
-COLORS = {"trainer_a": 9, "trainer_b": 8, "boot": 6, "cat": 9, "headphones": 8, "controller": 10, "swordswoman": 10, "robot": 9, "witch": 9}
+COLORS = {"trainer_a": 9, "trainer_b": 8, "boot": 6, "cat": 9, "headphones": 8, "swordswoman": 10, "robot": 9, "witch": 9}
 SHADE = {"boot": 0.22, "swordswoman": 0.4, "headphones": 0.35, "robot": 0.45}  # how much light and dark count as different colours
 atlas = Image.new("RGB", (WIDE, TALL), (120, 100, 140))
 
@@ -110,7 +112,14 @@ def load(name):
     P, N, U, I = read(at["POSITION"]).astype(float), read(at["NORMAL"]).astype(float), read(at["TEXCOORD_0"]).astype(float), read(prim["indices"]).reshape(-1, 3).astype(int)
     if name != "boot":  # all but the boot face +X
         P, N = (np.stack([v[:, 2], v[:, 1], -v[:, 0]], 1) for v in (P, N))
-    return P, N, cell(name, U), np.zeros(len(P)), I
+    return P, N, cell(name, U) if name in SPOTS else U, np.zeros(len(P)), I
+
+
+def painted(m, colors):
+    """Plain colours instead of the picture: a swatch for every triangle, or None to leave it."""
+    P, N, U, W, I = m; I = I.ravel()
+    uv = np.repeat(np.array([swatch(c) if c else (np.nan, np.nan) for c in colors]), 3, 0)
+    return P[I], N[I], np.where(np.isnan(uv), U[I], uv), W[I], np.arange(len(I)).reshape(-1, 3)
 
 
 def pieces(m):
@@ -383,7 +392,16 @@ def controller():
         return np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
     m = moved(m, 1.0, (0, 0, 0), spin(min(np.linspace(-0.6, 0.6, 121), key=lambda a: np.ptp(m[0] @ spin(a).T, axis=0)[2])))
     lo, hi = m[0].min(0), m[0].max(0)
-    return moved(m, 6.6 / (hi - lo)[0], -np.array([(lo + hi)[0] / 2, lo[1], (lo + hi)[2] / 2]) * 6.6 / (hi - lo)[0])
+    m = moved(m, 6.6 / (hi - lo)[0], -np.array([(lo + hi)[0] / 2, lo[1], (lo + hi)[2] / 2]) * 6.6 / (hi - lo)[0])
+    # Its colours by what is what, because the painted ones are blurred.
+    part = pieces(m); mid = m[0][m[4]].mean(1); t = m[0][m[4]]
+    up = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); up = up[:, 1] / (np.linalg.norm(up, axis=1) + 1e-9)
+    body = np.bincount(part).argmax(); colors = []
+    where = {k: mid[part == k].mean(0) for k in range(part.max() + 1)}
+    for k, u, at_ in zip(part, up, mid):
+        at = where[k]
+        colors.append(("lilac" if u > 0.55 and at_[1] > 0.8 else "violet") if k == body else "cyan" if at[0] < -1.2 else "navy" if abs(at[0]) < 1.2 else "orange")
+    return painted(m, colors)
 
 
 def cut(m, inside):
@@ -462,7 +480,11 @@ def main():
     meshes["cat_arm"] = moved(join(moved(arm, 1.0, -np.array(SHOULDER)), ball((0, 0, 0), (0.07, 0.085, 0.075), white)), CAT)
     # Headphones: on their side, both cups on the table.
     h = load("headphones"); h = moved(h, 1.0, (0, 0, 0), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)); low = h[0].min(0)[1]
-    meshes["headphones"] = moved(h, 6.4, (0, -low * 6.4, 0))
+    h = moved(h, 6.4, (0, -low * 6.4, 0)); mid = h[0][h[4]].mean(1)
+    # The padding is one colour, and the hollow of the cups is felt.
+    far = np.hypot(mid[:, 1] - 1.55, mid[:, 2] + 1.7); deep = np.abs(mid[:, 0]) - (0.62 - 0.35 * (mid[:, 2] + 0.8))  # behind the face of the padding
+    colors = ["felt" if f < 0.8 and 0.25 < d < 0.9 else "pad" if (f < 1.7 and d < 0.42) or (f < 0.95 and d < 0.9) else None for f, d in zip(far, deep)]
+    meshes["headphones"] = painted(h, colors)
     m = load("swordswoman"); part = pieces(m); sizes = np.bincount(part); sword = np.isin(part, [k for k in range(len(sizes)) if sizes[k] == 194])
     # Her point rests on the shelf, where you can get at it. What breaks off it is the length of a blade for you.
     her, blade = moved(take(m, ~sword), FIGURE), moved(take(m, sword), FIGURE)

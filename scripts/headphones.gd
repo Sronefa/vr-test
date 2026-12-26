@@ -2,7 +2,7 @@ class_name Headphones
 ## Her headphones, on the sideboard. Each cup has room for one of you: in there you hear
 ## almost nothing, which is good for your mind, and bad when she comes.
 
-const AT := Vector3(47.0, 12.0, 74.7)  # layout units: the open end, at the edge you climb
+const AT := Vector3(47.0, 12.0, 74.5)  # layout units: the open end, at the edge you climb
 const SIZE := 0.8
 const CUP := Vector3(1.1, 0.78, -1.7)  # where you sit, in the space of the model; the other one is its mirror image
 const ROOM := Vector3(0.36, 1.6, 0.75)  # half of it, from the seat up
