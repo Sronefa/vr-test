@@ -2,7 +2,7 @@ class_name Console
 extends RefCounted
 ## The game console you can find while she keeps you, and what happens when you lose. The
 ## box lies in the attic, and the controller is stuck in the mould. The computer is the hard
-## one: it is up there too, below a heap of her socks, and takes both arms to carry.
+## one: it is up there too, stuck in the heap of her socks, and takes both arms to carry.
 
 enum { HIDDEN, FOUND, PLUGGED }
 const PULL := 2.6  # metres of pulling to get the controller out of the mould
@@ -18,8 +18,7 @@ var arcade := Arcade.new()
 var box: Item
 var pad: Item
 var tower: Item
-var _dug := false  # nothing lies on the computer any more
-var _tangled := false  # you know that it is
+var _seen_tower := false  # you know what it is
 var _fell := 0.0  # it is on its way down
 var desktop := Desktop.new()
 var lost := 0  # in a row
@@ -177,30 +176,22 @@ func _find_box() -> void:
 			_show()
 
 
-## The computer lies below the heap until nothing covers it. It is yours once you have it
-## downstairs: until then she puts it back when she finds you.
+## The computer sticks out of the heap, where her socks end. You can pull it out as it is. It is
+## yours once you have it down in your rooms.
 func _dig() -> void:
 	if _house.computer == PLUGGED:
 		return
 	if _house.computer == HIDDEN:
 		if not is_instance_valid(tower):
-			tower = _game._add_item("computer", _spot(Loft.BURIED))
-			tower.collision_layer = 0
+			tower = _game._add_item("computer", _spot(Loft.COMPUTER))
+			tower.rotation.y = -PI / 2.0  # its lamp towards the hatch
 			tower.freeze = true
-			_dug = false
 			_fell = 0.0
-		elif not _dug:
-			tower.global_position = _spot(Loft.BURIED)
-			for h in _p.hands:
-				if h.gripping and h.global_position.distance_to(tower.global_position) < 0.4 and not _tangled:
-					_tangled = true
-					_game.hint("It is wound up in her sock.\nHaul the cloth off it first.", 4.0)
-			if _house.loft.uncovered(Loft.BURIED):
-				_dug = true
-				tower.collision_layer = Layers.ITEM
-				tower.freeze = false
-				_game.sfx.play("joint", tower.global_position, 0.0, 0.8)
-				_game.hint("Something hums below the cloth: a computer!\nIt takes both arms, so push it down the hatch.", 6.0)
+		elif tower.freeze and tower.holder == null:
+			tower.global_position = _spot(Loft.COMPUTER)
+			if _c.place == "attic" and not _seen_tower:
+				_seen_tower = true
+				_game.hint("Something hums in her socks: a computer!\nPull it out with both arms and push it down the hatch.", 6.0)
 		elif _house.room_at(tower.global_position) not in ["attic", ""]:
 			_house.computer = FOUND
 			_fell = 1.0 if tower.holder == null else 0.0
@@ -227,7 +218,7 @@ func _land() -> void:
 	_game.hint("CRASH. She heard that.\nQuick, bring it to the television!", 5.0)
 
 
-## She has you again: whatever you dug up goes back below the heap.
+## She has you again: whatever you pulled out goes back into the heap.
 func bury() -> void:
 	if _house.computer == HIDDEN:
 		_gone(tower)

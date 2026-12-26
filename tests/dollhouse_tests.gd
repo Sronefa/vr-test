@@ -387,7 +387,7 @@ func _attic() -> void:
 	c._reek = 0.4
 	check(c.smell(at.call(Vector3(-0.9, 1, 0.3))).strength > 0.9, "the heap is as bad as it gets")
 	check(c.smell(at.call(Vector3(2.9, 1, 0.2))).strength < Mind.SAFE, "by the knot hole you can breathe")
-	check(h.room_at(con.box.global_position) == "attic" and con.tower.collision_layer == 0, "the console lies open, the computer doesn't")
+	check(h.room_at(con.box.global_position) == "attic" and loft.depth(Vector2(-0.15, 0.3)) > 0.2 and loft.depth(Vector2(0.1, 0.3)) == 0.0, "the console lies open, the computer half in her socks")
 	# The honey.
 	var free := []
 	for x in 40:
@@ -414,12 +414,40 @@ func _attic() -> void:
 	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
 	await wait(Loft.WIPED + 0.3)
 	check(pl.mire == 0.0 and pl.stuck == 0.0, "it wears off")
-	# The heap: haul first one sock off it, then the other.
+	# The computer comes out as it is, with all the socks where they were.
+	var spot := con.tower.global_position
+	pl.global_position = at.call(Vector3(0.55, 0, 0.3))
+	arm.global_position = spot + Vector3(0.1, 0.05, 0.14)
+	other.global_position = spot + Vector3(0.1, 0.05, -0.14)
+	await wait(0.1)
+	check(con.tower.global_position.distance_to(spot) < 0.01 and con.tower.freeze, "it stays put until you take it")
+	arm.forced_grip = true
+	await wait(0.1)
+	other.forced_grip = true
+	await wait(0.2)
+	check(arm.item == con.tower and con.tower.lifted(), "you take it with both arms")
+	for i in 40:
+		arm.position.y += 0.01
+		other.position.y += 0.01
+		await physics_frame
+	check(con.tower.global_position.y > spot.y + 0.25, "and lift it out (%.2f m)" % (con.tower.global_position.y - spot.y))
+	var still := true
+	for sheet in loft.heap:
+		still = still and sheet.drift.count(Vector2.ZERO) == sheet.drift.size()
+	check(still, "without moving a sock")
+	arm.forced_grip = false
+	other.forced_grip = false
+	await wait(0.3)
+	check(not con.tower.freeze and con.tower.global_position.distance_to(spot) < 1.0 and h.computer == Console.HIDDEN, "it isn't yours until you have it downstairs")
+	con.tower.global_position = at.call(Vector3(2.8, 0.3, -1.0))  # out of the way
+	pl.stuck = 0.0
+	# The heap: haul first one sock aside, then the other.
 	pl.mind.level = 100.0
 	check(loft.depth(Vector2(-1.45, 0.62)) > 0.7 and loft.depth(Vector2(1.6, 0.0)) == 0.0, "her socks lie %.1f m deep on it" % loft.depth(Vector2(-1.45, 0.62)))
 	var hauls := 0
 	var slowest := 0
-	while not con._dug and hauls < 24:
+	var deep := Vector3(-1.45, 0, 0.62)
+	while not loft.uncovered(deep) and hauls < 24:
 		hauls += 1
 		pl.health.stamina = 100.0
 		pl.stuck = 0.0
@@ -440,7 +468,7 @@ func _attic() -> void:
 			await physics_frame
 		arm.forced_grip = false
 		await wait(0.1)
-	check(con._dug and hauls >= 3, "you uncover the computer (%d hauls, %.2f m left)" % [hauls, loft.depth(Vector2(-1.45, 0.62))])
+	check(loft.uncovered(deep) and hauls >= 3, "you uncover what lies below (%d hauls, %.2f m left)" % [hauls, loft.depth(Vector2(-1.45, 0.62))])
 	print("      hauling costs %.2f ms at most" % (slowest / 1000.0))
 	check(pl.mind.level < 90.0, "and pay for it (%.0f)" % pl.mind.level)
 	for go in 4:

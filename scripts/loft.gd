@@ -12,10 +12,10 @@ const FLOOR := Dollhouse.ATTIC
 const HATCH := Rect2(1.45, -0.35, 0.9, 0.9)  # x and z
 const ROPE := Vector3(1.9, 0.0, 0.1)
 const ROPE_ENDS := Vector2(0.45, FLOOR + 1.95)
-const BURIED := Vector3(-1.45, FLOOR + 0.24, 0.62)  # the computer
+const COMPUTER := Vector3(-0.02, FLOOR + 0.22, 0.3)  # half of it sticks out of the socks
 ## Middle and half size of each puddle. Between them there is a way, if you look for it.
 const HONEY := [[Vector2(0.7, 0.55), Vector2(0.5, 0.7)], [Vector2(0.2, -0.75), Vector2(0.5, 0.5)]]
-const BARE := 0.3  # metres of cloth on the computer that still let you get hold of it
+const BARE := 0.3  # metres of cloth on something that still let you get at it
 const DRAG := 0.95  # metres a second, at most
 const EFFORT := 5.0  # stamina a second
 const SINK := 3.2  # seconds in the honey until it holds you
@@ -517,7 +517,7 @@ func _clean_feet(p: Player) -> void:
 
 # --- Smell ----------------------------------------------------------------
 
-## The worst place in the house. The computer lies right in the middle of it.
+## The worst place in the house. The computer sticks out at the edge of it.
 func smell(pos: Vector3) -> Dictionary:
 	var at := pos - global_position
 	if at.y < FLOOR:
