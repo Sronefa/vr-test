@@ -75,6 +75,16 @@ var bed := 0.0
 var bed_x := -23.5
 var bed_turn := PI / 2.0
 var slap = null  # Vector3 while her left hand goes for the alarm
+## Lying on the kitchen floor instead, on her left side, along the west wall and facing it.
+## `bed` says how far down she is here too.
+var floored := false
+var gap := Vector3.ZERO  # in metres: what `gap_part` comes up to
+var gap_part := "eye"  # or "mouth", or "chest" to keep her face out of the way of her hand
+var gap_wall := NAN  # how far her face may come through the wall, along x
+var poke = null  # Vector3 in metres: the tip of her finger, through the hole at `gap`
+var poke_hook := 0.0  # how far that finger is bent
+var _gap_by := Vector3.ZERO  # what brings that part of this model exactly there
+var _poke_by := Vector3.ZERO
 var edge_feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # in metres, on the floor beside it
 var lumps: Array[Array] = []  # her body as capsules: from, to, radius. Torso, head, legs.
 
@@ -406,6 +416,7 @@ func hand_rest() -> Vector3:
 func pose(dt: float, moving: bool) -> void:
 	if rig != null:
 		rig.lie_down(bed > 0.2)
+		rig.at_gap(gap_wall if floored and bed > 0.0 else NAN, Vector3.ZERO if poke == null else Vector3(gap.y, gap.z, 1.1))
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
@@ -489,19 +500,29 @@ const BED_HIP := 71.4  # along the bed; her head is at the far end
 
 
 func lying_front() -> Vector3:
+	if floored:
+		return Vector3.LEFT
 	return Vector3(sin(bed_turn), cos(bed_turn), 0)
 
 
 func lying_up() -> Vector3:
+	if floored:
+		return Vector3.BACK
 	return Vector3(0, 0.07, 1).normalized()
 
 
 ## 0 on her back, 1 on her side.
 func _on_side() -> float:
-	return absf(sin(bed_turn))
+	return 1.0 if floored else absf(sin(bed_turn))
+
+
+func _bed_top() -> float:
+	return 0.0 if floored else Bed.TOP
 
 
 func _bed_hip() -> Vector3:
+	if floored:
+		return gap / K + _gap_by + Vector3(4.0, 0, -TORSO - 5.0)
 	return Vector3(bed_x, Bed.TOP + lerpf(2.1, 3.3, _on_side()), BED_HIP)
 
 
@@ -516,9 +537,9 @@ func _bed_ankle(i: int) -> Vector3:
 	var s := _on_side()
 	var over := maxf(0.0, _uppermost(i)) * s
 	var flat := _bed_hip() + side * 2.2 - Vector3(0, 0, 15.2)
-	flat.y = Bed.TOP + 1.4
+	flat.y = _bed_top() + 1.4
 	var curled := _bed_hip() + side * 1.4 - Vector3(0, 0, 15.0 - 1.6 * over) + front * (0.2 + 1.8 * over)
-	curled.y = Bed.TOP + 1.3 + 1.7 * over
+	curled.y = _bed_top() + 1.3 + 1.7 * over
 	return flat.lerp(curled, s)
 
 
@@ -528,11 +549,13 @@ func sleeping_hand(i: int) -> Vector3:
 	var up := lying_up()
 	var side := front.cross(up) * (1.0 if i == 1 else -1.0)
 	var neck := _bed_hip() + up * (TORSO + 0.8)
+	if floored:  # out of the way of whoever looks at her through a gap
+		return Vector3(neck.x + 1.5 + 2.0 * i, 0.9 + 2.5 * i, neck.z - 8.5)
 	var flat := _bed_hip() + up * 4.5 + front * 2.4 - side * 0.6 if i == 0 else neck + side * 6.0 + up * 2.6
 	if i == 1:
-		flat.y = Bed.TOP + 1.6
+		flat.y = _bed_top() + 1.6
 	var curled := neck - up * (0.6 + 2.0 * maxf(0.0, _uppermost(i))) + front * 5.4
-	curled.y = Bed.TOP + 1.3 + 1.2 * maxf(0.0, _uppermost(i))
+	curled.y = _bed_top() + 1.3 + 1.2 * maxf(0.0, _uppermost(i))
 	return flat.lerp(curled, _on_side())
 
 
@@ -547,7 +570,7 @@ func _pose_in_bed(dt: float) -> void:
 	var t := bed
 	var front := lying_front()
 	var up := lying_up()
-	var seat := _g + Vector3(0, 10.8, 0)
+	var seat := _g + (Vector3(0, rig.leg[0] + 0.7 if rig != null else THIGH, 0) - _forward() * 3.5 if floored else Vector3(0, 10.8, 0))
 	var hip := seat.lerp(_bed_hip(), t)
 	var spine := Vector3.UP.slerp(up, t).normalized()
 	var chest := _forward().slerp(front, t) if _forward().angle_to(front) < 3.0 else front
@@ -575,6 +598,8 @@ func _pose_in_bed(dt: float) -> void:
 		var target: Vector3 = (shoulder + Vector3(0, -7.5, 0) + chest * 5.0).lerp(sleeping_hand(i), t)
 		if i == 0 and slap != null:
 			target = slap
+		if i == 1 and poke != null:
+			target = _poke_from()
 		var elbow := Rig.bend(shoulder, target, ARM, ARM, -chest)
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
@@ -584,7 +609,7 @@ func _pose_in_bed(dt: float) -> void:
 		toes.append(sole)
 		knees.append(knee)
 	# Her cheek sinks into the pillow.
-	var nod := Basis(across, spine, -chest) * Basis(Vector3.RIGHT, -0.18 * t)
+	var nod := Basis(across, spine, -chest) * Basis(Vector3.RIGHT, 0.0 if floored else -0.18 * t)
 	_head.quaternion = _head.quaternion.slerp(nod.get_rotation_quaternion(), minf(1.0, dt * 6.0))
 	_head.position = neck + spine * 3.0 + chest * 0.5
 	if rig != null:
@@ -596,17 +621,54 @@ func _pose_in_bed(dt: float) -> void:
 			rig.press(i, 0.0)
 			rig.curl(["leftFoot", "rightFoot"][i], 0.1)
 		rig.curl("leftHand", 0.05 if slap != null else 0.35)
-		rig.curl("rightHand", 0.35)
+		if poke == null:
+			rig.curl("rightHand", 0.35)
+		rig.palms = [Vector3.ZERO, Vector3.ZERO]
+		rig.hands = [null, null]
+		if poke != null:
+			rig.point(poke_hook)
+			rig.hands[1] = Basis(_hand_turn)
 		hip = _bridge(hip, hands, dt)
 		rig.pose(hip, spine, chest, Basis(_head.quaternion), hands, ankles, toes, toes, chest.lerp(front, t).normalized(), [-chest, -chest] as Array[Vector3])
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
-		drowsy = t
-		_show_face(dt)
-		rig.face("blink", smoothstep(0.7, 1.0, t))
+		if floored:
+			_settle_at_gap(dt)
+			_show_face(dt)
+		else:
+			drowsy = t
+			_show_face(dt)
+			rig.face("blink", smoothstep(0.7, 1.0, t))
 	var full := chest * 0.9  # she is thicker in front
 	lumps = [[hip + full * 0.3, neck - spine * 1.5 + full, 3.3], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
 		[hip + across * 1.7, knees[1], 1.8], [hip - across * 1.7, knees[0], 1.8],
 		[knees[1], ankles[1], 1.4], [knees[0], ankles[0], 1.4]]
+
+
+## Every model has its eyes and lips elsewhere, so she shifts until they are where they should
+## be. The side of her face that is on the floor goes a little way into it, which nobody sees:
+## the only one who is this close looks out through a gap.
+func _settle_at_gap(dt: float) -> void:
+	if bed < 0.6:
+		return
+	var part := rig.joint("head")
+	match gap_part:
+		"eye":
+			if rig.has_eyes():
+				part = rig.eye(0)
+		"mouth":
+			part = rig.mouth().origin
+	var to := gap / K + (Vector3(6.0, 1.5, 4.5) if gap_part == "chest" else Vector3.ZERO)
+	_gap_by += (to - part).limit_length(6.0) * minf(1.0, dt * 3.0)
+	if poke != null:
+		_poke_by = (_poke_by + ((poke as Vector3) / K - rig.fingertip()) * minf(1.0, dt * 5.0)).limit_length(3.0)
+
+
+## Where her wrist has to be for her finger to go through the hole to `poke`.
+func _poke_from() -> Vector3:
+	var tip := (poke as Vector3) / K
+	var way := (tip - gap / K).normalized()
+	_hand_turn = rig.point_turn(way, Vector3.BACK).get_rotation_quaternion()
+	return tip + _poke_by - way * rig.reach_of_finger()
 
 
 ## Where a foot is and how it is tilted, before scaling. It rolls over the ball or the heel.
@@ -709,7 +771,7 @@ func settle() -> void:
 
 func _show_face(dt: float) -> void:
 	_clock += dt
-	var asleep := bed > 0.0
+	var asleep := bed > 0.0 and not floored
 	var target := _look if watching == null else (watching as Vector3) / K
 	var aims: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 	if not asleep:

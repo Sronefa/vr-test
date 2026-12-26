@@ -33,6 +33,10 @@ uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_up = vec3(0.0, 1.0, 0.0);
 uniform float head_size = 1.0;
+// While she looks into the mouse hole: nothing of her comes further through the wall than this,
+// in metres, and it is the lamp in there that lights her face.
+uniform float gap_wall = -1e6;
+uniform vec3 gap_way = vec3(0.0);  // how high and where along the wall a finger comes through, and how much room it has
 
 varying vec3 world_pos;
 varying vec3 ball;
@@ -42,10 +46,17 @@ varying vec4 l_rim_;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (world_pos.x < gap_wall && (gap_way.z == 0.0 || (world_pos.x > gap_wall - 1.6 && distance(world_pos.yz, gap_way.xy) > gap_way.z))) {
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - world_pos.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		world_pos.x = gap_wall;
+	}
 	ball = (world_pos - head_centre) / head_size;
 	vec3 place = world_pos / house_unit;
 	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	K_LOOSE_VERTEX(place, world_n, vec3(0.0, 0.5, 0.0))
+	if (gap_wall > -1e5) {
+		r_lit.w = -1.0;
+	}
 	l_open = 0.0;
 	l_rim = vec3(0.0);
 	int room = int(r_room);
