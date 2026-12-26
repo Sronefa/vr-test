@@ -71,7 +71,7 @@ func _check_reach() -> void:
 	var k := Kitchen.K
 	var cm := "%.1f cm: " % Kitchen.size_cm
 	for spot: Array in [["living room table", Vector3(74, 7, 65)], ["kitchen table", Vector3(12, 15, 13)],
-			["kitchen counter", Vector3(-10, 18, -20)], ["vanity", Vector3(6, 15, 43)], ["hall console", Vector3(17, 15, 48)],
+			["kitchen counter", Vector3(-10, 18, -20)], ["bottom of the sink", Vector3(-19, 14, -22.4)], ["vanity", Vector3(6, 15, 43)], ["hall console", Vector3(17, 15, 48)],
 			["edge of the bed", Vector3(-24, 10, 75)], ["skirting board", Vector3(38, 5, 71)]]:
 		var at := _top_of(spot[1] * k)
 		await fresh(at + Vector3(0, 0.05, 0))
@@ -93,8 +93,8 @@ func _check_reach() -> void:
 			check(fr.body.bend < 0.05 and fr.body.squat < 0.1, cm + "and stands up straight with you")
 	if Kitchen.size_cm != 3.0:
 		return
-	# Her own eyes, on her own feet.
-	await fresh(_top_of(Vector3(74, 7, 65) * k) + Vector3(0, 0.05, 0))
+	# Her own eyes, on her own feet. The popcorn bucket would hide you.
+	await fresh(_top_of(Vector3(69.6, 7, 62.5) * k) + Vector3(0, 0.05, 0))
 	fr.knows = true
 	fr._place_at(Vector3(74, 0, 48) * k, PI)
 	fr._set_state(Friend.State.ROUTINE)

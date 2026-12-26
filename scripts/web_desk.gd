@@ -49,7 +49,7 @@ func _init(con: Console) -> void:
 	board.rotation.x = TILT
 	add_child(board)
 	keys = board.get_child(0)
-	mouse = Item.mouse()
+	mouse = Gear.mouse()
 	mouse.position = MOUSE
 	add_child(mouse)
 	var pink := StandardMaterial3D.new()

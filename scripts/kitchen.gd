@@ -66,6 +66,8 @@ const SPOTS := [
 	{pos = Vector3(92, 0, 54), look = Vector3(104, 0, 53), text = "Grandma's chair. Creepy old thing."},
 ]
 
+const AT_SINK := 2  # in SPOTS
+
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse := Dollhouse.new()
@@ -78,6 +80,7 @@ var living := Living.new()
 var her: Friend  # set by Friend, to leave her out while nobody can see her
 var evening := false
 var phone: Phone
+var sink := Sink.new()
 var laundry := Node3D.new()  # what lies in the basket
 ## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
 var hooks: Array[Dictionary] = []
@@ -191,12 +194,12 @@ func water_spots() -> Array:
 	for p: Vector3 in [Vector3(-24, 0, -20), Vector3(-25, 0, -20.5), Vector3(-23.4, 0, -21), Vector3(27, 0, -19),
 			Vector3(-39.4, 0, -4), Vector3(49, 0, -10)]:
 		out.append(p * K + Vector3(0, 0.4, 0))
-	return out
+	return out + Sink.water_spots()
 
 
-## Standing in the puddle under the sink.
+## Standing in the puddle under the sink, in the sink, or in her coffee.
 func in_water(p: Vector3) -> bool:
-	return absf(p.y) < 0.6 and Vector2(p.x + 24.2 * K, p.z + 20.4 * K).length() < 3.09 * K
+	return sink.wet(p) or living.snacks.in_coffee(p) or absf(p.y) < 0.6 and Vector2(p.x + 24.2 * K, p.z + 20.4 * K).length() < 3.09 * K
 
 
 ## 0 dry, 1 like ice, at a spot on the floor or on the worktop.
@@ -204,7 +207,7 @@ func slick_at(p: Vector3) -> float:
 	for s: Dictionary in _slicks:
 		if absf(p.y - s.pos.y) < 1.0 and Vector2(p.x - s.pos.x, p.z - s.pos.z).length() < s.radius:
 			return s.slip
-	return 0.0
+	return sink.slick_at(p)
 
 
 ## Something wet on the floor that dries after `seconds`, or never if that is INF.
@@ -238,6 +241,7 @@ func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Colo
 func settle() -> void:
 	hot = 0.0
 	door.goal = 0.0
+	sink.settle()
 	bedroom.settle()
 	hall.settle()
 	living.settle()
@@ -272,7 +276,7 @@ func heat_at(p: Vector3) -> float:
 	if Bedroom.holds(p):
 		return bedroom.traps.heat_at(p)
 	if Living.holds(p):
-		return living.lounge.heat_at(p)
+		return maxf(living.lounge.heat_at(p), living.snacks.heat_at(p))
 	if hot <= 0.1:
 		return 0.0
 	for x: float in [2.0, 6.0]:
@@ -296,7 +300,7 @@ func wind(p: Vector3) -> Vector3:
 		BEDROOM: return bedroom.wind(p)
 		HALL: return hall.wind(p)
 		LIVING: return living.wind(p)
-	return Vector3.ZERO
+	return sink.wind(p)
 
 
 ## The worst smell of the things that lie about, see Smells.at().
@@ -311,6 +315,8 @@ func smell_at(p: Vector3) -> Dictionary:
 
 ## She has reached one of her places. `add` puts an item into the world.
 func visited(spot: int, add: Callable) -> void:
+	if spot == AT_SINK:
+		sink.wash()
 	bedroom.visited(spot)
 	living.visited(spot, self, add)
 
@@ -498,6 +504,25 @@ func big(base: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 	return block(base * K, size * K, mat)
 
 
+## Solid exactly where a deco() is, for what is hollow.
+func shell(look: MeshInstance3D, layer := Layers.WORLD) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	var faces := look.mesh.get_faces()
+	for i in faces.size():
+		faces[i] = look.basis * faces[i]
+	var shape := CollisionShape3D.new()
+	var skin := ConcavePolygonShape3D.new()
+	skin.backface_collision = true
+	skin.set_faces(faces)
+	shape.shape = skin
+	body.add_child(shape)
+	body.position = look.position
+	add_child(body)
+	return body
+
+
 ## A shape without collision, in layout units.
 func deco(node: MeshInstance3D, pos: Vector3) -> void:
 	node.position = pos * K
@@ -620,10 +645,9 @@ func _build_skirting() -> void:
 func _build_counter() -> void:
 	# Cabinets stand on legs, so there is a dark space beneath, too deep to reach.
 	var front := Toon.room(Toon.Kind.PAINT, TEAL)
-	big(Vector3(-20, 2.2, -24), Vector3(40, 14.8, 12), front)
+	sink.build(self, Toon.room(Toon.Kind.PAINT, CREAM), front)
 	big(Vector3(14, 2.2, -24), Vector3(12, 14.8, 12), front)
 	big(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.room(Toon.Kind.METAL, Color("4b4f63")))
-	big(Vector3(-10, 17, -24), Vector3(60, 1, 12), Toon.room(Toon.Kind.PAINT, CREAM))
 	for x: float in [-39.0, -26.0, -13.0, 0.5, 7.5, 19.0]:
 		big(Vector3(x, 0, -28), Vector3(1, 2.2, 1), Toon.room(Toon.Kind.WOOD, Color("7b5b45"), Color("543a2c")))
 		big(Vector3(x, 0, -19.5), Vector3(1, 2.2, 1), Toon.room(Toon.Kind.WOOD, Color("7b5b45"), Color("543a2c")))
@@ -641,7 +665,6 @@ func _build_counter() -> void:
 	climb(Vector3(-10.0 * K, 17.1 * K, face + 0.25), Vector3(60.0 * K, 0.9 * K, 0.5), Toon.room(Toon.Kind.WOOD, Color("e8d3ae"), Color("c79f6c")),
 		COUNTER_TOP, Vector3(0, 0, -1.2))
 	# On the worktop.
-	big(Vector3(-20, 18, -28), Vector3(7, 2.4, 1), Toon.room(Toon.Kind.METAL, STEEL))
 	big(Vector3(12, 18, -26), Vector3(8, 6, 5), Toon.room(Toon.Kind.METAL, Color("ff7f6e")))
 	big(Vector3(-10, 18, -27), Vector3(3, 6, 3), Toon.room(Toon.Kind.PAINT, Color("ffd166")))
 	for x: float in [2.0, 6.0]:
@@ -909,10 +932,6 @@ func _build_details() -> void:
 	# Rings on the hob, and a kettle.
 	for x: float in [2.0, 6.0]:
 		deco(Toon.cylinder(1.0, 0.1, _ring), Vector3(x, 18.13, -24))
-	# Tap over the sink.
-	deco(Toon.cylinder(0.35, 5, steel), Vector3(-20, 22.5, -28))
-	deco(Toon.bevel(Vector3(0.6, 0.6, 4), steel), Vector3(-20, 25, -26.3))
-	deco(Toon.cylinder(0.3, 0.9, steel), Vector3(-20, 24.4, -24.6))
 	# Toaster slots and lever, and the lid of the jar.
 	for z: float in [-27.0, -25.2]:
 		deco(Toon.bevel(Vector3(6, 0.1, 0.7), dark), Vector3(12, 24.02, z))

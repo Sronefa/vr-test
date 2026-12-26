@@ -1070,7 +1070,7 @@ def write_glb(path, items):
         o.write(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(blob)) + struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
 
 
-def main():
+def main(out="scraps"):
     os.makedirs(CACHE, exist_ok=True)
     names = [f"{n}_{i}" for n, k in SCRAPS.items() for i in range(k["count"])]
     asked = sys.argv[1:]
@@ -1096,9 +1096,9 @@ def main():
             tex[y:y + cell, x:x + cell] = m["tex"].reshape(cell, k, cell, k, 4).mean((1, 3))
             nrm[y:y + cell, x:x + cell] = m["nrm"].reshape(cell, k, cell, k, 3).mean((1, 3))
             m["uv"] = ((m["uv"] * cell + (x, y)) / (wide, high)).astype(np.float32)
-    Image.fromarray(tex).save(HERE + "/props/scraps_colors.png")
-    Image.fromarray(nrm).save(HERE + "/props/scraps_normals.png")
-    write_glb(HERE + "/props/scraps.glb", items)
+    Image.fromarray(tex).save(f"{HERE}/props/{out}_colors.png")
+    Image.fromarray(nrm).save(f"{HERE}/props/{out}_normals.png")
+    write_glb(f"{HERE}/props/{out}.glb", items)
 
 
 if __name__ == "__main__":

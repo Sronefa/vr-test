@@ -38,26 +38,19 @@ static func create(kind: String) -> MeshInstance3D:
 	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	match kind:
 		"grapple":
-			return Gadgets.gun()
+			var gun := Gear.gun()
+			_add(gun, Gadgets.claw(), Vector3(0, 0.01, -0.24))
+			return gun
 		"parachute":
-			return Gadgets.pack()
+			return Gear.pack()
 		"bandage":
-			_add(out, Toon.cylinder(0.095, 0.14, _m("f6f1e4", 0.008)), Vector3.ZERO)
-			_add(out, Toon.cylinder(0.035, 0.145, _m("d9cdb2")), Vector3.ZERO)
-			_add(out, Toon.box(Vector3(0.012, 0.14, 0.1), _m("f6f1e4", 0.006)), Vector3(0.095, 0, 0.05))
-			for turn: float in [0.0, PI / 2.0]:
-				_add(out, Toon.box(Vector3(0.028, 0.08, 0.012), _m("e0405a")), Vector3(0, 0, -0.092), Vector3(0, 0, turn))
+			_add(out, Held.centred("bandage"), Vector3.ZERO)
 		"gloves":
 			for x: float in [-0.075, 0.075]:
-				var palm := Toon.ball(0.06, _m("ff8a5c", 0.006))
-				palm.scale = Vector3(1.0, 0.5, 1.25)
-				_add(out, palm, Vector3(x, 0, 0.02))
-				for i in 4:
-					var finger := Toon.box(Vector3(0.02, 0.026, 0.07), _m("ff8a5c", 0.005))
-					_add(out, finger, Vector3(x - 0.036 + 0.024 * i, 0, -0.08))
-				var pads := Gadgets.cups()
-				_add(out, pads, Vector3(x, -0.03, 0.02))
-				_add(out, Toon.cylinder(0.045, 0.05, _m("fff3dc", 0.005)), Vector3(x, 0, 0.105), Vector3(PI / 2.0, 0, 0))
+				var hand := Gear.glove(-signf(x))
+				hand.scale = Vector3.ONE * 0.95
+				_add(out, hand, Vector3(x, 0, 0.0))
+				_add(out, Gadgets.cups(), Vector3(x, -0.03, 0.02))
 		"bead":
 			_add(out, Toon.mesh(Item._ring(0.043, 0.03), _m("4fb4ff", 0.007)), Vector3.ZERO)
 			glass.albedo_color = Color("eafaff")
