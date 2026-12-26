@@ -25,6 +25,7 @@ const WARNING := {
 	"tease": ["Look at them. I know you want to.", "You always stare at my feet."],
 	"jar": ["Into the jar. With my dirtiest sock.", "You'll miss the dollhouse in there."],
 	"shoe": ["You like small spaces, don't you?", "You sleep in my boot from now on."],
+	"bedtime": ["Bedtime. In you go.", "My sock is still warm. Sleep tight~"],
 }
 const ALONE := Vector2(35.0, 70.0)  # seconds between visits
 const FOUND_ACTS := ["squeeze", "taste", "smear", "snot", "wipe", "crush"]
@@ -75,6 +76,7 @@ var quiet := false  # you passed out in the attic, and she noticed
 var washed: Array[Vector4] = []  # clean patches on her sole: world position and size
 var spots: Array[Dictionary] = []
 
+var _asked := ""
 var _game: Node3D
 var _p: Player
 var _f: Friend
@@ -128,13 +130,66 @@ func begin(woke := false) -> void:
 
 
 ## You couldn't get up again, and she is not going to nurse you.
-func finish_off(how: String) -> void:
+func finish_off(how: String, held := false) -> void:
 	_f.knows = true
 	place = "hand"
 	act = "finish"
 	_game.kitchen.dollhouse.visible = true
 	finish = Finish.new(self, _game)
-	finish.begin(how)
+	finish.begin(how, held)
+
+
+## Chosen from the ActionList: at once, with whatever it needs made true first. `way` is one
+## of its variants.
+func rehearse(what: String, way := "") -> void:
+	const LYING := 11.0  # layout units from you to her when you start on the floor
+	_f.knows = true
+	_f.dirt = 0.7
+	_game.kitchen.dollhouse.visible = true
+	_asked = way
+	last_act = what
+	var on_floor := LAY * Kitchen.K + Vector3(0, 0.05, 0)
+	match what:
+		"picked up", "end crush":
+			_p.put(on_floor, -PI / 2.0)
+			_f.stage(LAY * Kitchen.K - Vector3(LYING, 0, 0) * Kitchen.K, on_floor, 0.0)
+			if what == "picked up":
+				begin()
+			else:
+				finish_off("crush")
+		"carried", "underfoot":
+			_p.put(on_floor, -PI / 2.0)
+			begin(true)
+			if what == "underfoot":
+				trip.stop_for("underfoot")
+		"end eat", "end toilet":
+			var pose: Dictionary = _game.window_pose()
+			_f.stage(pose.at, _game.kitchen.dollhouse.position, 0.0)
+			finish_off(what.trim_prefix("end "), true)
+		"fetch":
+			go_to("dollhouse")
+			_let_go()
+			_p.put(_game.kitchen.dollhouse.way_back("living")[0], PI)
+			_at_the_window()
+			var how := asked_for()
+			if how != "":
+				housing.drawer = float(how == "drawer")
+			start("order")
+		_:
+			var part := _part(what)
+			if part != null:
+				part.prepare(what)
+			_f.say(lines_for(what).pick_random(), 4.0)
+			act = "visit"
+			visit = Visit.new(self, _game)
+			visit.begin_held(what)
+
+
+## The variant that was chosen for the act that begins now, once. "" is up to her.
+func asked_for() -> String:
+	var way := _asked
+	_asked = ""
+	return way
 
 
 ## She found you in one of her socks and tied it shut. There you stay for now.
@@ -669,7 +724,9 @@ func begin_act(what: String) -> void:
 		part.start(what)
 	match what:
 		"order":
-			_order = ["come", "down", "still", "dance"][randi() % 4]
+			_order = asked_for()
+			if _order == "":
+				_order = ["come", "down", "still", "dance"].pick_random()
 		"scrub", "lick":
 			_dirty_spots()
 

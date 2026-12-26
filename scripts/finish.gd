@@ -63,7 +63,8 @@ static func pick(game: Node3D) -> String:
 	return "eat"
 
 
-func begin(end: String) -> void:
+## `held`: she has picked you up already.
+func begin(end: String, held := false) -> void:
 	how = end
 	last = end
 	_p.free_from_pin()
@@ -81,7 +82,12 @@ func begin(end: String) -> void:
 		"crush": steps.append_array(["over you", "foot"])
 		"eat": steps.append_array(["beside", "reach", "close", "lift", "taste"])
 		"toilet": steps.append_array(["beside", "reach", "close", "lift", "squish", "there", "over bowl", "drop", "float", "flush"])
-	say(FOUND)
+	if held:
+		steps = steps.slice(steps.find("lift") + 1)
+		seize(_f.body.ground, _f.body.yaw)
+		say(LINES[how])
+	else:
+		say(FOUND)
 	_next()
 
 

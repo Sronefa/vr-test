@@ -43,6 +43,10 @@ func start(_what: String) -> void:
 	_fell = 0.0
 	_turned = false
 	legs = randf() < 0.45
+	var way := _c.asked_for()
+	if way != "":
+		legs = way == "legs"
+		_c._fate = way if way in ["swallowed", "finished"] else "spat"
 	if maw != null:
 		maw.queue_free()
 	maw = Maw.new(_f, _p.camera)

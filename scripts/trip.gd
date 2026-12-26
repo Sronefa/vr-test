@@ -81,6 +81,12 @@ func begin(woke: bool) -> void:
 	_go(Step.BACK)
 
 
+## Never mind the way: she does this now, and then takes you home.
+func stop_for(what: String) -> void:
+	stops = 1
+	_start(what)
+
+
 func run(dt: float) -> void:
 	var before := time
 	time += dt

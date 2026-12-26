@@ -1,0 +1,211 @@
+extends SceneTree
+## Run: godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd
+## The ACTIONS page of the pause menu: every action of ActionList, and every variant, starts
+## with you in her hand and gets to where it is going. Ids of actions after -- play only
+## those, "2/4" plays the second quarter of all of them, and "menu" checks only the pages.
+
+const PATIENCE := 45.0  # seconds from her hand to the start of it
+const RUNS := 14.0  # and how long it is watched after that
+const WINDOW := ["order", "gift", "slop", "spit", "simon", "fists", "housewarming", "move"]
+const JUMP := 0.95  # metres in one frame
+
+var _failed := 0
+var _count := 0
+var game: Node3D
+var pl: Player
+var fr: Friend
+var menu: Pause
+
+
+func _initialize() -> void:
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	_count += 1
+	_failed += int(not ok)
+	print(("ok    " if ok else "FAIL  ") + what)
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func _run() -> void:
+	var asked := OS.get_cmdline_user_args()
+	var own := "".join(asked).replace("/", "_").replace(" ", "")
+	load("res://scripts/game.gd").SETTINGS = "user://test_action_settings_%s.cfg" % own
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.SAVE = "user://action_run_%s.cfg" % own
+	await wait(0.3)
+	pl = game.player
+	fr = game.friend
+	menu = game.pause
+	var all := []
+	for s: Dictionary in ActionList.SECTIONS:
+		for a: Dictionary in s.actions:
+			for w: Array in a.get("ways", [[""]]):
+				all.append([a.id, w[0]])
+	if asked.is_empty() or asked[0] == "menu":
+		_check_list()
+		await _check_menu()
+	if not asked.is_empty() and "/" in asked[0]:
+		var part := int(asked[0].get_slice("/", 0)) - 1
+		var parts := int(asked[0].get_slice("/", 1))
+		all = range(all.size()).filter(func(i: int) -> bool: return i % parts == part).map(func(i: int) -> Array: return all[i])
+	elif not asked.is_empty():
+		all = all.filter(func(a: Array) -> bool: return a[0] in asked)
+	for a: Array in all:
+		await _check_action(a[0], a[1])
+	game._erase_run()
+	print("%d checks, %d failed" % [_count, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+## Whoever adds an act has to put it on the list.
+func _check_list() -> void:
+	game.start(Friend.Mode.HUNTER)
+	game._on_captured()
+	var c: Captivity = game.captivity
+	var acts := Captivity.WARNING.keys()
+	for mood: Array in Captivity.ACTS.values():
+		acts.append_array(mood)
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth]:
+		acts.append_array(p.acts())
+	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
+	var missing := {}
+	for a: String in acts:
+		if ActionList.find(a).is_empty():
+			missing[a] = true
+	check(missing.is_empty(), "everything she can do is in scripts/action_list.gd (missing: %s)" % ", ".join(missing.keys()))
+	var ids := {}
+	var most := 0
+	for s: Dictionary in ActionList.SECTIONS:
+		most = maxi(most, s.actions.size())
+		for a: Dictionary in s.actions:
+			check(not ids.has(a.id), "%s is there once" % a.id)
+			ids[a.id] = true
+	check(most <= 11, "no page is longer than twelve cards (%d)" % (most + 1))
+	game.leave()
+
+
+func _press(heading: String) -> void:
+	for i in menu.cards.size():
+		if heading in (menu.cards[i].get_child(1) as Label3D).text:
+			menu._does[i].call()
+			await process_frame
+			return
+	check(false, "there is a card %s" % heading)
+
+
+## Through the pages, and nothing that counts is lost by trying something out.
+func _check_menu() -> void:
+	game.start(Friend.Mode.HUNTER)
+	game.day = 3
+	game._save_run()
+	var best: int = game.best
+	await wait(0.5)
+	menu.open()
+	await _press("ACTIONS")
+	check(menu.page == Pause.Page.ACTIONS, "the pause menu has the actions")
+	await _press("HER FEET")
+	await _press("STEPPED ON")
+	check(menu.page == Pause.Page.WAYS and menu.cards.size() == 5, "one with variants asks which")
+	menu.back()
+	check(menu.page == Pause.Page.SECTION, "back to the section")
+	await _press("STEPPED ON")
+	await _press("HER HEEL")
+	check(menu.is_open() and game.phase == game.Phase.PLAYING, "a run that counts isn't ended without asking")
+	await _press("HER HEEL")
+	check(not menu.is_open() and not paused and game.phase == game.Phase.KEPT and pl.held, "then you are in her hand")
+	check(FileAccess.file_exists(game.SAVE), "your saved morning is still there")
+	await wait(1.0)
+	menu.open()
+	await _press("ACTIONS")
+	await _press("AGAIN")
+	check(not menu.is_open() and pl.held and game.captivity.visit.what == "crush", "AGAIN starts it over, without asking")
+	await wait(0.5)
+	game.day = 40
+	game._keep_record()
+	check(game.best == best, "no record from this")
+	pl.health.die_of("a test")
+	await wait(0.2)
+	check(FileAccess.file_exists(game.SAVE), "dying in a test keeps your saved morning too")
+	game.leave()
+	await wait(0.3)
+	menu.open()
+	await _press("ACTIONS")
+	menu.back()
+	check(menu.page == Pause.Page.OPTIONS, "before a run they are in the options")
+	await _press("ACTIONS")
+	await _press("AGAIN")
+	check(game.phase == game.Phase.KEPT and pl.held, "and work from there")
+	game.leave()
+	game.resume()
+	check(game.day == 3 and not game.testing, "CONTINUE goes on from the saved morning")
+	game._erase_run()
+	check(not FileAccess.file_exists(game.SAVE), "and that run counts again")
+
+
+func _check_action(id: String, way: String) -> void:
+	var name_ := ActionList.title(id, way)
+	game.rehearse(id, way)
+	var c: Captivity = game.captivity
+	var in_hand := pl.held
+	if id not in ["picked up", "end crush", "fetch"]:
+		check(in_hand and pl.head().distance_to(fr.body.eye()) < 9.0 * Kitchen.K, "%s: you are in her hand" % name_)
+		check(pl.facing().dot(((fr.body.ground - pl.head()) * Vector3(1, 0, 1)).normalized()) > 0.9, "%s: facing her" % name_)
+	var was := pl.head()
+	var worst := 0.0
+	var where := ""
+	var t := 0.0
+	var began := -1.0
+	var seen := {}
+	while t < PATIENCE and (began < 0.0 or t < began + RUNS) and not pl.health.dead and is_instance_valid(c):
+		await physics_frame
+		t += 1.0 / 72
+		seen[c.act] = true
+		seen[c.place] = true
+		if c._fate != "":
+			seen["fate " + c._fate] = true
+		if pl.head().distance_to(was) > worst:
+			worst = pl.head().distance_to(was)
+			where = "%s at %.1f s" % [c.act, t]
+		was = pl.head()
+		if began < 0.0 and _begun(c, id):
+			began = t
+	check(began >= 0.0, "%s: it begins (%.0f s)" % [name_, began])
+	check(worst < JUMP, "%s: you never jump (%.2f m, %s)" % [name_, worst, where])
+	check(not is_instance_valid(c) or c._asked == "", "%s: she knows which variant" % name_)
+	if way != "":
+		check(_right_way(c, id, way, seen), "%s: and it is the one you chose" % name_)
+	if id in WINDOW:
+		check(seen.has("dollhouse"), "%s: in the dollhouse" % name_)
+
+
+func _begun(c: Captivity, id: String) -> bool:
+	match id:
+		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
+		"underfoot": return c.trip.at_her_feet() and not pl.held
+		"end crush": return c.finish.steps[0] == "foot"
+		"end eat": return c.act == "taste"
+		"end toilet": return c.finish.steps[0] == "squish"
+		"jar", "attic": return c.place == id
+		"shoe": return c.place == "boot"
+		"bedtime": return c.place == "sock"
+	return c.act == id
+
+
+func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool:
+	match id:
+		"crush": return c.trample.way == way
+		"taste": return c.tasting.legs == (way == "legs") and seen.has("fate " + (way if way in ["swallowed", "finished"] else "spat"))
+		"leash": return c.owning.tied_to == way
+		"slop": return c.owning._meal == way
+		"order": return true if c.act != "order" else c._order == way
+		"fists": return ("treat" in c.punishments.contents) == (way == "treat")
+		"fetch": return c.housing.drawer == float(way == "drawer")
+		"move": return c.housing._to == way
+	return false

@@ -94,6 +94,15 @@ func possible(what: String) -> bool:
 	return false  # nobody chooses to fetch you
 
 
+func prepare(what: String) -> void:
+	match what:
+		"spit": _p.marks.smear("dirt", 0.6)
+		"move":
+			_to = _c.asked_for()
+			if _to == "":
+				_to = Kitchen.HOUSE_SPOTS.keys().filter(func(s: String) -> bool: return s != Kitchen.house_at).pick_random()
+
+
 func start(what: String) -> void:
 	_in = 0.0
 	_spat = -1.0

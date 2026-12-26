@@ -9,7 +9,7 @@ const SITTING := ["scrub", "lick", "tease"]
 const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
 const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash"]
 const BOXES := ["ice", "shaker"]
-const MOVES := ["jar", "shoe", "attic"]
+const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
@@ -25,7 +25,7 @@ var _lays: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 
 static func needed(act: String, place: String) -> bool:
-	return act in IN_HAND + SITTING + WITH_FEET + ON_THE_FLOOR + BOXES + MOVES or place != "dollhouse"
+	return act in IN_HAND + SITTING + WITH_FEET + ON_THE_FLOOR + BOXES or act in MOVES or place != "dollhouse"
 
 
 func begin(act: String) -> void:
@@ -35,6 +35,19 @@ func begin(act: String) -> void:
 	_f.pin = null
 	_out_of(_c.place)
 	_set_out()
+
+
+## The same, but you are in her hand already, and she stands where the rest of it begins.
+func begin_held(act: String) -> void:
+	what = act
+	_plan()
+	var pose: Dictionary = _game.window_pose()
+	if steps[0][0] == "walk":
+		seize(steps[0][1], steps[0][2])
+		steps.pop_front()
+	else:
+		seize(pose.at, 0.0)
+	_next()
 
 
 ## You lost. She doesn't take you home first: she picks you up and does this to you now.
@@ -49,6 +62,11 @@ func go_on(act: String) -> void:
 
 ## From her hand to wherever it is going to happen.
 func _set_out() -> void:
+	_plan()
+	_next()
+
+
+func _plan() -> void:
 	var k := Kitchen.K
 	var lay := Captivity.LAY * k
 	if what in BOXES:
@@ -65,14 +83,12 @@ func _set_out() -> void:
 		if what == "leash":
 			steps.append(["close up"])
 	elif what in MOVES:
-		_put_away({"jar": "jar", "shoe": "boot", "attic": "attic"}[what])
-		_next()
+		_put_away(MOVES[what])
 		return
 	elif what not in IN_HAND:
 		# Something for the window, but you were somewhere else.
 		_put_away("dollhouse")
 	steps.append(["act"])
-	_next()
 
 
 func run(dt: float) -> void:
@@ -122,18 +138,6 @@ func clear() -> void:
 	_f._path.clear()
 	_p.fx.set_layer("carried", 0.0)
 	set_bars(1.0)
-
-
-## In front of her face from one moment to the next.
-func at_once() -> void:
-	_chest = _chest_now()
-	_f.body.settle()
-	_eyes = _f.body.eye().y
-	take_hold()
-	_p.origin.rotate_y(_off_all)
-	_off = 0.0
-	put_head(_carried())
-	_c.place = "hand"
 
 
 # --- Planning -------------------------------------------------------------
