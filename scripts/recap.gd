@@ -26,6 +26,7 @@ const KINDS := [
 	["fall", "fall"], ["a slip", "fall"],
 	["sitting down", "sat on"], ["lying down", "sat on"], ["getting up", "sat on"], ["turning over", "sat on"],
 	["inside her sock", "sock"],
+	["her old boot", "boot"],
 	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heels", "foot"], ["stepped on", "foot"], ["sole", "foot"],
 	["fingers", "hand"], ["clock", "slap"], ["snooze", "slap"], ["shaken out", "hand"], ["first aid", "hand"],
 ]
@@ -52,6 +53,7 @@ const KNOWING := {
 	"foot": ["You're still stuck between my toes, you know.", "I barely even felt it.", "Now I have to wash my foot. Thanks.", "Crunchy."],
 	"hand": ["I only squeezed a little.", "You break so EASILY.", "Hm. You were softer than you looked."],
 	"slap": ["That was supposed to be my alarm clock.", "Mmh. Five more minutes."],
+	"boot": ["I haven't worn those in YEARS.", "Of all the places to hide. Did you SMELL it in there?"],
 	"house": ["I didn't even do anything this time!", "Beaten by my furniture. Wow.", "The house got you before I could. Not fair."],
 }
 ## If you were never more to her than a noise, or a bug.
@@ -72,6 +74,7 @@ const CLUELESS := {
 	"thirst": ["I should really dust under there some day."],
 	"hunger": ["I should really dust under there some day."],
 	"fall": ["Hm? Did something drop?"],
+	"boot": ["Something fell out of that old boot. Ew. Ew. Ew."],
 	"house": ["What was that noise? ...Probably nothing.", "Do I have mice?"],
 }
 ## What she adds about how long you lasted: up to this many whole days.

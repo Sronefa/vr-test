@@ -33,7 +33,7 @@ void fragment() {
 		// The lamp reaches all of a thing or none of it. Farther away it only gets flatter.
 		vec3 to_bulb = house_bulb_at - p;
 		float reach = k_bulb_reach(p);
-		ALBEDO = c * k_as_seen(house_old_soft + house_old_sun * k_band(dot(n, house_old_way)) + house_bulb * step(0.0001, reach) * k_band(dot(n, normalize(to_bulb)) * reach));
+		ALBEDO = c * k_as_seen(house_old_soft + house_old_sun * k_band(dot(n, house_old_way)) + house_bulb * step(0.0001, reach) * k_band(dot(n, normalize(to_bulb)) * reach) + k_den_tv(p, n));
 	}
 	ALBEDO = K_HAZE(ALBEDO);
 }

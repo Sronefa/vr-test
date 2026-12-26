@@ -25,7 +25,7 @@ var slid := Vector2.ZERO  # where the mouse is on its mat
 var holding: Hand
 var pressed := false  # the button of the mouse
 var glass := ShaderMaterial.new()
-var _con: Console
+var _con: Object  # a Console, or the Den
 var _was := Vector3.INF
 var _dots: Array[MeshInstance3D] = []
 var _awake := false
@@ -35,7 +35,7 @@ var _hovered := Vector2(-1, -1)
 var _wheel := 0.0
 
 
-func _init(con: Console) -> void:
+func _init(con: Object) -> void:
 	_con = con
 	position = AT
 	rotation.y = PI  # you sit on the sofa and look along +Z
@@ -76,25 +76,27 @@ func _box(size: Vector3, at: Vector3, color: String) -> MeshInstance3D:
 
 ## Whatever of the two has been printed and brought here is plugged in.
 func tick(dt: float) -> void:
-	var house := _con._house
+	var house: Node3D = _con._house
 	for kind: String in ["keyboard", "mouse"]:
 		if house.printed[kind] == Console.PLUGGED:
 			continue
-		var item := house.printed_item(kind)
+		var item: Item = house.printed_item(kind)
 		if item == null:
 			if house.printed[kind] == Console.FOUND:
 				_con._keep(null, kind)
 			continue
 		house.printed[kind] = Console.FOUND
 		_con._keep(item, kind)
-		if item.global_position.distance_to(house.position + AT + Vector3(0, TOP.y, 0)) < PLUGS and house.computer == Console.PLUGGED:
+		if item.global_position.distance_to(to_global(Vector3(0, TOP.y, 0))) < PLUGS and house.computer == Console.PLUGGED:
 			_con._gone(item)
 			house.printed[kind] = Console.PLUGGED
 			_con._game.sfx.play("joint", global_position, 0.0, 1.4)
 			_con._game.hint("Type with your fingertips.\nThe Web on your computer needs a mouse too." if kind == "keyboard" and house.printed.mouse != Console.PLUGGED
 				else ("Hold the mouse and slide it. The trigger clicks,\nthe left stick scrolls." if kind == "mouse" else "Type with your fingertips."), 6.0)
 	# The smartphone goes wherever you go. If it got lost, she has put it back in here.
-	if house.printed_item("smartphone") != null:
+	if house is not Dollhouse:
+		pass
+	elif house.printed_item("smartphone") != null:
 		house.printed.smartphone = Console.FOUND
 	elif house.printed.smartphone == Console.FOUND:
 		_con._keep(null, "smartphone")
@@ -115,7 +117,7 @@ func _hold_mouse() -> void:
 		pressed = false
 	if holding == null:
 		if mouse.visible:
-			for h in _con._p.hands:
+			for h: Hand in _con._p.hands:
 				if h.gripping and h.item == null and h.climbing == null and h.global_position.distance_to(mouse.global_position) < 0.13:
 					holding = h
 					_was = to_local(h.global_position)
@@ -127,7 +129,7 @@ func _hold_mouse() -> void:
 	# The hand can go on over the edge of the mat, but the arrow has the last word.
 	slid = (slid + by).clamp(-PLAY, PLAY)
 	mouse.position = MOUSE + Vector3(slid.x, 0, slid.y)
-	var pc := _con.desktop
+	var pc: Desktop = _con.desktop
 	pc.arrow = (pc.arrow + by * SPEED).clamp(Vector2(1, 1), Vector2(190, 142))
 	var click := holding.trigger() > (0.35 if pressed else 0.6)
 	if click and not pressed:
@@ -138,7 +140,7 @@ func _hold_mouse() -> void:
 
 func _poke(dt: float) -> void:
 	for i in 2:
-		var h := _con._p.hands[i]
+		var h: Hand = _con._p.hands[i]
 		var tip := h.global_position + h.fingers().x * TIP
 		var p := keys.to_local(tip)
 		var near: bool = keys.is_visible_in_tree() and h.item == null and h != holding and not _con._p.flat \
@@ -161,7 +163,7 @@ func _type(text: String) -> void:
 ## The page on the television, once a frame while the computer is on.
 func browse(dt: float, seen: bool, on: bool) -> void:
 	var web := Browser.get_one()
-	var pc := _con.desktop
+	var pc: Desktop = _con.desktop
 	var wanted := on and pc.page == Desktop.Page.WEB and pc.can_browse()
 	if not wanted:
 		_sleep()
