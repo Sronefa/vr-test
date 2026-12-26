@@ -387,7 +387,7 @@ func _attic() -> void:
 	c._reek = 0.4
 	check(c.smell(at.call(Vector3(-0.9, 1, 0.3))).strength > 0.9, "the heap is as bad as it gets")
 	check(c.smell(at.call(Vector3(2.9, 1, 0.2))).strength < Mind.SAFE, "by the knot hole you can breathe")
-	check(h.room_at(con.box.global_position) == "attic" and loft.depth(Vector2(-0.15, 0.3)) > 0.2 and loft.depth(Vector2(0.1, 0.3)) == 0.0, "the console lies open, the computer half in her socks")
+	check(h.room_at(con.box.global_position) == "attic" and loft.depth(Vector2(-1.45, 0.62)) > 0.7, "the console lies open, the computer deep in her socks")
 	# The honey.
 	var free := []
 	for x in 40:
@@ -414,31 +414,33 @@ func _attic() -> void:
 	pl.global_position = at.call(Vector3(1.0, 0, -0.75))
 	await wait(Loft.WIPED + 0.3)
 	check(pl.mire == 0.0 and pl.stuck == 0.0, "it wears off")
-	# The computer comes out as it is, with all the socks where they were.
+	# You go in to the computer and it comes out with you, with all the socks where they were.
 	var spot := con.tower.global_position
-	pl.global_position = at.call(Vector3(0.55, 0, 0.3))
-	arm.global_position = spot + Vector3(0.1, 0.05, 0.14)
-	other.global_position = spot + Vector3(0.1, 0.05, -0.14)
+	pl.global_position = at.call(Vector3(-0.95, 0, 0.6))
+	arm.global_position = spot + Vector3(0.4, 0.4, 0.0)
 	await wait(0.1)
-	check(con.tower.global_position.distance_to(spot) < 0.01 and con.tower.freeze, "it stays put until you take it")
+	check(pl.burrow > 0.3 and con.tower.global_position.distance_to(spot) < 0.01, "you have to go into the sock for it (%.2f)" % pl.burrow)
 	arm.forced_grip = true
 	await wait(0.1)
-	other.forced_grip = true
-	await wait(0.2)
-	check(arm.item == con.tower and con.tower.lifted(), "you take it with both arms")
-	for i in 40:
-		arm.position.y += 0.01
-		other.position.y += 0.01
+	check(arm.item == con.tower and pl.towing(), "one hand is enough to hold on")
+	var began_at := pl.global_position
+	var lagged := 0.0
+	for i in 72 * 3:
+		var goal: Vector3 = at.call(Vector3(1.0, 0, -0.3))
+		pl.global_position = pl.global_position.move_toward(Vector3(goal.x, pl.global_position.y, goal.z), Player.WALK * 0.7 / 72.0)
+		pl.stuck = 0.0
+		pl.health.stamina = 100.0
 		await physics_frame
-	check(con.tower.global_position.y > spot.y + 0.25, "and lift it out (%.2f m)" % (con.tower.global_position.y - spot.y))
+		lagged = maxf(lagged, con.tower.global_position.distance_to(arm.global_position))
+	check(began_at.distance_to(pl.global_position) > 1.9 and arm.item == con.tower and lagged < 1.5, "you walk out and it comes with you (up to %.2f m behind)" % lagged)
+	check(loft.depth(Vector2(con.tower.global_position.x - d.x, con.tower.global_position.z - d.z)) == 0.0, "it is out of the socks (%s)" % (con.tower.global_position - d))
 	var still := true
 	for sheet in loft.heap:
 		still = still and sheet.drift.count(Vector2.ZERO) == sheet.drift.size()
-	check(still, "without moving a sock")
+	check(still, "without moving a sock aside")
 	arm.forced_grip = false
-	other.forced_grip = false
 	await wait(0.3)
-	check(not con.tower.freeze and con.tower.global_position.distance_to(spot) < 1.0 and h.computer == Console.HIDDEN, "it isn't yours until you have it downstairs")
+	check(not con.tower.freeze and h.computer == Console.HIDDEN, "it isn't yours until you have it downstairs")
 	con.tower.global_position = at.call(Vector3(2.8, 0.3, -1.0))  # out of the way
 	pl.stuck = 0.0
 	# The heap: haul first one sock aside, then the other.

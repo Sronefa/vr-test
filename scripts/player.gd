@@ -663,7 +663,7 @@ func _too_much() -> String:
 		return "Stand up to run"
 	if health.faint() > 0.5:
 		return "You have lost too much blood to run"
-	if hauling():
+	if hauling() or towing():
 		return "Too heavy to run with"
 	return "Out of breath" if _winded else ""
 
@@ -811,6 +811,8 @@ func _walk(dt: float) -> void:
 		health.use_stamina(9.0 * dt)
 	if hauling():
 		speed *= 0.55
+	elif towing():
+		speed *= 0.7
 	speed *= lerpf(1.0, 0.6, health.faint())
 	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
 	if stuck > 0.0:
@@ -914,6 +916,11 @@ func _over_edge(h: Hand) -> bool:
 ## Both arms are full.
 func hauling() -> bool:
 	return hands[0].item != null and hands[0].item == hands[1].item
+
+
+## You drag the computer along with one hand.
+func towing() -> bool:
+	return hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "computer" and not h.item.lifted())
 
 
 ## A broken mind lets you go anywhere but away from the smell.
