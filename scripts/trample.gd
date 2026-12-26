@@ -10,8 +10,8 @@ const RAISE := 1.6
 const HANG := 2.2
 const LOWER := 2.2
 const OFF := 2.0
-const OVER_EYES := 0.12  # metres between your eyes and her skin
-const FLAT := 0.3  # your eyes with the back of your head on the floor
+const OVER_EYES := 0.16  # metres between your eyes and her skin
+const FLAT := 0.27  # your eyes with the back of your head on the floor
 const UP := 0.45  # metres further up your body than it takes to keep off your face
 const HIGH := 5.5  # layout units
 const TILT := 0.3  # radians her toes are up while you have to look at her sole
@@ -255,9 +255,9 @@ func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var sink := lerpf(SOFT.x, SOFT.y, beat)
 	var tilt := (_press_face(leans(sink), on) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
 	lay(_from.lerp(_spot, there), _yaw, tilt, height)
-	# Her toes curl around your head. Where the crease is too shallow for that, they stay up.
+	# Her toes curl around your head. Where the crease is too shallow for that, they keep still.
 	var room := smoothstep(0.0, 0.3, _over_face().x + tilt * _over_face().y - _p.head().y)
-	_f.body.toe_grip[1] = on * lerpf(-0.8, beat, room)
+	_f.body.toe_grip[1] = on * beat * room
 	if t < 0.0 or on < 1.0:
 		return
 	_p.fx.set_layer("grip", 0.3 + 0.3 * beat, Color(0.25, 0.0, 0.03))

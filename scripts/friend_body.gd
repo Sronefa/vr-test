@@ -63,7 +63,7 @@ var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
-var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something, below 0 while she keeps them up
+var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
 ## Lying in bed: 1 all the way down, how far across it, and which way her front points
 ## (0 is up, positive is toward the nightstand). Places in here are in layout units.
@@ -708,8 +708,11 @@ func _move_digits(dt: float) -> void:
 				rig.relax_thumb()
 				rig.curl("rightHand", 0.3)
 			rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), grip * (1.0 - crouch * 0.8), minf(1.0, dt * 4.0)))
-		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3))
-		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
+		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3)) \
+			* float(foot_lay[i] == null)  # not with somebody under them
+		# On the floor there is little room to curl them, least of all with you in between.
+		var bend_by := 0.066 if foot_lay[i] != null and (foot_lay[i] as Basis).y.y > 0.97 else 0.22
+		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * bend_by + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
 ## How much she works from above: her hands come down onto the table, never up through it.

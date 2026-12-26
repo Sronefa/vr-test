@@ -126,7 +126,7 @@ func _ready() -> void:
 	sfx.setup(kitchen)
 	add_child(soundscape)
 	soundscape.setup(sfx, kitchen, friend)
-	Layers.in_blur(kitchen)
+	Layers.in_blur(kitchen, 9.0)
 	player.goo.warm_up()
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend

@@ -130,6 +130,20 @@ func rests_on_you(what: String) -> void:
 	check(gap < 0.02 and gap > -0.4, "%s: her weight is on you, not in the air (%.2f m)" % [what, gap])
 
 
+## Skin above your eyes, before them and behind them, and none of it in them.
+func in_the_crease() -> void:
+	var foot := Transform3D(fr.body.foot_lay[1], fr.body.feet[1])
+	var sole: Footprint.Sole = Footprint.soles[1]
+	var gaps := []
+	for past: float in [-0.75, 0.0, 0.75]:
+		var at := pl.head() + pl.prone_dir * past
+		var local := foot.affine_inverse() * at / Kitchen.K
+		var low := sole.under(local.x, local.z) if sole != null else (0.0 if absf(local.x) < 1.0 and absf(local.z) < 2.5 else INF)
+		gaps.append((low - local.y) * Kitchen.K)
+	check(gaps[0] < INF and gaps[1] < INF and gaps[2] < INF, "her toes close over your head (%s)" % [gaps])
+	check(sole == null or gaps[1] > 0.08 and gaps[1] < 0.9 and gaps[1] > maxf(gaps[0], gaps[2]), "and your face is in the crease under them, with room for your eyes")
+
+
 func _check_under_her() -> void:
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0, 16))
 	pl.global_position = Vector3(-28, 0.05, 0)
@@ -165,6 +179,8 @@ func _check_under_her() -> void:
 		check(pl.fx.blackout < 0.1, "you see it")
 		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1)
 		rests_on_you("captive, " + act)
+		if act == "crush":
+			in_the_crease()
 	Captivity.hurry = false
 
 

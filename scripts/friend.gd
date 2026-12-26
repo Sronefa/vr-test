@@ -582,7 +582,10 @@ func _physics_process(dt: float) -> void:
 	body.drowsy = 1.0 if state == State.SNACK else 0.0
 	body.chewing = state in [State.MEAL, State.SNACK] and _meal > 2.0 or state == State.SOFA and kitchen.living.sofa.phase == Sofa.Phase.WATCHING
 	for i in 2:
-		body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
+		if enabled:
+			body.toe_grip[i] = 1.0 if state == State.PINNING and i == _stomp_foot else 0.0
+		else:  # a scene asks for it again every tick
+			body.toe_grip[i] = move_toward(body.toe_grip[i], 0.0, dt * 2.0)
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
 	body.hostile = hostile
 	body.watching = _watched()
