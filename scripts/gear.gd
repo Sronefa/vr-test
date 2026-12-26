@@ -300,3 +300,76 @@ static func glove(side: float) -> MeshInstance3D:
 		_add(out, Toon.box(Vector3(0.0025, 0.002, 0.008), light), Vector3(-0.036 + 0.012 * i, 0.0255, 0.045))
 	Toon.fuse(out)
 	return out
+
+
+# --- First aid ------------------------------------------------------------
+
+## A roll of gauze with a red seam, a clip, and an end that comes loose and frays.
+static func gauze() -> MeshInstance3D:
+	const R := 0.1
+	const TALL := 0.075  # half of it
+	var out := MeshInstance3D.new()
+	var cloth := _m("fff4e2", 0.004)
+	var fold := _m("d3b59c")
+	var seam := _m("e8566f")
+	_add(out, Toon.lathe(PackedVector2Array([
+		Vector2(0.026, -TALL + 0.012), Vector2(0.03, -TALL), Vector2(R - 0.006, -TALL), Vector2(R, -TALL + 0.006),
+		Vector2(R, TALL - 0.006), Vector2(R - 0.006, TALL), Vector2(0.03, TALL), Vector2(0.026, TALL - 0.012), Vector2(0.026, -TALL + 0.012)]), cloth, 32), Vector3.ZERO)
+	_add(out, Toon.cylinder(0.026, TALL * 2.0 - 0.03, _m("b98f7a")), Vector3.ZERO)
+	for side: float in [-1.0, 1.0]:
+		var wound := PackedVector3Array()
+		for i in 73:
+			var a := TAU * i / 18.0
+			wound.append(Vector3(cos(a), 0, sin(a)) * lerpf(0.036, R - 0.004, i / 72.0) + Vector3(0, side * TALL, 0))
+		_add(out, Toon.cord(wound, 0.0017, fold, 4), Vector3.ZERO)
+	# The loose end leaves the roll straight on, then curls outward.
+	var way := PackedVector2Array()
+	for i in 9:
+		way.append(Vector2.from_angle(-0.9 + 0.1125 * i) * (R + 0.0025))
+	for i in 10:
+		var t := (i + 1) / 10.0
+		way.append(Vector2(R + 0.0025 + 0.035 * t * t + 0.012 * sin(t * 5.0) * t, 0.115 * t))
+	_add(out, _strip(way, -TALL, TALL, 0.0022, cloth), Vector3.ZERO)
+	for side: float in [-1.0, 1.0]:
+		var band := TALL - 0.016
+		_add(out, _strip(way, side * band - 0.0035, side * band + 0.0035, 0.0032, seam), Vector3.ZERO)
+		_add(out, Toon.lathe(PackedVector2Array([Vector2(R + 0.0008, side * band - 0.0035), Vector2(R + 0.0008, side * band + 0.0035)]), seam, 32), Vector3.ZERO)
+	# The weave, only hinted at.
+	var weave := _m("ecd8c2")
+	for i in 5:
+		var y := -0.04 + 0.02 * i
+		_add(out, Toon.lathe(PackedVector2Array([Vector2(R + 0.0006, y - 0.0007), Vector2(R + 0.0006, y + 0.0007)]), weave, 32), Vector3.ZERO)
+	for i in 32:
+		var a := TAU * i / 32.0
+		_add(out, Toon.box(Vector3(0.0016, TALL * 2.0 - 0.042, 0.0014), weave), Vector3(cos(a), 0, sin(a)) * (R + 0.0002), Vector3(0, PI / 2.0 - a, 0))
+	# Threads where it was torn off.
+	var last := way[-1]
+	for i in 7:
+		var y := lerpf(-TALL + 0.008, TALL - 0.008, i / 6.0)
+		var long := 0.012 + 0.014 * absf(sin(i * 2.3))
+		_add(out, Toon.cord(PackedVector3Array([Vector3(last.x, y, last.y - 0.002), Vector3(last.x + 0.004, y + 0.004 * sin(i * 1.7), last.y + long * 0.6), Vector3(last.x + 0.012 * sin(i * 3.1), y + 0.009 * sin(i * 1.7), last.y + long)]), 0.0013, cloth, 4), Vector3.ZERO)
+	# The clip that should have held it, and the red cross.
+	var around := func(a: float, off: float) -> Vector3: return Vector3(cos(a), 0, sin(a)) * (R + off)
+	var steel := _m("c9d3e0", 0.002)
+	_add(out, shell(Vector3(0.026, 0.006, 0.05), 0.006, 0.002, steel), around.call(-1.15, 0.001), Vector3(PI / 2.0, 0, 0) + Vector3(0, PI / 2.0 + 1.15, 0))
+	for y: float in [-0.018, 0.018]:
+		_add(out, Toon.box(Vector3(0.018, 0.004, 0.003), _m(INK)), around.call(-1.15, 0.0068) + Vector3(0, y, 0), Vector3(0, PI / 2.0 + 1.15, 0))
+	for size: Vector3 in [Vector3(0.018, 0.056, 0.006), Vector3(0.056, 0.018, 0.006)]:
+		_add(out, Toon.box(size, seam), around.call(-2.6, -0.001), Vector3(0, PI / 2.0 + 2.6, 0))
+	Toon.fuse(out)
+	return out
+
+
+## Cloth standing on its edge along `way`, seen from above.
+static func _strip(way: PackedVector2Array, from: float, to: float, thick: float, material: Material) -> MeshInstance3D:
+	var rings: Array[PackedVector3Array] = []
+	for i in range(-1, way.size() + 1):
+		var at := clampi(i, 0, way.size() - 1)
+		var ahead := (way[mini(at + 1, way.size() - 1)] - way[maxi(at - 1, 0)]).normalized()
+		var off := Vector2(ahead.y, -ahead.x) * thick / 2.0 * (1.0 if i == at else 0.01)
+		var ring := PackedVector3Array()
+		for c: Array in [[1.0, from], [1.0, to], [-1.0, to], [-1.0, from]]:
+			var p: Vector2 = way[at] + off * c[0]
+			ring.append(Vector3(p.x, c[1], p.y))
+		rings.append(ring)
+	return Toon.loft(rings, material)

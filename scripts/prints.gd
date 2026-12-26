@@ -44,7 +44,7 @@ static func create(kind: String) -> MeshInstance3D:
 		"parachute":
 			return Gear.pack()
 		"bandage":
-			_add(out, Held.centred("bandage"), Vector3.ZERO)
+			_add(out, Gear.gauze(), Vector3.ZERO)
 		"gloves":
 			for x: float in [-0.075, 0.075]:
 				var hand := Gear.glove(-signf(x))

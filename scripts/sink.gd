@@ -200,7 +200,7 @@ func _strainer(k: Kitchen, steel: Material, dark: Material) -> void:
 
 ## The plug lies next to its hole. The chain goes up the back, over the edge, to the tap.
 func _plug(k: Kitchen, bright: Material, dark: Material) -> void:
-	var rubber := Toon.room(Toon.Kind.PAINT, Color("40384c"))
+	var rubber := dark
 	k.deco(Toon.lathe(PackedVector2Array([Vector2(0.01, 0.0), Vector2(0.6, 0.0), Vector2(0.74, 0.3), Vector2(0.74, 0.42), Vector2(0.62, 0.46), Vector2(0.01, 0.46)]), rubber, 22), AT + Vector3(3.6, FLOOR + 0.02, -1.0))
 	var ring := Toon.mesh(Item._ring(0.17, 0.04), dark)
 	ring.rotation.x = PI / 2.0
@@ -234,7 +234,7 @@ static func _beads(way: PackedVector3Array, radius: float, material: Material) -
 
 
 func _plates(k: Kitchen) -> void:
-	var glaze := [Toon.room(Toon.Kind.PAINT, Color("fbf6ea")), Toon.room(Toon.Kind.PAINT, Color("8fc7d8")), Toon.room(Toon.Kind.PAINT, Color("f6b4a6"))]
+	var glaze := [Toon.room(Toon.Kind.PAINT, Color("fbf6ea")), Toon.room(Toon.Kind.PAINT, Kitchen.TEAL.lightened(0.35)), Toon.room(Toon.Kind.PAINT, Color("f6b4a6"))]
 	var line := Toon.room(Toon.Kind.PAINT, Color("e0607a"))
 	var y := FLOOR
 	for i in 9:
@@ -250,7 +250,7 @@ func _plates(k: Kitchen) -> void:
 	# Sauce that dried on the topmost, and a fork across it.
 	var top := AT + PLATES + Vector3(0, y - FLOOR, 0)
 	for i in 5:
-		var sauce := Toon.ball(0.3 + 0.12 * (i % 3), Toon.room(Toon.Kind.PAINT, Color("b8402f") if i % 2 else Color("d9683a")))
+		var sauce := Toon.ball(0.3 + 0.12 * (i % 3), Toon.room(Toon.Kind.PAINT, Color("b8402f")))
 		sauce.scale.y = 0.12
 		k.deco(sauce, top + Vector3(0.45 * cos(i * 2.0), 0.15, 0.45 * sin(i * 2.0)))
 	# It ran over the edge, too.

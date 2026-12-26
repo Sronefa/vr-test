@@ -135,7 +135,7 @@ func _place(f: Dictionary) -> void:
 func _scatter(spots: Array, on_table: bool, under: Node3D) -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 6 if on_table else 7
-	var kinds := Held.versions("popcorn")
+	var kinds := Held.versions("popcorn") if on_table else 2  # each kind costs a draw
 	for version in kinds:
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
@@ -159,8 +159,8 @@ func _scatter(spots: Array, on_table: bool, under: Node3D) -> void:
 
 func _bucket(k: Kitchen) -> void:
 	var red := Living._paint(Color("e8485f"))
-	var white := Living._paint(Color("fff6e4"))
-	var inside := Living._paint(Color("f3dcb8"))
+	var white := Living._paint(Color("fff8ea"))
+	var inside := Living._paint(Color("fff8ea"))
 	var gold := Living._paint(Color("ffc94a"))
 	const BASE := 1.15
 	const SIDES := 16
@@ -270,6 +270,7 @@ func _build_mug(k: Kitchen) -> void:
 	var clay := Living._paint(Color("d9b48c"))
 	var dark := Living._paint(Color("4a2a35"))
 	var pink := Living._paint(Color("ff9eb5"))
+	var dark_brown := Living._paint(Color("5a2f22"))
 	var body := _turned(PackedVector2Array([Vector2(0.01, 0.05), Vector2(0.62, 0.05), Vector2(0.68, 0.0), Vector2(0.76, 0.04), Vector2(0.86, 0.2), Vector2(WIDE, 0.6),
 		Vector2(WIDE, RIM - 0.06), Vector2(WIDE - 0.03, RIM), Vector2(WIDE - 0.09, RIM), Vector2(WIDE - 0.12, RIM - 0.06), Vector2(WIDE - 0.12, 0.6), Vector2(0.6, 0.18), Vector2(0.01, 0.16)]), glaze)
 	_put(k, body, MUG)
@@ -302,14 +303,14 @@ func _build_mug(k: Kitchen) -> void:
 		on.call(-0.35 + side * 0.25, 0.9, Vector2(0.06, 0.04), pink)
 	on.call(-0.35, 0.93, Vector2(0.028, 0.02), dark)
 	# What it held yesterday left a ring on the table, and one drop ran down.
-	_put(k, Toon.lathe(PackedVector2Array([Vector2(0.86, 0.012), Vector2(0.72, 0.012)]), Living._paint(Color("7a4630")), 32), MUG + Vector3(1.0, 0.0, 1.35))
+	_put(k, Toon.lathe(PackedVector2Array([Vector2(0.86, 0.012), Vector2(0.72, 0.012)]), dark_brown, 32), MUG + Vector3(1.0, 0.0, 1.35))
 	on.call(0.25, 1.5, Vector2(0.03, 0.34), dark)
 	on.call(0.25, 1.17, Vector2(0.045, 0.06), dark)
 	# Coffee with a ring of foam, and a spoon.
-	_put(k, Toon.cylinder(WIDE - 0.13, 0.02, Living._paint(Color("5a2f22"))), MUG + Vector3(0, COFFEE, 0))
-	_put(k, Toon.lathe(PackedVector2Array([Vector2(WIDE - 0.12, COFFEE + 0.013), Vector2(WIDE - 0.2, COFFEE + 0.013)]), Living._paint(Color("b98458")), 32), MUG)
+	_put(k, Toon.cylinder(WIDE - 0.13, 0.02, dark_brown), MUG + Vector3(0, COFFEE, 0))
+	_put(k, Toon.lathe(PackedVector2Array([Vector2(WIDE - 0.12, COFFEE + 0.013), Vector2(WIDE - 0.2, COFFEE + 0.013)]), clay, 32), MUG)
 	for i in 5:
-		var bubble := Toon.ball(0.05 + 0.02 * (i % 3), Living._paint(Color("c99a70")))
+		var bubble := Toon.ball(0.05 + 0.02 * (i % 3), clay)
 		bubble.scale.y = 0.5
 		_put(k, bubble, MUG + Vector3(0.5 * cos(i * 1.1 + 2.0), COFFEE + 0.01, 0.5 * sin(i * 1.1 + 2.0)))
 	var steel := Living._metal(Color("dbe4f0"))

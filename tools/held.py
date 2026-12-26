@@ -64,33 +64,6 @@ def tissue(p):
     return d, paint, []
 
 
-@scrap(0.17, (1.05, 0.72, 1.3), 800)
-def bandage(p):
-    x, y, z = xyz(p)
-    r, a = np.hypot(x, z), np.arctan2(z, x)
-    turns = (r - 0.1 * a / (2 * np.pi)) * 10.5
-    lines = np.abs(turns - np.round(turns))
-    d = smax(smax(r - 0.93, np.abs(y) - 0.56 + 0.05 * step(0.32, 0.46, lines), 0.05), 0.2 - r, 0.05)
-    # The loose end stands off.
-    tail = sheet(p[..., [1, 0, 2]] * np.array([1, 1, 1]), 0.93 + 0.0 * x, 0.045, np.maximum(np.abs(y) - 0.54, np.maximum(-z - 0.1, z - 1.15 + 0.08 * fbm(p, 6, 2, 3))), 0.02)
-    d = np.minimum(d, tail)
-
-    def paint(p, n, cav):
-        x, y, z = xyz(p)
-        r, a = np.hypot(x, z), np.arctan2(z, x)
-        c = np.tile(rgb("fff4e2"), (len(p), 1))
-        side = step(0.5, 0.6, np.abs(n[:, 1]))
-        turns = (r - 0.1 * a / (2 * np.pi)) * 10.5
-        c = mix(c, rgb("d9bfa6"), step(0.36, 0.4, np.abs(turns - np.round(turns))) * side)
-        along = np.where(z > 0.95, z * 0.9, a * 0.9)
-        weave = np.maximum(np.abs(np.sin(along * 26)), np.abs(np.sin(y * 26)))
-        c = mix(c, rgb("ead3bb"), step(0.93, 0.97, weave) * (1 - side))
-        c = mix(c, rgb("e8566f"), step(0.055, 0.05, np.abs(np.abs(y) - 0.44)) * (1 - side))
-        return c, np.zeros(len(p))
-    return d, paint, [("lint", curve([(0.95, 0.4, 1.1), (1.0, 0.3, 1.2), (0.9, 0.2, 1.24)], 8), 0.016, "fff4e2"),
-        ("lint", curve([(0.95, -0.2, 1.1), (0.9, -0.3, 1.22), (1.0, -0.36, 1.26)], 8), 0.016, "fff4e2")]
-
-
 @scrap(0.17, (1.12, 0.52, 1.12), 1000)
 def thread(p):
     x, y, z = xyz(p)

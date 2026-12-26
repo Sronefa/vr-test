@@ -175,10 +175,10 @@ func _held() -> void:
 	await wait(0.1)
 	pl.hands[1].position = Vector3(0.5, 1.2, -0.4)
 	await wait(0.1)
-	check(game.handling._strings.all(func(m: Node3D) -> bool: return m.visible), "gum pulls strings between your hands")
+	check(game.handling._gum.visible, "gum pulls strings between your hands")
 	pl.hands[1].position = Vector3(1.6, 1.2, -0.4)
 	await wait(0.1)
-	check(not game.handling._strings[0].visible, "that snap when you stretch them too far")
+	check(not game.handling._gum.visible, "that snap when you stretch them too far")
 
 	pl.sticky = 0.0
 	pl.health.damage(P.L_LEG, 25.0, "test")

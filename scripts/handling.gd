@@ -11,7 +11,6 @@ const HEAD := Vector3(0, 0, -0.46)  # of a match, in its own space
 const LIT := 1.6  # how much easier she sees you with a flame in your hand
 const SPOTS := 8  # wet ones, at the same time
 const DRIES := 30.0
-const STRINGS := 3
 const SNAPS := 1.5  # metres between your hands
 const WET := ["water", "sweat", "saliva"]
 const LANDS := 1.2  # metres a second
@@ -21,7 +20,7 @@ var _match: Item
 var _fire := Node3D.new()
 var _glow: MeshInstance3D
 var _pool: MeshInstance3D
-var _strings: Array[MeshInstance3D] = []
+var _gum: Node3D
 var _snapped := false
 var _spots: Array[Dictionary] = []
 var _next := 0
@@ -36,16 +35,12 @@ func _ready() -> void:
 		tongue.position.y = part[2]
 		_fire.add_child(tongue)
 	add_child(_fire)
-	_glow = _light(preload("res://shaders/halo.gdshader"), 1.5, Vector3(1.0, 0.55, 0.2))
+	_glow = _light(preload("res://shaders/flame_glow.gdshader"), 0.75, Vector3(0.9, 0.42, 0.13))
 	# Warm light on the ground around you.
 	_pool = _light(preload("res://shaders/glow_pool.gdshader"), 3.2, Vector3(0.75, 0.38, 0.12))
 	_pool.rotation.x = -PI / 2.0
-	var gum := Toon.mat(Color("ff8fc0"), 0.004)
-	for i in STRINGS:
-		var string := Toon.cylinder(1.0, 1.0, gum)
-		string.visible = false
-		_strings.append(string)
-		add_child(string)
+	_gum = _strands()
+	add_child(_gum)
 	for i in SPOTS:
 		var disc := Toon.cylinder(1.0, 0.01, Held.drop(0.1, Color("8fb4c8"), 0.4).material_override)
 		disc.visible = false
@@ -161,11 +156,12 @@ func _aid(player: Player) -> void:
 		var blot: MeshInstance3D = h.item.get_meta("blot") if h.item.has_meta("blot") else null
 		if blot == null:
 			blot = Toon.ball(0.13, Toon.mat(Color("b3122e")))
-			blot.position = Vector3(0.02, 0.0, -0.05)
+			blot.position = Vector3(0.02, 0.0, -0.05) if h.item.kind == "tissue" else Vector3(0.055 - 0.11 * h.index, 0.0, -0.03)
 			h.item.add_child(blot)
 			h.item.set_meta("blot", blot)
-		var tall := 0.42 if h.item.kind == "tissue" else 0.85
-		var size := maxf(blot.scale.x if blot.scale.x < 0.99 else 0.0, 0.25 + 0.72 * done)
+		var tall := 0.42 if h.item.kind == "tissue" else 0.5
+		var most := 0.97 if h.item.kind == "tissue" else 0.58
+		var size := maxf(blot.scale.x if blot.scale.x < 0.99 else 0.0, 0.25 + (most - 0.25) * done)
 		blot.scale = Vector3(size, tall, size)
 
 
@@ -181,18 +177,37 @@ func _stretch(player: Player, sfx: Sfx) -> void:
 	elif gap > SNAPS and on and not _snapped:
 		_snapped = true
 		sfx.play("pop", (a + b) / 2.0, -10.0, 1.5)
-	on = on and not _snapped and gap > 0.06
-	for i in STRINGS:
-		var m := _strings[i]
-		m.visible = on
-		if not on:
-			continue
-		var side := Vector3(0, 0.03 * (i - 1), 0)
-		var way := b - a
-		var thick := lerpf(0.02, 0.004, gap / SNAPS) * (1.0 + 0.3 * i)
-		var x := way.normalized()
-		var y := x.cross(Vector3.UP if absf(x.y) < 0.9 else Vector3.RIGHT).normalized()
-		m.global_transform = Transform3D(Basis(y * thick, x * gap, y.cross(x) * thick), (a + b) / 2.0 + side)
+	_gum.visible = on and not _snapped and gap > 0.06
+	if not _gum.visible:
+		return
+	# The farther apart, the thinner and straighter.
+	var way := (b - a) / gap
+	var level := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var slack := lerpf(1.0, 0.35, gap / SNAPS)
+	_gum.global_transform = Transform3D(Basis(way * gap, level.cross(way) * slack, -level * slack), (a + b) / 2.0)
+
+
+## Strings of gum a metre long along x: thick lumps at your fingers, thin and sagging between.
+func _strands() -> Node3D:
+	var root := Node3D.new()
+	var gum := Toon.mat(Color("ff8fc0"), 0.003)
+	for s: Array in [[0.030, 0.012, 0.0, 0.10], [-0.012, -0.020, 0.012, 0.17], [-0.034, 0.022, -0.02, 0.06], [0.008, 0.0, 0.03, 0.24]]:
+		var rings: Array[PackedVector3Array] = []
+		for i in 15:
+			var t := i / 14.0
+			var out := absf(t * 2.0 - 1.0)
+			var middle := Vector3(t - 0.5, s[0] * (0.4 + 0.6 * out) - s[3] * (1.0 - out * out), lerpf(s[1], s[2], t))
+			var thick := 0.0035 + 0.017 * pow(out, 5.0) + 0.0015 * sin(t * 19.0 + s[3] * 40.0)
+			if i == 0 or i == 14:
+				thick = 0.0005
+			var ring := PackedVector3Array()
+			for c in 6:
+				var turn := -TAU * c / 6.0
+				ring.append(middle + Vector3(0, cos(turn), -sin(turn)) * thick)
+			rings.append(ring)
+		root.add_child(Toon.loft(rings, gum))
+	Toon.fuse(root)
+	return root
 
 
 # --- Fire -----------------------------------------------------------------
