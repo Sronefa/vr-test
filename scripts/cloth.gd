@@ -45,6 +45,11 @@ func add(material: ShaderMaterial, box: AABB) -> void:
 	pieces.append({material = material, box = box, felt = false})
 
 
+## A sock moves about, so its cloth is worked out in its own space.
+func add_sock(sock: Sock) -> void:
+	pieces.append({material = sock.paint, box = AABB(), felt = false, sock = sock})
+
+
 ## After everything else has moved, so that the cloth never trails behind what you see.
 func _ready() -> void:
 	process_priority = 100
@@ -65,7 +70,10 @@ func _process(dt: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var here := player.global_position
-	var near := pieces.filter(func(p: Dictionary) -> bool: return not p.get("asleep", false) and (p.box as AABB).grow(NEAR).has_point(here))
+	var near := pieces.filter(func(p: Dictionary) -> bool:
+		if p.has("sock"):
+			return p.sock.carried or p.sock.box().grow(NEAR).has_point(here)
+		return not p.get("asleep", false) and (p.box as AABB).grow(NEAR).has_point(here))
 	if near.is_empty():
 		if not _quiet:
 			_quiet = true
@@ -77,12 +85,27 @@ func _process(dt: float) -> void:
 	_feel(minf(dt, 0.05))
 	for p in pieces:
 		var on := p in near
+		var pushing := balls_in(p.sock) if on and p.has("sock") else balls
 		if on:
-			p.material.set_shader_parameter("balls", balls)
+			p.material.set_shader_parameter("balls", pushing)
 		if on or p.felt:
-			p.material.set_shader_parameter("count", balls.size() if on else 0)
+			p.material.set_shader_parameter("count", pushing.size() if on else 0)
 		p.felt = on
 	_sound(dt)
+
+
+## What pushes at a sock, in its own space.
+func balls_in(sock: Sock) -> PackedVector4Array:
+	var out := sock.props.duplicate()
+	if sock.carried and not sock.rider:
+		return out
+	var into := sock.global_transform.affine_inverse()
+	for b in balls:
+		if out.size() >= MOST:
+			break
+		var p := into * Vector3(b.x, b.y, b.z)
+		out.append(Vector4(p.x, p.y, p.z, b.w))
+	return out
 
 
 ## Where you are, where you just were, and her foot if it is in there with you.
@@ -99,6 +122,9 @@ func _feel(dt: float) -> void:
 	for part in range(1, parts.size()):
 		for p: Vector3 in parts[part]:
 			balls.append(_ball(p, ROOM[part]))
+	if smells.sock_open and smells.sock.carried:
+		_slow.clear()  # it goes where you go
+		return
 	var foot := _her_foot()
 	if not foot.is_empty():
 		balls.append_array(foot.slice(0, MOST - balls.size()))
@@ -134,12 +160,12 @@ static func _ball(p: Vector3, radius: float) -> Vector4:
 ## Balls along a foot of hers that has been put into the sock.
 func _her_foot() -> PackedVector4Array:
 	var out := PackedVector4Array()
-	if friend == null or not friend.visible:
+	if friend == null or not friend.visible or smells.sock.pressed:
 		return out
 	for i in 2:
 		var at: Vector3 = friend.body.feet[i]
 		var ahead := Vector3.FORWARD.rotated(Vector3.UP, friend.body.foot_yaw[i])
-		if not smells.in_sock(at + ahead * Footprint.HALF.y * 0.9 + Vector3(0, 0.3, 0)):
+		if smells.sock_at(at + ahead * Footprint.HALF.y * 0.9 + Vector3(0, 0.3, 0)) == null:
 			continue
 		var side := ahead.cross(Vector3.UP)
 		var k := Kitchen.K / 2.85

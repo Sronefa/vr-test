@@ -486,7 +486,7 @@ func visibility() -> float:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
 	var stance := 0.5 if player.prone else player.rest.shows()
-	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright())
+	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright())
 
 
 ## How much the player should fear her right now, 0 to 1.

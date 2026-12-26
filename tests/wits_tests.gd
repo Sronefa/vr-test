@@ -294,7 +294,8 @@ func _whole_house() -> void:
 				order.append(fr.trick.id)
 	check(rooms.size() == 5 and rooms.values().min() > 50.0, "she uses all five rooms (%s s)" % [rooms.values().map(func(s: float) -> int: return int(s))])
 	check(gap < 600.0, "and leaves none of them alone for long (%.0f s)" % gap)
-	check(tricks.size() == fr.tricks.size(), "she has tried every trick (%s)" % [tricks])
+	# All but the one with the sock: that needs somebody moving in there.
+	check(tricks.size() == fr.tricks.size() - 1 and "sock" not in tricks, "she has tried every trick (%s)" % [tricks])
 	check(busy > 0.1 * LONG and busy < 0.65 * LONG, "but does her chores as well (%.0f %% tricks)" % (100.0 * busy / LONG))
 
 

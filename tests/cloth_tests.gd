@@ -37,8 +37,8 @@ func _run() -> void:
 	var smells: Smells = game.kitchen.smells
 	var cloth: Cloth = game.kitchen.cloth
 	var k := Kitchen.K
-	mesh = (smells.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool:
-		return m.material_override == smells._yarn)[0] as MeshInstance3D).mesh.surface_get_arrays(0)
+	var sock := smells.socks[0]
+	mesh = sock.mesh.mesh.surface_get_arrays(0)
 
 	# From outside it is as low as it looks.
 	pl.global_position = Vector3(-4, 0, 22.5) * k + Vector3(0, 0.05, 0)
@@ -46,7 +46,7 @@ func _run() -> void:
 		pl.velocity = Vector3(0, -2, 3)
 		pl.move_and_slide()
 		await physics_frame
-	var side: float = pl.global_position.z - smells._sock_form(-4.0).z
+	var side: float = pl.global_position.z - sock.position.z - Sock.slice_at(-4.0).z
 	check(not smells.sock_open and side < -1.6 and side > -2.6, "you walk up against its side (%.2f m from the middle)" % side)
 
 	# In through the opening, all the way, then up.
@@ -57,7 +57,7 @@ func _run() -> void:
 		var worst := 0
 		var tested := 0
 		for x: float in [-7.0, -5.5, -4.0, -2.5, -1.0, 0.3]:
-			var goal := Vector3(x * k, 0, smells._sock_form(x).z + lane)
+			var goal := Vector3(x * k, 0, sock.position.z + Sock.slice_at(x).z + lane)
 			for i in 200:
 				var way := (goal - pl.global_position) * Vector3(1, 0, 1)
 				if way.length() < 0.15:
@@ -117,13 +117,15 @@ func _worn(game: Node3D) -> void:
 
 func _through(cloth: Cloth, smells: Smells) -> int:
 	cloth._process(0.0001)
+	var sock := smells.socks[0]
+	var balls := cloth.balls_in(sock)
 	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
 	var extra: PackedVector2Array = mesh[Mesh.ARRAY_TEX_UV2]
 	var colors: PackedColorArray = mesh[Mesh.ARRAY_COLOR]
 	var index: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
 	var low := INF
 	var high := -INF
-	for b in cloth.balls:
+	for b in balls:
 		low = minf(low, b.x)
 		high = maxf(high, b.x)
 	var moved := {}
@@ -136,7 +138,7 @@ func _through(cloth: Cloth, smells: Smells) -> int:
 		for c in 3:
 			var i := index[t + c]
 			if not moved.has(i):
-				moved[i] = _give(points[i], extra[i], cloth.balls)
+				moved[i] = sock.home * _give(points[i], extra[i], balls)
 			faces.append(moved[i])
 	var lining := TriangleMesh.new()
 	lining.create_from_faces(faces)
@@ -156,7 +158,7 @@ func _through(cloth: Cloth, smells: Smells) -> int:
 	for p in skin:
 		if p.x < mouth + 0.05 or p.y < 0.1:
 			continue
-		var middle := Vector3(p.x, 0.12, _middle(Vector3(p.x, 0, smells._sock_form(p.x / Kitchen.K).z), cloth.balls))
+		var middle := Vector3(p.x, 0.12, _middle(Vector3(p.x, 0, sock.position.z + Sock.slice_at(p.x / Kitchen.K).z), cloth.balls))
 		if not lining.intersect_segment(middle, p).is_empty():
 			out += 1
 	return out

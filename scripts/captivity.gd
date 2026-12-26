@@ -2,8 +2,8 @@ class_name Captivity
 extends Node3D
 ## Being kept. She leaves you alone, comes back, and does something with you. What she
 ## does depends on two things she never tells you: how bored she is and how angry.
-## Always obeying bores her. Resisting makes her angry. A loose spot in every place she
-## keeps you in is the way out, if you work on it while she is gone.
+## Always obeying bores her. Resisting makes her angry. Everywhere but in the jar there is a
+## loose spot, which is the way out if you work on it while she is gone.
 
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
@@ -49,6 +49,7 @@ var owning: Owning
 var games: Games
 var punishments: Punishments
 var tasting: Tasting
+var teasing: Teasing
 var housing: Housing
 var filth: Filth
 var pastimes: Pastimes
@@ -80,7 +81,7 @@ var _f: Friend
 var _loft: Loft
 var _other_loose := 0.0  # of the floor you are not on
 var _walls: Array[StaticBody3D] = []
-var _jar: Node3D
+var _jar: Jar
 var _weak: MeshInstance3D
 var _order := ""
 var _done := 0.0  # seconds of obeying
@@ -95,6 +96,7 @@ var _tip := 0.0  # how far the foot has rolled over onto its side
 var _upright := false
 var _stepped := 0.0  # how far she has backed away from the counter with you
 var _stare := 0.0  # how long her feet have held your eyes
+var _last_tease := ""
 var _since := {tease = 2, food = 0}  # visits since the last one
 var _reek := 0.6  # how bad it is in there this time
 
@@ -108,6 +110,7 @@ func _init(game: Node3D) -> void:
 	games = Games.new(self, game)
 	punishments = Punishments.new(self, game)
 	tasting = Tasting.new(self, game)
+	teasing = Teasing.new(self, game)
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
 	pastimes = Pastimes.new(self, game)
@@ -131,6 +134,19 @@ func finish_off(how: String) -> void:
 	_game.kitchen.dollhouse.visible = true
 	finish = Finish.new(self, _game)
 	finish.begin(how)
+
+
+## She found you in one of her socks and tied it shut. There you stay for now.
+func tied() -> void:
+	_f.knows = true
+	_f.enabled = false
+	_f.pin = null
+	_f._path.clear()
+	_f._set_state(Friend.State.IDLE)
+	_game.kitchen.dollhouse.visible = true
+	_p.prone_dir = -_game.kitchen.smells.sock.way()
+	settle("sock")
+	_leave()
 
 
 ## In the place she keeps you, awake and free to move.
@@ -163,13 +179,14 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, owning, games, punishments, housing, filth]:
+	for p: Owning in [tasting, teasing, owning, games, punishments, housing, filth]:
 		if what in p.acts():
 			return p
 	return null
 
 
 func _exit_tree() -> void:
+	_game.kitchen.smells.sock.knot = 0.0
 	_p.fx.set_layer("tease", 0.0)
 	if trip != null:
 		trip.clear()
@@ -177,7 +194,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, owning, games, punishments]:
+	for p: Owning in [tasting, teasing, owning, games, punishments]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -223,8 +240,10 @@ func build(where: String) -> void:
 
 func _wall_in(where: String) -> void:
 	_clear_walls()
-	if where != "dollhouse":
-		_game.hint({"jar": "A thread holds the lid down.", "sock": "She tied the sock shut with a thread.",
+	if where == "jar":
+		_game.hint("The glass is as thick as your arm.\nYou get out when she wants you out.", 6.0)
+	elif where != "dollhouse":
+		_game.hint({"sock": "She tied the sock shut with a thread.",
 			"boot": "The boot is laced shut.", "attic": "A board under the roof is loose.\nThere is some air at the knot hole."}[where] + "\nGrab it and pull while she is gone.", 6.0)
 	match where:
 		"dollhouse":
@@ -234,14 +253,18 @@ func _wall_in(where: String) -> void:
 			_both_floors()
 			_loft.bolt(true)
 		"jar":
-			_room(Kitchen.DOLLHOUSE, Vector2(1.35, 1.35), 4.0)
-			_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.0, 1.6, 1.3), Vector3(0.12, 0.35, 0.05), Color("e58aa6"))
+			for t in Jar.walls():
+				var wall := _wall(Kitchen.DOLLHOUSE + t.origin, Vector3(1.2, Jar.TALL, 0.4))
+				wall.basis = t.basis
+			_wall(Kitchen.DOLLHOUSE + Vector3(0, Jar.TALL + 0.15, 0), Vector3(3.6, 0.3, 3.6))  # the lid
 			if _jar != null:
-				_jar.get_node("Lid").visible = true
+				_jar.lid.visible = true
 		_:
 			var line: PackedVector3Array = _game.kitchen.smells.line(where)
 			var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
-			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K))
+			_wall(line[0] + Vector3(0, 1.0, 0) + way * 0.6, Vector3(0.3, 8.0 * Kitchen.K, 4.0 * Kitchen.K)).rotation.y = atan2(-way.z, way.x)
+			if where == "sock":
+				_game.kitchen.smells.sock.knot = 1.0
 			_weak_spot(line[0] * Vector3(1, 0, 1) + Vector3(0, 0.7, 0) + way * 0.9, Vector3(0.1, 0.4, 0.12), Color("e0405a"))
 
 
@@ -249,6 +272,7 @@ func _wall_in(where: String) -> void:
 func _both_floors() -> void:
 	_game.kitchen.dollhouse.wall_in(self)
 	_game.kitchen.dollhouse.wall_in_attic(self)
+	_game.kitchen.dollhouse.workshop.wall_in(self)
 	_loose_part()
 
 
@@ -294,6 +318,7 @@ func _caught_up_there() -> void:
 		return
 	_loft.settle()
 	pastimes.console.bury()
+	_game.kitchen.dollhouse.workshop.bury(_game.kitchen.dollhouse)
 	_loft.shut_for = 1
 	anger = minf(1.0, anger + 0.2)
 
@@ -320,6 +345,7 @@ func _wall(pos: Vector3, size: Vector3) -> StaticBody3D:
 
 
 func _clear_walls() -> void:
+	_game.kitchen.smells.sock.knot = 0.0
 	for w in _walls:
 		w.free()
 	_walls.clear()
@@ -334,40 +360,18 @@ func _weak_spot(pos: Vector3, size: Vector3, color: Color) -> void:
 	add_child(_weak)
 
 
-## Clear glass, holes in the lid, and a balled-up sock to share it with.
 func _build_jar() -> void:
-	_jar = Node3D.new()
+	_jar = Jar.new(_game)
 	_jar.position = Kitchen.DOLLHOUSE
 	add_child(_jar)
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.albedo_color = Color(0.75, 0.92, 0.95, 0.16)
-	var side := Toon.cylinder(1.9, 4.2, glass)
-	(side.mesh as CylinderMesh).cap_top = false
-	(side.mesh as CylinderMesh).cap_bottom = false
-	side.position.y = 2.1
-	_jar.add_child(side)
-	var lid := Toon.cylinder(2.0, 0.3, Toon.mat(Color("c9a35c"), 0.02))
-	lid.position.y = 4.3
-	lid.name = "Lid"
-	lid.visible = false  # until you are in
-	_jar.add_child(lid)
-	var sock := Toon.mat(Color("d8c8bb"), 0.02, Color("c98aa0"), 0.4)
-	for part: Array in [[Vector3(-0.75, 0.35, -0.7), 0.7], [Vector3(-0.1, 0.25, -1.0), 0.55], [Vector3(-1.05, 0.3, 0.0), 0.55]]:
-		var lump := Toon.ball(part[1], sock)
-		lump.scale = Vector3(1.1, 0.6, 1.0)
-		lump.position = part[0]
-		_jar.add_child(lump)
 
 
 ## How strongly it smells where she keeps you. The rest of the room is far away.
 func smell(pos: Vector3) -> Dictionary:
-	if act == "tease" and not _p.mind.broken:
+	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
-	if act in ["scrub", "lick", "tease", "wipe"] or act == "leash" and owning.tied_to == "toe":
+	if act in ["scrub", "lick", "tease", "wipe", "hover", "nudge", "rag"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -386,8 +390,10 @@ func smell(pos: Vector3) -> Dictionary:
 		return other if other.strength > strong else {strength = strong, from = sock}
 	if place == "dollhouse":
 		var here := filth.smell(pos)
-		var fallen := _loft.smell(pos)
-		return fallen if fallen.strength > here.strength else here
+		for other: Dictionary in [_loft.smell(pos), _game.kitchen.dollhouse.workshop.smell(pos)]:
+			if other.strength > here.strength:
+				here = other
+		return here
 	if place in ["dollhouse", "hand"]:
 		return {strength = 0.0, from = Vector3.INF}
 	var here: Dictionary = _game.kitchen.smells.at(pos)
@@ -404,6 +410,9 @@ func tick(dt: float) -> void:
 	pastimes.tick(dt)
 	_change_floor()
 	_loft.tick(self, _game, dt)
+	if _jar != null:
+		_jar.tick(_p, dt)
+	_game.kitchen.dollhouse.workshop.tick(self, _game, dt)
 	if act == "":
 		_alone(dt)
 		return
@@ -554,7 +563,7 @@ func choose() -> String:
 	if games.insists():
 		return Games.GAMES[randi() % Games.GAMES.size()]
 	if _since.tease >= TEASE_EVERY:
-		return "tease"
+		return _tease()
 	if filth.possible("housewarming") and randf() < 0.4:
 		return "housewarming"
 	if _since.food >= FEED_EVERY and wants:
@@ -566,7 +575,13 @@ func choose() -> String:
 		mood = Mood.BORED
 	_f.body.sullen = mood != Mood.FINE
 	var pool: Array = ACTS[mood].filter(func(a: String) -> bool: return a != last_act and _possible(a))
-	return pool[randi() % pool.size()]
+	var what: String = pool.pick_random()
+	return _tease() if what == "tease" else what
+
+
+## Never the same one twice in a row.
+func _tease() -> String:
+	return (["tease"] + Teasing.WAYS).filter(func(a: String) -> bool: return a != _last_tease and _possible(a)).pick_random()
 
 
 func _feed() -> String:
@@ -605,7 +620,11 @@ func start(what: String) -> void:
 	if called:
 		boredom = maxf(0.0, boredom - 0.1)
 	last_act = what
-	_since.tease = 0 if what == "tease" else _since.tease + 1
+	if what == "tease" or what in Teasing.WAYS:
+		_since.tease = 0
+		_last_tease = what
+	else:
+		_since.tease += 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
 	var greeting: String = CALLED.pick_random() + "\n" if called else ""
@@ -659,11 +678,11 @@ func begin_act(what: String) -> void:
 func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
-	if what in Visit.SITTING + ["crush", "wipe"]:
+	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge"]:
 		_to_the_floor(what)
 	else:
 		_at_the_window()
-	if what in Visit.IN_HAND:
+	if what in Visit.IN_HAND + Visit.WITH_FEET:
 		_f.body.crouch = 0.0
 		_f.rise()
 		visit = Visit.new(self, _game)
@@ -925,6 +944,8 @@ func _be_drawn_in(dt: float) -> void:
 
 ## Where your head points: at the sole in front of you, or past it.
 func looking_at_sole() -> bool:
+	if act in Teasing.WAYS:
+		return teasing.watched()
 	if eyes_covered():
 		return false
 	var from := _p.head()

@@ -56,6 +56,7 @@ var mind := Mind.new()
 var smell_from := Vector3.INF  # what a broken mind can't walk away from
 var still_time := 0.0  # how long the player has been lying still
 var carry := Carry.new()
+var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
 var riding := false  # holding on to her clothes
@@ -170,6 +171,8 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 		else:
 			h.button_pressed.connect(_on_button.bind(i))
 	add_child(carry)
+	add_child(gadgets)
+	gadgets.setup(self)
 	_build_body()
 	own = OwnBody.create()
 	model_error = Rig.last_error
@@ -190,12 +193,14 @@ func reset(pos: Vector3, yaw: float) -> void:
 	rest.fresh()
 	cold = 0.0
 	carry.clear()
+	gadgets.reset()
 	put(pos, yaw)
 
 
 ## Somewhere else at once, just as you are.
 func put(pos: Vector3, yaw: float) -> void:
 	rest.leave()
+	gadgets.loose()
 	smell_from = Vector3.INF
 	still_time = 0.0
 	air = AIR
@@ -456,6 +461,8 @@ func _physics_process(dt: float) -> void:
 		own.waist() if own != null else Transform3D.IDENTITY)
 	if rest.on and (not active or held or is_pinned or riding or glued or limp or prone or floored > 0.0 or stuck > 0.0):
 		rest.leave()
+	if not active or is_pinned or glued or floored > 0.0:
+		gadgets.loose()
 	if not active:
 		return
 	if _limber > 0.0:
@@ -466,6 +473,7 @@ func _physics_process(dt: float) -> void:
 	if floored > 0.0:
 		_lie_there(dt)
 		return
+	gadgets.tick(dt)
 	_update_grips(dt)
 	_craft(dt)
 	_gum(dt)
@@ -493,6 +501,8 @@ func _physics_process(dt: float) -> void:
 	if not riding:
 		_recentre()
 	_turn()
+	if gadgets.reel(dt):
+		return
 	if _climb(dt):
 		return
 	_walk(dt)
@@ -815,7 +825,7 @@ func _walk(dt: float) -> void:
 		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
 		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)
 	velocity = _held_back(velocity, Vector3(1, 0, 1))
-	velocity.y -= GRAVITY * dt
+	velocity.y = gadgets.brake(velocity.y - GRAVITY * dt, dt)
 	_fall_speed = -velocity.y
 	move_and_slide()
 	if is_on_floor() and not grounded and _fall_speed > 2.5:
@@ -1016,7 +1026,7 @@ func _room_to_stand() -> bool:
 func _update_grips(dt := 0.0) -> void:
 	for h in hands:
 		_closing[h.index] -= dt
-		var want := _wants_grip(h.index)
+		var want := _wants_grip(h.index) or gadgets.sucks(h)
 		if not health.can_grip(h.index):
 			want = false
 		if want and not h.gripping:
@@ -1078,7 +1088,7 @@ func _try_grab(h: Hand) -> void:
 	var mask := Layers.CLIMB
 	if ground_layer == Layers.HOUSE:
 		mask = Layers.HOUSE  # the rest of the world only passes by
-	elif prone or sticky > 0.0:
+	elif prone or sticky > 0.0 or gadgets.sucks(h):
 		mask |= Layers.WORLD  # drag yourself along the floor
 	var best: Node3D = null
 	for hit in _touching(pos, 0.2, mask):
@@ -1150,7 +1160,9 @@ func _first_aid(dt: float) -> void:
 		if _aid[h.index] >= 1.0:
 			_aid[h.index] = 0.0
 			health.treat(kind, part)
-			h.drop(Vector3.ZERO).queue_free()
+			h.item.uses -= 1
+			if h.item.uses <= 0:
+				h.drop(Vector3.ZERO).queue_free()
 			h.buzz(0.7, 0.2)
 			treated.emit(kind, part)
 
@@ -1305,7 +1317,7 @@ func _climb(dt: float) -> bool:
 			continue
 		count += 1
 		pull += h.anchor - h.global_position - h.slack
-		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0):
+		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0) and not gadgets.sucks(h):
 			ground = true
 	if count == 0:
 		if collision_mask & Layers.FOOT and ground_layer == Layers.WORLD:

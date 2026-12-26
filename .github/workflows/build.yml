@@ -56,9 +56,12 @@ jobs:
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/printer_tests.gd
+          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/face_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/pose_tests.gd
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/sock_tests.gd
 
       - name: Install the OpenXR vendors plugin
         run: |
@@ -78,6 +81,7 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/android_sdk_path = "$ANDROID_HOME"
           EOF
+          tools/build_browser.sh
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/tools/debug.keystore
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
@@ -94,6 +98,7 @@ jobs:
           "$tools/apksigner" verify build/shrunk.apk
           "$tools/aapt2" dump badging build/shrunk.apk | head -20
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml build/shrunk.apk | grep -iE 'pico|pvr|openxr|vr' || true
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml build/shrunk.apk | grep -q plugin.v2.HouseBrowser
           unzip -l build/shrunk.apk | grep -E '\.so$'
           # Every packed character has to be in there.
           unzip -l build/shrunk.apk > /tmp/inside.txt

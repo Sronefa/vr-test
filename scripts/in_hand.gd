@@ -86,7 +86,8 @@ func hold(dt: float, close := 1.0) -> void:
 			_p.prone_dir = _p.prone_dir.rotated(Vector3.UP, turn)
 			put_head(head)
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
-		_hand = _p.head() + _chest
+		# Without her thumb, her fingertips have to come right up to your back.
+		_hand = _p.head() + _chest - _forward() * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
 	_f.body.grasp = _hand
 	_f.body.grasp_close = close
 	_f.body.reach_point = null
@@ -100,6 +101,7 @@ func bring(at: Vector3, dt: float, haste := 2.5) -> void:
 func let_go() -> void:
 	_f.body.grasp = null
 	_f.body.grasp_close = 0.0
+	_f.body.grasp_thumb = 1.0
 	_p.held = false
 	_p.legs_up = 0.0
 	_p.dive = 0.0

@@ -24,6 +24,7 @@ const KINDS := [
 	["thirst", "thirst"], ["hunger", "hunger"], ["infected", "infected"],
 	["fall", "fall"], ["a slip", "fall"],
 	["sitting down", "sat on"], ["lying down", "sat on"], ["getting up", "sat on"], ["turning over", "sat on"],
+	["inside her sock", "sock"],
 	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heels", "foot"], ["stepped on", "foot"], ["sole", "foot"],
 	["fingers", "hand"], ["clock", "slap"], ["snooze", "slap"], ["shaken out", "hand"], ["first aid", "hand"],
 ]
@@ -31,6 +32,7 @@ const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"sock": ["You chose the sock. I only wore it.", "I could feel you wriggle. And then I couldn't.", "That one goes in the wash now. Thanks."],
 	"mind": ["You stopped looking at the door. That's how I knew.", "See? Staying isn't so hard.", "I told you you'd like it here."],
 	"game": ["You were so bad at that game.", "I didn't say it was a FAIR game.", "Best of three? ...Hello?"],
 	"eaten": ["Tiny. A bit salty. Would snack again.", "You tickled all the way down.", "Oops. I swallowed. I ALWAYS swallow."],
@@ -52,6 +54,7 @@ const KNOWING := {
 }
 ## If you were never more to her than a noise, or a bug.
 const CLUELESS := {
+	"sock": ["There's something stuck in my sock. Ew.", "Why is my sock wet on the inside?"],
 	"foot": ["Eww. What did I just step in?", "Something went crunch. Please let it be cereal.", "Ugh, is that a raisin?"],
 	"sat on": ["There's a stain on here. When did THAT happen?", "Did something just pop?"],
 	"hand": ["Ugh, what's this on my hand?", "Got it! Stupid bug."],

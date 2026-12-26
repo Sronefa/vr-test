@@ -100,6 +100,7 @@ class Grip:
 	var across := Vector3.FORWARD  # from the fingertips to the thumb
 	var ahead := Vector3.RIGHT  # from the wrist to the knuckles
 	var turns := {}  # bone: [open, closed], as rotations
+	var thumb := []  # its bones
 	var pads: Array[Array] = []  # thumb, index and middle finger, see _pad
 	var ready := false
 
@@ -483,9 +484,10 @@ static func _pair(first: Vector3, second: Vector3) -> Basis:
 
 
 ## 0 is an open hand, 1 is closed on something as thick as you are.
-func pinch(amount: float) -> void:
+func pinch(amount: float, thumb := 1.0) -> void:
 	for b: int in grip.turns:
-		skeleton.set_bone_pose_rotation(b, (grip.turns[b][0] as Quaternion).slerp(grip.turns[b][1], amount))
+		var by := amount * thumb if b in grip.thumb else amount
+		skeleton.set_bone_pose_rotation(b, (grip.turns[b][0] as Quaternion).slerp(grip.turns[b][1], by))
 	_curled["rightHand"] = INF  # so that curling starts afresh
 
 
@@ -552,6 +554,7 @@ func learn_grip(gap: float) -> void:
 			skeleton.set_bone_pose_rotation(b, rest.slerp(want, minf(1.0, 0.95 / maxf(bent, 0.001))).normalized())
 	for b: int in thumb:
 		grip.turns[b][1] = skeleton.get_bone_pose_rotation(b)
+	grip.thumb = thumb
 	var met := _skin_at(pads.thumb)
 	grip.across = (met - tips).normalized()
 	grip.at = (met + tips) / 2.0 - joint("rightHand")

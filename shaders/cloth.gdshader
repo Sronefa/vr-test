@@ -9,7 +9,7 @@ render_mode specular_disabled, cull_disabled;
 // The list also holds slower copies of the balls, which let the cloth sink back behind you.
 //
 // COLOR.rgb is the yarn and COLOR.a is 1 on the lining. UV runs along the cloth in metres.
-// MODE 0, a tube on the floor along x: UV2 is z and height of its middle here.
+// MODE 0, a tube along x, worked out in its own space, balls too, so that it can be carried: UV2 is z and height of its middle here.
 // MODE 1, a sheet lying on the floor: UV2.x is how far it stays above what is under it.
 // MODE 2, hanging: UV2 is the height it hangs from, and how freely it swings.
 uniform int mode = 0;
@@ -29,6 +29,11 @@ uniform vec2 cells = vec2(1.0);
 uniform float unit = 2.85;
 uniform float sun = 1.0;
 uniform float breeze = 1.0;
+uniform float knot = 0.0;  // 1 with the opening of a tube tied shut
+uniform float ankle = 0.0;  // 1 with the leg of a tube standing up around her leg
+uniform vec4 press = vec4(0.0);  // middle of a foot on a tube, and 1 in w
+uniform vec4 press_eye = vec4(0.0);  // your eyes under that foot, and 1 in w while you are in there
+uniform vec4 press_way = vec4(1.0);  // which way its toes point, then half its width and length
 uniform vec4 bands = vec4(-1.0);  // from and to, twice, along UV.x
 uniform float check = 0.0;  // size of a checked pattern in metres
 uniform vec3 band_color : source_color = vec3(1.0);
@@ -142,26 +147,66 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 	return q;
 }
 
+const float OPENING = -4.8;  // of the sock, in layout units, see scripts/sock.gd
+const float KNOT_AT = 0.75;  // metres of cloth beyond the knot, for a 3 cm player
+const float HEEL = 0.75;  // where the sole ends and the leg begins to rise, in layout units
+const float TURN = 1.6;  // and how wide it turns there
+
+// Under her foot, tied shut, or up around her ankle.
+vec3 worn(vec3 q, vec2 extra) {
+	if (press.w > 0.0) {
+		vec2 d = q.xz - press.xz;
+		vec2 l = abs(vec2(dot(d, vec2(-press_way.y, press_way.x)), dot(d, press_way.xy))) / press_way.zw;
+		// Flat well past the box: her real sole sticks out of one side of it.
+		float down = max(0.02, press.y) + unit * smoothstep(1.5, 2.1, max(l.x, l.y));
+		// Between your eyes and her sole there is always cloth.
+		vec3 e = (q - press_eye.xyz) / 1.4;
+		down = max(down, (press_eye.y + 0.25) * press_eye.w * (1.0 - smoothstep(0.4, 1.0, length(e.xz))));
+		q.y = min(q.y, down);
+	}
+	if (knot > 0.0) {
+		float k = unit / 2.85;
+		float off = (q.x - (OPENING * unit + KNOT_AT * k)) / k;
+		float tight = knot * exp(-off * off / (off < 0.0 ? 0.35 : 1.1));
+		q.yz = mix(q.yz, vec2(0.3 * k, -0.14 * unit) + (q.yz - vec2(extra.y, extra.x)) * 0.1, tight);
+	}
+	if (ankle > 0.0 && q.x < HEEL * unit) {
+		float r = TURN * unit;
+		float s = HEEL * unit - q.x;
+		float a = min(s / r, 1.5708 * ankle);
+		float rest = s - a * r;
+		vec2 out_ = vec2(-sin(a), -cos(a));
+		q.xy = vec2(HEEL * unit, r) + out_ * (r - q.y) + vec2(-cos(a), sin(a)) * rest;
+	}
+	return q;
+}
+
+vec3 shaped(vec3 p, vec2 extra, float lining, out float pushed) {
+	vec3 q = give(p, extra, lining, pushed);
+	return mode == 0 ? worn(q, extra) : q;
+}
+
 void vertex() {
-	vec3 p = dragged(VERTEX, MODEL_MATRIX);
-	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
-	vec3 t = normalize(mat3(MODEL_MATRIX) * TANGENT);
+	mat4 model = mode == 0 ? mat4(1.0) : MODEL_MATRIX;
+	vec3 p = dragged(VERTEX, model);
+	vec3 n = normalize(mat3(model) * NORMAL);
+	vec3 t = normalize(mat3(model) * TANGENT);
 	vec3 b = cross(n, t);
 	layer = COLOR.a;
 	float unused;
 	float pushed;
-	vec3 q = give(p, UV2, layer, pushed);
+	vec3 q = shaped(p, UV2, layer, pushed);
 	lift = pushed;
-	if (count > 0 || mode == 2 || moves) {
+	if (count > 0 || mode == 2 || moves || knot > 0.0 || ankle > 0.0) {
 		// The new slope, from two neighbours close by.
-		vec3 qt = give(moves ? dragged(VERTEX + TANGENT * 0.06, MODEL_MATRIX) : p + t * 0.06, UV2, layer, unused);
-		vec3 qb = give(moves ? dragged(VERTEX + cross(NORMAL, TANGENT) * 0.06, MODEL_MATRIX) : p + b * 0.06, UV2, layer, unused);
+		vec3 qt = shaped(moves ? dragged(VERTEX + TANGENT * 0.06, model) : p + t * 0.06, UV2, layer, unused);
+		vec3 qb = shaped(moves ? dragged(VERTEX + cross(NORMAL, TANGENT) * 0.06, model) : p + b * 0.06, UV2, layer, unused);
 		vec3 m = cross(qt - q, qb - q);
 		n = length(m) > 0.0000001 ? normalize(m) : n;
 	}
-	place = q;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(q, 1.0)).xyz;
-	NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * n);
+	place = mode == 0 ? (MODEL_MATRIX * vec4(q, 1.0)).xyz : q;
+	VERTEX = (inverse(model) * vec4(q, 1.0)).xyz;
+	NORMAL = normalize(inverse(mat3(model)) * n);
 }
 
 void fragment() {

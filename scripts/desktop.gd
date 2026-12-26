@@ -1,17 +1,20 @@
 class_name Desktop
 extends Node2D
 ## The computer you can plug into the television. It looks like it is online. It isn't:
-## everything it finds is written here, and she reads along.
+## everything it finds is written here, and she reads along. Only the Web is real, once you
+## have a keyboard and a mouse: then Browser fills the screen below the bar, see WebDesk.
 ## Like Arcade it gets a stick, which moves the arrow, and a button.
 
 signal sound(what: String, pitch: float)
 signal scared(points: float)
 
-enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER }
+enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER, WEB, MARKET }
 const SHOWS := preload("res://props/tv_shows.png")
 const INK := Color("201828")
+const BAR := 18  # points, above a page of the Web
 const PACE := 78.0  # of the arrow
 const ROWS := 6
+const ICONS := ["search", "videos", "mail", "web", "market"]  # on the home page, three in a row
 ## What you can look for, what comes up, and how much that costs you.
 const ANSWERS := [
 	["how to escape a dollhouse", "0 results.\nDid you mean:\nhow to STAY in a dollhouse?", 2.0],
@@ -42,6 +45,17 @@ var letters := 1  # how many have come
 var unread := 1
 var back_in := 40.0  # seconds until she is back, told by Pastimes
 var live: Texture2D
+var market: Market
+var receipts: Array = []  # mail about what you bought
+var keyboard := false  # plugged in
+var mouse := false
+var url := Browser.HOME  # where the Web was last
+var clicked := false  # on the page, for WebDesk
+var scroll := 0.0
+var surfed := ""  # the last site that she found
+var writing := false  # in the address
+var typed := ""
+var _state := {title = "", site = "", trouble = "", progress = 0, back = false}
 var _open := 0
 var _from := 0
 var _time := 0.0
@@ -55,14 +69,16 @@ func start() -> void:
 
 ## Another one comes, up to the last.
 func write() -> void:
-	if letters < LETTERS.size() + int(searched != ""):
+	if letters < LETTERS.size() + int(searched != "") + int(surfed != ""):
 		letters += 1
 		unread += 1
 
 
 func step(dt: float, stick: Vector2, press: bool) -> void:
 	_time += dt
-	arrow = (arrow + Vector2(stick.x, -stick.y) * PACE * dt).clamp(Vector2(2, 2), Vector2(188, 140))
+	scroll = stick.y if page == Page.WEB else 0.0
+	if page != Page.WEB:
+		arrow = (arrow + Vector2(stick.x, -stick.y) * PACE * dt).clamp(Vector2(2, 2), Vector2(188, 140))
 	if press:
 		_click()
 	queue_redraw()
@@ -75,8 +91,11 @@ func spots() -> Array:
 		out.append([Rect2(176, 2, 14, 12), "back"])
 	match page:
 		Page.HOME:
-			for i in 3:
-				out.append([Rect2(14 + 58 * i, 38, 48, 52), ["search", "videos", "mail"][i]])
+			for i in ICONS.size():
+				out.append([Rect2(14 + 58 * (i % 3), 22 + 51 * (i / 3), 48, 50), ICONS[i]])
+		Page.WEB:
+			out.append([Rect2(2, 2, 14, 14), "previous"])
+			out.append([Rect2(20, 2, 152, 14), "address"])
 		Page.SEARCH:
 			for i in ROWS - 1:
 				out.append([Rect2(8, 38 + 17 * i, 176, 15), "ask %d" % posmod(_from + i, ANSWERS.size())])
@@ -87,19 +106,25 @@ func spots() -> Array:
 		Page.MAIL:
 			for i in _box().size():
 				out.append([Rect2(8, 24 + 18 * i, 176, 16), "read %d" % i])
+		Page.MARKET:
+			out.append_array(market.spots())
 	return out
 
 
 func _box() -> Array:
-	var out := []
+	var out := receipts.duplicate()
 	if searched != "" and letters > 1:
 		out.append(["I saw that", "You looked for\n'%s'.\nCute.  E." % searched])
-	for i in mini(letters - out.size(), LETTERS.size()):
+	if surfed != "" and letters > 1:
+		out.append(["Nice site", "You were on\n%s.\nI had a look at it too.  E." % surfed.left(26)])
+	for i in mini(letters - (out.size() - receipts.size()), LETTERS.size()):
 		out.append(LETTERS[i])
 	return out.slice(0, ROWS)
 
 
 func _click() -> void:
+	if page == Page.WEB:
+		writing = false
 	for spot: Array in spots():
 		if not (spot[0] as Rect2).has_point(arrow):
 			continue
@@ -113,6 +138,17 @@ func _click() -> void:
 			"mail":
 				page = Page.MAIL
 				unread = 0
+			"market":
+				page = Page.MARKET
+				market.said = ""
+			"buy": market.click(which)
+			"web":
+				page = Page.WEB
+				arrow = Vector2(96, 80)
+			"previous": Browser.get_one().back()
+			"address":
+				writing = true
+				typed = ""
 			"more": _from += ROWS - 1
 			"ask":
 				_open = which
@@ -130,6 +166,74 @@ func _click() -> void:
 				if _box()[which][1] == "Turn around.":
 					_scare("turn", 8.0)
 		return
+	clicked = page == Page.WEB and arrow.y > BAR
+
+
+# --- The Web --------------------------------------------------------------
+
+func can_browse() -> bool:
+	return keyboard and mouse
+
+
+## What the bar has to show.
+func read(web: Browser) -> void:
+	if Browser.site(web.address()) != "":
+		url = web.address()
+	_state = {title = web.title(), site = Browser.site(web.address()), trouble = web.trouble(), progress = web.progress(), back = web.can_back()}
+
+
+func read_nothing(why: String) -> void:
+	_state.trouble = why
+
+
+## From the keyboard: into the address, or on to the page.
+func type(text: String) -> void:
+	if page != Page.WEB or not can_browse():
+		return
+	if not writing:
+		Browser.get_one().type(text)
+		return
+	match text:
+		"\b": typed = typed.left(-1)
+		"\n":
+			writing = false
+			url = Browser.meant(typed)
+			Browser.get_one().go(typed)
+		_: typed += text
+
+
+func _draw_web() -> void:
+	draw_rect(Rect2(0, 0, 192, 144), Color("f4f0fa"))
+	draw_rect(Rect2(0, 0, 192, BAR), Color("ff7fae"))
+	if not can_browse():
+		var lacks := "keyboard" if not keyboard else "mouse"
+		_text(Vector2(96, 60), "No %s found." % lacks, 12, INK, true)
+		_text(Vector2(96, 80), "Press any key to go on." if not keyboard else "Click here to go on.", 9, Color("8a80a0"), true)
+		_text(Vector2(96, 110), "(Somebody should print one.)", 9, Color("8a80a0"), true)
+		return
+	draw_rect(Rect2(2, 2, 14, 14), Color("e2d8f2") if _state.back else Color("ffb3d0"))
+	_text(Vector2(9, 13), "<", 10, INK, true)
+	draw_rect(Rect2(20, 2, 152, 14), Color.WHITE)
+	if _state.progress < 100 and _state.trouble == "":
+		draw_rect(Rect2(20, 14, 1.52 * _state.progress, 2), Color("7a5cc8"))
+	if writing:
+		_text(Vector2(24, 12), typed.right(24) + ("|" if fmod(_time, 1.0) < 0.5 else ""), 9)
+	else:
+		_text(Vector2(24, 12), (_state.site if _state.site != "" else "Where to?").left(26), 9, Color("8a80a0"))
+	# Below this comes the page, unless there is none.
+	if _state.trouble != "":
+		_text(Vector2(96, 60), "This page is lost.", 12, INK, true)
+		var line := ""
+		var y := 80.0
+		for word: String in _state.trouble.left(120).split(" "):
+			if (line + word).length() > 30:
+				_text(Vector2(96, y), line, 9, Color("8a80a0"), true)
+				y += 13.0
+				line = ""
+			line += word + " "
+		_text(Vector2(96, y), line, 9, Color("8a80a0"), true)
+	else:
+		_text(Vector2(96, 80), "Loading...", 11, Color("8a80a0"), true)
 
 
 ## Everything is only frightening the first time.
@@ -176,6 +280,11 @@ func _draw() -> void:
 		Page.VIDEOS: _window("TinyTube")
 		Page.VIDEO: _draw_video()
 		Page.MAIL: _window("Mail")
+		Page.MARKET: market.draw(self)
+		Page.WEB:
+			_draw_web()
+			draw_rect(Rect2(176, 2, 14, 12), Color("e0405a"))
+			_text(Vector2(183, 12), "x", 10, Color.WHITE, true)
 		Page.LETTER:
 			_window("Mail")
 			_text(Vector2(8, 32), "From: Evelyn", 9, Color("8a80a0"))
@@ -202,11 +311,21 @@ func _draw() -> void:
 				_still(Rect2(r.position, Vector2(56, 42)), which, 0)
 				var words: PackedStringArray = VIDEOS[which].split(", ") if which == 0 else PackedStringArray([["", "Broom, 10 h", "My tiny pet"][which]])
 				_text(r.position + Vector2(28, 53), words[0], 8, INK, true)
+	if page == Page.WEB:
+		if can_browse():
+			return  # the arrow is drawn over the page, see web.gdshader
 	# The arrow.
 	var tip := PackedVector2Array([arrow, arrow + Vector2(0, 13), arrow + Vector2(3.5, 10), arrow + Vector2(9, 9.5)])
 	draw_colored_polygon(tip, Color.WHITE)
 	tip.append(arrow)
 	draw_polyline(tip, INK, 1.4)
+
+
+func _oval(at: Vector2, r: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 25:
+		out.append(at + Vector2.from_angle(TAU * i / 24.0) * r)
+	return out
 
 
 func _still(into: Rect2, which: int, frame: int) -> void:
@@ -233,7 +352,7 @@ func _draw_home() -> void:
 	draw_rect(Rect2(0, 0, 192, 144), Color("7fb8f0"))
 	draw_circle(Vector2(150, 190), 92, Color("8fd07a"))
 	draw_circle(Vector2(30, 200), 88, Color("7cc468"))
-	_text(Vector2(96, 24), "Welcome home, tiny", 13, Color.WHITE, true)
+	_text(Vector2(96, 18), "Welcome home, tiny", 13, Color.WHITE, true)
 	draw_rect(Rect2(0, 130, 192, 14), Color("4a3f78"))
 	_text(Vector2(5, 141), "CrumbOS", 9, Color.WHITE)
 	for spot: Array in spots():
@@ -255,4 +374,16 @@ func _draw_home() -> void:
 				if unread > 0:
 					draw_circle(at + Vector2(17, -11), 7, Color("e0405a"))
 					_text(at + Vector2(17, -7.5), str(unread), 9, Color.WHITE, true)
-		_text(r.position + Vector2(24, 47), {"search": "Peek", "videos": "TinyTube", "mail": "Mail"}[spot[1]], 9, Color.WHITE, true)
+			"market":
+				draw_rect(Rect2(at - Vector2(15, 6), Vector2(30, 18)), Color("fff3dc"))
+				for i in 5:
+					draw_rect(Rect2(at + Vector2(-17 + 7 * i, -12), Vector2(7, 8)), Color("4fb4ff") if i % 2 == 0 else Color.WHITE)
+				draw_circle(at + Vector2(0, 4), 5, Color("4fb4ff"))
+				draw_circle(at + Vector2(0, 4), 2, Color("fff3dc"))
+			"web":
+				draw_circle(at, 14, INK)
+				draw_circle(at, 12, Color("8ff0d0"))
+				for wide: float in [4.5, 12.0]:
+					draw_polyline(_oval(at, Vector2(wide, 12)), INK, 1.2)
+				draw_line(at - Vector2(12, 0), at + Vector2(12, 0), INK, 1.2)
+		_text(r.position + Vector2(24, 47), {"search": "Peek", "videos": "TinyTube", "mail": "Mail", "web": "Web", "market": "Market"}[spot[1]], 9, Color.WHITE, true)
