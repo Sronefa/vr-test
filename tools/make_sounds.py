@@ -812,7 +812,94 @@ def air(low, high, tilt):
 # --- What to make: name, how, loudness. Beds are set by their average, hits by their peak ---
 
 HIT, BED = "peak", "rms"
+def chink(size=1.0):
+    """Two bits of metal knock together: grit and scratch, and no ring to it."""
+    t = span(0.05 * size)
+    x = np.zeros(len(t))
+    for low, high, ms, loud in [(1800, 3600, 7, 0.5), (3600, 7000, 11, 1.0), (7000, 12000, 8, 0.9), (12000, 19000, 4, 0.6)]:
+        air = band(rng.normal(0, 1, len(t) + 2000), low, high)[2000:]
+        x += loud * air / air.std() * np.exp(-t * 1000 / (ms * size * rng.uniform(0.7, 1.3)))
+    return x / np.abs(x).max()
+
+
+def jingle():
+    """A bunch of keys drops back into its bowl."""
+    x = np.zeros(int(0.9 * RATE))
+    at = 0.0
+    while at < 0.62:
+        onto(x, chink(rng.uniform(0.6, 1.3)), at, rng.uniform(0.35, 1.0) * (1 - at))
+        at += rng.uniform(0.012, 0.06)
+    onto(x, weight(0.2, 26), 0.05, 0.5)
+    onto(x, band(hiss(0.7), 3000, 9000) * rough(0.7, 14, 60, 0.05) * swell(0.7, [(0, 0.5), (0.2, 0.3), (0.7, 0)]), 0.0, 0.5)
+    return x
+
+
+def roll():
+    """A steel can over the floor. It grumbles, and its seam ticks at every turn."""
+    s = 2.4
+    x = rounds(s, 60, 380) * 0.8
+    x = x * (0.55 + 0.45 * np.abs(np.sin(np.pi * 3 * span(s) / s)))
+    x += rounds(s, 900, 3800) * 0.06
+    for i in range(3):
+        around(x, split(0.5), i * s / 3 + 0.05, 0.35)
+        around(x, weight(0.12, 40), i * s / 3 + 0.05, 0.6)
+    for _ in range(26):
+        around(x, split(rng.uniform(0.1, 0.25)), rng.uniform(0, s), rng.uniform(0.02, 0.12))
+    return x
+
+
+def scrape():
+    """Something heavy dragged along. It catches and lets go."""
+    s = 2.6
+    x = np.zeros(int(s * RATE))
+    at = 0.0
+    while at < s - 0.02:
+        long = rng.uniform(0.05, 0.2)
+        part = band(hiss(long + 0.05), 260, 3600)[int(0.05 * RATE):]
+        part = part * np.sin(np.pi * np.arange(len(part)) / len(part)) ** 0.6
+        around(x, part, at, rng.uniform(0.4, 1.0))
+        at += long * rng.uniform(0.5, 1.1)
+    for _ in range(70):
+        around(x, split(rng.uniform(0.08, 0.3)), rng.uniform(0, s), rng.uniform(0.03, 0.2))
+    return x + rounds(s, 70, 260) * 0.5
+
+
+def spark():
+    """The current jumps: a tear in the air, and what crackles after it."""
+    x = np.zeros(int(0.4 * RATE))
+    onto(x, split(0.7), 0.0, 1.0)
+    onto(x, fibres(0.3, 60, 1.4), 0.004, 1.3)
+    onto(x, band(hiss(0.16), 2500, 15000) * rough(0.16, 90, 300, 0.0) * swell(0.16, [(0, 1), (0.16, 0)]), 0.0, 0.9)
+    return x
+
+
+def plug():
+    """Something snaps into place."""
+    x = np.zeros(int(0.22 * RATE))
+    onto(x, split(0.25), 0.0, 0.35)
+    onto(x, split(0.9), 0.035, 1.0)
+    onto(x, weight(0.14, 45), 0.035, 0.7)
+    return x
+
+
+def whirr():
+    """A real printer: belts and a dry bearing, back and forth, and a knock at each end."""
+    s = 3.2
+    x = np.zeros(int(s * RATE))
+    at = 0.0
+    for long in [0.5, 0.3, 0.62, 0.38, 0.55, 0.25, 0.6]:
+        part = (band(hiss(long + 0.05), 500, 2600) * rough(long + 0.05, 30, 90, 0.35))[int(0.05 * RATE):]
+        part *= np.sin(np.pi * np.arange(len(part)) / len(part)) ** 0.35
+        around(x, part, at, rng.uniform(0.6, 0.9))
+        around(x, split(0.6), at + long - 0.02, 0.25)
+        around(x, weight(0.07, 60), at + long - 0.02, 0.35)
+        at += long
+    return x + rounds(s, 120, 900) * 0.18
+
+
 SOUNDS = {
+    "jingle": (jingle, HIT, -3, 2), "roll": (roll, BED, -20, 0), "scrape": (scrape, BED, -20, 0), "spark": (spark, HIT, -2, 2),
+    "plug": (plug, HIT, -5, 2), "whirr": (whirr, BED, -21, 0),
     "stomp": (stomp, HIT, -0.5, 2), "step_tile": (lambda: step("tile"), HIT, -2, 3),
     "step_wood": (lambda: step("wood"), HIT, -2, 3), "step_bath": (lambda: step("bath"), HIT, -2, 3),
     "creep": (creep, HIT, -8, 3), "creak": (lambda: groan(rng.uniform(0.6, 1.0), 18, 75), HIT, -6, 3),
@@ -861,7 +948,7 @@ def finish(x, kind, level, loops):
 
 # Sronefa picked these takes of them.
 PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
-SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew"]
+SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr"]
 
 
 def main():

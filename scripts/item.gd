@@ -58,6 +58,14 @@ const KINDS := {
 	"printer_arm": {food = false, label = "rail with two belts", big = true},
 	"printer_nozzle": {food = false, label = "brass nozzle, sticky"},
 	"match": {food = false, label = "wood splinter: splint, sets a broken limb"},
+	# Her decorations, which work after all, and what makes them work. See Heists and Den.
+	"den_console": {food = false, label = "tiny game console from her keychain", big = true},
+	"den_pad": {food = false, label = "controller: hold it in front of the television"},
+	"den_tv": {food = false, label = "flat television: drag it, or tie a thread to it", heavy = true, drag = 1.1},
+	"den_computer": {food = false, label = "computer with a glass side", heavy = true, drag = 1.3},
+	"den_printer": {food = false, label = "a whole 3D printer, too heavy to drag far", heavy = true, drag = 0.4},
+	"battery": {food = false, label = "battery, as big as you: roll it home", heavy = true, drag = 1.6, uses = 1000},
+	"lid": {food = false, label = "jar lid: a sled for something heavy", heavy = true, drag = 1.3},
 }
 ## What food can look like, the likelier ones more than once, and how large next to the sculpture.
 const LOOKS := {
@@ -73,6 +81,7 @@ const LOOKS := {
 	"leftover": [["chewed", 0.75]],
 	"solecrumb": [["trodden", 0.65]],
 }
+const DEN := ["den_tv", "den_console", "den_computer", "den_printer"]  # what she thinks of as decoration
 const TINY := 24  # versions of the tiny ones, see Scraps
 
 var kind := ""
@@ -99,6 +108,7 @@ var left := 1.0:  # of a sugar cube that got wet
 var shook := 0.0  # how much a drop wobbles, 0 to 1
 var shook_by := 0.0  # its last speed
 var at_rest := true
+var drag := 0.9  # metres a second, along the floor
 var _visual: MeshInstance3D
 var _below: Node3D  # its shadow and its spit, only there while it lies on something
 var _tall := 0.0  # of a scrap
@@ -195,6 +205,28 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		_ when Prints.SIZES.has(item_kind):
 			visual = Prints.create(item_kind)
 			size = Prints.SIZES[item_kind]
+		"den_console":
+			visual = DenGear.console()
+			size = DenGear.CONSOLE
+		"den_pad":
+			visual = Gear.game_pad()
+			Toon.paint(visual)
+			size = Vector3(0.32, 0.08, 0.2)
+		"den_tv":
+			visual = DenGear.tv()
+			size = DenGear.TV
+		"den_computer":
+			visual = DenGear.tower()
+			size = DenGear.TOWER
+		"den_printer":
+			visual = DenGear.printer()
+			size = DenGear.PRINTER
+		"battery":
+			visual = DenGear.battery()
+			size = Vector3(DenGear.CELL.x * 2.0, DenGear.CELL.x * 2.0, DenGear.CELL.y)
+		"lid":
+			visual = DenGear.lid()
+			size = Vector3(1.2, 0.12, 1.2)
 		"match":
 			visual = Held.centred("match")
 			size = Vector3(0.1, 0.1, 0.95)
@@ -213,6 +245,18 @@ static func create(item_kind: String, as_look := -1) -> Item:
 	if item_kind == "ball":
 		shape.shape = SphereShape3D.new()
 		(shape.shape as SphereShape3D).radius = 0.17
+	if item_kind == "battery":
+		var round_ := CylinderShape3D.new()
+		round_.radius = DenGear.CELL.x
+		round_.height = DenGear.CELL.y
+		shape.shape = round_
+		shape.rotation.x = PI / 2.0
+		item.angular_damp = 0.5
+	elif item_kind in DEN or item_kind == "lid":
+		item.axis_lock_angular_x = true  # they are never on their side or upside down
+		item.axis_lock_angular_z = true
+		DenGear.seen_from(visual, 75.0)
+	item.drag = KINDS[item_kind].get("drag", 0.9)
 	item.add_child(shape)
 	if item_kind == "smartphone":
 		item.add_child(Smartphone.new(item, visual))
@@ -465,4 +509,4 @@ func _physics_process(_dt: float) -> void:
 		pull.y = 0.0
 		# The computer is meant to come along with you, however fast you walk.
 		var fast := kind == "computer"
-		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * (6.0 if fast else 3.0)).limit_length(2.4 if fast else 0.9)
+		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * (6.0 if fast or drag > 1.0 else 3.0)).limit_length(2.4 if fast else drag)

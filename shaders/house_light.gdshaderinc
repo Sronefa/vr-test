@@ -39,6 +39,8 @@ global uniform vec3 house_old_sun;
 global uniform vec3 house_old_way;
 global uniform vec3 house_bulb;
 global uniform vec3 house_bulb_at;
+global uniform vec3 house_den_tv;  // light of the television in the mouse hole
+global uniform vec3 house_den_tv_at;
 // The haze: its colour, and in w how thick it is. The haze of the engine reckons with much
 // more, so what includes this is fog_disabled and ends with K_HAZE. Colours are as bright here
 // as on a screen, but light adds up by its real strength, which is close to their square.
@@ -403,11 +405,18 @@ vec3 k_as_seen(vec3 light) {
 	return pow(light, vec3(0.4545));
 }
 
+// What the television in the mouse hole throws into the room.
+vec3 k_den_tv(vec3 p, vec3 n) {
+	vec3 to_it = (house_den_tv_at - p) * house_unit;
+	float near = clamp(1.0 - length(to_it) / 8.0, 0.0, 1.0);
+	return house_den_tv * near * near * (0.35 + 0.65 * smoothstep(-0.1, 0.5, dot(n, normalize(to_it))));
+}
+
 // The old light, for a shader with a k_band(): how bright it is by how much it faces the light.
 float k_bulb_reach(vec3 p) {
 	float d = distance(p, house_bulb_at) * house_unit;
-	float n = d / 6.0;
+	float n = d / 9.0;
 	n = max(1.0 - n * n * n * n, 0.0);
 	return n * n / max(d, 0.0001);
 }
-#define K_OLD(p, n) k_as_seen(house_old_soft + house_old_sun * k_band(dot(n, house_old_way)) + house_bulb * k_bulb_reach(p) * k_band(dot(n, normalize(house_bulb_at - (p)))))
+#define K_OLD(p, n) k_as_seen(house_old_soft + house_old_sun * k_band(dot(n, house_old_way)) + house_bulb * k_bulb_reach(p) * k_band(dot(n, normalize(house_bulb_at - (p)))) + k_den_tv(p, n))

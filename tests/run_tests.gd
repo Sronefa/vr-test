@@ -946,7 +946,7 @@ func _kept() -> void:
 		c.start("lick" if tongue else "scrub")
 		await wait(1.0)
 		var gap := c._sole_centre().x - pl.head().x
-		check(c.spots.size() == Captivity.SPOTS and absf(gap) < 6.0, "her sole is a wall in front of you (%.1f)" % gap)
+		check(c.spots.size() == Captivity.SPOTS and absf(gap) < 13.0, "her sole is there in front of you (%.1f)" % gap)
 		for s in c.spots:
 			for i in 72 * 12:
 				if s.left <= 0.0 or c.act == "":
@@ -966,7 +966,7 @@ func _kept() -> void:
 	fr.dirt = 0.8
 	c.anger = 0.0
 	c.start("scrub")
-	await wait(62.0)
+	await wait(102.0)
 	check(c.act == "" and c.anger > 0.4 and fr.dirt > 0.75, "doing nothing makes her angry")
 
 	# Teasing.

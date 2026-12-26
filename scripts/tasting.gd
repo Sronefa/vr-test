@@ -89,7 +89,7 @@ func clear() -> void:
 		maw.queue_free()
 		maw = null
 	_p.goo.shade(Color.WHITE)
-	_throw_head(Basis.IDENTITY)
+	throw_head(Basis.IDENTITY)
 	_p.fx.set_layer("grip", 0.0)
 	_p.dive = 0.0
 	_p.legs_up = 0.0
@@ -256,7 +256,7 @@ func _play_inside(t: float) -> void:
 
 
 ## Turns your view around your eyes to this, seen from in front of her.
-func _throw_head(to: Basis) -> void:
+func throw_head(to: Basis) -> void:
 	if to.is_equal_approx(_throw):
 		return
 	var eyes := _c.fingers().head_now() if _c.fingers() != null else _p.head()
@@ -298,7 +298,7 @@ func _chew(t: float, dt: float) -> void:
 	maw.lick(Vector3(-0.2 * across, -0.27, -0.45), Vector3(0.7 * across, 0.3, 0.6), 9.0)
 	var face := Basis(Vector3.UP, _f.body.yaw + PI)
 	var turn := Basis(Vector3.UP, -THROWN.x * across + 0.05 * grind) * Basis(Vector3.BACK, THROWN.y * across + 0.12 * shake) * Basis(Vector3.RIGHT, 0.15 * shake)
-	_throw_head(face * turn * face.inverse())
+	throw_head(face * turn * face.inverse())
 	_eyes_to(spot, dt, 16.0)
 	_game.sfx.muffle(0.6)
 	_p.fx.set_layer("mouth", 0.2, Color(0.32, 0.05, 0.07))
@@ -361,7 +361,7 @@ func _swallow(t: float, dt: float) -> void:
 	_c.pinching = 0.0
 	maw.bite = 0.0
 	_p.fx.set_layer("grip", 0.0)
-	_throw_head(_throw.slerp(Basis.IDENTITY, minf(1.0, dt * 4.0)))
+	throw_head(_throw.slerp(Basis.IDENTITY, minf(1.0, dt * 4.0)))
 	maw.swallow = smoothstep(0.5, 1.5, t)
 	maw.gape = 1.0 - 0.95 * smoothstep(0.3, 1.6, t)
 	var going := smoothstep(0.6, SLIDE, t)

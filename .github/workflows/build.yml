@@ -59,6 +59,7 @@ jobs:
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/printer_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/object_tests.gd
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/den_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/slide_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd
