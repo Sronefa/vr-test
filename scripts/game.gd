@@ -674,6 +674,7 @@ func _hazards(dt: float) -> void:
 	kitchen.living.tick(dt, player, friend, _items, sfx)
 	kitchen.living.snacks.tick(dt, clock / Needs.DAY, player, sfx)
 	kitchen.sink.tick(dt, player, sfx)
+	kitchen.paper.tick(dt, player, sfx)
 	handling.tick(dt, player, _items, kitchen, sfx)
 	player.lit = handling.bright()
 	player.push = friend.suction(player.global_position) + wind \
@@ -1035,6 +1036,7 @@ func tied_in_sock() -> void:
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
+	kitchen.paper.let_go(player)
 	accidents.release()
 	_end_captivity()
 	_erase_run()
@@ -1052,6 +1054,7 @@ func _be_taken(woke: bool, end := "") -> void:
 
 func _begin_ending(kind: String) -> void:
 	phase = Phase.ENDING
+	kitchen.paper.let_go(player)
 	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind
@@ -1188,7 +1191,10 @@ func _get_away() -> void:
 		var line := kitchen.smells.line(place)
 		player.put(line[0] * Vector3(1, 0, 1) + (line[0] - line[1]).normalized() * Vector3(1, 0, 1) * 2.2 + Vector3(0, 0.05, 0), atan2(line[1].x - line[0].x, line[1].z - line[0].z))
 	phase = Phase.PLAYING
-	hint("OUT. Before she notices, run.", 5.0)
+	if Kitchen.house_at == "kitchen" and place in ["dollhouse", "jar", "attic"]:
+		hint("OUT. Before she notices, run.\nOn your right a kitchen roll hangs down to the floor. Slide.", 7.0)
+	else:
+		hint("OUT. Before she notices, run.", 5.0)
 
 
 func _end_captivity() -> void:

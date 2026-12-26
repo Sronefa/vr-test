@@ -81,6 +81,7 @@ var her: Friend  # set by Friend, to leave her out while nobody can see her
 var evening := false
 var phone: Phone
 var sink := Sink.new()
+var paper := PaperSlide.new()
 var laundry := Node3D.new()  # what lies in the basket
 ## Pins that a thrown hair catches on: where, how high you get, and which way you hop off.
 var hooks: Array[Dictionary] = []
@@ -241,6 +242,7 @@ func spill(pos: Vector3, radius: float, slip: float, seconds: float, color: Colo
 func settle() -> void:
 	hot = 0.0
 	door.goal = 0.0
+	paper.let_go()
 	sink.settle()
 	bedroom.settle()
 	hall.settle()
@@ -646,6 +648,7 @@ func _build_counter() -> void:
 	# Cabinets stand on legs, so there is a dark space beneath, too deep to reach.
 	var front := Toon.room(Toon.Kind.PAINT, TEAL)
 	sink.build(self, Toon.room(Toon.Kind.PAINT, CREAM), front)
+	paper.build(self)
 	big(Vector3(14, 2.2, -24), Vector3(12, 14.8, 12), front)
 	big(Vector3(4, 2.2, -24), Vector3(8, 14.8, 12), Toon.room(Toon.Kind.METAL, Color("4b4f63")))
 	for x: float in [-39.0, -26.0, -13.0, 0.5, 7.5, 19.0]:

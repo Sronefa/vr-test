@@ -61,6 +61,7 @@ var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
 var riding := false  # holding on to her clothes
+var sliding := false  # down the kitchen roll, see PaperSlide
 var glued := false  # under her sole
 var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
@@ -219,6 +220,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	mire = 0.0
 	burrow = 0.0
 	riding = false
+	sliding = false
 	glued = false
 	in_gum = false
 	in_water = false
@@ -505,6 +507,12 @@ func _physics_process(dt: float) -> void:
 	if not riding:
 		_recentre()
 	_turn()
+	if sliding:
+		_fall_speed = 0.0
+		for h in hands:
+			if h.climbing != null:
+				h.let_go()
+		return
 	if gadgets.reel(dt):
 		return
 	if _climb(dt):
@@ -1326,6 +1334,10 @@ func _eat(dt: float) -> void:
 				consumed.emit(kind)
 			return
 	_eating = 0.0
+
+
+func climbing() -> bool:
+	return hands.any(func(h: Hand) -> bool: return h.climbing != null)
 
 
 func _climb(dt: float) -> bool:
