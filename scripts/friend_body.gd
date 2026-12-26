@@ -13,6 +13,7 @@ const THIGH := 8.4
 const SHIN := 8.2
 const ANKLE := 1.4
 const ARM := 6.2
+const BOW := 1.35  # radians at a full bend
 const THICK := 0.24  # metres between her fingertips and her thumb while she holds you
 
 const SKIN := Color("ffdcc5")
@@ -43,6 +44,14 @@ var hostile := false
 var sullen := false  # nothing to smile about, whatever she sees
 var living := Face.new()
 var neck_speed := 5.0
+## Bowed forward from her hips, 0 to 1, and how far her hips are lowered for it, in layout
+## units. Her feet stay where they are. This is how she reaches for what lies on a table.
+var bend := 0.0
+var squat := 0.0
+## Where her left hand rests while she bows, or null: a point on the table top.
+var lean_on: Variant = null
+var _lean := 0.0
+var _lean_at := Vector3.ZERO
 var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
 var chewing := false
 var gape := 0.0  # how far her mouth is open, whatever she says
@@ -337,6 +346,11 @@ func pose(dt: float, moving: bool) -> void:
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1 and reach_point != null:
 			target = reach_point / K
+		if i == 0:
+			_lean = move_toward(_lean, _over() if lean_on != null else 0.0, dt * 2.0)
+			if lean_on != null:
+				_lean_at = lean_on / K
+			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
 		_elbows[i] = _elbows[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
 		if i == 1:
 			target = _hold_you(dt, shoulder, target)
@@ -555,7 +569,7 @@ func _move_weight(dt: float) -> void:
 		var far: float = (goal / K).distance_to(_shoulder(1)) / rig.arm_length()
 		want_twist = clampf((far - 0.55) * 0.9, 0.0, 0.4)
 	_twist = lerpf(_twist, want_twist, minf(1.0, dt * 4.0))
-	var curve := 0.16 * smoothstep(0.1, 0.5, crouch) * (1.0 - smoothstep(0.55, 0.95, crouch)) + 0.06 * sit
+	var curve := 0.2 * bend + 0.16 * smoothstep(0.1, 0.5, crouch) * (1.0 - smoothstep(0.55, 0.95, crouch)) + 0.06 * sit
 	rig.pelvis = Quaternion.from_euler(Vector3(curve, turn, tip))
 	rig.chest = Quaternion.from_euler(Vector3(0.014 * breath - curve + (0.09 * raised - 0.04 * _swing) * upright - 0.16 * _shake, _twist + 0.18 * _head_turn - 0.8 * turn, -0.6 * tip))
 	rig.shrug = 0.022 * (1.0 + breath) - 0.08 * _shake
@@ -651,16 +665,21 @@ func _move_digits(dt: float) -> void:
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
+## How much she works from above: her hands come down onto the table, never up through it.
+func _over() -> float:
+	return smoothstep(0.05, 0.4, bend)
+
+
 ## Elbows point back while her arms hang, and down and out once a hand comes up in front of
 ## her. Behind her, the arm would have to go through her chest to get there.
 func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vector3:
 	var out := _side() * (1.0 if i == 1 else -1.0)
 	var busy := i == 1 and (grasp != null or reach_point != null)
 	if not busy:
-		return -fwd
+		return (-fwd).lerp(out + Vector3.UP * 0.4 - fwd * 0.3, _lean if i == 0 else 0.0).normalized()
 	var to: Vector3 = target if grasp == null else grasp / K
 	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y) * float(not grasp_above)
-	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).normalized()
+	return (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).lerp(out + Vector3.UP * 0.5 - fwd * 0.2, _over()).normalized()
 
 
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
@@ -677,8 +696,8 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
 	# like a flower: her hand below you on her right, her fingers behind you and only the tip
 	# of her thumb in front, so that you see her. In between her hand goes round your side.
-	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above)
-	var pitch := -1.35 if grasp_above else lerpf(-1.0, 1.05, high)
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above) * (1.0 - _over())
+	var pitch := -1.35 if grasp_above else lerpf(lerpf(-1.0, -1.2, _over()), 1.05, high)
 	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
 	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
 	if _holds < 0.05 or dt >= 1.0:
@@ -744,6 +763,7 @@ func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
 	# Looking down pushes her head forward, so the face shows from below.
 	var stoop := clampf(-to.normalized().y, 0.0, 1.0) * 2.2
 	var up_pos := neck + Vector3(0, 3.0 - stoop * 0.3, 0) + fwd * (0.5 + stoop)
+	up_pos = up_pos.lerp(neck + fwd * 3.0 + Vector3(0, 1.0 - stoop * 0.3, 0), bend)
 	# On hands and knees her cheek is almost on the floor.
 	var low_pos := Vector3(neck.x, 3.3, neck.z) + fwd * 3.2
 	_head.position = up_pos.lerp(low_pos, smoothstep(0.55, 1.0, crouch))
@@ -799,11 +819,11 @@ func _step_far(dt: float) -> Vector3:
 
 
 func _hip() -> Vector3:
-	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) - _forward() * crouch * 6.0 + _side() * _sway
+	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) - _forward() * (crouch * 6.0 + bend * 1.6 + squat * 0.35) + _side() * _sway + Vector3.DOWN * squat
 
 
 func _neck() -> Vector3:
-	var lean := crouch * 1.75 + 0.05 + bow * lounge * 1.1
+	var lean := crouch * 1.75 + 0.05 + bow * lounge * 1.1 + bend * BOW
 	return _hip() + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8) - _side() * _sway * 0.6  # the head stays closer to the middle
 
 
