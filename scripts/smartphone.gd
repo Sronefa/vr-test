@@ -39,18 +39,31 @@ var _p: Player
 
 ## What the printer makes: a body, a dark glass named Screen, and a camera on the back.
 static func model() -> MeshInstance3D:
-	var body := Toon.box(Vector3(BODY.x, BODY.y, THICK), Toon.mat(Color("ff7fae"), 0.004))
+	var body := MeshInstance3D.new()
+	var back := Node3D.new()
+	body.add_child(back)
+	var pink := Toon.mat(Color("ff7fae"), 0.003)
+	var ink := Toon.mat(Color("2b2d3c"))
+	Gear._add(back, Gear.shell(Vector3(BODY.x, THICK, BODY.y), 0.02, 0.004, pink), Vector3.ZERO, Gear.FLAT)
+	Gear._add(back, Gear.shell(Vector3(0.052, 0.006, 0.072), 0.014, 0.002, Toon.mat(Color("ff5c9a"), 0.002)), Vector3(0.048, 0.118, -THICK / 2.0 - 0.002), Gear.FLAT)
+	for i in 2:
+		Gear._add(back, Toon.cylinder(0.013, 0.006, ink), Vector3(0.048, 0.135 - 0.032 * i, -THICK / 2.0 - 0.005), Gear.FLAT)
+		Gear._add(back, Toon.cylinder(0.005, 0.0065, Toon.mat(Color("8fb4ff"))), Vector3(0.051, 0.138 - 0.032 * i, -THICK / 2.0 - 0.005), Gear.FLAT)
+	for i in 3:
+		Gear._add(back, Toon.box(Vector3(0.004, 0.03 if i else 0.02, 0.006), pink), Vector3(BODY.x / 2.0, 0.09 - 0.045 * i, 0))
+	# A cat's face made of three stickers, and a loop to carry it by.
+	for p: Vector3 in [Vector3(0, 0.02, 0), Vector3(-0.018, 0.04, 0), Vector3(0.018, 0.04, 0)]:
+		Gear._add(back, Toon.cylinder(0.024 if p.x == 0.0 else 0.01, 0.002, Toon.mat(Color("fff3dc"))), Vector3(p.x, p.y - 0.06, -THICK / 2.0 - 0.0005), Gear.FLAT)
+	for x: float in [-0.009, 0.009]:
+		Gear._add(back, Toon.cylinder(0.003, 0.003, ink), Vector3(x, -0.037, -THICK / 2.0 - 0.0006), Gear.FLAT)
+	Gear._add(back, Toon.cord(PackedVector3Array([Vector3(-0.07, -0.155, 0), Vector3(-0.08, -0.185, 0), Vector3(-0.07, -0.22, 0), Vector3(-0.055, -0.19, 0), Vector3(-0.065, -0.155, 0)]), 0.0025, Toon.mat(Color("ffd166"))), Vector3.ZERO)
+	Toon.fuse(back)
 	var glass := QuadMesh.new()
 	glass.size = SCREEN
 	var screen := Toon.mesh(glass, _plain(Color("120d1a")))
 	screen.name = "Screen"
 	screen.position.z = THICK / 2.0 + 0.001
 	body.add_child(screen)
-	for i in 2:
-		var lens := Toon.cylinder(0.012, 0.006, Toon.mat(Color("2b2d3c")))
-		lens.rotation.x = PI / 2.0
-		lens.position = Vector3(0.055, 0.135 - 0.032 * i, -THICK / 2.0 - 0.002)
-		body.add_child(lens)
 	return body
 
 

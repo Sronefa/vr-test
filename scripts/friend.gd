@@ -524,7 +524,7 @@ func visibility() -> float:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
 	var stance := 0.5 if player.prone else player.rest.shows()
-	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright())
+	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright() * player.lit)
 
 
 ## How much the player should fear her right now, 0 to 1.
@@ -824,6 +824,8 @@ func _routine(dt: float) -> void:
 	if _path.is_empty():
 		_wait -= dt
 		_face(spot.look * K, dt)
+		if _spot == Kitchen.AT_SINK:
+			body.reach_point = kitchen.sink.tap() if kitchen.sink.running >= 0.0 and _wait > 0.0 else null
 		body.look_at_point = (spot.look + Vector3(0, 14, 0)) * K
 		_walk(dt, 0.0)
 		if _wait <= 0.0:

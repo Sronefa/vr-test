@@ -65,6 +65,10 @@ static func strength(near: float, weight: float) -> float:
 
 
 static func passes(p: Player) -> float:
+	return _body(p) * (1.0 - p.rest.away())
+
+
+static func _body(p: Player) -> float:
 	if p.held:
 		return IN_HAND
 	if p.hands.any(func(h: Hand) -> bool: return h.climbing != null):

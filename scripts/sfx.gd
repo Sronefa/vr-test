@@ -26,6 +26,7 @@ const FRAME := 7.0  # layout units; so close to a door, a sound counts as being 
 const LISTEN := 5.0  # this close to a closed door you hear more of what is behind it
 const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
+const OWN := ["heart", "bowl", "inhale", "exhale"]  # nothing ever comes between you and these
 const ARM := 1.9  # metres; so near, a sound is in there with you
 const CLEAR := 20500.0  # Hz
 const WRAP_TIME := 0.25  # seconds
@@ -42,6 +43,7 @@ const AROUND := {
 }
 
 static var _made := {}
+static var _single := {}
 static var _veil := AudioEffectLowPassFilter.new()
 static var _boom := AudioEffectLowShelfFilter.new()
 static var _echo := AudioEffectReverb.new()
@@ -56,13 +58,12 @@ var _doors := {}  # room: [its door, the middle of the frame in layout units]
 var _ears := Vector3.ZERO
 var _around := ""
 var _now: Dictionary = AROUND[""].duplicate()
-## How far the world has gone away because you are lost in thought, whatever else is over
-## your ears.
+## How far the world has gone away because you are lost in thought. At 1 you hear nothing
+## but yourself.
 var focus := 0.0:
 	set(to):
-		focus = to
-		muffle(_muffled)
-var _muffled := 0.0
+		focus = clampf(to, 0.0, 1.0)
+		_apply()
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var hum := AudioStreamPlayer3D.new()
@@ -192,11 +193,24 @@ func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
 	var p := _pool[_next]
 	_next = (_next + 1) % VOICES
 	p.stop()
-	p.stream = sounds[sound]
+	p.stream = _once(sound)
 	p.unit_size = float(REACHES.get(sound, REACH)) * Kitchen.K
 	p.pitch_scale = pitch
 	carry(p, pos, volume)
+	if sound in OWN:
+		p.bus = CLOSE
 	p.play()
+
+
+## Some sounds are made to go round and round. Played like this they end.
+func _once(sound: String) -> AudioStream:
+	if sound not in LOOPS:
+		return sounds[sound]
+	if not _single.has(sound):
+		var stream: AudioStreamWAV = sounds[sound].duplicate()
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		_single[sound] = stream
+	return _single[sound]
 
 
 ## One of her steps. The floor tells you which room she is in.
@@ -315,22 +329,22 @@ func _process(dt: float) -> void:
 func _apply() -> void:
 	var world := AudioServer.get_bus_index(WALLS[0])
 	var near := AudioServer.get_bus_index(CLOSE)
-	_veil.cutoff_hz = _now.top
+	_veil.cutoff_hz = minf(_now.top, CLEAR * pow(0.02, focus))
 	_veil.resonance = _now.ring
 	_boom.gain = _now.low
 	_echo.room_size = _now.size
 	_echo.damping = _now.damp
 	_echo.wet = _now.echo
-	AudioServer.set_bus_volume_db(world, _now.loud)
+	AudioServer.set_bus_volume_db(world, _now.loud + linear_to_db(maxf(1.0 - focus, 0.001)))
+	AudioServer.set_bus_mute(world, focus >= 1.0)
 	AudioServer.set_bus_effect_enabled(world, 0, _now.low != 1.0)
-	AudioServer.set_bus_effect_enabled(world, 1, _now.top < CLEAR)
+	AudioServer.set_bus_effect_enabled(world, 1, _now.top < CLEAR or focus > 0.0)
 	AudioServer.set_bus_effect_enabled(near, 0, _now.echo > 0.0)
 
 
 ## 0 is clear, 1 is as if a foot were over your ears.
 func muffle(amount: float) -> void:
-	_muffled = amount
-	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(maxf(amount, focus), 0.0, 1.0)))
+	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(amount, 0.0, 1.0)))
 
 
 func set_loop(player: Node, on: bool, volume := 0.0, pitch := 1.0) -> void:

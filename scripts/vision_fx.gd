@@ -6,6 +6,7 @@ extends MeshInstance3D
 var _narrow := {}
 var _tint := {}
 var blackout := 0.0
+var slit := 0.0  # 0 open, 1 as if through almost closed eyes
 var _mat := ShaderMaterial.new()
 
 
@@ -42,6 +43,7 @@ func clear() -> void:
 	_narrow.clear()
 	_tint.clear()
 	blackout = 0.0
+	slit = 0.0
 
 
 func narrowness() -> float:
@@ -53,7 +55,7 @@ func narrowness() -> float:
 
 func _process(_dt: float) -> void:
 	var n := narrowness()
-	visible = n > 0.01 or blackout > 0.01
+	visible = n > 0.01 or blackout > 0.01 or slit > 0.01
 	if not visible:
 		return
 	var c := Vector3.ZERO
@@ -64,4 +66,5 @@ func _process(_dt: float) -> void:
 		total += _narrow[k]
 	_mat.set_shader_parameter("tint", c / maxf(total, 0.001))
 	_mat.set_shader_parameter("narrow", n)
+	_mat.set_shader_parameter("slit", clampf(slit, 0.0, 1.0))
 	_mat.set_shader_parameter("blackout", clampf(blackout, 0.0, 1.0))

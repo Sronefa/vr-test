@@ -76,6 +76,8 @@ var cold := 0.0  # 1 when you are freezing to death
 var weak := 0.0  # 1 just before you pass out
 var marks := Marks.new()  # what she has put on you
 var in_water := false  # set by the game
+var portion := 1.0  # how much was left of what you have just eaten
+var lit := 1.0  # how much easier she sees you with a flame in your hand, set by the game
 var _rinsed: Array[float] = [0.0, 0.0]
 var lift := 0.0  # added to your real height, for playing seated or lying down
 var floored := 0.0  # seconds until you can move again after a long fall
@@ -663,7 +665,7 @@ func _too_much() -> String:
 		return "Stand up to run"
 	if health.faint() > 0.5:
 		return "You have lost too much blood to run"
-	if hauling():
+	if hauling() or towing():
 		return "Too heavy to run with"
 	return "Out of breath" if _winded else ""
 
@@ -811,6 +813,8 @@ func _walk(dt: float) -> void:
 		health.use_stamina(9.0 * dt)
 	if hauling():
 		speed *= 0.55
+	elif towing():
+		speed *= 0.7
 	speed *= lerpf(1.0, 0.6, health.faint())
 	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
 	if stuck > 0.0:
@@ -914,6 +918,11 @@ func _over_edge(h: Hand) -> bool:
 ## Both arms are full.
 func hauling() -> bool:
 	return hands[0].item != null and hands[0].item == hands[1].item
+
+
+## You drag the computer along with one hand.
+func towing() -> bool:
+	return hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "computer" and not h.item.lifted())
 
 
 ## A broken mind lets you go anywhere but away from the smell.
@@ -1303,12 +1312,13 @@ func _eat(dt: float) -> void:
 		if h.item == null or not h.item.is_food() or not h.item.lifted() or _aid[h.index] > 0.0:
 			continue
 		var at_mouth := Input.is_key_pressed(KEY_E) if flat \
-			else h.item.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < (0.6 if h.item.is_heavy() else 0.27)
+			else h.item.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < (0.6 if h.item.is_heavy() or h.item.kind == "popcorn" else 0.27)
 		if at_mouth:
 			_eating += dt
 			if _eating > 0.6:
 				_eating = 0.0
 				var kind := h.item.kind
+				portion = h.item.left
 				if h.item.bite():
 					h.drop(Vector3.ZERO).queue_free()
 				h.buzz(0.4, 0.1)

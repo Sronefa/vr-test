@@ -12,10 +12,10 @@ const FLOOR := Dollhouse.ATTIC
 const HATCH := Rect2(1.45, -0.35, 0.9, 0.9)  # x and z
 const ROPE := Vector3(1.9, 0.0, 0.1)
 const ROPE_ENDS := Vector2(0.45, FLOOR + 1.95)
-const BURIED := Vector3(-1.45, FLOOR + 0.24, 0.62)  # the computer
+const COMPUTER := Vector3(-1.45, FLOOR + 0.22, 0.62)  # deep in her socks
 ## Middle and half size of each puddle. Between them there is a way, if you look for it.
 const HONEY := [[Vector2(0.7, 0.55), Vector2(0.5, 0.7)], [Vector2(0.2, -0.75), Vector2(0.5, 0.5)]]
-const BARE := 0.3  # metres of cloth on the computer that still let you get hold of it
+const BARE := 0.3  # metres of cloth on something that still let you get at it
 const DRAG := 0.95  # metres a second, at most
 const EFFORT := 5.0  # stamina a second
 const SINK := 3.2  # seconds in the honey until it holds you
@@ -31,6 +31,7 @@ var bolted := false
 var shut_for := 0  # of her visits, because she found you up here
 var stir := 0.0  # 1 when you have just moved the cloth
 var _held_by: Array[Dictionary] = [{}, {}]  # what each hand has hold of: sheet, rest and at
+var prize: Item  # what you came for, in there
 var _leg: MeshInstance3D
 var _tail: MeshInstance3D
 var _knit := Cloth.paint(Cloth.Mode.SHEET)
@@ -351,6 +352,13 @@ func _drag(p: Player, game: Node3D, dt: float) -> void:
 		var there := h.global_position - global_position
 		var at := Vector2(there.x, there.z)
 		if mine.is_empty():
+			# You feel around for it in the dark, so your hand prefers it to the cloth.
+			if is_instance_valid(prize) and prize.freeze and prize.holder == null and h.global_position.distance_to(prize.global_position) < 0.6:
+				prize.grab(h)
+				h.item = prize
+				h.buzz(0.8, 0.15)
+				game.sfx.play("joint", h.global_position, -2.0, 0.8)
+				continue
 			if hang < 1.0 and not bolted and there.distance_to(_leg_end()) < 0.6:
 				_held_by[h.index] = {leg = true}
 				_grabbed(h, game)
@@ -398,7 +406,7 @@ func _grabbed(h: Hand, game: Node3D) -> void:
 	game.sfx.play("cloth", h.global_position, 0.0, 0.8)
 	if not _told.has("sock"):
 		_told.sock = true
-		game.hint("One of her socks. It fills the whole attic.\nHold on and haul it out of the way.", 4.0)
+		game.hint("One of her socks. It fills the whole attic.\nHaul it aside, or just walk in below it.", 4.0)
 
 
 func _work(p: Player, h: Hand, game: Node3D, dt: float) -> void:
@@ -517,7 +525,7 @@ func _clean_feet(p: Player) -> void:
 
 # --- Smell ----------------------------------------------------------------
 
-## The worst place in the house. The computer lies right in the middle of it.
+## The worst place in the house. The computer stands right in the middle of it.
 func smell(pos: Vector3) -> Dictionary:
 	var at := pos - global_position
 	if at.y < FLOOR:

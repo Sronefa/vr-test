@@ -199,6 +199,16 @@ func shelter() -> float:
 	return now.shelter() if on and now != null else 1.0
 
 
+## How far you are from everything around you, 0 to 1. At 1 nothing warns you of her.
+func away() -> float:
+	return now.away() if on and now != null else 0.0
+
+
+## Metres from your eyes to what the game tells you, so that it covers nothing you need.
+func hint_height() -> float:
+	return 0.62 if kind() == Kind.CALM else -0.15
+
+
 ## Her steps shake the floor, by 0 to 1.
 func shaken(force: float) -> void:
 	if on and now != null:

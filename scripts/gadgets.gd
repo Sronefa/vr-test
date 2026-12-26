@@ -49,7 +49,7 @@ func setup(p: Player) -> void:
 	_thread = Toon.cylinder(0.012, 1.0, Toon.mat(Color("e0405a"), 0.004))
 	_dot = Toon.ball(1.0, _good)
 	_claw = claw()
-	_pack = pack()
+	_pack = Gear.pack()
 	_build_canopy()
 	for n: Node3D in [_thread, _dot, _claw, _pack, _canopy]:
 		add_child(n)
@@ -425,23 +425,6 @@ static func claw() -> Node3D:
 	return out
 
 
-## A spool of thread with a handle and a barrel, as the printer makes it: one piece, one colour.
-static func gun() -> MeshInstance3D:
-	var mint := Toon.mat(Color("6fd0c0"), 0.007)
-	var out := Toon.box(Vector3(0.05, 0.07, 0.2), mint)
-	var add := func(part: Node3D, at: Vector3, turn := Vector3.ZERO) -> void:
-		part.position = at
-		part.rotation = turn
-		out.add_child(part)
-	add.call(Toon.box(Vector3(0.04, 0.14, 0.05), mint), Vector3(0, -0.08, 0.05), Vector3(0.25, 0, 0))
-	add.call(Toon.cylinder(0.024, 0.14, mint), Vector3(0, 0.01, -0.15), Vector3(PI / 2.0, 0, 0))
-	for x: float in [-0.045, 0.045]:
-		add.call(Toon.cylinder(0.07, 0.014, mint), Vector3(x, 0.05, 0.03), Vector3(0, 0, PI / 2.0))
-	add.call(Toon.cylinder(0.052, 0.08, Toon.mat(Color("e0405a"))), Vector3(0, 0.05, 0.03), Vector3(0, 0, PI / 2.0))
-	add.call(claw(), Vector3(0, 0.01, -0.24))
-	return out
-
-
 static func cups() -> Node3D:
 	var out := Node3D.new()
 	var rubber := Toon.mat(Color("ff8a5c"), 0.004)
@@ -449,15 +432,6 @@ static func cups() -> Node3D:
 		var cup := Toon.cylinder(0.022, 0.016, rubber, 0.01)
 		cup.position = p
 		out.add_child(cup)
-	return out
-
-
-static func pack() -> MeshInstance3D:
-	var out := Toon.box(Vector3(0.25, 0.3, 0.1), Toon.mat(Color("ff8a5c"), 0.01))
-	for x: float in [-0.08, 0.08]:
-		var strap := Toon.box(Vector3(0.03, 0.32, 0.11), Toon.mat(Color("3a2d38")))
-		strap.position.x = x
-		out.add_child(strap)
 	return out
 
 

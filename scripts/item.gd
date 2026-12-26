@@ -11,11 +11,12 @@ const KINDS := {
 	"chocolate": {food = true, label = "chocolate from her nightstand"},
 	"water": {food = true, label = "bead of water"},
 	"grape": {food = true, label = "grape, needs both arms", bites = 4, heavy = true},
+	"popcorn": {food = true, label = "popcorn, as big as your chest", bites = 3, big = true},
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
 	"console": {food = false, label = "game console"},
-	"computer": {food = false, label = "computer, needs both arms", heavy = true},
+	"computer": {food = false, label = "computer, hold on and it comes along", heavy = true},
 	"gamepad": {food = false, label = "controller"},
 	"ball": {food = false, label = "ball: throw it at the pans"},
 	"keyboard": {food = false, label = "keyboard: bring it to the television"},
@@ -67,6 +68,7 @@ const LOOKS := {
 	"chocolate": [["chocolate", 0.8]],
 	"grape": [["grape", 0.9]],
 	"biscuit": [["biscuit", 1.0], ["biscuit", 1.0], ["pepperoni", 0.85], ["spaghetti", 0.8], ["lettuce", 0.9]],
+	"popcorn": [["popcorn", 0.8]],
 	"grime": [["grime", 0.85]],
 	"leftover": [["chewed", 0.75]],
 	"solecrumb": [["trodden", 0.65]],
@@ -90,6 +92,13 @@ var stowed := false:
 		visible = true
 		_resize()
 var look := 0  # decides version and size of a scrap, so that it is the same one after a break
+var left := 1.0:  # of a sugar cube that got wet
+	set(value):
+		left = value
+		_resize()
+var shook := 0.0  # how much a drop wobbles, 0 to 1
+var shook_by := 0.0  # its last speed
+var at_rest := true
 var _visual: MeshInstance3D
 var _below: Node3D  # its shadow and its spit, only there while it lies on something
 var _tall := 0.0  # of a scrap
@@ -123,39 +132,35 @@ static func create(item_kind: String, as_look := -1) -> Item:
 			size = size.max(Vector3(0.05, 0.05, 0.05) if item_kind == "tiny" else Vector3(0.2, 0.1, 0.2))
 			visual.position.y = -size.y / 2.0
 		"sugar":
-			visual = Toon.box(Vector3(0.38, 0.38, 0.38), Toon.mat(Color("ffffff"), 0.015))
+			visual = Held.centred("sugar", item.look)
 		"water":
-			visual = Toon.ball(0.19, Toon.mat(Color("8fdcff"), 0.01))
+			visual = Held.drop(0.19, Color("a4e6ff"), 0.2)
 		"hair":
-			visual = Toon.mesh(_ring(0.24, 0.05), Toon.mat(Color("d8b86a"), 0.01))
+			visual = _curl()
 			size = Vector3(0.5, 0.12, 0.5)
 		"nail":
-			visual = Toon.mesh(_crescent(), Toon.mat(Color("f7ead2"), 0.008))
+			visual = Held.centred("nail")
 			size = Vector3(0.6, 0.06, 0.3)
 		"console":
-			visual = console_box()
+			visual = Gear.console()
 			size = Vector3(0.44, 0.14, 0.34)
 		"computer":
-			visual = tower()
+			visual = Gear.tower()
 			size = Vector3(0.22, 0.42, 0.38)
 		"gamepad":
-			visual = game_pad()
+			visual = Gear.game_pad()
 			size = Vector3(0.32, 0.08, 0.2)
 		"keyboard":
 			visual = keyboard()
 			size = Vector3(0.54, 0.05, 0.27)
 		"mouse":
-			visual = mouse()
+			visual = Gear.mouse()
 			size = Vector3(0.09, 0.06, 0.13)
 		"smartphone":
 			visual = Smartphone.model()
 			size = Vector3(Smartphone.BODY.x, Smartphone.BODY.y, 0.03)
 		"ball":
-			visual = Toon.ball(0.17, Toon.mat(Color("ff8a5c"), 0.01))
-			for turn: float in [0.0, PI / 2.0]:
-				var seam := Toon.mesh(_ring(0.168, 0.008), Toon.mat(Color("fff0d8")))
-				seam.rotation.x = turn
-				visual.add_child(seam)
+			visual = Gear.ball()
 			var rubber := PhysicsMaterial.new()
 			rubber.bounce = 0.72
 			rubber.friction = 0.6
@@ -164,36 +169,34 @@ static func create(item_kind: String, as_look := -1) -> Item:
 			visual = _pad()
 			size = Vector3(0.8, 0.14, 0.8)
 		"gum":
-			visual = Toon.ball(0.13, Toon.mat(Color("ff8fc0"), 0.01))
-			visual.scale = Vector3(1.2, 0.8, 1.0)
+			visual = Held.centred("gum")
 			size = Vector3(0.28, 0.2, 0.26)
 		"ointment":
-			visual = Toon.ball(0.17, Toon.mat(Color("7fe0c0"), 0.012))
-			visual.scale = Vector3(1.0, 0.6, 1.0)
+			visual = Held.centred("ointment")
 			size = Vector3(0.34, 0.2, 0.34)
 		"sweat":
-			visual = Toon.ball(0.19, Toon.mat(Color("e3dc9c"), 0.01))
+			visual = Held.drop(0.19, Color("efdf7e"), 0.42)
 		"saliva":
-			visual = Toon.ball(0.2, Toon.mat(Color("dfe8e6"), 0.01))
+			visual = Held.drop(0.2, Color("e4f0ea"), 0.5)
 			visual.scale = Vector3(1.1, 0.85, 1.0)
-			for p: Vector3 in [Vector3(0.09, 0.15, 0.06), Vector3(-0.07, 0.16, 0.08), Vector3(0.0, 0.17, -0.08)]:
-				var bubble := Toon.ball(0.04, Toon.mat(Color("ffffff")))
-				bubble.position = p
+			for i in 7:  # bubbles, and a string that hangs from it
+				var bubble := Held.drop(0.022 + 0.013 * (i % 3), Color("ffffff"), 0.3)
+				bubble.position = Vector3(0.2 * sin(i * 2.4), 0.13 - 0.01 * i, 0.2 * cos(i * 2.4)) * 0.75
 				visual.add_child(bubble)
+			var string := Toon.cylinder(0.006, 0.26, visual.material_override, 0.03)
+			string.position = Vector3(0.05, -0.26, 0.02)
+			visual.add_child(string)
 		"tissue":
-			visual = Toon.box(Vector3(0.45, 0.06, 0.35), Toon.mat(Color("f4f6ff"), 0.012))
+			visual = Held.centred("tissue")
 			size = Vector3(0.45, 0.1, 0.35)
 		"thread":
-			visual = Toon.cylinder(0.16, 0.16, Toon.mat(Color("e0405a"), 0.012))
+			visual = Held.centred("thread")
 			size = Vector3(0.32, 0.16, 0.32)
 		_ when Prints.SIZES.has(item_kind):
 			visual = Prints.create(item_kind)
 			size = Prints.SIZES[item_kind]
 		"match":
-			visual = Toon.box(Vector3(0.08, 0.08, 0.9), Toon.mat(Color("e8c990"), 0.01))
-			var tip := Toon.ball(0.08, Toon.mat(Color("d03030")))
-			tip.position.z = -0.45
-			visual.add_child(tip)
+			visual = Held.centred("match")
 			size = Vector3(0.1, 0.1, 0.95)
 		_:
 			visual = _toy(item_kind)
@@ -227,7 +230,7 @@ func _scrap() -> MeshInstance3D:
 	luck.seed = look
 	var choice: Array = LOOKS[kind][luck.randi() % LOOKS[kind].size()]
 	var version: int = look % TINY if kind == "tiny" else luck.randi()
-	var scrap := Scraps.create(choice[0], version)
+	var scrap := Held.create(choice[0], version) if kind == "popcorn" else Scraps.create(choice[0], version)
 	scrap.scale = Vector3.ONE * choice[1] * luck.randf_range(0.88, 1.12)
 	var base := MeshInstance3D.new()
 	base.add_child(scrap)
@@ -264,50 +267,6 @@ static func _ring(radius: float, thick: float) -> Mesh:
 	return ring
 
 
-## A curved clipping, thin and pointed at both ends.
-## Grey, with a lid for games as thin as paper, and a lamp that still burns.
-static func console_box() -> MeshInstance3D:
-	var box := Toon.box(Vector3(0.44, 0.11, 0.34), Toon.mat(Color("cfc9d8"), 0.01))
-	var add := func(size: Vector3, at: Vector3, color: String) -> void:
-		var part := Toon.box(size, Toon.mat(Color(color)))
-		part.position = at
-		box.add_child(part)
-	add.call(Vector3(0.26, 0.012, 0.16), Vector3(0, 0.058, -0.03), "8a84a0")
-	add.call(Vector3(0.45, 0.03, 0.345), Vector3(0, -0.035, 0), "5b5570")
-	add.call(Vector3(0.05, 0.02, 0.01), Vector3(-0.06, 0.02, -0.172), "3a2d38")
-	add.call(Vector3(0.05, 0.02, 0.01), Vector3(0.03, 0.02, -0.172), "3a2d38")
-	add.call(Vector3(0.05, 0.015, 0.03), Vector3(-0.17, 0.06, -0.12), "ff5c9a")
-	var red := StandardMaterial3D.new()
-	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	red.albedo_color = Color("ff3a4a")
-	var lamp := Toon.ball(0.013, red)
-	lamp.position = Vector3(0.17, 0.02, -0.17)
-	box.add_child(lamp)
-	return box
-
-
-## A computer the size of a sugar cube, to her. One sticker says it is hers.
-static func tower() -> MeshInstance3D:
-	var box := Toon.box(Vector3(0.2, 0.42, 0.36), Toon.mat(Color("ece4d2"), 0.01))
-	var add := func(size: Vector3, at: Vector3, color: String) -> void:
-		var part := Toon.box(size, Toon.mat(Color(color)))
-		part.position = at
-		box.add_child(part)
-	for y: float in [0.15, 0.1]:
-		add.call(Vector3(0.15, 0.03, 0.01), Vector3(0, y, -0.182), "b8ad98")
-	for i in 5:
-		add.call(Vector3(0.13, 0.008, 0.01), Vector3(0, -0.08 - 0.022 * i, -0.182), "8a8070")
-	add.call(Vector3(0.06, 0.06, 0.01), Vector3(-0.03, 0.02, -0.182), "ff7fae")
-	add.call(Vector3(0.01, 0.12, 0.16), Vector3(0.1, 0.05, 0.02), "7a5cc8")
-	var green := StandardMaterial3D.new()
-	green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	green.albedo_color = Color("5cff8a")
-	var lamp := Toon.ball(0.011, green)
-	lamp.position = Vector3(0.05, 0.03, -0.182)
-	box.add_child(lamp)
-	return box
-
-
 ## Printed in one go, letters and all. Its first child is what you type on.
 static func keyboard() -> MeshInstance3D:
 	var base := Toon.box(Vector3(0.53, 0.02, 0.26), Toon.mat(Color("cfc9d8"), 0.006))
@@ -315,40 +274,6 @@ static func keyboard() -> MeshInstance3D:
 	keys.position.y = 0.01
 	base.add_child(keys)
 	return base
-
-
-static func mouse() -> MeshInstance3D:
-	var body := Toon.ball(0.05, Toon.mat(Color("cfc9d8"), 0.005))
-	body.scale = Vector3(0.8, 0.55, 1.2)
-	var add := func(part: MeshInstance3D, at: Vector3) -> void:
-		part.position = at
-		body.add_child(part)
-	add.call(Toon.box(Vector3(0.003, 0.02, 0.05), Toon.mat(Color("5b5570"))), Vector3(0, 0.036, -0.026))
-	var wheel := Toon.cylinder(0.012, 0.01, Toon.mat(Color("ff5c9a")))
-	wheel.rotation.z = PI / 2.0
-	add.call(wheel, Vector3(0, 0.044, -0.022))
-	return body
-
-
-static func game_pad() -> MeshInstance3D:
-	var pad := Toon.box(Vector3(0.24, 0.05, 0.13), Toon.mat(Color("cfc9d8"), 0.008))
-	var add := func(part: MeshInstance3D, at: Vector3) -> void:
-		part.position = at
-		pad.add_child(part)
-	for s: float in [-1.0, 1.0]:
-		var grip := Toon.ball(0.055, Toon.mat(Color("cfc9d8"), 0.008))
-		grip.scale = Vector3(1.0, 0.7, 1.5)
-		add.call(grip, Vector3(s * 0.115, -0.005, 0.03))
-	for size: Vector3 in [Vector3(0.07, 0.014, 0.022), Vector3(0.022, 0.014, 0.07)]:
-		add.call(Toon.box(size, Toon.mat(Color("3a2d38"))), Vector3(-0.09, 0.03, -0.01))
-	for b: Array in [[Vector3(0.07, 0.03, 0.01), "ff5c9a"], [Vector3(0.115, 0.03, -0.02), "ffd166"]]:
-		add.call(Toon.cylinder(0.018, 0.016, Toon.mat(Color(b[1]))), b[0])
-	# What it picked up in there.
-	for m: Array in [[Vector3(-0.03, 0.026, 0.04), 0.03], [Vector3(0.02, 0.026, -0.045), 0.022], [Vector3(0.13, 0.02, 0.07), 0.026]]:
-		var fur := Toon.ball(m[1], Toon.mat(Color("a9b98c")))
-		fur.scale.y = 0.4
-		add.call(fur, m[0])
-	return pad
 
 
 ## She took her make-up off with it, and then she cleaned her ears.
@@ -371,25 +296,21 @@ static func _pad() -> MeshInstance3D:
 	return pad
 
 
-static func _crescent() -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	const N := 10
-	for i in N:
-		var ring := []
-		for j in 2:
-			var a := lerpf(0.35, PI - 0.35, float(i + j) / N)
-			var wide := 0.09 * sin(PI * float(i + j) / N) + 0.004
-			var out := Vector3(cos(a) * 0.34, 0, 0.14 - sin(a) * 0.34)
-			var dir := Vector3(cos(a), 0, -sin(a))
-			ring.append([out + dir * wide, out - dir * wide * 0.6 + Vector3(0, 0.02, 0), out - dir * wide * 0.6 - Vector3(0, 0.02, 0)])
-		for side in 3:
-			var n := (side + 1) % 3
-			for v: Vector3 in [ring[0][side], ring[1][n], ring[1][side], ring[0][side], ring[0][n], ring[1][n]]:
-				st.add_vertex(v)
-	st.generate_normals()
-	return st.commit()
+## Her hair, coiled up: a few strands that don't quite lie together, and two loose ends.
+static func _curl() -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	for n in 5:
+		var way := PackedVector3Array()
+		var from := n * 1.3
+		var turns := 1.5 if n < 2 else 1.1
+		for i in 26:
+			var t := i / 25.0
+			var a := from + t * turns * TAU
+			var r := 0.235 + 0.028 * sin(a * 2.0 + n) + 0.018 * (n - 2) + (0.07 * maxf(0.0, t - 0.85) / 0.15 if n < 2 else 0.0)
+			way.append(Vector3(cos(a) * r, 0.03 * sin(a * 1.5 + n * 2.0) + 0.012 * (n - 2), sin(a) * r))
+		out.add_child(Toon.cord(way, 0.013, Toon.mat(Color("e2c276") if n % 2 else Color("c79a4c"), 0.004), 4))
+	Toon.fuse(out)
+	return out
 
 
 ## From the kitchen of the dollhouse. The plastic ones shine and have a seam. A real one has
@@ -488,9 +409,28 @@ func bite() -> bool:
 
 ## Smaller after a bite, but still on the floor, and smaller on the belt.
 func _resize() -> void:
-	var left := 0.55 if stowed else lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
-	_visual.scale = Vector3.ONE * left
-	_visual.position.y = 0.0 if stowed else (left - 1.0) * _tall / 2.0
+	var size := 0.55 if stowed else lerpf(0.5, 1.0, float(bites) / KINDS[kind].get("bites", 1))
+	size *= lerpf(0.3, 1.0, clampf(left, 0.0, 1.0))
+	_visual.scale = Vector3.ONE * size
+	_visual.position.y = 0.0 if stowed else (size - 1.0) * (_tall if _tall > 0.0 else _size.y) / 2.0
+
+
+## Out of shape for a moment, next to its usual size.
+func squash(by: Vector3) -> void:
+	if not stowed:
+		_visual.scale = by
+
+
+## A burnt match gets black and short, from its head to your fingers.
+func char(burnt: float) -> void:
+	var coal: MeshInstance3D = get_meta("coal") if has_meta("coal") else null
+	if coal == null:
+		coal = Toon.box(Vector3(0.075, 0.075, 1.0), Toon.mat(Color("2a2228"), 0.006))
+		add_child(coal)
+		set_meta("coal", coal)
+	var long := 0.12 + 0.5 * burnt
+	coal.scale.z = long
+	coal.position.z = -0.47 + long / 2.0
 
 
 func _physics_process(_dt: float) -> void:
@@ -523,4 +463,6 @@ func _physics_process(_dt: float) -> void:
 			release(Vector3.ZERO)
 			return
 		pull.y = 0.0
-		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * 3.0).limit_length(0.9)
+		# The computer is meant to come along with you, however fast you walk.
+		var fast := kind == "computer"
+		linear_velocity = Vector3(0, linear_velocity.y, 0) + (pull * (6.0 if fast else 3.0)).limit_length(2.4 if fast else 0.9)

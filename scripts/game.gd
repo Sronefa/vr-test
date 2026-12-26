@@ -26,6 +26,7 @@ var _drop_in := 0.0
 const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
+var handling := Handling.new()
 var blood := Blood.new()
 var gallery := Gallery.new()
 var _groceries := false
@@ -143,6 +144,8 @@ func _ready() -> void:
 	add_child(gallery)
 	player.drew.connect(gallery.add)
 	add_child(accidents)
+	add_child(handling)
+	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
 	accidents.setup(friend, player, kitchen, sfx)
@@ -452,7 +455,7 @@ func _process(dt: float) -> void:
 	if phase != Phase.MENU:
 		blood.tick(dt, player)
 	if _hint.visible:
-		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
+		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, player.rest.hint_height(), 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.listen(player.head())
@@ -463,7 +466,7 @@ func _process(dt: float) -> void:
 		soundscape.tick(_unheard, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 		_unheard = 0.0
 	if phase == Phase.PLAYING:
-		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
+		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread() * (1.0 - player.rest.away()), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
@@ -550,6 +553,8 @@ func _lay_out_food() -> void:
 	for i: Item in _items.duplicate():
 		if not i.is_queued_for_deletion() and i.holder == null and i.position.y < 0.7 and not Kitchen.in_hole(i.position, 0.0):
 			_scatter(i, randi_range(2, 5))
+	handling.settle()
+	kitchen.sink.settle()
 	kitchen.bedroom.settle()
 	kitchen.hall.settle()
 	kitchen.living.settle()
@@ -571,7 +576,7 @@ func _on_consumed(kind: String) -> void:
 		hint("Plastic. Your teeth hurt.", 2.0)
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
-	player.needs.consume(kind)
+	player.needs.consume(kind, player.portion)
 	if phase == Phase.PLAYING and not at_home():
 		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
@@ -626,6 +631,7 @@ func _smell(dt: float) -> void:
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
+	strongest *= kitchen.living.snacks.clears(player.head())
 	player.marks.tick(dt)
 	if player.marks.reek() > strongest:
 		strongest = player.marks.reek()
@@ -665,6 +671,10 @@ func _hazards(dt: float) -> void:
 	kitchen.bedroom.tick(dt, player, friend, _items, sfx)
 	kitchen.hall.tick(dt, player, _items, sfx)
 	kitchen.living.tick(dt, player, friend, _items, sfx)
+	kitchen.living.snacks.tick(dt, clock / Needs.DAY, player, sfx)
+	kitchen.sink.tick(dt, player, sfx)
+	handling.tick(dt, player, _items, kitchen, sfx)
+	player.lit = handling.bright()
 	player.push = friend.suction(player.global_position) + wind \
 		+ kitchen.wind(player.global_position) * (0.3 if player.prone else 1.0)
 	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:
@@ -969,9 +979,10 @@ func _set_daylight() -> void:
 
 func _on_step(pos: Vector3, weight: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead:
+		# First what it does to your calm: deep in it you only feel what wakes you.
+		var d := pos.distance_to(player.global_position)
+		player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 		tremor.step(player, pos, weight)
-	var d := pos.distance_to(player.global_position)
-	player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))

@@ -46,6 +46,10 @@ func shelter() -> float:
 	return 1.0
 
 
+func away() -> float:
+	return 0.0
+
+
 func shaken(_force: float) -> void:
 	pass
 
@@ -277,9 +281,14 @@ class Calm extends Pose:
 	const IN := 4.0
 	const OUT := 5.0
 	const NEAR := 0.42  # metres from your knees: your own knees are somewhere else than hers
-	const GIVES := 3.0  # points of mind a second, once you are deep in it
-	const DEEP := 8.0  # seconds of good breathing until you are
+	const GIVES := 6.0  # points of mind a second, once you are deep in it
+	const DEEP := 6.0  # seconds of good breathing until you are
 	const LOST := 5.0  # and of bad breathing until you are out of it
+	const GONE := 10.0  # seconds until you hear nothing but yourself
+	const BACK := 2.0  # and until the world is back when you lose it
+	const WAKES := 0.7  # so hard a stomp gets through to you even then
+	const PULSE := 1.3
+	const ON_TOP := 110  # over the dark edges
 	const TURN := 1.0  # seconds you may be late when the ring turns
 	const SWING := 0.4  # how much your hands must open and close
 	const FORGET := 20.0  # seconds; much longer than a breath, or slow hands would count as still
@@ -293,6 +302,8 @@ class Calm extends Pose:
 	var _least := 0.0  # how open and how closed your hands were lately
 	var _tightest := 0.0
 	var _astray := 0.0  # seconds without getting anywhere
+	var _away := 0.0
+	var _beat := 0.0
 	var _good := 0.0  # seconds of this breath that you were with it
 
 	func _init() -> void:
@@ -308,7 +319,10 @@ class Calm extends Pose:
 		torus.ring_segments = 6
 		_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_paint.no_depth_test = true
+		_paint.render_priority = ON_TOP
 		_ring = Toon.mesh(torus, _paint)
+		_ring.layers = FaceGoo.HIDDEN  # never blurred either
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		show(_ring)
 		_light_up()
@@ -323,6 +337,9 @@ class Calm extends Pose:
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.vertex_color_use_as_albedo = true
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA  # or it would be drawn before the dark edges
+		glow.no_depth_test = true
+		glow.render_priority = ON_TOP
 		bead.material = glow
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
@@ -335,13 +352,14 @@ class Calm extends Pose:
 			many.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(sin(angle), cos(angle), 0) * 0.42))
 		_lights = MultiMeshInstance3D.new()
 		_lights.multimesh = many
+		_lights.layers = FaceGoo.HIDDEN
 		_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		show(_lights)
 
 	func end() -> void:
 		_ring.queue_free()
 		_lights.queue_free()
-		p.fx.set_layer("focus", 0.0)
+		p.fx.slit = 0.0
 		p.sfx.focus = 0.0
 
 	func shows() -> float:
@@ -352,9 +370,13 @@ class Calm extends Pose:
 		return 1.0 - 0.5 * harmony
 
 	func shaken(force: float) -> void:
-		if force > 0.25 and harmony > 0.0:
+		if force > lerpf(0.25, WAKES, _away) and harmony > 0.0:
 			harmony = maxf(0.0, harmony - force)
+			_away = minf(_away, harmony)
 			r.tell("calm", "Her steps shook you.\nKeep breathing.")
+
+	func away() -> float:
+		return _away
 
 	func _growing() -> bool:
 		return fmod(_time, IN + OUT) < IN
@@ -400,6 +422,8 @@ class Calm extends Pose:
 		_good += dt * float(with)
 		if _growing() and not grew:
 			_breathed()
+		_away = clampf(_away + (dt / GONE if harmony > 0.15 or with else -dt / BACK), 0.0, 1.0)
+		_hear_yourself(dt, grew)
 		_draw_in(want)
 		_place(want)
 
@@ -420,14 +444,25 @@ class Calm extends Pose:
 			r.tell("clear", "Your mind is clear.")
 		_good = 0.0
 
-	## The world goes quiet, and there is less and less of it around the ring.
+	## Your breath and your heart are all that is left.
+	func _hear_yourself(dt: float, grew: bool) -> void:
+		if _away <= 0.0:
+			return
+		if _growing() != grew:
+			p.sfx.play("exhale" if grew else "inhale", p.head(), lerpf(-14.0, 0.0, _away))
+		_beat -= dt
+		if _beat <= 0.0:
+			_beat = PULSE
+			p.sfx.play("heart", p.head(), lerpf(-24.0, -12.0, _away), 0.8)
+
+	## The world goes silent, and you see it through almost closed eyes, which open a little
+	## with every breath you take.
 	func _draw_in(want: float) -> void:
-		var deep := harmony
-		p.fx.set_layer("focus", deep * (0.6 + 0.06 * want), Color(0.04, 0.05, 0.16))
-		p.sfx.focus = deep * 0.7
+		p.fx.slit = harmony * (1.0 - 0.08 * want)
+		p.sfx.focus = _away
 
 	func _place(want: float) -> void:
-		var middle := p.global_position + (r.way * 1.3 + Vector3(0, 0.5, 0)) * r.size()
+		var middle := p.global_position + (r.way * 1.3 + Vector3(0, 0.62, 0)) * r.size()
 		_ring.global_position = middle
 		_ring.global_basis = Basis(r.way.cross(Vector3.UP), PI / 2.0).scaled(Vector3.ONE * lerpf(0.12, 0.34, want) * r.size())
 		_paint.albedo_color = Color(Color("9fb4ff").lerp(Color("ffe28a"), harmony), 0.75 + 0.2 * harmony)

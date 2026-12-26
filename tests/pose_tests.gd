@@ -169,9 +169,16 @@ func _check_calm() -> void:
 		await step()
 	check(now.harmony > 0.8, "breathing with the ring brings harmony (%.2f)" % now.harmony)
 	check(player.mind.level > 60.0, "which does your mind good (%.1f)" % player.mind.level)
-	check(player.fx.narrow_of("focus") > 0.35 and player.sfx._filter.cutoff_hz < 6000.0, "the world narrows and goes quiet")
-	player.sfx.muffle(0.0)
-	check(player.sfx._filter.cutoff_hz < 6000.0, "whatever else is over your ears")
+	var world := AudioServer.get_bus_index(&"World")
+	check(player.fx.slit > 0.8, "you see through a slit (%.2f)" % player.fx.slit)
+	check(player.rest.away() == 1.0 and AudioServer.is_bus_mute(world), "and hear nothing of the house")
+	player.sfx.play("heart", player.head())
+	player.sfx.play("bowl", player.head())
+	check(player.sfx._pool.filter(func(v: AudioStreamPlayer3D) -> bool: return v.playing and v.bus == Sfx.CLOSE).size() >= 2, "but yourself")
+	player.rest.shaken(0.5)
+	check(now.harmony > 0.8, "her steps don't reach you")
+	check(Tremor.passes(player) == 0.0, "not even through the floor")
+	check((player.sfx._once("heart") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED, "a single heartbeat ends")
 	player.rest.shaken(1.0)
 	check(now.harmony == 0.0, "a stomp breaks it")
 	player.rest.ease = 0.0
@@ -191,7 +198,7 @@ func _check_calm() -> void:
 	await _press_along(now, 72 * 27)
 	check(not player.mind.broken, "it mends a broken mind")
 	player.rest.leave()
-	check(player.fx.narrow_of("focus") == 0.0 and player.sfx._filter.cutoff_hz > 20000.0, "getting up brings the world back")
+	check(player.fx.slit == 0.0 and not AudioServer.is_bus_mute(world) and AudioServer.get_bus_volume_db(world) > -0.1, "getting up brings the world back")
 	# A mind that took all your strength is not a run you are out of breath from.
 	player.mind.level = 0.0
 	player.mind.broken = true
