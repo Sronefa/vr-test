@@ -4,11 +4,13 @@ extends Node3D
 ## stands still, and you look through a second set of eyes. Your body stays where it is,
 ## and closing the menu puts your view back into it.
 
-enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION }
+enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION, ACTIONS, SECTION, WAYS }
 
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
 const AWAY := 0.8
+const HALF := Vector2(0.4, 0.118)  # of a card on a page with two columns
+const HALF_GAP := Vector2(0.42, 0.135)
 const PANE := Vector2(0.14, 0.164)  # of a card with a picture
 const PANES := 5  # in a row
 const PANE_GAP := Vector2(0.148, 0.172)
@@ -38,6 +40,9 @@ const HOUSE_TO := Vector3(81, 48, 92)
 
 var page := Page.CLOSED
 var _straight := false  # the poses were opened without the pause menu
+var _section := {}  # of ActionList
+var _action := {}
+var _last := []  # the action you chose last, and its variant
 var from_menu := false  # opened before a run, only for the options
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -187,7 +192,13 @@ func back() -> void:
 			_show(Page.PAUSED)
 		Page.HEIGHT, Page.SHADOWS, Page.VIBRATION:
 			_show(Page.OPTIONS)
-		Page.OPTIONS, Page.POSES when not from_menu and not _straight:
+		Page.WAYS:
+			_show(Page.SECTION)
+		Page.SECTION:
+			_show(Page.ACTIONS)
+		Page.ACTIONS when from_menu:
+			_show(Page.OPTIONS)
+		Page.OPTIONS, Page.POSES, Page.ACTIONS when not from_menu and not _straight:
 			_show(Page.PAUSED)
 		_:
 			close()
@@ -209,6 +220,31 @@ func take_pose(kind: int) -> void:
 		_player.rest.rise()
 	else:
 		_player.rest.begin(kind)
+
+
+func open_section(section: Dictionary) -> void:
+	_section = section
+	_show(Page.SECTION)
+
+
+## One of her actions, or first the question which variant of it.
+func choose(action: Dictionary) -> void:
+	_action = action
+	if action.has("ways"):
+		_show(Page.WAYS)
+	else:
+		act(action.id)
+
+
+## She has you, and it starts. A run that counts isn't thrown away without asking.
+func act(id: String, way := "") -> void:
+	if not _sure and not from_menu and not _game.testing:
+		_sure = true
+		_title.text = "THIS ENDS YOUR RUN. SURE?\nChoose again to go on\n" + _game.what_leaving_costs().replace("\n", " ")
+		return
+	_last = [id, way]
+	close()
+	_game.rehearse(id, way)
 
 
 func leave() -> void:
@@ -296,6 +332,7 @@ func _show(to: Page) -> void:
 		_add("POSES", "Take a break", Color("ff9ec4"), _show.bind(Page.POSES))
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
 		_add("OPTIONS", "Height, shadows,\nvibration", Color("c58bff"), _show.bind(Page.OPTIONS))
+		_add("ACTIONS", "Try out anything\nshe can do", Color("ffb35c"), _show.bind(Page.ACTIONS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
 	elif to == Page.POSES:
 		var file := "res://props/poses_%s.png" % (Character.wearing().id if Character.wearing() != null else "")
@@ -310,7 +347,30 @@ func _show(to: Page) -> void:
 		_add("YOUR HEIGHT", "For playing seated\nor lying down", Color("c58bff"), _show.bind(Page.HEIGHT))
 		_add("SHADOWS", "Lower them if the\ngame stutters", Color("6fa8ff"), _show.bind(Page.SHADOWS))
 		_add("VIBRATION", "How strongly the\ncontrollers shake", Color("ffb35c"), _show.bind(Page.VIBRATION))
+		if from_menu:
+			_add("ACTIONS", "Try out anything\nshe can do", Color("ff9ec4"), _show.bind(Page.ACTIONS))
 		_add("BACK", "", Color("ff5470"), back)
+	elif to == Page.ACTIONS:
+		_title.text = "ACTIONS\nShe has you at once, and it starts.\nNothing you try out here is saved"
+		for s: Dictionary in ActionList.SECTIONS:
+			_add(s.name, s.note, s.color, open_section.bind(s))
+		if not _last.is_empty():
+			_add("AGAIN", ActionList.title(_last[0], _last[1]).capitalize(), Color("ffd23f"), act.bind(_last[0], _last[1]))
+		_add("BACK", "", Color("ff5470"), back)
+		_two_columns()
+	elif to == Page.SECTION:
+		_title.text = _section.name
+		for a: Dictionary in _section.actions:
+			_add(a.name + (" ..." if a.has("ways") else ""), a.note, _section.color, choose.bind(a))
+		_add("BACK", "", Color("ff5470"), back)
+		_two_columns()
+	elif to == Page.WAYS:
+		_title.text = _action.name
+		_add("UP TO HER", "Like in a real run", Color("ffd23f"), act.bind(_action.id))
+		for w: Array in _action.ways:
+			_add(w[1], "", _section.color, act.bind(_action.id, w[0]))
+		_add("BACK", "", Color("ff5470"), back)
+		_two_columns()
 	elif to == Page.SHADOWS:
 		for i in HouseLight.LEVELS.size():
 			_add("", "", Color("6fa8ff"), set_shadows.bind(i))
@@ -351,6 +411,22 @@ func _add(heading: String, note: String, color: Color, does: Callable) -> void:
 	cards.append(c)
 	_does.append(does)
 	_write(cards.size() - 1, _numbered(cards.size() - 1, heading), note)
+
+
+## Long lists: smaller cards, side by side, from left to right.
+func _two_columns() -> void:
+	for i in cards.size():
+		var c := cards[i]
+		c.set_meta("size", HALF)
+		c.position = Vector3((i % 2 - 0.5) * HALF_GAP.x, -HALF_GAP.y * (i / 2), 0)
+		(c.get_child(0) as Node3D).scale = Vector3(HALF.x / SIZE.x, HALF.y / SIZE.y, 1.0)
+		for k: int in [1, 2]:
+			var text := c.get_child(k) as Label3D
+			var wide := ThemeDB.fallback_font.get_string_size(text.text, HORIZONTAL_ALIGNMENT_LEFT, -1, text.font_size).x
+			text.pixel_size = minf(text.pixel_size * 0.78, HALF.x * 0.94 / maxf(wide, 1.0))
+			text.position.y *= 0.62
+		if (c.get_child(2) as Label3D).text == "":
+			(c.get_child(1) as Label3D).position.y = 0.0
 
 
 ## A see-through card with a picture of you.
@@ -405,7 +481,7 @@ func _place_board() -> void:
 		var off := f * POSES_AT.x + Vector3(0, POSES_AT.y, 0)
 		_board.global_transform = Transform3D(Basis.looking_at(off, Vector3.UP), camera.global_position + off)
 		return
-	var tall := GAP * (cards.size() - 1)
+	var tall := cards[0].position.y - cards[-1].position.y
 	_board.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), camera.global_position + f * AWAY + Vector3(0, tall / 2.0 - 0.08, 0))
 	_title.position = Vector3(0, 0.21, 0)
 

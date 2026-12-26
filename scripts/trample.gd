@@ -59,7 +59,8 @@ func mock(_dt: float) -> void:
 ## How she does it this time.
 func choose_way() -> void:
 	var luck := randf()
-	way = only if only != "" else "heel" if luck < RARE else "spit" if luck < RARE + OFTEN else "flat"
+	var wanted := only if only != "" else _c.asked_for()
+	way = wanted if wanted != "" else "heel" if luck < RARE else "spit" if luck < RARE + OFTEN else "flat"
 	var whole := [0, 1].filter(func(k: int) -> bool: return not _p.health.is_crushed(BodyHealth.Part.L_LEG + k))
 	if whole.is_empty():
 		if way == "heel":

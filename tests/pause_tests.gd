@@ -103,6 +103,7 @@ func _run() -> void:
 	await _check_flight()
 	await _check_holds()
 	await _check_poses()
+	await _check_actions()
 	await _check_height()
 	await _check_leaving()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SETTINGS))
@@ -296,6 +297,31 @@ func _check_poses() -> void:
 	check(not pl.rest.on and absf(pl.head().y - pl.global_position.y - Player.EYES) < 0.05, "GET UP gets you up")
 
 
+## The small cards in two columns, pointed at from where you stand.
+func _check_actions() -> void:
+	await fresh(Vector3(-10, 0.05, 20))
+	await press(0, "menu_button")
+	await pull(1, 4)
+	check(menu.page == Pause.Page.ACTIONS, "ACTIONS is in the pause menu")
+	await shot("actions")
+	await pull(1, 0)
+	await shot("actions_hand")
+	await pull(0, menu.cards.size() - 1)
+	check(menu.page == Pause.Page.ACTIONS, "BACK, with the other hand")
+	await pull(1, 1)
+	check(menu.page == Pause.Page.SECTION and menu._section.name == "HER FEET", "the card on the right is another one")
+	await shot("actions_feet")
+	await pull(1, 0)
+	await shot("actions_ways")
+	await pull(1, 2)
+	await pull(1, 2)
+	check(not paused and pl.held and game.captivity.visit.what == "crush", "pointing at a variant puts you in her hand")
+	await step(40)
+	await shot("actions_started")
+	game.leave()
+	await step(30)
+
+
 func _check_height() -> void:
 	# Lying on a bed in the real world.
 	head = Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0))
@@ -420,9 +446,9 @@ func _check_leaving() -> void:
 				await step(72 * 12)
 		await press(0, "menu_button")
 		check(menu.is_open(), "a pause while %s" % way)
-		await pull(1, 4)
+		await pull(1, 5)
 		check(menu.is_open(), "MAIN MENU asks first")
-		await pull(1, 4)
+		await pull(1, 5)
 		await step(10)
 		check(game.phase == game.Phase.MENU and not paused and game._menu.visible and game.captivity == null
 			and not pl.limp and not pl.is_pinned and pl.global_position.distance_to(Kitchen.HOME) < 0.3, "then leaves")

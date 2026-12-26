@@ -50,6 +50,7 @@ var player := Player.new()
 var pause := Pause.new()
 var tremor := Tremor.new()
 var friend := Friend.new()
+var testing := false  # an action was chosen from the pause menu: nothing here is saved
 var survived := 0.0
 var day := 1
 var clock := 0.0  # seconds since waking up
@@ -290,6 +291,23 @@ func leave() -> void:
 	to_menu()
 
 
+## One of her actions, straight away: a fresh run with you in her hand. See ActionList.
+func rehearse(what: String, way := "") -> void:
+	var mode := friend.mode if phase in [Phase.PLAYING, Phase.KEPT] and friend.mode != Friend.Mode.CLUELESS else Friend.Mode.HUNTER
+	if captivity != null:
+		remove_child(captivity)  # it lets go of you both now, not a frame later
+		captivity.queue_free()
+		captivity = null
+	leave()
+	start(mode)
+	testing = true
+	_hint_time = 0.0
+	captivity = Captivity.new(self)
+	add_child(captivity)
+	phase = Phase.KEPT
+	captivity.rehearse(what, way)
+
+
 ## The pause has cards of its own.
 func hide_signs(on: bool) -> void:
 	_hint.visible = _hint_time > 0.0 and not on
@@ -327,6 +345,7 @@ func to_menu() -> void:
 
 func start(mode: Friend.Mode) -> void:
 	phase = Phase.PLAYING
+	testing = false
 	survived = 0.0
 	_health_before = -1.0
 	_phantom = 20.0
@@ -833,6 +852,8 @@ func _wake_up() -> void:
 
 ## Sleeping saves. Dying or being kept erases the save.
 func _save_run() -> void:
+	if testing:
+		return
 	var f := ConfigFile.new()
 	f.set_value("run", "day", day)
 	f.set_value("run", "mode", friend.mode)
@@ -869,7 +890,7 @@ func _stays(i: Item) -> bool:
 
 
 func _erase_run() -> void:
-	if FileAccess.file_exists(SAVE):
+	if not testing and FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 
 
@@ -1207,7 +1228,7 @@ func _record_key() -> String:
 
 ## Every morning, so that leaving a run doesn't lose it.
 func _keep_record() -> void:
-	if day <= best:
+	if testing or day <= best:
 		return
 	best = day
 	var record := ConfigFile.new()
