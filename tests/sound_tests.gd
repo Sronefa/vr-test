@@ -148,6 +148,11 @@ func _quiet() -> void:
 	fr.state = Friend.State.ROUTINE
 	pl.put(at(-20, 45, 0.0), 0.0)
 	await wait(4.0)
+	pl.health.damage(BodyHealth.Part.L_ARM, 40.0, "a test")
+	check(pl.health.fractured[BodyHealth.Part.L_ARM] and last().stream == sfx.sounds.bone and last().bus == Sfx.CLOSE, "a bone that breaks is heard, close by")
+	var before := sfx._next
+	pl.health.break_bone(BodyHealth.Part.R_ARM)
+	check(sfx._next == before, "two at once make one noise")
 	check(sfx.room.stream == sfx.sounds.air_bedroom and s._clock.playing and s._spots[s._clock].is_equal_approx(Bed.CLOCK * Kitchen.K),
 		"the bedroom has its own air, and her alarm clock ticks")
 	check(sfx.fan.playing and sfx.fan.bus == &"World", "the fan runs beside you")

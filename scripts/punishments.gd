@@ -211,7 +211,6 @@ func _run_shaker(dt: float) -> void:
 			_p.knock_down()
 			if randf() < 0.45 and not _p.health.fractured[limb]:
 				_p.health.break_bone(limb)
-				_game.sfx.play("crack", _p.head(), 2.0)
 
 
 ## Arms spread, both hands on the cardboard.

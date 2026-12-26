@@ -368,7 +368,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
 		# The body you see only gets there on the next frame.
 		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
-	sfx.play("crack", head(), 4.0)
+	sfx.play("crush", head(), 3.0, randf_range(0.92, 1.06))
 	for h in hands:
 		h.buzz(1.0, 0.5)
 	health.crush(cover, force, source)
@@ -967,7 +967,7 @@ func _land(speed: float) -> void:
 		bled.emit(global_position, 0.6)
 		crashed.emit(global_position)
 	if health.hp[BodyHealth.Part.L_LEG] < before:
-		sfx.play("crack", head())
+		sfx.play("crush" if speed > BodyHealth.LONG_FALL else "crack", head())
 		_blink = 0.8
 		for h in hands:
 			h.buzz(0.9, 0.3)

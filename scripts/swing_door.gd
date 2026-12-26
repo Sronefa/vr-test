@@ -94,7 +94,7 @@ func touches(p: Vector3) -> bool:
 
 
 func _hit(player: Player, closing: bool) -> void:
-	player.sfx.play("crack" if closing else "slap", player.global_position, 0.0, 0.8)
+	player.sfx.play("crush" if closing else "slap", player.global_position, 0.0, 0.8)
 	player.noise.emit(player.global_position, 0.4)
 	if closing:
 		# Caught between the door and its frame.

@@ -26,7 +26,7 @@ const FRAME := 7.0  # layout units; so close to a door, a sound counts as being 
 const LISTEN := 5.0  # this close to a closed door you hear more of what is behind it
 const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
-const OWN := ["heart", "bowl", "inhale", "exhale"]  # nothing ever comes between you and these
+const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "chew"]  # nothing ever comes between you and these
 const ARM := 1.9  # metres; so near, a sound is in there with you
 const CLEAR := 20500.0  # Hz
 const WRAP_TIME := 0.25  # seconds
@@ -51,6 +51,7 @@ static var _echo := AudioEffectReverb.new()
 var sounds := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next := 0
+var _snapped := -1000  # when a bone was last heard, in ms
 var _filter := AudioEffectLowPassFilter.new()
 var _limiter := AudioEffectHardLimiter.new()
 var _kitchen: Kitchen
@@ -211,6 +212,15 @@ func _once(sound: String) -> AudioStream:
 		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 		_single[sound] = stream
 	return _single[sound]
+
+
+## Bones of yours that broke. Several at once make one bigger noise, not a pile of them.
+func snap(at: Vector3) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _snapped < 180:
+		return
+	_snapped = now
+	play("bone", at, 2.0, randf_range(0.88, 1.08))
 
 
 ## One of her steps. The floor tells you which room she is in.

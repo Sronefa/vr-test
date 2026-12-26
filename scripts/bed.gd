@@ -404,7 +404,7 @@ func _slam() -> void:
 			hit += int(Vector2(gap.x, gap.z).length() < PALM and gap.y > -0.5 and gap.y < 3.0)
 		cover.append(float(hit) / points.size())
 	if cover.max() > 0.0:
-		player.sfx.play("crack", player.head(), 4.0)
+		player.sfx.play("crush", player.head(), 3.0)
 		player.health.crush(cover, Friend.STOMP_FORCE, "the snooze button")
 	var off := player.global_position - at
 	if not player.health.dead and absf(off.y) < 3.0 * Kitchen.K and off.length() < 6.0 * Kitchen.K:
@@ -456,7 +456,7 @@ func _crush(source: String) -> void:
 	for h in player.hands:
 		h.let_go()
 		h.buzz(1.0, 0.6)
-	player.sfx.play("crack", player.head(), 5.0)
+	player.sfx.play("crush", player.head(), 3.0, 0.9)
 	player.health.crush(cover, FORCE, source)
 	if player.health.dead:
 		return

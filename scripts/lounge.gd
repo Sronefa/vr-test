@@ -388,7 +388,7 @@ func _rock_chair(dt: float, player: Player, friend: Friend, here: bool, sfx: Sfx
 	for h in player.hands:
 		h.let_go()
 		h.buzz(1.0, 0.6)
-	sfx.play("crack", player.head(), 5.0, 0.8)
+	sfx.play("crush", player.head(), 3.0)
 	if player.prone:
 		player.health.damage(BodyHealth.Part.THORAX, 999.0, "a rocking chair")
 		return

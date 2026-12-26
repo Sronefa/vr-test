@@ -358,6 +358,7 @@ func start(mode: Friend.Mode) -> void:
 	player.goo.warm_up()
 	player.active = true
 	player.health.died.connect(_on_died)
+	player.health.part_fractured.connect(func(_part: int) -> void: sfx.snap(player.head()))
 	kitchen.settle()
 	accidents.reset()
 	_groceries = false
@@ -1060,7 +1061,10 @@ func _begin_ending(kind: String) -> void:
 	if kind != "died":
 		sfx.set_loop(sfx.hum, false)
 	else:
-		sfx.play("crack", player.head(), 6.0, 0.8)
+		if player.health.hp[BodyHealth.Part.HEAD] <= 0.0:
+			sfx.play("skull", player.head(), 3.0)
+		elif player.health.hp[BodyHealth.Part.THORAX] <= 0.0:
+			sfx.snap(player.head())
 		for h in player.hands:
 			h.buzz(1.0, 1.2)
 
