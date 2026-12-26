@@ -168,8 +168,7 @@ func _ready() -> void:
 		_arms_out = who.arms_out
 	model_error = Rig.last_error
 	if rig != null:
-		for part in get_children():
-			(part as Node3D).visible = false
+		_be_blurred(who)
 		add_child(rig)
 		rig.firm.fill(0.0)
 		rig.learn_back()
@@ -180,6 +179,21 @@ func _ready() -> void:
 		rig.barefoot(true)  # she leaves her boots at the front door
 		rig.learn_grip(THICK / K)
 	_measure_skin()
+
+
+## Under a real model the plain body is only seen out of focus, through the spit on your face.
+## It costs next to nothing there, and she would cost as much as all the rest of the picture.
+func _be_blurred(who_: Character) -> void:
+	const COLOURS := {SKIN: "skin", HAIR: "hair", JEANS: "legs", SWEATER: "top"}
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var size := m.get_aabb().size * m.scale
+		m.visible = maxf(size.x, size.y) > 1.7
+		m.layers = Layers.BLURRED
+		var color: Color = (m.material_override as ShaderMaterial).get_shader_parameter("color")
+		var part: String = COLOURS.get(color, "")
+		if m in _uppers or m in _lowers:
+			part = "arms"
+		m.material_override = Toon.mat(who_.colours.get(part, color) if who_ != null else color, 0.0)
 
 
 func arm_length() -> float:
@@ -694,8 +708,11 @@ func _move_digits(dt: float) -> void:
 				rig.relax_thumb()
 				rig.curl("rightHand", 0.3)
 			rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), grip * (1.0 - crouch * 0.8), minf(1.0, dt * 4.0)))
-		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3))
-		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * 0.22 + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
+		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3)) \
+			* float(foot_lay[i] == null)  # not with somebody under them
+		# On the floor there is little room to curl them, least of all with you in between.
+		var bend_by := 0.066 if foot_lay[i] != null and (foot_lay[i] as Basis).y.y > 0.97 else 0.22
+		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * bend_by + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
 ## How much she works from above: her hands come down onto the table, never up through it.

@@ -194,7 +194,7 @@ static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 static func by_lamp(node: Node) -> void:
 	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		if m.layers != FaceGoo.HIDDEN:
-			m.layers = Layers.BY_LAMP
+			m.layers = Layers.BY_LAMP | m.layers & Layers.BLURRED
 
 
 static func mesh(m: Mesh, material: Material) -> MeshInstance3D:

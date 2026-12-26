@@ -10,6 +10,8 @@ const RAISE := 1.6
 const HANG := 2.2
 const LOWER := 2.2
 const OFF := 2.0
+const OVER_EYES := 0.16  # metres between your eyes and her skin
+const FLAT := 0.27  # your eyes with the back of your head on the floor
 const UP := 0.45  # metres further up your body than it takes to keep off your face
 const HIGH := 5.5  # layout units
 const TILT := 0.3  # radians her toes are up while you have to look at her sole
@@ -103,6 +105,7 @@ func clear() -> void:
 	_f.body.bend = 0.0
 	_f.body.toe_grip[1] = 0.0
 	_f.body.foot_lay[1] = null
+	_p.squashed = INF
 	_p.fx.set_layer("grip", 0.0)
 	_p.fx.set_layer("shadow", 0.0)
 	_game.sfx.muffle(0.0)
@@ -182,6 +185,28 @@ func leans(sink: float) -> float:
 	return out
 
 
+## The skin over your eyes: how high it leaves them while her foot is flat, and how far that is
+## from her heel.
+func _over_face() -> Vector2:
+	var most := INF
+	for i in 9:
+		# A ball around your eyes that her skin stays out of.
+		var out := 0.0 if i == 8 else OVER_EYES * 0.7
+		var at := (_p.head() + Vector3(out, 0, 0).rotated(Vector3.UP, i * TAU / 8.0)) * Vector3(1, 0, 1)
+		most = minf(most, Footprint.under(at, _spot * Vector3(1, 0, 1), _yaw) - sqrt(OVER_EYES * OVER_EYES - out * out))
+	return Vector2(most, maxf(0.5, -Footprint.to_local(_p.head(), _spot, _yaw).y + _heel_at(0.06).z))
+
+
+## Your face is in the crease under her toes. She pushes your head down until her weight is on
+## your chest. If it is still too high, her toes have to stay up.
+func _press_face(tilt: float, on: float) -> float:
+	var face := _over_face()
+	if face.x == INF:
+		return tilt
+	_p.squashed = lerpf(Player.PRONE_RANGE.y, maxf(FLAT, face.x + leans(SOFT.y) * face.y), on) if on > 0.0 else INF
+	return maxf(tilt, (_p.head().y - face.x) / face.y)
+
+
 ## The lowest point of her foot with the toes that far up, from its middle, in metres.
 func _heel_at(tilt: float) -> Vector3:
 	var sole: Footprint.Sole = Footprint.soles[1]
@@ -202,14 +227,15 @@ func press_on(spot: Vector3, yaw: float, height: float, sink := 0.12, tilted := 
 	lay(spot, yaw, (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
 
 
-## Where the middle of her foot goes so that her toes are on your chest.
+## Where the middle of her foot goes so that her toes are on your chest and you see her above.
 func on_chest(yaw: float) -> Vector3:
 	return _p.under_foot(yaw) - Footprint.heel_way(yaw) * UP
 
 
 func _aim() -> void:
-	_spot = on_chest(_yaw)
 	if way != "heel":
+		# The ball of her foot is on your chest, her toes close over your head.
+		_spot = Footprint.over_crease(_p.head() * Vector3(1, 0, 1), _yaw)
 		measure(_spot, _yaw)
 		return
 	# Low on your shin: nearer to you, her sole would be in your eyes.
@@ -228,9 +254,11 @@ func _shin() -> Vector3:
 func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var beat := 0.5 - 0.5 * cos(maxf(0.0, t) / PULSE * TAU)
 	var sink := lerpf(SOFT.x, SOFT.y, beat)
-	var tilt := (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
+	var tilt := (_press_face(leans(sink), on) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
 	lay(_from.lerp(_spot, there), _yaw, tilt, height)
-	_f.body.toe_grip[1] = on * beat
+	# Her toes curl around your head. Where the crease is too shallow for that, they keep still.
+	var room := smoothstep(0.0, 0.3, _over_face().x + tilt * _over_face().y - _p.head().y)
+	_f.body.toe_grip[1] = on * beat * room
 	if t < 0.0 or on < 1.0:
 		return
 	_p.fx.set_layer("grip", 0.3 + 0.3 * beat, Color(0.25, 0.0, 0.03))

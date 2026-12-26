@@ -14,3 +14,15 @@ const HOUSE := 128  # the walls of the place she keeps you in
 ## Render layers: everything, and what the lamp in the mouse hole shines on.
 const BY_LAMP := 3
 const LAMP := 2
+## What a blurred picture of the room is made of, see FaceGoo. No other camera sees this bit.
+const BLURRED := 1 << 20
+
+
+## Whatever is large below `node` shows in blurred pictures, and nothing else of it.
+static func in_blur(node: Node, larger := 3.0) -> void:
+	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh == null or m.layers == FaceGoo.HIDDEN:
+			continue
+		var size := (m.global_transform * m.get_aabb()).size
+		if maxf(size.x, maxf(size.y, size.z)) > larger:
+			m.layers |= BLURRED

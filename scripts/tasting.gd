@@ -51,6 +51,7 @@ func start(_what: String) -> void:
 		maw.queue_free()
 	maw = Maw.new(_f, _p.camera)
 	_c.add_child(maw)
+	Layers.in_blur(maw, 0.5)
 	maw.tick(0.0)
 
 

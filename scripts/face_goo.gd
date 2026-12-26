@@ -14,10 +14,12 @@ const WIPE_SPEED := 0.25
 const FILM := 0.17  # what wiping leaves of the snot
 const DRIES := 100.0  # seconds until spit on your face is a dull crust; only wiping takes it off
 const CRUST := 0.45  # how well that wipes, next to wet spit
-const BLUR := Vector2i(80, 72)  # of the small picture that spit shows instead of the room
+const BLUR := Vector2i(52, 48)  # of the small picture that spit shows instead of the room
 const BLUR_WIDE := 112.0  # degrees, up and down
-const BLUR_EVERY := 0.09  # seconds; more often costs too much on the headset
+const BLUR_EVERY := 0.05  # seconds
 const HIDDEN := 1 << 18  # the layer of what is only on your eyes, not in that picture
+const AT_ONCE := 3  # blobs that land in one frame; all of them together would make it stutter
+const ROWS := 3  # that run down in one frame
 const RUNS := 0.35  # cells a second, down
 const TOO_CLOSE := 0.45  # metres between your eyes and snot that has landed
 const ENOUGH := 0.45  # of your view, by coming too close
@@ -29,13 +31,19 @@ var sfx: Sfx
 var wiped := 0.0  # how much you have wiped off since the last splat
 var _snot := PackedFloat32Array()
 var _spit := PackedFloat32Array()
-var _image: Image
-var _texture: ImageTexture
+var _textures: Array[ImageTexture] = []  # snot and spit
+var _due: Array[Array] = []  # what has hit you and still has to land: snot or spit, where, size and thickness
+var _row := 0  # the next one to run down
+var _most := 0.0  # the thickest so far in this round
+var _most_spit := 0.0
+var _more := false  # has landed since this round began
+var _flow := 0.0
+var _warm := 0
 var _mat := ShaderMaterial.new()
 var _changed := false
 var _age := 0.0
 var _run := 0.0
-var _view: SubViewport  # only there once you have been spat on
+var _view: SubViewport
 var _eye := Camera3D.new()
 var _look_in := 0.0
 var _spit_most := 0.0
@@ -51,22 +59,69 @@ func _init() -> void:
 	plane.subdivide_width = 20
 	plane.subdivide_depth = 16
 	mesh = plane
-	_image = Image.create(WIDE, HIGH, false, Image.FORMAT_RG8)
-	_texture = ImageTexture.create_from_image(_image)
+	for i in 2:
+		_textures.append(ImageTexture.create_from_image(Image.create(WIDE, HIGH, false, Image.FORMAT_R8)))
 	_mat.shader = preload("res://shaders/face_goo.gdshader")
 	_mat.render_priority = 99
-	_mat.set_shader_parameter("thick", _texture)
+	_mat.set_shader_parameter("snot_map", _textures[0])
+	_mat.set_shader_parameter("spit_map", _textures[1])
+	_mat.set_shader_parameter("slime", preload("res://props/slime.png"))
+	_mat.set_shader_parameter("speckle", _speckled())
 	_mat.set_shader_parameter("span", SPAN)
 	material_override = _mat
-	_mat.set_shader_parameter("shapes", preload("res://props/snot.png"))
 	layers = HIDDEN
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 100.0
 	visible = false
 
 
+func _ready() -> void:
+	_view = SubViewport.new()
+	_view.size = BLUR
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.positional_shadow_atlas_size = 0
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_view)
+	_view.add_child(_eye)
+	_eye.fov = BLUR_WIDE
+	_eye.near = 0.05
+	_eye.cull_mask = Layers.BLURRED
+	_eye.current = true
+	_mat.set_shader_parameter("behind", _view.get_texture())
+	var up := tan(deg_to_rad(BLUR_WIDE / 2.0))
+	_mat.set_shader_parameter("behind_wide", Vector2(up * BLUR.x / BLUR.y, up))
+
+
+## The headset prepares a material when it first draws it, and that takes long. Pictures like
+## these need all of them once more, because they are not in stereo. So all of the house is
+## drawn once from above while you wait anyway, and this too, though there is nothing to see.
+func warm_up() -> void:
+	_warm = 4
+	visible = true
+	_eye.cull_mask = 0xFFFFF & ~HIDDEN | Layers.BLURRED
+	_eye.set_orthogonal(400.0 * Kitchen.K, 0.05, 400.0 * Kitchen.K)
+	_eye.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 200.0 * Kitchen.K, 0))
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _process(_dt: float) -> void:
+	if _warm == 0:
+		return
+	_warm -= 1
+	if _warm == 0:
+		_eye.set_perspective(BLUR_WIDE, 0.05, 400.0 * Kitchen.K)
+		_eye.cull_mask = Layers.BLURRED
+		visible = _any()
+		_changed = true
+
+
+func _any() -> bool:
+	return _snot.count(0.0) + _spit.count(0.0) < _snot.size() * 2
+
+
 ## 0 is a clean face, 1 is covered all over.
 func covered() -> float:
+	_settle(_due.size())
 	var sum := 0.0
 	for i in _snot.size():
 		sum += minf(1.0, (_snot[i] if _snot[i] > FILM + 0.02 else 0.0) + _spit[i])
@@ -74,26 +129,32 @@ func covered() -> float:
 
 
 func clean() -> void:
+	_due.clear()
 	_snot.fill(0.0)
 	_spit.fill(0.0)
+	_spit_most = 0.0
+	_row = 0
+	_most = 0.0
+	_most_spit = 0.0
+	_more = false
+	visible = _warm > 0
 	_changed = true
 
 
 ## Something wet lands on your face. `amount` 1 hits all of it but a few holes.
 func splat(what: String, amount: float) -> void:
-	var into := _snot if what == "snot" else _spit
+	var into := 0 if what == "snot" else 1
 	wiped = 0.0
 	if what != "snot":
 		soak(0.4 + 0.35 * amount)
 	for n in int(4 + 14 * amount):
 		var at := Vector2(randf_range(0.05, 0.95) * WIDE, randf_range(0.1, 0.95) * HIGH)
 		var size := randf_range(2.5, 4.5 + 3.5 * amount)
-		_blob(into, at, size, randf_range(0.7, 1.0))
+		_due.append([into, at, size, randf_range(0.7, 1.0)])
 		if randf() < 0.5:
 			# It runs down from there.
-			for d in randi_range(3, 9):
-				_blob(into, at + Vector2(sin(d * 0.7) * 0.4, size * 0.6 + d), size * lerpf(0.45, 0.22, d / 9.0), 0.8)
-	_changed = true
+			for d in range(0, randi_range(3, 9), 2):
+				_due.append([into, at + Vector2(sin(d * 0.7) * 0.4, size * 0.6 + d), size * lerpf(0.45, 0.22, d / 9.0), 0.8])
 
 
 ## A lump of snot from that way, in the world. `size` is in cells of the view.
@@ -138,10 +199,9 @@ func near(at: Vector3, on: Vector3, wide: float) -> bool:
 
 ## A film over everything, as when your head has been in her mouth.
 func soak(amount: float) -> void:
-	for i in _spit.size():
-		_spit[i] = maxf(_spit[i], amount * (0.88 + 0.12 * sin(i * 0.31) * sin(i / WIDE * 0.7)))
 	_age = 0.0
-	_changed = true
+	for y in HIGH:
+		_due.append([2, y, amount])
 
 
 ## The light it is in.
@@ -153,7 +213,27 @@ func rinse(amount: float) -> void:
 	for i in _snot.size():
 		_snot[i] = maxf(0.0, _snot[i] - amount)
 		_spit[i] = maxf(0.0, _spit[i] - amount * 2.0)
+	visible = _any() or _warm > 0
+	_more = true  # what this round has measured is gone
 	_changed = true
+
+
+## Lands the next few of what is due.
+func _settle(most: int) -> void:
+	for i in mini(most, _due.size()):
+		var d: Array = _due.pop_front()
+		if d[0] < 2:
+			_blob(_snot if d[0] == 0 else _spit, d[1], d[2], d[3])
+			continue
+		for c in range(d[1] * WIDE, d[1] * WIDE + WIDE):
+			_spit[c] = maxf(_spit[c], d[2] * (0.88 + 0.12 * sin(c * 0.31) * sin(d[1] * 0.7)))
+		_landed()
+
+
+func _landed() -> void:
+	_more = true
+	_changed = true
+	visible = true
 
 
 func _blob(into: PackedFloat32Array, at: Vector2, size: float, thick: float) -> void:
@@ -163,11 +243,13 @@ func _blob(into: PackedFloat32Array, at: Vector2, size: float, thick: float) -> 
 			if far < 1.0:
 				var i := y * WIDE + x
 				into[i] = maxf(into[i], thick * smoothstep(1.0, 0.35, far))
+	_landed()
 
 
 func tick(dt: float) -> void:
 	_sound -= dt
 	_again -= dt
+	_settle(AT_ONCE)
 	if visible or _changed:
 		_age += dt
 		_wipe(dt)
@@ -184,57 +266,64 @@ func dried() -> float:
 
 
 ## Whatever is behind the spit, out of focus. The headset can't blur its own picture, that
-## costs far too much, so a second, tiny one is taken now and then and stretched.
+## costs far too much, so a second, tiny one is taken now and then and stretched. Only what
+## has the layer BLURRED is in it: large pieces of the house, and her as a few plain shapes.
 func _blur(dt: float) -> void:
-	var smeared := visible and _spit_most > 0.02
-	_mat.set_shader_parameter("dry", dried())
+	var smeared := visible and (_spit_most > 0.02 or _more)
 	if not smeared:
 		_look_in = 0.0
 		return
+	# It runs slower and slower as it dries.
+	_flow += dt * (1.0 - 0.95 * dried())
+	_mat.set_shader_parameter("dry", dried())
+	_mat.set_shader_parameter("flow", _flow)
 	_look_in -= dt
-	if _look_in > 0.0 or player == null:
+	if _look_in > 0.0 or player == null or _warm > 0:
 		return
 	_look_in = BLUR_EVERY
-	if _view == null:
-		_view = SubViewport.new()
-		_view.size = BLUR
-		_view.positional_shadow_atlas_size = 0
-		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		add_child(_view)
-		_view.add_child(_eye)
-		_eye.fov = BLUR_WIDE
-		_eye.near = 0.05
-		_eye.cull_mask = 0xFFFFF & ~HIDDEN
-		_eye.current = true
-		_mat.set_shader_parameter("behind", _view.get_texture())
-		var up := tan(deg_to_rad(BLUR_WIDE / 2.0))
-		_mat.set_shader_parameter("behind_wide", Vector2(up * BLUR.x / BLUR.y, up))
 	_eye.far = player.camera.far
 	_eye.global_transform = player.camera.global_transform
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_mat.set_shader_parameter("behind_turn", _eye.global_basis.inverse())
 
 
-## Slowly down.
+## Slowly down, a few rows in every frame, from the bottom up. On the way it finds out how
+## much is left.
 func _drip(dt: float) -> void:
 	_run += dt * RUNS
-	if _run < 1.0:
-		return
-	_run -= 1.0
-	for y in range(HIGH - 1, 0, -1):
-		for x in WIDE:
-			var i := y * WIDE + x
-			if _snot[i - WIDE] > 0.55 and _snot[i] < _snot[i - WIDE]:
-				_snot[i] = lerpf(_snot[i], _snot[i - WIDE], 0.35)
-				_snot[i - WIDE] *= 0.97
-	if dried() < 0.4:
-		for y in range(HIGH - 1, 0, -1):
-			for x in WIDE:
-				var i := y * WIDE + x
-				if _spit[i - WIDE] > 0.82 and _spit[i] < _spit[i - WIDE]:
-					_spit[i] = lerpf(_spit[i], _spit[i - WIDE], 0.3)
-					_spit[i - WIDE] *= 0.985
-	_changed = true
+	if _row <= 0:
+		if not _more:
+			_spit_most = _most_spit
+			visible = maxf(_most, _most_spit) > 0.02 or _warm > 0
+		_more = false
+		_most = 0.0
+		_most_spit = 0.0
+		_row = HIGH
+	var runs := _run >= 1.0
+	var wet := dried() < 0.4
+	for n in ROWS:
+		_row -= 1
+		if _row < 0:
+			break
+		for i in range(_row * WIDE, _row * WIDE + WIDE):
+			var snot := _snot[i]
+			var spit := _spit[i]
+			_most = maxf(_most, snot)
+			_most_spit = maxf(_most_spit, spit)
+			if not runs or _row == 0:
+				continue
+			var above := _snot[i - WIDE]
+			if above > 0.55 and snot < above:
+				_snot[i] = lerpf(snot, above, 0.35)
+				_snot[i - WIDE] = above * 0.97
+				_changed = true
+			above = _spit[i - WIDE]
+			if wet and above > 0.82 and spit < above:
+				_spit[i] = lerpf(spit, above, 0.3)
+				_spit[i - WIDE] = above * 0.985
+				_changed = true
+	if _row <= 0 and runs:
+		_run = 0.0
 
 
 ## Your hands, close to your face and moving.
@@ -264,8 +353,10 @@ func stroke(at: Vector2, way: Vector2, size: float, strength: float) -> bool:
 	var ahead := way.normalized() * size * 1.1
 	var push := [_cell(at + ahead), 0.0]
 	var spit_strength := strength * lerpf(1.0, CRUST, dried())
-	for y in HIGH:
-		for x in WIDE:
+	var low := _cell(at + Vector2(-size, size))
+	var high := _cell(at + Vector2(size, -size))
+	for y in range(maxi(0, low.y - 1), mini(HIGH, high.y + 2)):
+		for x in range(maxi(0, low.x - 1), mini(WIDE, high.x + 2)):
 			var here := Vector2((x + 0.5) / WIDE * 2.0 - 1.0, 1.0 - (y + 0.5) / HIGH * 2.0) * SPAN
 			var far := here.distance_to(at) / size
 			if far > 1.0:
@@ -300,21 +391,16 @@ func _cell(at: Vector2) -> Vector2i:
 	return Vector2i(int((at.x / SPAN.x + 1.0) / 2.0 * WIDE), int((1.0 - at.y / SPAN.y) / 2.0 * HIGH))
 
 
+## Into the two pictures the shader reads. The engine does it, a loop here would take too long.
 func _show() -> void:
-	var most := 0.0
-	_spit_most = 0.0
-	var data := PackedByteArray()
-	data.resize(_snot.size() * 2)
-	for i in _snot.size():
-		_spit_most = maxf(_spit_most, _spit[i])
-		most = maxf(most, maxf(_snot[i], _spit[i]))
-		data[i * 2] = int(clampf(_snot[i], 0.0, 1.0) * 255.0)
-		data[i * 2 + 1] = int(clampf(_spit[i], 0.0, 1.0) * 255.0)
-	visible = most > 0.02
-	if not visible:
-		return
-	_image.set_data(WIDE, HIGH, false, Image.FORMAT_RG8, data)
-	_texture.update(_image)
+	for i in 2:
+		var cells := _snot if i == 0 else _spit
+		var picture := Image.create_from_data(WIDE, HIGH, false, Image.FORMAT_RF, cells.to_byte_array())
+		picture.convert(Image.FORMAT_R8)
+		_textures[i].update(picture)
+
+
+static func _speckled() -> ImageTexture:
 	if _speckle == null:
 		var noise := FastNoiseLite.new()
 		noise.frequency = 0.03
@@ -322,4 +408,4 @@ func _show() -> void:
 		var picture := noise.get_seamless_image(128, 128)
 		picture.generate_mipmaps()
 		_speckle = ImageTexture.create_from_image(picture)
-	_mat.set_shader_parameter("speckle", _speckle)
+	return _speckle

@@ -130,6 +130,7 @@ func build_box(what: String) -> void:
 			var rib := Toon.box(Vector3(0.03, 2.9, 0.03), white)
 			rib.position = on + Vector3(0, 1.5, 0)
 			_box.add_child(rib)
+	Layers.in_blur(_box, 2.0)
 
 
 ## Snow in the corners, frost creeping up the walls and the ridges of the tray.

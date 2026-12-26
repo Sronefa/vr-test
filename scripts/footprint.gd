@@ -27,6 +27,7 @@ class Sole:
 	var length := 0
 	var low := PackedFloat32Array()
 	var lows := PackedVector3Array()  # the lowest point of the foot with the toes further and further up
+	var crease := Vector2.ZERO  # the deepest fold between the toes and the ball, with room for a head
 	var heart := Vector2.ZERO  # where most skin meets the floor: the ball of the foot, or the heel
 
 	## `corners` holds three points for every triangle of the foot, seen from its middle on the
@@ -55,6 +56,7 @@ class Sole:
 					var cell := int((p.x - out.origin.x) / CELL) + int((p.z - out.origin.y) / CELL) * out.width
 					out.low[cell] = minf(out.low[cell], p.y)
 		out._find_heart()
+		out._find_crease()
 		out._find_lows(corners, shares, ankle)
 		return out
 
@@ -78,6 +80,28 @@ class Sole:
 	func lowest(tilt: float) -> Vector3:
 		var n := clampf(tilt / MOST_TILT, 0.0, 1.0) * (lows.size() - 1)
 		return lows[int(n)].lerp(lows[mini(int(n) + 1, lows.size() - 1)], n - int(n))
+
+	## Under the toes, with skin all around that comes down to the floor before and behind it.
+	func _find_crease() -> void:
+		const ROOM := 1  # cells to every side
+		const PAD := 7
+		crease = heart
+		var most := 0.0
+		for j in range(PAD, int(length * 0.35)):
+			for i in range(ROOM, width - ROOM):
+				var high := INF
+				for y in range(j - ROOM, j + ROOM + 1):
+					for x in range(i - ROOM, i + ROOM + 1):
+						var here := low[x + y * width]
+						high = minf(high, here if here < INF else -1.0)
+				var toes := INF
+				var ball := INF
+				for n in range(ROOM + 1, PAD + 1):
+					toes = minf(toes, low[i + (j - n) * width])
+					ball = minf(ball, low[i + (j + n) * width])
+				if high - maxf(toes, ball) > most:
+					most = high - maxf(toes, ball)
+					crease = origin + Vector2(i + 0.5, j + 0.5) * CELL
 
 	func _find_heart() -> void:
 		const REACH := 5  # cells
@@ -128,6 +152,12 @@ static func landing(p: Vector3, yaw: float, side := 1) -> Vector3:
 	if soles[side] == null:
 		return p
 	var to: Vector2 = soles[side].heart * Kitchen.K
+	return p - Vector3(to.x, 0, to.y).rotated(Vector3.UP, yaw)
+
+
+## Where the foot has to come down for the crease under its toes to be over `p`.
+static func over_crease(p: Vector3, yaw: float, side := 1) -> Vector3:
+	var to: Vector2 = soles[side].crease * Kitchen.K if soles[side] != null else Vector2(0, -HALF.y * 0.6)
 	return p - Vector3(to.x, 0, to.y).rotated(Vector3.UP, yaw)
 
 

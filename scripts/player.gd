@@ -36,6 +36,7 @@ var is_pinned := false
 var trampled := false  # on your back with her foot on you, so that you see what it does
 const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
+var squashed := INF  # how high your eyes can get with her foot over your face
 var dive := 0.0  # 1 while she holds you flat, head first
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var wrapped_in := ""  # one of Sfx.AROUND, for a scene that moves what you are inside of
@@ -211,6 +212,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	stuck = 0.0
 	floored = 0.0
 	trampled = false
+	squashed = INF
 	sticky = 0.0
 	mire = 0.0
 	burrow = 0.0
@@ -569,7 +571,7 @@ func _update_height(dt: float) -> void:
 			_sunk = (rest.eye() if rest.low() else EYE_PRONE) - camera.position.y
 		var eye := camera.position.y + _sunk
 		var most := rest.eyes() if rest.low() else PRONE_RANGE
-		_sunk += clampf(eye, most.x, most.y) - eye
+		_sunk += clampf(eye, minf(most.x, squashed), minf(most.y, squashed)) - eye
 		target = _sunk
 	_was_low = low
 	origin.position.y = lerpf(origin.position.y, target, minf(1.0, dt * 14.0))
@@ -1001,6 +1003,7 @@ func toggle_prone() -> void:
 func _set_prone(on: bool, dir: Vector3) -> void:
 	prone = on
 	trampled = false
+	squashed = INF
 	prone_dir = dir
 	if on:
 		rest.leave()

@@ -202,6 +202,17 @@ func _check_goo() -> void:
 	await wait(0.1)
 	check(not goo.visible, "that water takes off")
 	goo.soak(0.85)
+	goo.splat("saliva", 1.0)
+	check(not goo._due.is_empty(), "spit lands over a few frames, not all in one")
+	await wait(0.8)
+	check(goo._due.is_empty() and goo.covered() > 0.5, "but soon it is all there (%.2f)" % goo.covered())
+	var seen := 0
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.layers & Layers.BLURRED and m.is_visible_in_tree():
+			seen += 1
+	# The house is cut up by room, and about half of the pieces are behind you.
+	check(seen > 10 and seen < 160, "the blurred picture behind it leaves out small things (%d in it)" % seen)
+	check(fr.body.rig == null or fr.body.rig.find_children("*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.layers & Layers.BLURRED == 0), "and all that is costly about her")
 	await wait(FaceGoo.DRIES + 5.0)
 	var crust: float = goo._spit_most
 	check(goo.visible and goo.dried() == 1.0 and crust > 0.5, "dry spit is still in the way (%.2f)" % crust)

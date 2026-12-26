@@ -264,7 +264,8 @@ static func _in_beam(room: int, p: Vector3) -> bool:
 func _cast(room: int) -> void:
 	if _casts % 20 == 0:  # she may have put something on
 		for m: MeshInstance3D in her.body.find_children("*", "MeshInstance3D", true, false):
-			m.layers |= HER_SHADE
+			if m.layers != Layers.BLURRED:
+				m.layers |= HER_SHADE
 	_casts += 1
 	var k := Kitchen.K
 	var r: Dictionary = ROOMS[room]
