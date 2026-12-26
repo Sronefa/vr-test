@@ -349,7 +349,7 @@ func _fall(dt: float) -> void:
 		_p.health.damage(BodyHealth.Part.L_LEG + randi() % 2, 20.0, "spat out on the floor")
 		_buzz(1.0, 0.6)
 	var since := _fell - FALL
-	_c._foot_down(lerpf(6.0, 0.35, smoothstep(2.2, 5.4, since)))
+	_c._foot_down(lerpf(6.0, 0.0, smoothstep(2.2, 5.4, since)))
 	_p.fx.set_layer("shadow", 0.4 * smoothstep(2.0, 5.0, since))
 	if since > 5.4:
 		_p.health.damage(BodyHealth.Part.THORAX, 999.0, "spat out and stepped on")

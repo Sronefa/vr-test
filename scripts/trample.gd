@@ -1,0 +1,361 @@
+class_name Trample
+extends Owning
+## Her foot on you, with her weight in it. Her heel stands on the floor, or on your leg, and
+## the rest of her sole leans on whatever of you is under it. It never hangs in the air.
+##
+## There are three ways: just her foot; first her spit in your face; and, rarely, her heel on
+## one of your legs, which doesn't survive that.
+
+const RAISE := 1.6
+const HANG := 2.2
+const LOWER := 2.2
+const OFF := 2.0
+const UP := 0.45  # metres further up your body than it takes to keep off your face
+const HIGH := 5.5  # layout units
+const TILT := 0.3  # radians her toes are up while you have to look at her sole
+const SOFT := Vector2(0.1, 0.2)  # metres of you that sink into her sole, at rest and at its worst
+const PULSE := 1.6  # seconds from one press to the next
+const SPIT := 7.5  # seconds it takes her to spit on you
+const LANDS := 4.4
+const HEEL_TILT := 0.65
+const TWISTS := 3
+const TWIST := 2.4
+const TURNS := 0.34  # radians to either side
+const RARE := 0.1  # her heel
+const OFTEN := 0.45  # her spit
+const SPITS := ["Eyes open. Look at me.", "You look thirsty down there.", "Hold still. I want to hit your face."]
+const HIT := ["Bullseye~", "Right in the face! Hahaha!", "Aww. Did you swallow some?"]
+const HIDDEN := ["Hiding behind your hands? It still drips through."]
+const HEELS := ["You keep running away from me. I know how to fix that.", "Which leg do you like better? Never mind. This one."]
+const SNAPPED := ["Oh. Was that your leg?", "Crunchy.", "There. Now you'll stay where I put you."]
+
+static var only := ""  # flat, spit or heel, for tests
+
+var way := "flat"
+var leg := 0  # the one under her heel
+var _leaves := -1.0  # when she has had enough
+var _from := Vector3.ZERO
+var _ground := Vector3.ZERO
+var _yaw := 0.0
+var _spot := Vector3.ZERO  # where the middle of her foot goes
+var _touch: Array[Vector2] = []  # what holds her sole up: how high, and how far from her heel
+var _said := 0
+var _drop: MeshInstance3D
+var _string: MeshInstance3D
+
+
+func acts() -> Array:
+	return ["crush"]
+
+
+func lines(_what: String) -> Array:
+	return ["You need to remember where you belong.", "Down. Under. That's your place."]
+
+
+func mock(_dt: float) -> void:
+	pass
+
+
+## How she does it this time.
+func choose_way() -> void:
+	var luck := randf()
+	way = only if only != "" else "heel" if luck < RARE else "spit" if luck < RARE + OFTEN else "flat"
+	var whole := [0, 1].filter(func(k: int) -> bool: return not _p.health.is_crushed(BodyHealth.Part.L_LEG + k))
+	if whole.is_empty():
+		if way == "heel":
+			way = "flat"
+	else:
+		leg = whole.pick_random()
+
+
+func start(_what: String) -> void:
+	choose_way()
+	if Captivity.hurry and only == "":
+		way = "flat"
+
+
+func run(_what: String, dt: float) -> void:
+	const FIRST := 2.5
+	var t := _c.time - FIRST
+	if t < 0.0:
+		return
+	if t - dt < 0.0:
+		_c._hold()
+		if Captivity.hurry:
+			_c._stand_over()
+		_p.lie_back(Footprint.heel_way(_f.body.foot_yaw[1]))
+	if step_on(t, dt):
+		var meek := _c._struggle < 0.4
+		if way != "heel":
+			_f.say("There. Now you know your place." if meek else "Still kicking? Next time I won't stop.", 4.0)
+		_c._finish(-0.2 if way == "flat" else -0.35, -0.6 if meek or way == "heel" else -0.25)
+
+
+func clear() -> void:
+	super()
+	for n: Node3D in [_drop, _string]:
+		if n != null:
+			n.queue_free()
+	_drop = null
+	_string = null
+	_f.body.gape = 0.0
+	_f.body.stoop = 0.0
+	_f.body.toe_grip[1] = 0.0
+	_f.body.foot_lay[1] = null
+	_p.fx.set_layer("grip", 0.0)
+	_p.fx.set_layer("shadow", 0.0)
+	_game.sfx.muffle(0.0)
+
+
+## All of it, from the moment you lie on your back in front of her. `t` counts from there.
+## True when her foot is back where it stood.
+func step_on(t: float, dt: float) -> bool:
+	if t - dt <= 0.0:
+		_from = _f.body.feet[1]
+		_ground = _f.body.ground
+		_yaw = _f.body.foot_yaw[1]
+		_said = 0
+		_leaves = -1.0
+	_f.body.look_at_point = _p.head()
+	if way == "spit":
+		if t < SPIT:
+			_spit(t, dt)
+			return false
+		t -= SPIT
+	if t < RAISE + HANG:
+		_aim()
+	var stays := TWISTS * TWIST + 0.6 if way == "heel" else lerpf(5.5, 11.0, _c._struggle)
+	var down := RAISE + HANG + LOWER
+	if _leaves < 0.0 and t > down + stays:
+		_leaves = t
+	var up := smoothstep(0.0, OFF, t - _leaves) if _leaves >= 0.0 else 0.0
+	var on := smoothstep(RAISE + HANG, down, t) * (1.0 - smoothstep(0.0, 0.35, up))
+	# Her weight comes with her foot.
+	var ahead := -Footprint.heel_way(_yaw)
+	# And off the other leg, or she would have to cross them.
+	_f.body.ground = _ground + (ahead * 0.7 * smoothstep(0.0, down, t) + Vector3.UP.cross(ahead) * 1.3 * smoothstep(0.0, RAISE, t)) * Kitchen.K * (1.0 - up)
+	var there := smoothstep(0.0, RAISE, t) * (1.0 - smoothstep(0.3, 1.0, up))
+	var height := HIGH * Kitchen.K * (1.0 - on) * sin(there * PI / 2.0)
+	if way == "heel":
+		_heel(t - down, there, height, on, dt)
+	else:
+		_sole(t - down, there, height, on, dt)
+	_p.fx.set_layer("shadow", on * 0.4)
+	_game.sfx.muffle(on * 0.7)
+	if up < 1.0:
+		return false
+	_f.body.feet[1] = _from
+	_f.body.foot_yaw[1] = _yaw
+	_f.body.ground = _ground
+	clear()
+	return true
+
+
+# --- Where her foot goes --------------------------------------------------
+
+## Finds out what of you will be under her sole. `spot` is where the middle of her foot goes.
+func measure(spot: Vector3, yaw: float) -> void:
+	_touch.clear()
+	var parts := _p.body_points()
+	for part in parts.size():
+		if part in [BodyHealth.Part.HEAD, BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM]:
+			continue  # your hands may be anywhere, and they don't hold her up
+		var points: PackedVector3Array = parts[part]
+		# Not your neck: your head is up.
+		for i in range(1 if part == BodyHealth.Part.THORAX else 0, points.size() - 1):
+			for n in 4:
+				var at := points[i].lerp(points[i + 1], n / 3.0)
+				var low := Footprint.under(at * Vector3(1, 0, 1), spot * Vector3(1, 0, 1), yaw)
+				if low < 1.0:
+					var ahead := -Footprint.to_local(at, spot, yaw).y + _heel_at(0.06).z
+					if ahead > 0.5:
+						_touch.append(Vector2(at.y + Footprint.THICK[part] - low, ahead))
+
+
+## How far her toes are up when her heel is on the floor and `sink` metres of you are pressed
+## into her sole.
+func leans(sink: float) -> float:
+	var out := 0.0
+	for t in _touch:
+		out = maxf(out, (t.x - sink) / t.y)
+	return out
+
+
+## The lowest point of her foot with the toes that far up, from its middle, in metres.
+func _heel_at(tilt: float) -> Vector3:
+	var sole: Footprint.Sole = Footprint.soles[1]
+	return sole.lowest(tilt) * Kitchen.K if sole != null else Vector3(0, -Footprint.HALF.y * sin(tilt), Footprint.HALF.y * cos(tilt))
+
+
+## Her foot there, turned, tilted, and with its lowest point that high above the floor.
+func lay(spot: Vector3, yaw: float, tilt: float, height := 0.0) -> void:
+	_f.body.foot_yaw[1] = yaw
+	_f.body.foot_lay[1] = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tilt)
+	_f.body.feet[1] = spot * Vector3(1, 0, 1) + Vector3(0, height - _heel_at(tilt).y, 0)
+
+
+## For other scenes: her foot over you, or on you with `height` 0. `tilted` is 0 while it still
+## stands somewhere else.
+func press_on(spot: Vector3, yaw: float, height: float, sink := 0.12, tilted := 1.0) -> void:
+	measure(spot, yaw)
+	lay(spot, yaw, (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
+
+
+## Where the middle of her foot goes so that her toes are on your chest.
+func on_chest(yaw: float) -> Vector3:
+	return _p.under_foot(yaw) - Footprint.heel_way(yaw) * UP
+
+
+func _aim() -> void:
+	_spot = on_chest(_yaw)
+	if way != "heel":
+		measure(_spot, _yaw)
+		return
+	# Low on your shin: nearer to you, her sole would be in your eyes.
+	var shin := _shin()
+	var heel := _heel_at(HEEL_TILT).rotated(Vector3.UP, _yaw)
+	_spot = (shin - heel) * Vector3(1, 0, 1)
+
+
+func _shin() -> Vector3:
+	var points: PackedVector3Array = _p.body_points()[BodyHealth.Part.L_LEG + leg]
+	return points[1].lerp(points[2], 0.8)
+
+
+# --- Her sole -------------------------------------------------------------
+
+func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
+	var beat := 0.5 - 0.5 * cos(maxf(0.0, t) / PULSE * TAU)
+	var sink := lerpf(SOFT.x, SOFT.y, beat)
+	var tilt := (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
+	lay(_from.lerp(_spot, there), _yaw, tilt, height)
+	_f.body.toe_grip[1] = on * beat
+	if t < 0.0 or on < 1.0:
+		return
+	_p.fx.set_layer("grip", 0.3 + 0.3 * beat, Color(0.25, 0.0, 0.03))
+	if int(t / PULSE + 0.5) == int((t - dt) / PULSE + 0.5):
+		return
+	# At its worst.
+	var hard: float = _c._struggle
+	for limb: int in [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
+		_p.health.damage(limb, lerpf(2.0, 6.0, hard), "her bare foot, slowly")
+	_p.health.damage(BodyHealth.Part.THORAX, lerpf(2.5, 8.0, hard), "her bare foot, slowly")
+	_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.1 * _f.dirt))
+	_f.bloody(1, _p.under_middle(), 0.12)
+	_game.sfx.play("crack", _p.head(), -12.0, 0.9)
+	_game.sfx.play("squelch", _p.head(), -10.0, 0.6)
+	_buzz(1.0, 0.5)
+
+
+# --- Her heel -------------------------------------------------------------
+
+## The heel stands on one leg, the rest of her sole is all you see. Then she turns on it.
+func _heel(t: float, there: float, height: float, on: float, dt: float) -> void:
+	var n := clampi(int(t / TWIST), 0, TWISTS - 1)
+	var part := clampf(t / TWIST - n, 0.0, 1.0)
+	var hard := float(n + 1) / TWISTS
+	var busy := on >= 1.0 and t > 0.0
+	var gone := _p.health.is_crushed(BodyHealth.Part.L_LEG + leg)
+	var bite := sin(part * PI) * hard if busy else 0.0
+	var turn := TURNS * hard * sin(part * TAU) if busy else 0.0
+	var thick: float = Footprint.THICK[BodyHealth.Part.L_LEG]
+	var rests := lerpf(_shin().y + thick - 0.12, -0.02, 1.0 if gone else bite * 0.7)
+	var tilt := HEEL_TILT * smoothstep(0.0, 0.5, there)
+	var spot := _from.lerp(_spot, there)
+	# It turns on the point of her heel, not on the middle of her foot.
+	var heel := _heel_at(tilt).rotated(Vector3.UP, _yaw) * Vector3(1, 0, 1)
+	spot += heel - heel.rotated(Vector3.UP, turn)
+	lay(spot, _yaw + turn, tilt, height + rests * smoothstep(0.5, 1.0, there))
+	_f.body.toe_grip[1] = on * (0.5 + 0.5 * sin(t * 3.0))
+	if height > 0.0 and _said == 0:
+		_said = 1
+		_f.say(HEELS.pick_random(), 3.5)
+	if not busy or _leaves >= 0.0:
+		_p.fx.set_layer("grip", 0.0)
+		return
+	_p.fx.set_layer("grip", 0.2 + 0.45 * bite, Color(0.3, 0.0, 0.03))
+	if int(t / 0.6) == int((t - dt) / 0.6):
+		return
+	var limb := BodyHealth.Part.L_LEG + leg
+	_buzz(1.0, 0.4)
+	_game.sfx.play("squelch", _shin(), -6.0, 0.6 - 0.1 * hard)
+	if n == TWISTS - 1 and part > 0.4 and not gone:
+		# That was it.
+		_p.health.damage(limb, 999.0, "her heel")
+		_p.health.fractured[limb] = true
+		_p.health.splinted[limb] = false
+		_f.bloody(1, _shin() * Vector3(1, 0, 1), 0.3)
+		_game.sfx.play("crack", _p.head(), 6.0, 0.55)
+		_game.sfx.play("crack", _p.head(), 2.0, 0.8)
+		_p.mind.hurt(10.0)
+		_buzz(1.0, 1.0)
+		_f.say(SNAPPED.pick_random(), 4.0)
+	elif not gone:
+		_p.health.damage(limb, minf(5.0 * hard, _p.health.hp[limb] - 2.0), "her heel")
+		_game.sfx.play("crack", _p.head(), -10.0, 1.0 - 0.2 * hard)
+
+
+func _buzz(hard: float, seconds: float) -> void:
+	for h in _p.hands:
+		h.buzz(hard, seconds)
+
+
+# --- Her spit -------------------------------------------------------------
+
+## She bends over you, lets it hang from her lips so that you see it coming, and lets go.
+func _spit(t: float, dt: float) -> void:
+	const GATHERS := 2.0
+	const LETS_GO := LANDS - 0.9
+	_f.body.stoop = smoothstep(0.0, 1.8, t) * (1.0 - smoothstep(SPIT - 1.6, SPIT, t))
+	if t - dt <= 0.0:
+		_f.say(SPITS.pick_random(), 3.0)
+	_f.body.gape = 0.3 * smoothstep(GATHERS - 0.4, GATHERS, t) * (1.0 - smoothstep(LETS_GO, LETS_GO + 0.5, t))
+	if t < GATHERS:
+		return
+	var lips := _f.body.mouth()
+	var from := lips.origin + lips.basis.z.normalized() * 0.1 * Kitchen.K
+	var face := _p.head()
+	if _drop == null and t < LANDS:
+		_drop = _bead(1.0)
+		_string = _bead(1.0)
+	if t < LETS_GO:
+		var long := 1.3 * Kitchen.K * pow(clampf((t - GATHERS) / (LETS_GO - GATHERS), 0.0, 1.0), 2.0)
+		_show(from, from + Vector3(0.05 * sin(t * 5.0), -long, 0), 0.12 * Kitchen.K * smoothstep(GATHERS, LETS_GO, t))
+	elif t < LANDS:
+		if t - dt < LETS_GO:
+			_f.cut_in("Ptoo.", 1.2)
+			_game.sfx.play("wipe", _f.body.eye(), 0.0, 1.6)
+		var part := (t - LETS_GO) / (LANDS - LETS_GO)
+		var at := (from + Vector3.DOWN * 1.3 * Kitchen.K).lerp(face, part)
+		at.y = lerpf(from.y - 1.3 * Kitchen.K, face.y, part * part)
+		_show(at + Vector3.UP * 0.9 * Kitchen.K * part, at, 0.12 * Kitchen.K)
+	elif t - dt < LANDS:
+		_drop.visible = false
+		_string.visible = false
+		var hid: bool = _c.eyes_covered()
+		_p.goo.splat("saliva", 0.3 if hid else 1.0)
+		_p.marks.smear("saliva")
+		_p.mind.hurt(Marks.MOCKERY if hid else 2.0 * Marks.MOCKERY)
+		_game.sfx.play("slap", _p.head(), 2.0, 0.6)
+		_game.sfx.play("squelch", _p.head(), 0.0, 0.8)
+		_buzz(1.0, 0.4)
+		_said = 0
+	elif t > LANDS + 1.0 and _said == 0:
+		_said = 1
+		_f.say((HIDDEN if _p.goo.covered() < 0.3 else HIT).pick_random(), 2.6)
+
+
+## Thick and clear, hanging from there to there with the lump at the end.
+func _show(top: Vector3, end: Vector3, size: float) -> void:
+	var long := maxf(0.01, top.distance_to(end))
+	var down := top.direction_to(end) if long > 0.02 else Vector3.DOWN
+	var turn := Basis(Quaternion(Vector3.DOWN, down))
+	_drop.global_transform = Transform3D(turn * Basis.from_scale(Vector3(1.0, 1.35, 1.0) * maxf(size, 0.01)), end)
+	_string.global_transform = Transform3D(turn * Basis.from_scale(Vector3(size * 0.28, long * 0.55, size * 0.28)), top.lerp(end, 0.5))
+
+
+func _bead(radius: float) -> MeshInstance3D:
+	var out := Toon.ball(radius, Toon.mat(Color("dfe8e6"), 0.02))
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_c.add_child(out)
+	return out

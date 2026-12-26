@@ -115,6 +115,21 @@ func on_your_body(what: String, foot: Vector3, yaw: float, side: int) -> void:
 		"%s: you look along your body, and her foot is on it (%.1f above your eyes, %d of 12)" % [what, over_eyes, on])
 
 
+## Her sole, tilted as it is, against the highest thing under it. Below 0 she presses you in.
+func rests_on_you(what: String) -> void:
+	var foot := Transform3D(fr.body.foot_lay[1], fr.body.feet[1])
+	var sole: Footprint.Sole = Footprint.soles[1]
+	var gap := INF
+	var parts := pl.body_points()
+	for part: int in [BodyHealth.Part.THORAX, BodyHealth.Part.STOMACH, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
+		for p: Vector3 in parts[part]:
+			var at := foot.affine_inverse() * p / Kitchen.K
+			var low := sole.under(at.x, at.z) if sole != null else 0.0
+			if low < INF:
+				gap = minf(gap, (at.y - low) * -Kitchen.K - Footprint.THICK[part])
+	check(gap < 0.02 and gap > -0.4, "%s: her weight is on you, not in the air (%.2f m)" % [what, gap])
+
+
 func _check_under_her() -> void:
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0, 16))
 	pl.global_position = Vector3(-28, 0.05, 0)
@@ -149,6 +164,7 @@ func _check_under_her() -> void:
 		await wait(6.0 if act == "wipe" else 11.0)
 		check(pl.fx.blackout < 0.1, "you see it")
 		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1)
+		rests_on_you("captive, " + act)
 	Captivity.hurry = false
 
 

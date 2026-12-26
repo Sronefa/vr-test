@@ -23,7 +23,6 @@ const WARNING := {
 	"squeeze": ["I'm bored. Come here.", "How much can you take, I wonder?"],
 	"taste": ["You know what? You look a little like candy.", "I wonder what you taste like..."],
 	"tease": ["Look at them. I know you want to.", "You always stare at my feet."],
-	"crush": ["You need to remember where you belong.", "Down. Under. That's your place."],
 	"jar": ["Into the jar. With my dirtiest sock.", "You'll miss the dollhouse in there."],
 	"shoe": ["You like small spaces, don't you?", "You sleep in my boot from now on."],
 }
@@ -50,6 +49,7 @@ var games: Games
 var punishments: Punishments
 var tasting: Tasting
 var teasing: Teasing
+var trample: Trample
 var housing: Housing
 var filth: Filth
 var pastimes: Pastimes
@@ -111,6 +111,7 @@ func _init(game: Node3D) -> void:
 	punishments = Punishments.new(self, game)
 	tasting = Tasting.new(self, game)
 	teasing = Teasing.new(self, game)
+	trample = Trample.new(self, game)
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
 	pastimes = Pastimes.new(self, game)
@@ -179,7 +180,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, teasing, owning, games, punishments, housing, filth]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth]:
 		if what in p.acts():
 			return p
 	return null
@@ -194,7 +195,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, teasing, owning, games, punishments]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -437,7 +438,6 @@ func perform(what: String, dt: float) -> void:
 		"scrub", "lick": _run_cleaning(dt)
 		"squeeze": _run_squeeze(dt)
 		"tease": _run_tease(dt)
-		"crush": _run_crush(dt)
 		"jar", "shoe": _run_move()
 		_: _part(what).run(what, dt)
 
@@ -972,36 +972,6 @@ func eyes_covered() -> bool:
 
 
 ## Under her foot, slowly. Lying still ends it sooner. Usually.
-func _run_crush(dt: float) -> void:
-	if time < 2.5:
-		return
-	if time - dt < 2.5:
-		_hold()
-		if hurry:
-			_stand_over()
-	var press := smoothstep(4.5, 9.0, time)
-	_foot_down(lerpf(6.0, 0.42, press))
-	_p.fx.set_layer("shadow", press * 0.4)
-	_game.sfx.muffle(press * 0.7)
-	if time < 9.0:
-		return
-	_p.fx.set_layer("grip", 0.5 + 0.1 * sin(time * 3.0), Color(0.25, 0.0, 0.03))
-	if int(time - dt) != int(time):
-		for limb: int in [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
-			_p.health.damage(limb, lerpf(1.5, 5.0, _struggle), "her bare foot, slowly")
-		_p.health.damage(BodyHealth.Part.THORAX, lerpf(2.0, 7.0, _struggle), "her bare foot, slowly")
-		_f.bloody(1, _p.under_middle(), 0.12)
-		_game.sfx.play("crack", _p.head(), -12.0, 0.9)
-		for h in _p.hands:
-			h.buzz(1.0, 0.5)
-	if time > lerpf(14.0, 20.0, _struggle):
-		_p.fx.set_layer("grip", 0.0)
-		_p.fx.set_layer("shadow", 0.0)
-		_game.sfx.muffle(0.0)
-		_f.say("There. Now you know your place." if _struggle < 0.4 else "Still kicking? Next time I won't stop.", 4.0)
-		_finish(-0.2, -0.6 if _struggle < 0.4 else -0.25)
-
-
 func _run_move() -> void:
 	if time > 5.0:
 		_finish(0.0, -0.45)
@@ -1146,12 +1116,17 @@ func _stand_over() -> void:
 	_foot_down(6.0)
 
 
-## On your back under it, so that you see it lie on you.
+## On your back under it, so that you see it lie on you: with `height` 0 it does.
 func _foot_down(height: float) -> void:
 	var yaw: float = _f.body.foot_yaw[1]
+	var from := _f.body.feet[1]
 	if _p.is_pinned and not _p.trampled:
 		_p.lie_back(Footprint.heel_way(yaw))
-	step_to((_p.under_foot(yaw) if _p.trampled else Footprint.landing(_p.global_position * Vector3(1, 0, 1), yaw)) + Vector3(0, height, 0))
+	trample.press_on(trample.on_chest(yaw) if _p.trampled else Footprint.landing(_p.global_position * Vector3(1, 0, 1), yaw), yaw, height,
+		0.12, 1.0 if _on_you else smoothstep(0.3, 1.5, from.y / Kitchen.K))
+	var want := _f.body.feet[1]
+	_f.body.feet[1] = from
+	step_to(want)
 
 
 ## Her right foot goes there. The first time it has to come over from where it stood.

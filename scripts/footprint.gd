@@ -20,15 +20,19 @@ static var soles: Array[Sole] = [null, null]
 ## The underside of one foot as a grid of heights, in the friend's own units.
 class Sole:
 	const CELL := 0.08
+	const MOST_TILT := 0.66  # radians
 
 	var origin := Vector2.ZERO
 	var width := 0
 	var length := 0
 	var low := PackedFloat32Array()
+	var lows := PackedVector3Array()  # the lowest point of the foot with the toes further and further up
 	var heart := Vector2.ZERO  # where most skin meets the floor: the ball of the foot, or the heel
 
-	## `corners` holds three points for every triangle of the foot, seen from its middle on the floor.
-	static func from(corners: PackedVector3Array) -> Sole:
+	## `corners` holds three points for every triangle of the foot, seen from its middle on the
+	## floor. `shares` is how much each of them goes with the foot and not with the shin, when it
+	## turns at `ankle`.
+	static func from(corners: PackedVector3Array, shares := PackedFloat32Array(), ankle := Vector3.ZERO) -> Sole:
 		var out := Sole.new()
 		if corners.is_empty():
 			return null
@@ -51,7 +55,29 @@ class Sole:
 					var cell := int((p.x - out.origin.x) / CELL) + int((p.z - out.origin.y) / CELL) * out.width
 					out.low[cell] = minf(out.low[cell], p.y)
 		out._find_heart()
+		out._find_lows(corners, shares, ankle)
 		return out
+
+	func _find_lows(corners: PackedVector3Array, shares: PackedFloat32Array, ankle: Vector3) -> void:
+		const STEPS := 12
+		var edge := {}  # how much each point goes with the foot; every one of them only once
+		for i in corners.size():
+			if corners[i].y < 1.2 and corners[i].z > 0.0:
+				edge[corners[i]] = shares[i] if not shares.is_empty() else 1.0
+		for n in STEPS + 1:
+			var turn := Basis(Vector3.RIGHT, MOST_TILT * n / STEPS)
+			var least := Vector3.ZERO
+			var still := turn * ankle - ankle
+			for p: Vector3 in edge:
+				var at := (p + still).lerp(turn * p, edge[p])
+				if at.y < least.y or n == 0 and at.y < 0.03 and at.z > least.z:
+					least = at
+			lows.append(least)
+
+	## Where the foot touches the floor with its toes `tilt` radians up, from its middle.
+	func lowest(tilt: float) -> Vector3:
+		var n := clampf(tilt / MOST_TILT, 0.0, 1.0) * (lows.size() - 1)
+		return lows[int(n)].lerp(lows[mini(int(n) + 1, lows.size() - 1)], n - int(n))
 
 	func _find_heart() -> void:
 		const REACH := 5  # cells

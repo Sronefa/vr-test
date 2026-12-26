@@ -49,6 +49,7 @@ var gape := 0.0  # how far her mouth is open, whatever she says
 var drowsy := 0.0
 var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
+var stoop := 0.0  # 1 when she stands and bends over you from the hips
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
@@ -174,11 +175,12 @@ func _measure_skin() -> void:
 	for i in 2:
 		var bone: String = ["leftFoot", "rightFoot"][i]
 		var to := Vector3(0, rig.ankle_height, 1.1) - (rig._rest[bone].origin as Vector3)
-		var skin := rig.skin_of(bone)
+		var shares := PackedFloat32Array()
+		var skin := rig.skin_of(bone, PackedInt32Array(), shares)
 		for n in skin.size():
 			skin[n] += to
 		foot_skin[i] = skin
-		Footprint.soles[i] = Footprint.Sole.from(skin)
+		Footprint.soles[i] = Footprint.Sole.from(skin, shares, Vector3(0, rig.ankle_height, 1.1))
 	# Her right hand does the grabbing. One point for every bit of skin is enough.
 	var taken := {}
 	var owners := PackedInt32Array()
@@ -778,11 +780,12 @@ func _side() -> Vector3:
 ## it. That is how far they go.
 func _step_far(dt: float) -> Vector3:
 	const EASY := 5.0
+	const ON_YOU := 2.6  # with her weight on that foot
 	var upright := (1.0 - smoothstep(0.0, 0.5, crouch)) * (1.0 - sit) * (1.0 - lounge)
 	var want := Vector3.ZERO
 	for i in 2:
 		var to := (_f[i] - _g) * Vector3(1, 0, 1)
-		var over := maxf(0.0, to.length() - EASY) * upright * float(foot_lay[i] == null or (foot_lay[i] as Basis).y.y > 0.9)
+		var over := maxf(0.0, to.length() - (EASY if foot_lay[i] == null else ON_YOU)) * upright * float(foot_lay[i] == null or (foot_lay[i] as Basis).y.y > 0.7)
 		want += to.normalized() * over * 0.65
 	_far = want if dt >= 1.0 else _far.lerp(want, minf(1.0, dt * 9.0))
 	if _far.length() < 0.05 or bed > 0.0:
@@ -799,11 +802,11 @@ func _step_far(dt: float) -> Vector3:
 
 
 func _hip() -> Vector3:
-	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) - _forward() * crouch * 6.0 + _side() * _sway
+	return _g + Vector3(0, lerpf(lerpf(lerpf(HIP, 6.0, crouch), 10.8, sit), 2.6, lounge) - _dip - 0.55 * _shake * (1.0 - sit) * (1.0 - lounge), 0) - _forward() * (crouch * 6.0 + stoop * 1.6) + _side() * _sway
 
 
 func _neck() -> Vector3:
-	var lean := crouch * 1.75 + 0.05 + bow * lounge * 1.1
+	var lean := crouch * 1.75 + 0.05 + bow * lounge * 1.1 + stoop * 1.05
 	return _hip() + (Vector3.UP * cos(lean) + _forward() * sin(lean)) * (TORSO + 0.8) - _side() * _sway * 0.6  # the head stays closer to the middle
 
 

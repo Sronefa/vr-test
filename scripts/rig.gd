@@ -258,8 +258,9 @@ func barefoot(on: bool) -> void:
 
 ## The visible skin that hangs on a bone or on any bone below it, three points for every
 ## triangle, as the model stands at rest, in this node's space.
-## `owners` is filled with the bone that each point follows most.
-func skin_of(bone: String, owners := PackedInt32Array()) -> PackedVector3Array:
+## `owners` is filled with the bone that each point follows most, `shares` with how much it
+## follows this limb. The rest of it follows the bones above.
+func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32Array()) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var under := {}
 	for i in skeleton.get_bone_count():
@@ -281,12 +282,12 @@ func skin_of(bone: String, owners := PackedInt32Array()) -> PackedVector3Array:
 		if mine.is_empty():
 			continue
 		for s in m.mesh.get_surface_count():
-			_skin_of_surface(m.mesh.surface_get_arrays(s), mine, turn, names, out, owners)
+			_skin_of_surface(m.mesh.surface_get_arrays(s), mine, turn, names, out, owners, shares)
 	return out
 
 
 static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D],
-		names: PackedInt32Array, out: PackedVector3Array, owners: PackedInt32Array) -> void:
+		names: PackedInt32Array, out: PackedVector3Array, owners: PackedInt32Array, shares: PackedFloat32Array) -> void:
 	if a[Mesh.ARRAY_BONES] == null or a[Mesh.ARRAY_INDEX] == null:
 		return
 	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -300,6 +301,8 @@ static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D
 	most.resize(points.size())
 	var placed := PackedVector3Array()
 	placed.resize(points.size())
+	var held_by := PackedFloat32Array()
+	held_by.resize(points.size())
 	for i in points.size():
 		var share := 0.0
 		var top := 0.0
@@ -312,6 +315,7 @@ static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D
 		if share < 0.5:
 			continue
 		held[i] = 1
+		held_by[i] = share
 		var p := Vector3.ZERO
 		for n in range(i * each, (i + 1) * each):
 			if weights[n] > 0.0:
@@ -322,6 +326,7 @@ static func _skin_of_surface(a: Array, mine: Dictionary, turn: Array[Transform3D
 			for n in 3:
 				out.append(placed[order[t + n]])
 				owners.append(most[order[t + n]])
+				shares.append(held_by[order[t + n]])
 
 
 ## Resizes the model so that its hip joints are `height` above its soles.

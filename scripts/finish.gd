@@ -128,7 +128,7 @@ func _next() -> void:
 			_yaw = _f.body.yaw
 			_from_foot = _f.body.feet[1]
 			_p.lie_back(_f.body.ground - _p.global_position)
-			_base = _p.under_foot(_yaw)
+			_base = _c.trample.on_chest(_yaw)
 			_pivot = _p.head() * Vector3(1, 0, 1) - _p.prone_dir * 1.5
 		"taste":
 			_c.tasting.doom = "swallowed"
@@ -212,7 +212,7 @@ func _under_her_foot(dt: float) -> void:
 		foot = _from_foot.lerp(_base, t)
 		foot.y = HIGH * Kitchen.K * sin(t * PI / 2.0)
 	elif down < 0.0:
-		foot.y = lerpf(HIGH * Kitchen.K, REST, press)
+		foot.y = lerpf(HIGH * Kitchen.K, 0.0, press)
 	else:
 		var cycle := TWIST + EASE
 		var n := int(down / cycle)
@@ -220,7 +220,7 @@ func _under_her_foot(dt: float) -> void:
 		var hard := minf(1.0, float(n + 1) / TWISTS)
 		var bites := sin(clampf(t / TWIST, 0.0, 1.0) * PI)
 		turn = TURN_FOOT * hard * sin(clampf(t / TWIST, 0.0, 1.0) * TAU)
-		foot.y = lerpf(REST, 0.12, bites * hard)
+		foot.y = -0.12 * bites * hard  # further into you
 		_p.fx.set_layer("grip", (0.2 + 0.35 * hard) * bites, Color(0.28, 0.0, 0.03))
 		if int(t / 0.6) != int((t - dt) / 0.6) and t < TWIST:
 			_grind(hard)
@@ -234,11 +234,15 @@ func _under_her_foot(dt: float) -> void:
 	if line > _said and _f.quiet(0.4):
 		_said = line
 		say(TWISTING, 3.6)
-	_f.body.feet[1] = _pivot + (foot - _pivot).rotated(Vector3.UP, turn)
-	_f.body.foot_yaw[1] = _yaw + turn
+	var high := foot.y
+	if down < 0.0:
+		_c.trample.measure(_base, _yaw)
+	foot = _pivot + (foot - _pivot).rotated(Vector3.UP, turn)
+	var lean: float = _c.trample.leans(SOFT + maxf(0.0, -high)) + Trample.TILT * smoothstep(1.0, 4.0, high / Kitchen.K)
+	_c.trample.lay(foot, _yaw + turn, lean * smoothstep(0.0, RAISE * 0.4, time), maxf(0.0, high))
 
 
-const REST := 0.34  # how high her sole is when it only lies on you
+const SOFT := 0.1  # metres of you that sink into her sole when it only lies on you
 
 
 func _grind(hard: float) -> void:
