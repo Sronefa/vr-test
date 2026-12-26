@@ -953,6 +953,16 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), _elbows)
 
 
+## How far you have to come nearer for her fingers to meet at `at`. Her back is up before
+## her knees are, and then her arm doesn't reach the floor any more.
+func out_of_reach(at: Vector3) -> Vector3:
+	if rig == null or grasp == null:
+		return Vector3.ZERO
+	var wrist: Vector3 = at / K + _sent[2] - (grasp as Vector3) / K
+	var way: Vector3 = rig.joint("rightUpperArm") - wrist
+	return way.normalized() * maxf(0.0, way.length() - rig.arm_length() * 0.97) * K
+
+
 func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:
 	var to := _look - _head.position
 	# Looking down pushes her head forward, so the face shows from below.
