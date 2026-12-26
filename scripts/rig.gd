@@ -87,6 +87,8 @@ var neck := 0.4  # how much the neck goes along with the head
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 ## How each hand is turned, in this node's space, or null to let it follow the arm. See `hand_turn`.
 var hands: Array = [null, null]
+var firm: Array[float] = [1.0, 1.0]  # 1 for a hand that has to be exactly where it is sent
+var knee_ways: Array = [null, null]  # a Vector3 for a knee that bends its own way
 var grip := Grip.new()  # how her right hand holds something tiny
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
 var spine: Array[String] = []  # roles from the lowest back bone up to the neck
@@ -394,13 +396,14 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hand_at: Ar
 		below_turn = turn
 	for i in 2:
 		var side: String = ["left", "right"][i]
-		_reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankles[i], leg, knees, Vector3.FORWARD)
+		_reach(side + "UpperLeg", side + "LowerLeg", side + "Foot", ankles[i], leg, knees if knee_ways[i] == null else knee_ways[i], Vector3.FORWARD)
 		_turn(side + "Foot", toes[i])
 		if bones.has(side + "Toes"):
 			_turn_on(side + "Foot", toes[i], side + "Toes", balls[i])
 		if bones.has(side + "Shoulder"):
 			_turn(side + "Shoulder", lean * Basis(chest) * Basis(Vector3.BACK, shrug * (-1.0 if i == 0 else 1.0)))
-		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", hand_at[i], arm, elbows[i], Vector3.BACK)
+		_reach(side + "UpperArm", side + "LowerArm", side + "Hand", _soften(joint(side + "UpperArm"), hand_at[i]).lerp(hand_at[i], firm[i]),
+			arm, elbows[i], Vector3.BACK)
 		if hands[i] != null:
 			_hold_wrist(side, hands[i])
 		elif not palms[i].is_zero_approx():
@@ -418,6 +421,18 @@ func joint(bone: String) -> Vector3:
 ## For your own body: your eyes are inside the head, so it is folded away.
 func hide_head() -> void:
 	skeleton.set_bone_pose_scale(bones.head, Vector3.ONE * 0.001)
+
+
+## An elbow that is almost straight snaps open and shut on the smallest movement of the hand.
+## So an arm slows down before it is straight, and the hand ends a little short.
+func _soften(shoulder: Vector3, hand: Vector3) -> Vector3:
+	const EASY := 0.94  # of its length
+	const REST := 0.055
+	var way := hand - shoulder
+	var far := way.length() / arm_length()
+	if far <= EASY:
+		return hand
+	return shoulder + way * ((EASY + REST * (1.0 - exp((EASY - far) / REST))) / far)
 
 
 ## Two-bone reach. `rest_pole` is where the joint points in the rest pose.

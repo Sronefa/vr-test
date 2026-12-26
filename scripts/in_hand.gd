@@ -25,6 +25,7 @@ var _spot := Vector3.ZERO  # where she stands to pick you up, or to put you in
 var _from := Vector3.ZERO
 var _open := Vector3.ZERO  # where nothing is above you any more
 var _crouch_from := 0.0
+var _bend_from := Vector2.ZERO
 var _hand := Vector3.ZERO  # where her fingers meet
 var _speed := 0.0
 var _far := 0.0
@@ -212,6 +213,7 @@ func _fresh() -> void:
 	_speed = 0.0
 	_from = _p.global_position
 	_crouch_from = _f.body.crouch
+	_bend_from = Vector2(_f.body.bend, _f.body.squat)
 
 
 ## To where she can kneel in front of you.
@@ -286,6 +288,9 @@ func lift(dt: float) -> bool:
 	var t := smoothstep(0.0, 1.0, since / UP)
 	_f.body.crouch = _crouch_from * (1.0 - t)
 	_f._crouch_goal = _f.body.crouch
+	# Up from a table she straightens a little sooner than she lifts you.
+	_f.body.lean_on = null
+	_f.lean(_bend_from * (1.0 - smoothstep(0.0, 0.8, since / UP)), 0.0, true)
 	if t < 1.0:
 		_eyes = _f.body.eye().y
 	var to := _carried() - _above()
@@ -323,6 +328,7 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var t := smoothstep(0.5, seconds - 0.7, time)
 	_f.body.crouch = t
 	_f._crouch_goal = t
+	_f.body.by_knees = t > 0.0
 	if time <= dt:
 		_far = _too_far(to)
 	if _far > 0.0:

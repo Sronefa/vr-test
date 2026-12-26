@@ -99,7 +99,7 @@ func clear() -> void:
 	_drop = null
 	_string = null
 	_f.body.gape = 0.0
-	_f.body.stoop = 0.0
+	_f.body.bend = 0.0
 	_f.body.toe_grip[1] = 0.0
 	_f.body.foot_lay[1] = null
 	_p.fx.set_layer("grip", 0.0)
@@ -306,7 +306,7 @@ func _buzz(hard: float, seconds: float) -> void:
 func _spit(t: float, dt: float) -> void:
 	const GATHERS := 2.0
 	const LETS_GO := LANDS - 0.9
-	_f.body.stoop = smoothstep(0.0, 1.8, t) * (1.0 - smoothstep(SPIT - 1.6, SPIT, t))
+	_f.body.bend = 0.78 * smoothstep(0.0, 1.8, t) * (1.0 - smoothstep(SPIT - 1.6, SPIT, t))
 	if t - dt <= 0.0:
 		_f.say(SPITS.pick_random(), 3.0)
 	_f.body.gape = 0.3 * smoothstep(GATHERS - 0.4, GATHERS, t) * (1.0 - smoothstep(LETS_GO, LETS_GO + 0.5, t))
