@@ -519,129 +519,134 @@ def lungs(seconds, points, colours):
 
 def crack():
     x = np.zeros(int(0.5 * RATE))
-    for at, size in [(0, 1.0), (0.03, 0.5), (0.09, 0.8), (0.2, 0.6)]:
-        t = span(0.09)
-        onto(x, band(hiss(0.09), 500, 6500) * np.exp(-65 * t) * 2 + struck(0.09, [(310, 40, 0.6), (870, 70, 0.5)]), at, size)
-    return onto(x, glide(0.4, 120, 60, 20) * np.exp(-12 * span(0.4)), 0, 0.6)
+    onto(x, twig(1.4), 0.0)
+    onto(x, twig(0.8), rng.uniform(0.07, 0.11), 0.7)
+    onto(x, twig(0.5), rng.uniform(0.17, 0.22), 0.45)
+    return hard(onto(x, weight(0.25, 25), 0.0, 0.35), 1.8)
 
 
-def snap(size=1.0):
-    """One bone giving way. `size` 1 is a shin, 0.4 a finger."""
-    n = 0.3
-    t = span(n)
+# Breaking things have no pitch at all: a sine in here makes them sound like an instrument.
+# They are made of nothing but very short bursts of noise, at twice the usual rate, because
+# the sharpness is in the first tenth of a millisecond.
+
+def split(size=1.0):
+    """One crack in dry wood or bone. The high end is gone first."""
+    t = span(0.06 * size ** 0.5)
     x = np.zeros(len(t))
-    # It gives in little by little for a few hundredths of a second, then all at once.
-    at = 0.0
-    for i in range(rng.integers(3, 6)):
-        onto(x, band(hiss(0.012), 900, 9000) * np.exp(-420 * span(0.012)), at, rng.uniform(0.35, 0.8))
-        at += rng.uniform(0.006, 0.016)
-    v = rng.uniform(0.88, 1.14) / size ** 0.5
-    u = span(n - at - 0.01)
-    hit = band(hiss(len(u) / RATE + 0.001)[:len(u)], 700, 9500) * np.exp(-95 * u) * 2.6
-    hit += sum(a * np.sin(TAU * f * v * u + rng.uniform(0, 6)) * np.exp(-d * u) for f, d, a in
-               [(340, 42, 0.9), (790, 60, 0.9), (1480, 85, 0.8), (2650, 120, 0.6)])
-    hit += np.sin(TAU * np.cumsum(70 + 150 * np.exp(-40 * u)) / RATE) * np.exp(-24 * u) * 0.4 * size
-    onto(x, hit, at)
-    return np.tanh(1.6 * x)
+    for low, high, ms, loud in [(350, 900, 9, 0.5), (900, 2000, 6.5, 0.9), (2000, 4500, 4.5, 1.0), (4500, 9000, 2.8, 0.9), (9000, 18000, 1.6, 0.7)]:
+        low, high = low / size ** 0.3, min(high / size ** 0.3, 21000)
+        # Filtered first and cut off after that, so that it starts at once.
+        air = band(rng.normal(0, 1, len(t) + 2000), low, high)[2000:]
+        x += loud * air / air.std() * np.exp(-t * 1000 / (ms * size ** 0.5 * rng.uniform(0.8, 1.2)))
+    return x / np.abs(x[:48]).max()
 
 
-def splinters(seconds, per_second, fade):
-    """Broken ends rubbing over each other: many small, dry cracks that thin out."""
-    x = np.zeros(int((seconds + 0.05) * RATE))
-    at = 0.0
-    while at < seconds:
-        thin = np.exp(-fade * at)
-        d = rng.uniform(0.004, 0.02)
-        t = span(d)
-        f = rng.uniform(900, 3600)
-        bit = (band(hiss(d), 800, 8500) + 0.5 * np.sin(TAU * f * t)) * np.exp(-4.5 * t / d)
-        onto(x, bit, at, thin * rng.uniform(0.15, 1.0) ** 1.5)
-        at += rng.exponential(1 / (per_second * max(thin, 0.15)))
-    x = x[:int(seconds * RATE)]
+def fibres(seconds, count, thin=2.0):
+    """What still holds tears: most of it at once, the rest in crackles."""
+    x = np.zeros(int((seconds + 0.08) * RATE))
+    for _ in range(count):
+        at = seconds * rng.random() ** thin
+        onto(x, split(rng.uniform(0.08, 0.35)), at, min(0.9, 0.09 * rng.pareto(1.6) + 0.04))
+    return x[:int(seconds * RATE)]
+
+
+def wet(seconds, low=250, high=2600):
+    """Flesh, without bubbles: noise that sticks and tears loose."""
+    grip = np.clip(band(rng.normal(0, 1, int(seconds * RATE)), 15, 70, 1), 0, None)
+    x = band(hiss(seconds), low, high) * (0.1 + grip / grip.max())
     return x / np.abs(x).max()
 
 
-def gristle(seconds, low=140, high=1500):
-    """The wet part of it."""
-    x = smear(seconds, low, high, 22) + 0.4 * bubbles(seconds, 75, 190, 1200)
+def weight(seconds, fade):
+    """The dull blow of something heavy."""
+    x = band(hiss(seconds + 0.1), 70, 420)[int(0.1 * RATE):] * np.exp(-fade * span(seconds + 0.1)[:-int(0.1 * RATE)])
     return x / np.abs(x).max()
+
+
+def twig(size=1.0):
+    """It ticks, then it snaps, and the last of it lets go just after."""
+    x = np.zeros(int(0.3 * RATE))
+    at = 0.004
+    for _ in range(rng.integers(1, 4)):
+        onto(x, split(0.15), at, rng.uniform(0.08, 0.25))
+        at += rng.uniform(0.006, 0.02)
+    onto(x, split(size), at, 1.0)
+    onto(x, split(size * 0.7), at + rng.uniform(0.009, 0.022), rng.uniform(0.45, 0.75))
+    onto(x, split(size * 0.4), at + rng.uniform(0.035, 0.07), rng.uniform(0.2, 0.4))
+    return onto(x, fibres(0.16, 26), at + 0.004, 0.5)
+
+
+def hard(x, drive):
+    """Louder without losing the edge."""
+    return np.tanh(drive * x / np.abs(x).max())
 
 
 def bone():
-    x = np.zeros(int(0.85 * RATE))
-    onto(x, snap(1.0), 0.0, 1.1)
-    onto(x, snap(0.6), rng.uniform(0.09, 0.15), 0.5)
-    onto(x, splinters(0.5, 90, 3.5), 0.05, 0.9)
-    return onto(x, gristle(0.6) * swell(0.6, [(0, 0), (0.08, 1), (0.6, 0)]), 0.08, 0.7)
+    x = np.zeros(int(0.55 * RATE))
+    onto(x, twig(1.0), 0.0)
+    onto(x, fibres(0.3, 22, 1.5), 0.06, 0.35)
+    onto(x, wet(0.32) * swell(0.32, [(0, 0), (0.03, 1), (0.32, 0)]), 0.05, 0.16)
+    return hard(x, 2.2)
 
 
 def crush():
-    """All of her weight at once."""
-    x = np.zeros(int(1.3 * RATE))
-    t = span(0.6)
-    onto(x, np.tanh(4 * glide(0.6, 190, 52, 11) * np.exp(-8 * t)) * 0.4 + band(hiss(0.6), 150, 900) * np.exp(-24 * t) * 1.6, 0.0)
-    at = 0.015
-    for size in rng.permutation([1.0, 0.9, 0.7, 0.55, 0.5, 0.4]):
-        onto(x, snap(size), at, 0.45 + 0.5 * size)
-        at += rng.uniform(0.03, 0.1)
-    onto(x, splinters(0.95, 110, 1.8), 0.05, 1.0)
-    onto(x, gristle(1.0) * swell(1.0, [(0, 0), (0.12, 1), (0.45, 0.6), (1.0, 0)]), 0.06, 1.1)
-    onto(x, bubbles(0.45, 80, 200, 900) * np.exp(-5 * span(0.45)), 0.75, 0.5)
-    return np.tanh(1.3 * x)
+    """All of her weight at once: everything snaps within a third of a second."""
+    x = np.zeros(int(1.1 * RATE))
+    onto(x, weight(0.4, 14), 0.0, 0.5)
+    at = 0.0
+    for size in rng.permutation([1.3, 1.1, 1.0, 0.8, 0.6, 0.5, 0.4]):
+        onto(x, twig(size), at, rng.uniform(0.6, 1.0))
+        at += rng.uniform(0.025, 0.085)
+    onto(x, fibres(0.8, 150, 1.6), 0.01, 0.75)
+    onto(x, wet(0.95, 180, 2200) * swell(0.95, [(0, 0), (0.06, 1), (0.4, 0.5), (0.95, 0)]), 0.03, 0.4)
+    return hard(x, 2.4)
 
 
 def grind():
-    """Under a foot that turns: it creaks, crunches and squeezes."""
-    x = splinters(1.0, 95, 0.4) * swell(1.0, [(0, 0), (0.25, 0.8), (0.6, 1), (1.0, 0)])
-    x += 0.7 * gristle(1.0) * swell(1.0, [(0, 0), (0.3, 1), (0.7, 0.8), (1.0, 0)])
-    onto(x, snap(0.5), rng.uniform(0.3, 0.6), 0.55)
-    return x + 0.3 * band(creak(1.0, 40, 130), 200, 2500)
+    """Broken ends under a foot that turns."""
+    x = fibres(0.9, 150, 1.0) * swell(0.9, [(0, 0), (0.2, 0.7), (0.55, 1), (0.9, 0)])
+    onto(x, twig(0.6), rng.uniform(0.2, 0.35), 0.7)
+    onto(x, twig(0.8), rng.uniform(0.45, 0.6), 0.55)
+    return hard(x + 0.3 * wet(0.9) * swell(0.9, [(0, 0), (0.3, 1), (0.6, 0.9), (0.9, 0)]), 2.0)
 
 
 def skull():
-    """Hollow, and then it isn't."""
-    x = np.zeros(int(1.4 * RATE))
-    onto(x, creak(0.35, 60, 260), 0.0, 0.5)
-    t = span(0.35)
-    onto(x, struck(0.35, [(270, 24, 1.0), (520, 34, 0.7), (1150, 60, 0.4)]) * np.clip(t * 900, 0, 1), 0.3, 0.9)
-    onto(x, snap(1.0), 0.29, 1.2)
-    onto(x, snap(0.8), 0.37, 0.8)
-    onto(x, splinters(0.7, 120, 2.5), 0.32, 0.9)
-    onto(x, splat(), 0.36, 0.9)
-    return onto(x, gristle(0.9) * swell(0.9, [(0, 0), (0.1, 1), (0.9, 0)]), 0.4, 0.8)
+    """It creaks for a moment, splits, and caves in."""
+    x = np.zeros(int(1.2 * RATE))
+    onto(x, fibres(0.3, 30, 0.5), 0.0, 0.5)
+    onto(x, twig(1.8), 0.28, 1.0)
+    onto(x, twig(1.4), 0.34, 0.9)
+    onto(x, twig(1.0), 0.43, 0.6)
+    onto(x, weight(0.3, 22), 0.29, 0.5)
+    onto(x, fibres(0.6, 110, 1.8), 0.3, 0.7)
+    return hard(onto(x, wet(0.8, 200, 3200) * swell(0.8, [(0, 0), (0.05, 1), (0.3, 0.45), (0.8, 0)]), 0.32, 0.55), 2.2)
 
 
 def crush_slow():
     """Her whole foot, coming down on you without any hurry. It ends at 3.4 seconds."""
     end = 3.4
-    n = 4.6
-    x = np.zeros(int(n * RATE))
-    rise = swell(end, [(0, 0), (0.25, 0.2), (1.2, 0.4), (2.6, 0.75), (end, 1)])
-    onto(x, gristle(end) * rise, 0.0, 0.6)
-    groan = band(creak(end, 14, 75), 150, 2500)
-    onto(x, groan / np.abs(groan).max() * (0.3 + 0.7 * rise), 0.0, 0.55)
+    x = np.zeros(int(4.4 * RATE))
+    onto(x, fibres(end, 330, 0.45), 0.0, 0.5)  # crackling that gets denser
+    onto(x, wet(end, 150, 1400) * swell(end, [(0, 0.1), (1.2, 0.3), (2.6, 0.7), (end, 1)]), 0.0, 0.16)
     # Ribs, one after another, closer and closer together.
-    at, gap = 0.9, 0.62
-    while at < end - 0.05:
-        far = at / end
-        onto(x, snap(rng.uniform(0.35, 0.7) + 0.3 * far), at, 0.25 + 0.5 * far)
-        onto(x, splinters(0.25, 80, 6), at + 0.02, 0.2 + 0.4 * far)
-        at += gap * rng.uniform(0.75, 1.2)
-        gap *= 0.78
-        gap = max(gap, 0.09)
-    return onto(x, crush(), end - 0.02, 1.35)
+    at, gap = 0.7, 0.6
+    while at < end - 0.06:
+        onto(x, twig(rng.uniform(0.6, 1.1)), at, 0.35 + 0.35 * at / end)
+        at += gap * rng.uniform(0.7, 1.25)
+        gap = max(gap * 0.8, 0.09)
+    return hard(onto(x, crush(), end - 0.02, 1.1), 1.8)
 
 
 def chew():
-    """Between her teeth, heard from in there: they close, something gives, and it is wet."""
-    x = np.zeros(int(0.85 * RATE))
-    onto(x, gristle(0.35, 110, 900) * swell(0.35, [(0, 0), (0.25, 1), (0.35, 0.3)]), 0.0, 0.7)
-    t = span(0.3)
-    onto(x, np.tanh(3 * glide(0.3, 260, 120, 18) * np.exp(-18 * t)) * 0.3 + struck(0.3, [(430, 45, 0.5), (980, 70, 0.35)]), 0.24)
-    onto(x, snap(rng.uniform(0.6, 0.9)), 0.25, 0.9)
-    onto(x, splinters(0.4, 100, 3), 0.27, 0.8)
-    onto(x, gristle(0.5, 110, 900) * swell(0.5, [(0, 0), (0.08, 1), (0.5, 0)]), 0.3, 0.8)
-    return band(x, None, 4500, 1)
+    """Between her teeth, heard from in there. They close at a quarter of a second."""
+    x = np.zeros(int(0.75 * RATE))
+    onto(x, fibres(0.24, 14, 0.5), 0.0, 0.25)
+    onto(x, weight(0.2, 30), 0.24, 0.35)
+    onto(x, twig(1.0), 0.23, 0.9)
+    onto(x, twig(0.6), rng.uniform(0.29, 0.35), 0.6)
+    onto(x, fibres(0.35, 90, 1.5), 0.24, 0.8)
+    onto(x, wet(0.48, 200, 2200) * swell(0.48, [(0, 0), (0.06, 1), (0.48, 0)]), 0.25, 0.5)
+    return hard(x, 2.0)
 
 
 def slap():
@@ -802,14 +807,18 @@ def finish(x, kind, level, loops):
     return x
 
 
+SHARP = ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew"]
+
+
 def main():
-    global rng
+    global rng, RATE
     OUT.mkdir(exist_ok=True)
     total = 0.0
     for name, (make, kind, level, takes) in SOUNDS.items():
         if len(sys.argv) > 1 and name not in sys.argv[1:]:
             continue
         for i in range(max(takes, 1)):
+            RATE = 48000 if name in SHARP else 24000
             rng = np.random.default_rng(zlib.crc32(name.encode()) + i)
             x = finish(make(), kind, level, takes == 0)
             file = OUT / (name + ("_%d" % (i + 1) if takes > 1 else "") + ".wav")
