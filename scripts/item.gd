@@ -75,6 +75,8 @@ const KINDS := {
 	"nest_bed": {food = false, label = "your bed", heavy = true, drag = 1.6},
 	"nest_spool": {food = false, label = "cotton reel: a table", heavy = true, drag = 1.6},
 	"nest_cap": {food = false, label = "bottle cap: a stool", heavy = true, drag = 1.8},
+	"nest_lid": {food = false, label = "big bottle cap: a door for your hole", heavy = true, drag = 1.6},
+	"nest_mint": {food = false, label = "mint leaf: hang it up against the smell", big = true, uses = 6},
 	"nest_button": {food = false, label = "button off her coat: a rug", heavy = true, drag = 1.8},
 	"nest_ruler": {food = false, label = "broken ruler: would make a desk", heavy = true, drag = 1.6},
 	"nest_desk": {food = false, label = "your desk", heavy = true, drag = 1.6},

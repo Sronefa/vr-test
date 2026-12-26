@@ -11,6 +11,8 @@ const SIZES := {
 	"nest_spool": Vector3(0.96, 0.74, 0.96),
 	"nest_cap": Vector3(0.64, 0.42, 0.64),
 	"nest_button": Vector3(1.5, 0.06, 1.5),
+	"nest_lid": Vector3(2.0, 0.3, 2.0),
+	"nest_mint": Vector3(0.62, 0.95, 0.06),
 	"nest_ruler": Vector3(2.6, 0.08, 0.74),
 	"nest_desk": Vector3(2.6, 0.74, 0.74),
 	"nest_earbud": Vector3(0.5, 0.42, 0.9),
@@ -55,7 +57,7 @@ const TOLD := {
 	"nest_sign": "A neon sign! Hang it up.\nWrite what it says on the computer.",
 	"nest_fairy": "Fairy lights. Hang them up anywhere.",
 }
-const HANGS := ["nest_curtain", "nest_shelf", "nest_sign", "nest_fairy", "nest_photo", "nest_poster", "nest_instant"]
+const HANGS := ["nest_mint", "nest_curtain", "nest_shelf", "nest_sign", "nest_fairy", "nest_photo", "nest_poster", "nest_instant"]
 const PICTURES := ["nest_photo", "nest_poster", "nest_instant"]
 const SOLID := ["nest_bed", "nest_spool", "nest_cap", "nest_desk", "nest_chair", "nest_shelf"]  # they carry you, and other things
 const FLAT := ["nest_rug", "nest_button"]  # other things stand on them and never push them away
@@ -142,6 +144,8 @@ static func create(kind: String, look := 0) -> MeshInstance3D:
 			"nest_spool": _spool(out, look)
 			"nest_cap": _cap(out, look)
 			"nest_button": _button(out, look)
+			"nest_lid": lid(out)
+			"nest_mint": _mint(out)
 			"nest_ruler": _ruler(out, 0.0)
 			"nest_desk": _desk(out)
 			"nest_earbud": _earbud(out)
@@ -233,6 +237,36 @@ static func _cap(out: Node3D, look: int) -> void:
 	cushion.scale = Vector3(1.0, 0.36, 1.0)
 	_add(out, cushion, Vector3(0, 0.12, 0))
 	_add(out, Toon.ball(0.025, Toon.mat(tint)), Vector3(0, 0.215, 0))
+
+
+## A crown cap off a big bottle, lying on its teeth. See DenGuard for what it is good for.
+static func lid(out: Node3D) -> void:
+	var red := _m("d8433f", 0.01)
+	_add(out, Toon.lathe(PackedVector2Array([Vector2(0.002, 0.13), Vector2(0.84, 0.13), Vector2(0.93, 0.09), Vector2(1.0, -0.13), Vector2(0.96, -0.13), Vector2(0.88, 0.05), Vector2(0.002, 0.07)]), red, 36), Vector3.ZERO)
+	for i in 21:
+		var a := TAU * i / 21.0
+		_add(out, Toon.box(Vector3(0.05, 0.25, 0.1), _m("b8322f")), Vector3(cos(a) * 0.965, -0.02, sin(a) * 0.965), Vector3(0, -a, 0))
+	_add(out, Toon.cylinder(0.6, 0.006, _m("fff3dc")), Vector3(0, 0.133, 0))
+	_add(out, Toon.cylinder(0.44, 0.006, _m("d8433f")), Vector3(0, 0.137, 0))
+	for i in 3:
+		_add(out, Toon.box(Vector3(0.5 - 0.1 * i, 0.004, 0.07), _m("fff3dc")), Vector3(0, 0.142, -0.14 + 0.14 * i))
+
+
+static func _mint(out: Node3D) -> void:
+	var leaf := _m("56b86a", 0.006)
+	var rows: Array[PackedVector3Array] = []
+	for i in 9:
+		var t := i / 8.0
+		var half := 0.3 * pow(sin(PI * minf(0.98, 0.06 + t * 0.94)), 0.75) * (1.0 + 0.12 * float(i % 2))
+		var y := -0.32 + 0.76 * t
+		var deep := 0.02 * sin(t * 9.0)
+		rows.append(PackedVector3Array([Vector3(-half, y - 0.05, deep + 0.012), Vector3(0, y, deep - 0.018), Vector3(half, y - 0.05, deep + 0.012), Vector3(0, y, deep + 0.022)]))
+	_add(out, Toon.loft(rows, leaf), Vector3.ZERO)
+	_add(out, Toon.cord(PackedVector3Array([Vector3(0, -0.46, 0), Vector3(0, -0.3, -0.02), Vector3(0, 0.42, -0.022)]), 0.012, _m("a8e6a0"), 4), Vector3.ZERO)
+	for i in 6:
+		for s: float in [-1.0, 1.0]:
+			var y := -0.2 + 0.1 * i
+			_add(out, Toon.cord(PackedVector3Array([Vector3(0, y, -0.026), Vector3(s * 0.2 * sin(PI * (i + 1.4) / 7.5), y + 0.06, -0.016)]), 0.006, _m("8fd68f"), 3), Vector3.ZERO)
 
 
 static func _button(out: Node3D, look: int) -> void:

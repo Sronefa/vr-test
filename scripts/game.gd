@@ -79,6 +79,7 @@ var _buttons: Array[Node3D] = []
 var recap := Recap.new()
 var den := Den.new()  # the mouse hole, with power in it
 var heists := Heists.new()  # what you can carry home from all over the house
+var nest := NestHunt.new()  # whether she knows about the mouse hole, and what she does there
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
 var _hint_time := 0.0
@@ -156,6 +157,8 @@ func _ready() -> void:
 	den.setup(self)
 	add_child(heists)
 	heists.setup(self)
+	add_child(nest)
+	nest.setup(self)
 	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
@@ -318,6 +321,9 @@ func rehearse(what: String, way := "") -> void:
 	start(mode)
 	testing = true
 	_hint_time = 0.0
+	if what.begins_with("nest "):
+		nest.rehearse(what.trim_prefix("nest "))
+		return
 	captivity = Captivity.new(self)
 	add_child(captivity)
 	phase = Phase.KEPT
@@ -347,6 +353,7 @@ func to_menu() -> void:
 	_end_captivity()
 	_menu.visible = true
 	den.leave()
+	nest.leave()
 	heists.tow.clear()
 	_buttons[3].visible = FileAccess.file_exists(SAVE)
 	player.active = false
@@ -391,6 +398,7 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
 	den.reset()
+	nest.reset()
 	heists.reset()
 	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):
 		_add_item("bead", p + Vector3(0.5, 0.1, 0.4))
@@ -633,7 +641,7 @@ func at_home() -> bool:
 
 
 func can_sleep() -> bool:
-	return (at_home() or captivity != null) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
+	return not (captivity == null and nest.under_siege()) and (at_home() or captivity != null) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
 func _reaches(share: float, dt: float) -> bool:
@@ -651,6 +659,10 @@ func _smell(dt: float) -> void:
 	else:
 		strongest = maxf(strongest, accidents.smell(player.head()))
 	var things: Dictionary = captivity.smell(player.head()) if captivity != null else kitchen.smell_at(player.head())
+	if captivity == null:
+		var home := nest.smell(player.head())
+		if home.strength > things.strength:
+			things = home
 	if things.strength > strongest:
 		strongest = things.strength
 		player.smell_from = things.from
@@ -688,6 +700,7 @@ func _hazards(dt: float) -> void:
 	gallery.tick(dt, friend)
 	kitchen.phone.tick(dt, player, friend, _plans)
 	den.tick(dt)
+	nest.tick(dt)
 	heists.tick(dt)
 	var wind := accidents.wind(player.global_position)
 	if wind != Vector3.ZERO:
@@ -704,7 +717,7 @@ func _hazards(dt: float) -> void:
 	kitchen.paper.tick(dt, player, sfx)
 	handling.tick(dt, player, _items, kitchen, sfx)
 	player.lit = handling.bright()
-	player.push = friend.suction(player.global_position) + wind \
+	player.push = nest.scene.blows + friend.suction(player.global_position) + wind \
 		+ kitchen.wind(player.global_position) * (0.3 if player.prone else 1.0)
 	if friend.state == Friend.State.VACUUM and player.push != Vector3.ZERO:
 		var gap := (friend.nozzle_mouth() - player.global_position) * Vector3(1, 0, 1)
@@ -846,12 +859,14 @@ func _check_sleep() -> void:
 		if can_sleep():
 			_begin_ending("slept")
 			player.active = false
-		elif _hint_time <= 0.0 and player.still_time < 4.0:
+		elif _hint_time <= 0.0 and player.still_time < 4.0 and not nest.under_siege():
 			hint("Not tired enough to sleep yet")
 
 
 ## Sleeping in the open is asking for it.
 func _found_asleep() -> bool:
+	if captivity == null and at_home() and nest.under_siege():
+		return true  # she was waiting for that
 	if captivity != null or at_home() or friend.mode == Friend.Mode.CLUELESS:
 		return false
 	return randf() < (0.15 if kitchen.is_covered(player.global_position) else 0.6)
@@ -895,6 +910,8 @@ func _wake_up() -> void:
 	friend.alertness = 1.0 + 0.12 * (day - 1)
 	phase = Phase.PLAYING
 	hint("DAY %d" % day, 4.0)
+	if slept_at_home:
+		nest.slept()
 	_save_run()
 
 
@@ -920,6 +937,7 @@ func _save_run() -> void:
 	f.set_value("run", "marks", player.marks.to_dict())
 	f.set_value("run", "gadgets", player.gadgets.to_dict())
 	f.set_value("run", "den", den.to_dict())
+	f.set_value("run", "nest", nest.to_dict())
 	f.set_value("run", "heists", heists.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
@@ -989,6 +1007,7 @@ func resume() -> void:
 			den.decor.restored(item)
 	heists.from_dict(f.get_value("run", "heists", {}))
 	den.from_dict(f.get_value("run", "den", {}))
+	nest.from_dict(f.get_value("run", "nest", {}))
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
@@ -1064,6 +1083,7 @@ func _on_captured() -> void:
 ## In her sock, with a knot in it. That is where she keeps you now.
 func tied_in_sock() -> void:
 	den.leave()
+	nest.leave()
 	heists.tow.clear()
 	accidents.release()
 	_end_captivity()
@@ -1080,6 +1100,7 @@ func tied_in_sock() -> void:
 func _be_taken(woke: bool, end := "") -> void:
 	kitchen.paper.let_go(player)
 	den.leave()
+	nest.taken()
 	heists.tow.clear()
 	accidents.release()
 	_end_captivity()

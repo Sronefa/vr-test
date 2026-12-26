@@ -59,6 +59,16 @@ const SECTIONS := [
 		{id = "housewarming", name = "HOUSEWARMING", note = "Through the window"},
 		{id = "move", name = "MOVING HOUSE", note = "With you inside", ways = [["bedroom", "TO HER BEDROOM"], ["living", "TO THE LIVING ROOM"]]},
 	]},
+	{name = "YOUR MOUSE HOLE", note = "She has found it", color = Color("ff8f5c"), actions = [
+		{id = "nest warn", name = "AT THE WALL", note = "She heard something"},
+		{id = "nest eye", name = "HER EYE", note = "She only looks"},
+		{id = "nest sock", name = "SOCK IN THE DOOR", note = "Pull the threads out"},
+		{id = "nest finger", name = "HER FINGER", note = "Lie flat and still"},
+		{id = "nest breath", name = "HER BREATH", note = "Hold on to something"},
+		{id = "nest siege", name = "SIEGE", note = "Outlast her"},
+		{id = "nest tape", name = "TAPE", note = "Cut your way out"},
+		{id = "nest talk", name = "NEIGHBOURS", note = "She talks to you"},
+	]},
 	{name = "START AND END", note = "Being caught, and her endings", color = Color("ff5470"), actions = [
 		{id = "picked up", name = "PICKED UP", note = "From the floor, then home"},
 		{id = "carried", name = "CARRIED HOME", note = "You wake up in her hand"},

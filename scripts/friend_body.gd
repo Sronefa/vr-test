@@ -665,6 +665,8 @@ func _settle_at_gap(dt: float) -> void:
 
 ## Where her wrist has to be for her finger to go through the hole to `poke`.
 func _poke_from() -> Vector3:
+	if rig == null:
+		return gap / K + Vector3(2.5, 0, 0)  # without a model she has no fingers to show
 	var tip := (poke as Vector3) / K
 	var way := (tip - gap / K).normalized()
 	_hand_turn = rig.point_turn(way, Vector3.BACK).get_rotation_quaternion()

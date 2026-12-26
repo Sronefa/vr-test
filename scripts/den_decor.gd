@@ -24,7 +24,7 @@ const NIGHT := [0.0, 24.0, 40.0]  # points of mind that a night on tissue, near 
 const STAGES := [[0.3, "It is starting to look like a home."], [0.6, "You could have friends over.\nIf they were small enough."], [0.92, "Look at this place.\nThe best room in the house, and she doesn't know."]]
 ## What lies about in the house and makes good furniture. Layout units.
 const FOUND := [["nest_matchbox", Vector3(4.6, 0, 7.0), 0.5], ["nest_cap", Vector3(-27.0, 0, 12.6), 0.0], ["nest_cap", Vector3(-21.0, 0, -4.4), 0.0],
-	["nest_spool", Vector3(-37.4, 0, 61.4), 0.0], ["nest_button", Vector3(22.4, 0, 84.4), 0.0], ["nest_ruler", Vector3(-10.4, 0, 43.4), 0.9],
+	["nest_spool", Vector3(-37.4, 0, 61.4), 0.0], ["nest_lid", Vector3(-17.0, 0, 21.4), 0.0], ["nest_mint", Vector3(-14.6, 0, -16.6), 0.4], ["nest_button", Vector3(22.4, 0, 84.4), 0.0], ["nest_ruler", Vector3(-10.4, 0, 43.4), 0.9],
 	["nest_earbud", Vector3(81.4, 0, 86.4), 0.4], ["nest_cloth", Vector3(66.4, 0, 82.6), 0.0], ["nest_cotton", Vector3(-24.6, 0, -18.2), 0.0], ["nest_cotton", Vector3(-39.8, 0, 58.8), 0.0]]
 const AT_HOME := [["nest_rug", Vector3(-3.6, 0.03, 0.1), 0.0], ["nest_broom", Vector3(0.9, 0.2, -2.1), 0.4]]
 
@@ -512,7 +512,8 @@ func _sweep(h: Hand, tip: Vector3, moved: float) -> void:
 func _wipe(h: Hand, tip: Vector3, moved: float) -> void:
 	var stain := dirt.nearest(DenDirt.WIPE, tip, 0.12)
 	var ink := _line_at(tip, 0.14)
-	if stain.is_empty() and ink < 0:
+	var foul: bool = game.nest.stains(tip)
+	if stain.is_empty() and ink < 0 and not foul:
 		return
 	if h.item.uses <= 1:
 		if moved > 0.004:
@@ -528,6 +529,8 @@ func _wipe(h: Hand, tip: Vector3, moved: float) -> void:
 		_swept = 0.0
 		game.sfx.play("wipe", to_global(tip), -10.0, randf_range(0.9, 1.2))
 		h.buzz(0.15, 0.05)
+	if foul:
+		game.nest.scrubbed(moved / 9.0)
 	if ink >= 0:
 		_rub_out(tip, 0.14)
 	_cleaned(dirt.work(DenDirt.WIPE, tip, 0.12, moved), h, "")
@@ -576,6 +579,7 @@ func _cleaned(gone: Array, h: Hand, sound: String) -> void:
 		_paint_room()
 	if gone.is_empty():
 		return
+	game.nest.scrubbed(gone.size() * 0.02)
 	var share := dirt.clean()
 	if share >= 1.0:
 		_tell_once("clean", "Spotless. You can see the floor.\nNow make something of it.")
