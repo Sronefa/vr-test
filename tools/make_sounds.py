@@ -511,6 +511,12 @@ def puff():
     return x + mouth([(0, 0), (0.95, 0), (1.15, 1), (1.45, 0.45), (1.9, 0), (2.1, 0)], [(1250, 1.25, 0.6), (2300, 1.3, 1.0), (3900, 1.3, 0.5)])
 
 
+def lungs(seconds, points, colours):
+    """One long, slow breath of hers, close to your ears."""
+    x = sum(g * band(hiss(seconds), f / w, f * w) for f, w, g in colours)
+    return band(x, 700, 8000, 4) * swell(seconds, points)
+
+
 def crack():
     x = np.zeros(int(0.5 * RATE))
     for at, size in [(0, 1.0), (0.03, 0.5), (0.09, 0.8), (0.2, 0.6)]:
@@ -650,6 +656,8 @@ SOUNDS = {
     "air_living": (lambda: air(50, 420, -5), BED, -31, 0),
     "motor": (motor, BED, -14, 0), "fan": (fan, BED, -19, 0), "tune": (record, BED, -16, 0),
     "heart": (heart, HIT, -3, 0), "breath": (puff, BED, -34, 0),
+    "inhale": (lambda: lungs(3.6, [(0, 0), (1.2, 0.7), (2.6, 1), (3.6, 0)], [(2700, 1.35, 1.0), (4800, 1.3, 0.6)]), BED, -34, 1),
+    "exhale": (lambda: lungs(4.4, [(0, 0), (0.7, 1), (2.4, 0.5), (4.4, 0)], [(1250, 1.25, 0.6), (2300, 1.3, 1.0), (3900, 1.3, 0.4)]), BED, -34, 1),
     "thud": (thud, HIT, -1, 2), "crack": (crack, HIT, -1, 2), "slap": (slap, HIT, -2, 3),
     "pop": (lambda: glide(0.15, 500, 1700, 10) * np.exp(-26 * span(0.15)) * np.clip(span(0.15) * 700, 0, 1), HIT, -5, 1),
     "clang": (clang, HIT, -4, 1), "tv_tune": (tv_tune, BED, -20, 0), "tv_talk": (tv_talk, BED, -21, 0),

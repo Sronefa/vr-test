@@ -452,7 +452,7 @@ func _process(dt: float) -> void:
 	if phase != Phase.MENU:
 		blood.tick(dt, player)
 	if _hint.visible:
-		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, -0.15, 0)
+		var ahead := player.head() + player.facing() * 1.6 + Vector3(0, player.rest.hint_height(), 0)
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.listen(player.head())
@@ -463,7 +463,7 @@ func _process(dt: float) -> void:
 		soundscape.tick(_unheard, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 		_unheard = 0.0
 	if phase == Phase.PLAYING:
-		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
+		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread() * (1.0 - player.rest.away()), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
@@ -969,9 +969,10 @@ func _set_daylight() -> void:
 
 func _on_step(pos: Vector3, weight: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead:
+		# First what it does to your calm: deep in it you only feel what wakes you.
+		var d := pos.distance_to(player.global_position)
+		player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 		tremor.step(player, pos, weight)
-	var d := pos.distance_to(player.global_position)
-	player.rest.shaken(weight * clampf(1.0 - d / (44.0 * Kitchen.K), 0.0, 1.0))
 	# Now and then a scrap comes off her sole.
 	if weight >= 0.5 and randf() < 0.004 * friend.dirt:
 		_add_item("grime", pos + Vector3(0, 0.3, 0))
