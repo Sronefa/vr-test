@@ -203,7 +203,9 @@ func _run_shaker(dt: float) -> void:
 			braced += 1
 			_p.health.damage(BodyHealth.Part.L_ARM + randi() % 2, 5.0, "the shaker")
 		else:
-			var limb := BodyHealth.Part.L_ARM + randi() % 4
+			# Not a limb that is crushed already, or the blow would cost you nothing.
+			var limbs := range(BodyHealth.Part.L_ARM, BodyHealth.Part.L_ARM + 4).filter(func(l: int) -> bool: return _p.health.hp[l] > 0.0)
+			var limb: int = BodyHealth.Part.L_ARM + randi() % 4 if limbs.is_empty() else limbs.pick_random()
 			_p.health.damage(limb, 22.0, "the shaker")
 			_p.knock_down()
 			if randf() < 0.45 and not _p.health.fractured[limb]:
