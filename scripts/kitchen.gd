@@ -89,6 +89,8 @@ var hooks: Array[Dictionary] = []
 var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _hot_shown := -1.0
+var home_lamp: OmniLight3D
+var filming := -1  # a room that a hidden camera looks at, see Den
 var spare_jar: SpareJar
 var put_aside := false  # the dollhouse, see push_aside()
 var _slicks: Array[Dictionary] = []
@@ -96,6 +98,7 @@ var _ring := Toon.room(Toon.Kind.METAL, Color("7d4a4a"))
 var _oven := Toon.room(Toon.Kind.METAL, Color("23253a"))
 var cloth := Cloth.new()  # what is soft and gives way
 var smells := Smells.new()  # her boots by the door, and her socks
+var old_boot: Smells  # another one, under her bed
 var light := HouseLight.new()
 var _motes: CPUParticles3D
 var _window: StandardMaterial3D
@@ -130,6 +133,8 @@ func _ready() -> void:
 	bedroom.build(self)
 	hall.build(self)
 	living.build(self)
+	Heists.build_room(self)
+	old_boot = Heists.build_boot(self)
 	_close_cracks()
 	_build_hooks()
 	_scatter_specks()
@@ -313,6 +318,10 @@ func wind(p: Vector3) -> Vector3:
 ## The worst smell of the things that lie about, see Smells.at().
 func smell_at(p: Vector3) -> Dictionary:
 	var out := smells.at(p)
+	if room_of(p) == BEDROOM:
+		var old := old_boot.at(p)
+		if old.strength > out.strength:
+			out = old
 	if Hall.holds(p):
 		var shoes := hall.smell(p)
 		if shoes.strength > out.strength:
@@ -747,30 +756,7 @@ func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool, kind := ""
 
 
 func _build_home() -> void:
-	var dark := Toon.mat(Color("8a6a55"))
-	var h := HOME + Vector3(-0.5, 0, 0)
-	# Up to the kitchen floor, not under it: two floors at one height flicker.
-	var in_wall := -HALF_X - K - (h.x - 4.0)
-	block(Vector3(h.x - 4.0 + in_wall / 2.0, -1, h.z), Vector3(in_wall, 1, 6), dark)
-	block(h + Vector3(0, 2.6, 0), Vector3(8, 0.4, 6), dark)
-	block(h + Vector3(-3.7, 0, 0), Vector3(0.6, 2.6, 6), dark)
-	for s: float in [-1.0, 1.0]:
-		block(h + Vector3(0, 0, s * 2.8), Vector3(8, 2.6, 0.4), dark)
-	var rug := Toon.cylinder(1.3, 0.04, Toon.mat(PINK))
-	rug.position = HOME + Vector3(0, 0.02, 0)
-	add_child(rug)
-	# A folded tissue to sleep on.
-	block(h + Vector3(-2.3, 0, 0), Vector3(1.3, 0.12, 2.2), Toon.mat(Color("f4f6ff"), 0.012))
-	var lamp := OmniLight3D.new()
-	lamp.position = HOME + Vector3(-2, 2.1, 0)
-	lamp.light_color = Color("ffd59a")
-	lamp.omni_range = 6.0
-	lamp.light_energy = 0.35
-	# The house is a few huge meshes, so without this every one of them would work out
-	# the light of this lamp for each pixel, in rooms it never reaches.
-	lamp.light_cull_mask = Layers.LAMP
-	add_child(lamp)
-	HouseLight.set_bulb(lamp)
+	home_lamp = DenRoom.build(self)
 
 
 ## Puts the dollhouse somewhere else. While she still carries it, only what stands in the
@@ -1088,7 +1074,9 @@ func _merge_meshes() -> void:
 		if node.get_parent() != self:
 			at = (node.get_parent() as Node3D).transform * at
 		# The mouse hole has its own lamp, and a room is only drawn when you can see it.
-		var where := -1 if in_hole(at.origin, -1.0) else room_of(at.origin)
+		# A shape along a line across the house has its middle somewhere else than its origin.
+		var middle := at.origin if at.origin != Vector3.ZERO else at * node.mesh.get_aabb().get_center()
+		var where := -1 if in_hole(middle, -1.0) else room_of(middle)
 		var parts := _by_room(node.mesh, at) if Toon.is_room(node.material_override) else {-2: node.mesh}
 		for room: int in parts:
 			var key := [node.material_override, where, room]
@@ -1174,6 +1162,8 @@ func show_around(p: Vector3) -> void:
 	var here := room_of(p)
 	var show: Array[bool] = [false, false, false, false]
 	show[here] = true
+	if filming >= 0:
+		show[filming] = true
 	var doors := _doors()
 	for turn in doors.size():
 		for i in doors.size():
@@ -1193,6 +1183,7 @@ func show_around(p: Vector3) -> void:
 	living.visible = show[LIVING]
 	door.visible = show[KITCHEN]
 	smells.visible = show[KITCHEN]
+	old_boot.visible = show[BEDROOM]
 	for sock in smells.socks:
 		sock.visible = show[sock.room] or sock.carried
 	# These belong to two rooms at once.
@@ -1206,9 +1197,10 @@ func show_around(p: Vector3) -> void:
 	_since_items -= 1
 	if changed or _since_items <= 0:
 		_since_items = 20
+		var at_home := in_hole(p, -1.0)  # through the door you don't see how far away crumbs are
 		for item: Item in get_tree().get_nodes_in_group("items"):
 			if not item.stowed:  # what is in your bag stays out of sight
-				item.visible = item.holder != null or shows(item.global_position)
+				item.visible = item.holder != null or shows(item.global_position) and (not at_home or item.global_position.distance_squared_to(p) < 1600.0)
 
 
 ## Whether the room around `p` is drawn at the moment.
