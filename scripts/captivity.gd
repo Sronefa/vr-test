@@ -31,6 +31,7 @@ const ALONE := Vector2(35.0, 70.0)  # seconds between visits
 const FOUND_ACTS := ["squeeze", "taste", "smear", "snot", "wipe", "crush"]
 const QUIET := ["It got so quiet up there. Did my socks knock you out?", "Passed out in my dirty laundry. Pathetic. And adorable."]
 const UP_THERE := ["The roof comes off, silly. Did you forget? No more hatch for you.", "Digging in my socks? Out you come. The hatch stays shut now."]
+const FEAR := 0.4  # while she is busy with you
 const EXPLORE := 2.0  # the dollhouse is worth a look around, so there she stays away this much longer
 const ANSWER := Vector2(15.0, 22.0)  # seconds until she is there when you ring for her
 const CALLED := ["You rang? How sweet~", "Did my little one call me?", "At your service~ No. You're at mine."]
@@ -503,6 +504,13 @@ func perform(what: String, dt: float) -> void:
 		"tease": _run_tease(dt)
 		"jar", "shoe": _run_move()
 		_: _part(what).run(what, dt)
+
+
+## How much she frightens you now, 0 to 1. While she is gone you can calm down.
+func dread() -> float:
+	if act != "":
+		return FEAR
+	return FEAR * 0.7 if _coming else 0.0
 
 
 func _alone(dt: float) -> void:

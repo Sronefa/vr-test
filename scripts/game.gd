@@ -490,8 +490,10 @@ func _process(dt: float) -> void:
 		sfx.wrap(around_you())
 		soundscape.tick(_unheard, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
 		_unheard = 0.0
+	if phase in [Phase.PLAYING, Phase.KEPT]:
+		var fear := friend.dread() if phase == Phase.PLAYING else captivity.dread()
+		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else fear * (1.0 - player.rest.away()), dt * 0.8)
 	if phase == Phase.PLAYING:
-		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread() * (1.0 - player.rest.away()), dt * 0.8)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
