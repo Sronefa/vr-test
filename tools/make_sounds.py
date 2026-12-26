@@ -109,59 +109,54 @@ def grit(seconds, per_second, low, high, sharp=900.0):
 
 # --- Her feet ----------------------------------------------------------------
 
-def step(floor, weight=1.0):
-    """The heel first, then the sole slapping down after it."""
-    t = span(0.9)
-    v = rng.uniform(0.93, 1.07)
-    # Small speakers play little below 150 Hz, so the boom is overdriven to be heard there too.
-    boom = np.tanh(4.0 * glide(0.9, 175 * v, 58 * v, 13) * np.exp(-8.5 * t)) * 0.5
-    knock = band(hiss(0.9), 160, 800) * np.exp(-28 * t) * 3.2
-    x = boom + knock
-    sole = span(0.2)
-    skin = band(hiss(0.2), 500, 3800) * np.exp(-42 * sole)
-    peel = band(hiss(0.2), 1800, 7000) * np.exp(-28 * sole) * 0.35
+def step(floor):
+    x = np.zeros(int(0.8 * RATE))
+    onto(x, blow(0.5, 42, 80, 420), 0.003, 1.0)       # the heel, with everything above it
+    onto(x, skin(9, 250, 1800), 0.003, 0.5)
+    at = 0.075 + rng.uniform(-0.01, 0.01)
+    onto(x, blow(0.3, 26, 110, 600), at, 0.55)        # the sole
     if floor == "wood":
-        x += struck(0.9, [(178 * v, 17, 0.5), (263 * v, 22, 0.35), (411 * v, 30, 0.2)])
-        onto(x, skin, 0.075, 0.55)
-        onto(x, grit(0.35, 90, 500, 2600), 0.12, 0.25)
+        onto(x, skin(11, 350, 3000), at, 0.4)
+        onto(x, blow(0.4, 60, 140, 330), 0.006, 0.5)  # the board gives
+        onto(x, fibres(0.4, 34, 1.3), 0.05, 0.35)
     else:
-        onto(x, skin + peel, 0.07, 1.3)
+        onto(x, skin(10, 700, 7500), at, 0.75)
+        onto(x, skin(6, 1200, 9000), at + rng.uniform(0.012, 0.02), 0.35)
+        onto(x, smacks(0.16, 14, 1.2, 900, 5000), at + 0.09, 0.22)  # and it peels off
     if floor == "bath":
-        x = walls(x, 1.1, 5000, 0.55)
-    elif floor == "tile":
-        x = walls(x, 0.4, 4000, 0.25)
-    return x * weight
+        return walls(hard(x, 1.6), 1.0, 5500, 0.6)
+    return walls(hard(x, 1.6), 0.3, 4000, 0.2)
 
 
 def stomp():
-    t = span(1.5)
-    boom = np.tanh(6.0 * glide(1.5, 210, 48, 9) * np.exp(-4.5 * t)) * 0.7
-    x = boom + band(hiss(1.5), 150, 1000) * np.exp(-13 * t) * 3.2
-    x += band(hiss(1.5), 900, 6000) * np.exp(-34 * t) * 1.2
-    # Everything in the cupboards jumps.
-    for _ in range(14):
-        ping = struck(0.12, [(rng.uniform(1500, 4200), rng.uniform(40, 90), 1.0)])
-        onto(x, ping, rng.uniform(0.09, 0.6), rng.uniform(0.02, 0.07))
-    return walls(x, 0.6, 3500, 0.3)
+    x = np.zeros(int(1.5 * RATE))
+    onto(x, blow(1.2, 120, 70, 380), 0.003, 1.0)
+    onto(x, blow(0.5, 40, 200, 1200), 0.003, 0.9)
+    onto(x, skin(14, 500, 8000), 0.003, 0.9)
+    onto(x, twig(1.8), 0.006, 0.6)                    # the floor under it
+    onto(x, fibres(0.8, 120, 1.6), 0.03, 0.5)
+    onto(x, unit(band(fibres(0.9, 160, 1.3), 2500, 12000)), 0.09, 0.14)  # cups and spoons
+    onto(x, blow(1.0, 260, 90, 260) * np.clip(span(1.0) * 12, 0, 1), 0.05, 0.4)
+    return walls(hard(x, 2.6), 0.6, 3000, 0.25)
 
 
 def creep():
-    """On her toes: skin rolling onto the floor, and hardly any weight."""
-    x = band(hiss(0.6), 300, 2200) * swell(0.6, [(0, 0), (0.09, 0.7), (0.2, 0.25), (0.34, 0.5), (0.6, 0)])
-    onto(x, struck(0.3, [(92, 20, 0.8), (140, 26, 0.5)]), 0.08)
-    return onto(x, grit(0.2, 60, 1500, 6000), 0.3, 0.5)  # and coming off it again
+    x = np.zeros(int(0.6 * RATE))
+    onto(x, unit(band(hiss(0.45), 300, 2600) * rough(0.45, 12, 60)) * swell(0.45, [(0, 0), (0.1, 1), (0.3, 0.5), (0.45, 0)]), 0.0, 0.6)
+    onto(x, blow(0.2, 18, 90, 350), 0.1, 0.5)
+    return onto(x, smacks(0.2, 16, 1.0, 900, 5000), 0.33, 0.7)
 
 
-def creak(seconds, low, high):
-    """Wood that sticks and slips: a train of clicks that speeds up and slows down."""
-    t = span(seconds)
-    rate = low + (high - low) * np.sin(np.pi * t / seconds) ** 1.5 * (1 + 0.15 * np.sin(TAU * 3.1 * t))
-    turn = np.cumsum(rate) / RATE
-    slips = np.zeros(len(t))
-    at = np.flatnonzero(np.diff(np.floor(turn)) > 0)
-    slips[at] = rng.uniform(0.5, 1.0, len(at))
-    x = sum(a * band(slips, f * 0.94, f * 1.06) for f, a in [(410, 1.0), (760, 0.8), (1310, 0.6), (2250, 0.3)])
-    return x * swell(seconds, [(0, 0), (0.12 * seconds, 1), (0.7 * seconds, 0.8), (seconds, 0)])
+def groan(seconds, start, most):
+    """Old wood that sticks and slips. Every slip is its own dry little crack."""
+    x = np.zeros(int((seconds + 0.1) * RATE))
+    at = 0.0
+    while at < seconds:
+        u = at / seconds
+        onto(x, split(rng.uniform(0.4, 0.9)), at, (0.25 + 0.75 * np.sin(np.pi * u) ** 0.7) * rng.uniform(0.35, 1.0))
+        at += rng.uniform(0.6, 1.5) / (start + (most - start) * np.sin(np.pi * u) ** 1.5)
+    x = x[:int(seconds * RATE)]
+    return unit(band(x, 250, 5000) + 0.5 * blow(seconds, 9999, 250, 1200) * unit(np.abs(band(np.abs(x), None, 40, 1))))
 
 
 # --- The rest of her ---------------------------------------------------------
@@ -273,10 +268,11 @@ def smear(seconds, low, high, grip):
 
 
 def splat():
-    t = span(0.42)
-    x = band(hiss(0.42), 120, 1400) * np.exp(-20 * t) * 3 + glide(0.42, 280, 110, 14) * np.exp(-17 * t) * 0.35
-    onto(x, bubbles(0.32, 70, 260, 1500) * np.exp(-7 * span(0.32)), 0.04, 0.8)
-    return x
+    x = np.zeros(int(0.42 * RATE))
+    onto(x, skin(16, 200, 3500), 0.003, 1.0)
+    onto(x, blow(0.25, 24, 110, 500), 0.003, 0.7)
+    onto(x, unit(wet(0.35, 250, 3000)) * np.exp(-9 * span(0.35)), 0.03, 0.8)
+    return hard(onto(x, smacks(0.32, 45, 1.6), 0.05, 0.8), 1.8)
 
 
 def splash():
@@ -295,13 +291,15 @@ def flush():
     x = band(hiss(s), 180, 2600) * rush * turning
     x += band(hiss(s), 45, 190) * rush * 1.6
     x += bubbles(s, 30, 120, 620) * np.clip((n - 3.5) / 1.5, 0, 1) * np.exp(-np.clip(n - 6.5, 0, None) * 1.8) * 1.4
-    onto(x, thud()[: RATE // 3] * 0.6, 0.0)
+    valve = span(0.8)
+    knock = np.tanh(3 * glide(0.8, 170, 55, 12) * np.exp(-7.5 * valve)) * 0.7 + band(hiss(0.8), 140, 1000) * np.exp(-22 * valve) * 2.2
+    onto(x, knock[: RATE // 3] * 0.6, 0.0)
     return x
 
 
 def wipe():
     curve = swell(0.36, [(0, 0), (0.07, 1), (0.24, 0.7), (0.36, 0)])
-    return (smear(0.36, 300, 2600, 28) + 0.35 * bubbles(0.36, 60, 400, 1800)) * curve
+    return hard((slur(0.36, [(0, 900), (0.2, 2600), (0.36, 1200)]) * rough(0.36, 18, 90) + 0.6 * smacks(0.36, 40)) * curve, 1.5)
 
 
 def lick():
@@ -312,13 +310,13 @@ def lick():
 
 def gulp():
     x = np.zeros(int(0.95 * RATE))
-    t = span(0.3)
-    onto(x, bubbles(0.3, 40, 150, 600), 0.0, 0.4)
-    onto(x, np.tanh(2.5 * glide(0.3, 110, 260, 7) * np.sin(np.pi * t / 0.3) ** 2), 0.18)
-    t = span(0.5)
-    onto(x, np.tanh(3 * glide(0.5, 210, 70, 11) * np.exp(-8 * t) * np.clip(t * 60, 0, 1)), 0.42)
-    onto(x, smear(0.45, 100, 700, 16) * swell(0.45, [(0, 0), (0.1, 1), (0.45, 0)]), 0.44, 0.9)
-    return band(x, None, 1300)
+    onto(x, smacks(0.2, 22, 0.8, 300, 1800), 0.0, 0.5)
+    onto(x, slur(0.24, [(0, 1100), (0.24, 220)]) * swell(0.24, [(0, 0), (0.17, 1), (0.24, 0)]), 0.17, 0.8)
+    onto(x, skin(12, 180, 1300), 0.4, 1.0)            # the throat shuts
+    onto(x, blow(0.45, 75, 80, 330), 0.4, 1.0)
+    onto(x, slur(0.48, [(0, 700), (0.48, 170)]) * rough(0.48, 14, 55) * swell(0.48, [(0, 0), (0.07, 1), (0.48, 0)]), 0.44, 0.9)
+    onto(x, smacks(0.35, 25, 1.2, 250, 1500), 0.5, 0.5)
+    return band(hard(x, 1.8), None, 2600)
 
 
 def squelch():
@@ -327,18 +325,16 @@ def squelch():
 
 
 def sneeze():
-    """Three quick breaths in, the blast, and then it rains."""
     x = np.zeros(int(1.9 * RATE))
-    onto(x, wind(0.5, [(0, 0), (0.12, 0.4), (0.18, 0.15), (0.42, 1), (0.5, 0)], 500, 3500), 0.0, 0.6)
-    t = span(0.9)
-    burst = band(hiss(0.9), 180, 5500) * np.exp(-5.5 * t) * np.clip(t * 90, 0, 1) * 1.9
-    burst += band(signal.sawtooth(TAU * np.cumsum(120 + 170 * np.exp(-9 * t)) / RATE), None, 1500) * np.exp(-9 * t) * 0.8
-    burst += glide(0.9, 160, 55, 10) * np.exp(-7 * t) * 0.8
-    onto(x, burst * (1 + 0.5 * np.sign(np.sin(TAU * 27 * t)) * np.exp(-6 * t)), 0.52)
-    onto(x, bubbles(1.0, 110, 350, 2800) * np.exp(-2.6 * span(1.0)), 0.72, 0.5)
-    for at in [0.95, 1.12, 1.2, 1.41, 1.6]:
-        onto(x, splat(), at, rng.uniform(0.1, 0.25))
-    return x
+    onto(x, slur(0.5, [(0, 900), (0.5, 2400)]) * swell(0.5, [(0, 0), (0.12, 0.45), (0.18, 0.15), (0.43, 1), (0.5, 0)]) * rough(0.5, 20, 80, 0.5), 0.0, 0.3)
+    onto(x, skin(28, 300, 9000), 0.52, 1.0)
+    onto(x, slur(0.9, [(0, 2600), (0.25, 1300), (0.9, 500)], 2.6) * rough(0.9, 15, 90, 0.35) * np.exp(-4.5 * span(0.9)), 0.52, 1.0)
+    onto(x, blow(0.7, 110, 90, 420), 0.52, 0.8)
+    onto(x, unit(wet(0.8, 200, 1800)) * np.exp(-5 * span(0.8)), 0.56, 0.7)
+    onto(x, smacks(1.15, 170, 1.5, 900, 7000), 0.66, 0.35)
+    for at in [0.93, 1.1, 1.21, 1.4, 1.58]:
+        onto(x, splat()[:int(0.3 * RATE)], at, rng.uniform(0.08, 0.2))
+    return hard(x, 1.9)
 
 
 def burp():
@@ -359,9 +355,9 @@ def munch():
 
 def joint():
     x = np.zeros(int(0.3 * RATE))
-    for at, size in [(0, 1), (0.035, 0.5), (0.13, 0.7)]:
-        onto(x, struck(0.05, [(620, 90, 1), (1450, 130, 0.8), (2900, 200, 0.4)]), at, size)
-    return x
+    for at, size in [(0.004, 1.0), (0.038, 0.5), (0.05, 0.35), (0.135, 0.75)]:
+        onto(x, split(rng.uniform(0.7, 1.1)), at, size)
+    return band(x, 200, 6000)
 
 
 def cloth(seconds, low, high):
@@ -371,18 +367,23 @@ def cloth(seconds, low, high):
 
 # --- The house ---------------------------------------------------------------
 
-def hinge():
+def door_open():
     x = np.zeros(int(1.5 * RATE))
-    onto(x, struck(0.2, [(900, 60, 0.7), (2100, 90, 0.5), (240, 40, 0.8)]), 0.0)  # the latch
-    return onto(x, creak(1.35, 45, 150), 0.12, 1.2)
+    onto(x, split(1.2), 0.003, 0.7)
+    onto(x, split(0.7), 0.05, 0.9)
+    onto(x, blow(0.2, 16, 150, 700), 0.05, 0.5)
+    return onto(x, groan(1.25, 22, 85), 0.16, 0.6)
 
 
 def door_shut():
-    t = span(1.0)
-    x = np.tanh(3 * glide(1.0, 190, 75, 16) * np.exp(-10 * t)) * 0.7 + band(hiss(1.0), 160, 1500) * np.exp(-26 * t) * 2.4
-    x += struck(1.0, [(205, 16, 0.4), (330, 22, 0.3)])
-    onto(x, struck(0.15, [(1100, 70, 0.4), (2600, 110, 0.3)]), 0.045)
-    return walls(x, 0.5, 2500, 0.3)
+    x = np.zeros(int(1.0 * RATE))
+    onto(x, blow(0.8, 55, 90, 420), 0.003, 1.0)
+    onto(x, blow(0.4, 20, 350, 2500), 0.003, 0.8)
+    onto(x, split(1.5), 0.004, 0.6)
+    onto(x, split(0.6), 0.045, 0.5)
+    onto(x, split(0.5), 0.062, 0.35)
+    onto(x, fibres(0.4, 40, 1.8), 0.03, 0.3)
+    return walls(hard(x, 1.8), 0.5, 2500, 0.3)
 
 
 def fridge():
@@ -581,6 +582,53 @@ def hard(x, drive):
     return np.tanh(drive * x / np.abs(x).max())
 
 
+def unit(x):
+    return x / np.abs(x).max()
+
+
+def blow(seconds, ms, low=80, high=480):
+    """Weight landing. Noise only, starting at once."""
+    n = int(seconds * RATE)
+    x = band(rng.normal(0, 1, n + 9600), low, high)[9600:] * np.exp(-span(seconds)[:n] * 1000 / ms)
+    return unit(x)
+
+
+def skin(ms, low, high):
+    """Bare skin hitting something."""
+    n = int(ms * 9 / 1000 * RATE)
+    t = np.arange(n) / RATE
+    return unit(band(rng.normal(0, 1, n + 4800), low, high)[4800:] * np.exp(-t * 1000 / ms))
+
+
+def smacks(seconds, count, thin=1.0, low=350, high=3200):
+    """Wet skin or slime letting go: soft clicks of noise, no two alike."""
+    x = np.zeros(int((seconds + 0.1) * RATE))
+    for _ in range(count):
+        ms = rng.uniform(1.5, 7)
+        c = low * (high / low) ** rng.random()
+        bit = skin(ms, c / 1.7, c * 1.7)
+        bit[:48] *= np.linspace(0, 1, 48)
+        onto(x, bit, seconds * rng.random() ** thin, min(1.0, 0.12 * rng.pareto(1.8) + 0.08))
+    return x[:int(seconds * RATE)]
+
+
+def slur(seconds, path, width=1.9):
+    """Noise whose middle moves along (time, Hz) points, like a mouth changing shape."""
+    t = span(seconds)
+    c = np.exp(np.interp(t, [p[0] for p in path], np.log([p[1] for p in path])))
+    raw = rng.normal(0, 1, len(t))
+    x = np.zeros(len(t))
+    for f in np.geomspace(110, 7000, 14):
+        x += band(raw, f / 1.25, min(f * 1.25, 20000)) * np.exp(-(np.log(c / f) / np.log(width)) ** 2)
+    return unit(x)
+
+
+def rough(seconds, slow, fast, floor=0.15):
+    """An uneven grip, for tearing and gurgling."""
+    g = np.clip(band(rng.normal(0, 1, int(seconds * RATE) + 9600), slow, fast, 1)[9600:], 0, None)
+    return floor + g / g.max()
+
+
 def bone():
     x = np.zeros(int(0.55 * RATE))
     onto(x, twig(1.0), 0.0)
@@ -650,13 +698,17 @@ def chew():
 
 
 def slap():
-    t = span(0.3)
-    return band(hiss(0.3), 350, 5200) * np.exp(-26 * t) * 1.8 + glide(0.3, 210, 110, 30) * np.exp(-26 * t) * 0.7
+    x = np.zeros(int(0.28 * RATE))
+    onto(x, skin(11, 450, 7000), 0.003, 1.0)
+    onto(x, skin(7, 900, 9000), 0.003 + rng.uniform(0.006, 0.012), 0.6)
+    return hard(onto(x, blow(0.2, 16, 130, 600), 0.003, 0.5), 1.8)
 
 
 def thud():
-    t = span(0.8)
-    return np.tanh(3 * glide(0.8, 170, 55, 12) * np.exp(-7.5 * t)) * 0.7 + band(hiss(0.8), 140, 1000) * np.exp(-22 * t) * 2.2
+    x = np.zeros(int(0.75 * RATE))
+    onto(x, blow(0.7, 60, 75, 380), 0.003, 1.0)
+    onto(x, blow(0.3, 14, 300, 2200), 0.003, 0.6)
+    return hard(onto(x, fibres(0.25, 14, 2.0), 0.01, 0.25), 1.8)
 
 
 def bell():
@@ -763,7 +815,7 @@ HIT, BED = "peak", "rms"
 SOUNDS = {
     "stomp": (stomp, HIT, -0.5, 2), "step_tile": (lambda: step("tile"), HIT, -2, 3),
     "step_wood": (lambda: step("wood"), HIT, -2, 3), "step_bath": (lambda: step("bath"), HIT, -2, 3),
-    "creep": (creep, HIT, -8, 3), "creak": (lambda: creak(rng.uniform(0.6, 1.0), 35, 110), HIT, -6, 3),
+    "creep": (creep, HIT, -8, 3), "creak": (lambda: groan(rng.uniform(0.6, 1.0), 18, 75), HIT, -6, 3),
     "her_breath": (her_breath, BED, -22, 0), "sniff": (sniff, HIT, -4, 1), "sigh": (sigh, HIT, -5, 1),
     "hum_a": (lambda: hum(HUM_A, 0.46), BED, -18, 0), "hum_b": (lambda: hum(HUM_B, 0.52), BED, -18, 0),
     "hum_c": (lambda: hum(HUM_C, 0.5), BED, -18, 0),
@@ -774,7 +826,7 @@ SOUNDS = {
     "crush_slow": (crush_slow, HIT, -0.5, 1), "chew": (chew, HIT, -3, 3),
     "munch": (munch, HIT, -4, 2), "joint": (joint, HIT, -8, 1), "cloth": (lambda: cloth(0.9, 250, 3000), HIT, -6, 2),
     "rustle": (lambda: cloth(0.45, 700, 6000), HIT, -7, 2),
-    "door_open": (hinge, HIT, -3, 1), "door_shut": (door_shut, HIT, -1, 1),
+    "door_open": (door_open, HIT, -3, 1), "door_shut": (door_shut, HIT, -1, 1),
     "fridge": (fridge, BED, -22, 0), "clock": (clock, HIT, -6, 0), "drip": (drip, HIT, -5, 3),
     "draught": (draught, BED, -22, 0), "street": (street, BED, -24, 0), "night": (night, BED, -24, 0),
     "air_kitchen": (lambda: air(60, 500, -4), BED, -30, 0), "air_bath": (lambda: air(140, 1500, -4), BED, -30, 0),
@@ -807,7 +859,9 @@ def finish(x, kind, level, loops):
     return x
 
 
-SHARP = ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew"]
+# Sronefa picked these takes of them.
+PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
+SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew"]
 
 
 def main():
@@ -819,7 +873,7 @@ def main():
             continue
         for i in range(max(takes, 1)):
             RATE = 48000 if name in SHARP else 24000
-            rng = np.random.default_rng(zlib.crc32(name.encode()) + i)
+            rng = np.random.default_rng(zlib.crc32(name.encode()) + i + (100 if name in PICKED else 0))
             x = finish(make(), kind, level, takes == 0)
             file = OUT / (name + ("_%d" % (i + 1) if takes > 1 else "") + ".wav")
             with wave.open(str(file), "wb") as w:
