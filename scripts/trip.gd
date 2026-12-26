@@ -114,8 +114,8 @@ func run(dt: float) -> void:
 ## Leaves nothing of hers in an odd pose.
 func clear() -> void:
 	let_go()
+	_c.trample.clear()
 	_f.body.reach_point = null
-	_f.body.toe_grip[1] = 0.0
 	_f._path.clear()
 	_p.fx.set_layer("carried", 0.0)
 	_p.fx.set_layer("tease", 0.0)
@@ -242,6 +242,7 @@ func _start(what: String) -> void:
 	if what == "underfoot":
 		say(UNDER)
 		_stroke = 0
+		_c.trample.choose_way()
 	else:
 		_c.start(what)
 		if _done.size() > 1:
@@ -283,8 +284,13 @@ func _underfoot(dt: float, before: float) -> void:
 		return
 	if over < 2.0:
 		return
+	if _c.trample.way != "flat":
+		if _c.trample.step_on(over - 2.0, dt):
+			_spot = _f.body.ground
+			_go(Step.BACK)
+		return
 	var foot := _f.body.feet[1]
-	var above := _p.under_foot(_f.body.yaw)
+	var above := _c.trample.on_chest(_f.body.yaw)
 	var dirty := _f.dirt > 0.15
 	over -= 2.0
 	var high := 5.5 * Kitchen.K
@@ -297,7 +303,7 @@ func _underfoot(dt: float, before: float) -> void:
 		foot.y = high * sin(t * PI / 2.0)
 	elif over < 1.5 + HOVER + RUB:
 		var press := smoothstep(1.5 + HOVER - 2.0, 1.5 + HOVER, over)
-		foot = above + Vector3(0, lerpf(high, 0.5, press), 0)
+		foot = above + Vector3(0, lerpf(high, 0.0, press), 0)
 		_f.body.toe_grip[1] = 0.5 + 0.5 * sin(time * 2.0)
 		_p.fx.set_layer("shadow", press * 0.35)
 		_game.sfx.muffle(press * 0.6)
@@ -314,15 +320,16 @@ func _underfoot(dt: float, before: float) -> void:
 			_f.say("Much cleaner. Me, I mean." if dirty else "Still in one piece? Good. I need you.", 3.5)
 		_f.body.toe_grip[1] = 0.0
 		foot = above.lerp(_f._foot_home(1), t)
-		foot.y = 3.0 * Kitchen.K * sin(t * PI) + 0.5 * (1.0 - t)
+		foot.y = 3.0 * Kitchen.K * sin(t * PI)
 		if t >= 1.0:
 			foot.y = 0.0
+			_f.body.foot_lay[1] = null
 			_f.body.feet[1] = foot
 			_spot = _f.body.ground
 			_go(Step.BACK)
 			return
-	_f.body.feet[1] = foot
 	_f.body.foot_yaw[1] = lerp_angle(_f.body.foot_yaw[1], _f.body.yaw, minf(1.0, dt * 6.0))
+	_c.trample.press_on(foot, _f.body.foot_yaw[1], foot.y)
 
 
 ## Looking up at her sole costs you your mind, as always. Look away.
@@ -348,7 +355,7 @@ func _rub(t: float, dirty: bool) -> Vector3:
 		_f.bloody(1, _p.under_middle(), 0.05)
 		buzz(0.8, 0.3)
 	# From your body down to your feet and back, never over your face.
-	return _forward() * (0.5 * cos(stroke) - 0.5) * 1.2 * Kitchen.K + Vector3(0, 0.06 * (1.0 + cos(stroke * 2.0)), 0)
+	return _forward() * (0.5 * cos(stroke) - 0.5) * 1.2 * Kitchen.K + Vector3(0, 0.03 * (1.0 + cos(stroke * 2.0)), 0)
 
 
 # --- There ----------------------------------------------------------------

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode specular_disabled, cull_back, depth_draw_never;
+render_mode unshaded, cull_back, depth_draw_never, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -29,6 +29,8 @@ void vertex() {
 	rest = vec3(UV2.x, UV2.y, CUSTOM0.x);
 	limb = CUSTOM0.yz;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
+	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	K_LOOSE_VERTEX(place, world_n, world_n)
 }
 
 float hash(vec3 p) {
@@ -62,6 +64,10 @@ float here(float list[6]) {
 void lay(inout vec3 ground, inout float cover, vec3 color, float amount) {
 	ground = mix(ground, color, cover > 0.001 ? amount / max(amount + cover * (1.0 - amount), 0.001) : 1.0);
 	cover = amount + cover * (1.0 - amount);
+}
+
+vec3 k_band(float turned) {
+	return mix(vec3(0.6, 0.56, 0.7), vec3(1.0), smoothstep(0.3, 0.55, turned * 0.5 + 0.5));
 }
 
 void fragment() {
@@ -186,18 +192,8 @@ void fragment() {
 	if (cover < 0.01) {
 		discard;
 	}
-	NORMAL = n;
-	int room = k_room(place);
-	if (room >= 0) {
-		EMISSION = ground * k_loose(room, place, normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz));
-		ground = vec3(0.0);
-	}
-	ALBEDO = ground;
+	n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	ALBEDO = r_room >= 0.0 ? ground * k_loose(place, n) : ground * K_OLD(place, n);
 	ALPHA = cover;
-	ROUGHNESS = 1.0;
-}
-
-void light() {
-	float lit = smoothstep(0.3, 0.55, dot(NORMAL, LIGHT) * 0.5 + 0.5);
-	DIFFUSE_LIGHT += mix(vec3(0.6, 0.56, 0.7), vec3(1.0), lit) * LIGHT_COLOR * ATTENUATION / PI;
+	ALBEDO = K_HAZE(ALBEDO);
 }

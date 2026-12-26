@@ -4,6 +4,7 @@ extends RefCounted
 ## is; anything unknown is treated as cloth, so other models still work.
 
 const SHADER := preload("res://shaders/anime.gdshader")
+const SOLE := preload("res://shaders/anime_sole.gdshader")  # skin with feet
 const OUTLINE := preload("res://shaders/anime_outline.gdshader")
 enum Kind { CLOTH, SKIN, FACE, HAIR, METAL, EYES }
 const WORDS := {
@@ -65,6 +66,7 @@ func convert(from: BaseMaterial3D) -> Material:
 			m.set_shader_parameter("edge_glow", Color(0.1, 0.0, 0.0))
 			m.set_shader_parameter("rim", 0.2)
 			if from.normal_texture != null and _ridges > 0.0:
+				m.shader = SOLE
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
 				m.set_shader_parameter("ridge_count", _ridges)

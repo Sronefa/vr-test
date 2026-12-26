@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_opaque, shadows_disabled, skip_vertex_transform;
+render_mode unshaded, cull_back, depth_draw_opaque, shadows_disabled, skip_vertex_transform, fog_disabled;
 
 #include "snot.gdshaderinc"
 
@@ -59,6 +59,7 @@ void vertex() {
 	}
 	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 	NORMAL = mat3(VIEW_MATRIX) * world_n;
+	K_LOOSE_VERTEX(world / house_unit, world_n, world_n)
 }
 
 void fragment() {
@@ -71,4 +72,5 @@ void fragment() {
 	vec4 c = snot(n, eye, thick, look.b, look.a, snot_light(world, n));
 	ALBEDO = c.rgb;
 	ALPHA = c.a * fade;
+	ALBEDO = K_HAZE(ALBEDO);
 }

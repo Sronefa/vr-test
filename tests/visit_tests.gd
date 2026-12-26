@@ -4,8 +4,8 @@ extends SceneTree
 ## one place to another, she holds you with her fingertips, you face her, and her feet stay
 ## out of the floor. Names of acts after -- run only those, "all" runs every one.
 
-const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "redlight", "ice", "shoe"]
-const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "wipe", "music",
+const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
+const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
 	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
@@ -57,6 +57,9 @@ func _kept() -> Captivity:
 	# Worn down by one visit after another, you would faint in the next smelly place.
 	pl.mind.from_dict(Mind.new().to_dict())
 	pl.mind.broken = false
+	# Lying still is falling asleep, once the day has been long enough.
+	game.clock = 0.0
+	pl.needs.level.energy = 100.0
 	fr.dirt = 0.6
 	game._on_captured()
 	game.captivity.trip.arrive()
@@ -72,7 +75,8 @@ func _check_visit(what: String) -> void:
 	if what in ["scrub", "lick", "rag"]:
 		fr.dirt = 0.8
 	pl.marks.collar = what == "leash"
-	c.start(what)
+	Trample.only = what if what in ["heel", "spit"] else "flat"
+	c.start("crush" if what in ["heel", "spit"] else what)
 	var was := pl.head()
 	var she := fr.body.ground
 	var feet: Array[Vector3] = [fr.body.feet[0], fr.body.feet[1]]
@@ -106,7 +110,7 @@ func _check_visit(what: String) -> void:
 				pl.health.hp[i] = maxf(pl.health.hp[i], 40.0)
 			if c.act != what and c.act in Games.FORFEITS:
 				price = c.act
-		if fr.body.rig != null and c.act != "visit" and fr.body.feet[1].y < 0.3 and fr.body.foot_lay[1] == null and fr.body.crouch == 0.0:
+		if fr.body.rig != null and fr.body.crouch == 0.0 and (c.act == "crush" or c.act != "visit" and fr.body.feet[1].y < 0.3 and fr.body.foot_lay[1] == null):
 			var ankle: Vector3 = fr.body.foot_frame(1) * Vector3(0, fr.body.rig.ankle_height, 1.1)
 			short = maxf(short, (fr.body.rig.joint("rightFoot") - ankle).length() * Kitchen.K)
 		var now := pl.head()
@@ -144,9 +148,15 @@ func _check_visit(what: String) -> void:
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
 	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
 	check(short < 0.4, "%s: her leg is long enough for where she steps (%.2f m short)" % [what, short])
+	if what == "heel":
+		var leg := BodyHealth.Part.L_LEG + c.trample.leg
+		check(pl.health.is_crushed(leg) and pl.health.fractured[leg] and not pl.health.is_crushed(BodyHealth.Part.L_LEG + 1 - c.trample.leg), "heel: one of your legs is broken for good, the other isn't")
+	if what == "spit":
+		check(pl.goo.covered() > 0.3 and pl.marks.saliva > 0.3, "spit: it is all over your face (%.2f)" % pl.goo.covered())
 	if what in ["music", "redlight"]:
 		check(price != "", "%s: you lost, and pay for it before you go home (%s)" % [what, price])
-	check(sunk < 0.03, "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
+	# Standing on her heel, some of it hangs on her shin and is higher than its foot says.
+	check(sunk < (0.12 if what == "heel" else 0.03), "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
 	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
 	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")
 	check(pl.health.dead or c.place == there, "%s: and you are in the %s (%s)" % [what, there, c.place])

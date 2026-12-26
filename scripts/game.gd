@@ -84,6 +84,7 @@ var _card_read := false
 var _left := false  # in the middle of a run, with the headset off
 var _left_eye := Vector3.ZERO
 var _left_way := Vector3.FORWARD
+var _unheard := 0.0  # seconds since the sounds of the house were last looked after
 var _evening := -1.0  # how dark it was when the light last changed
 
 
@@ -433,8 +434,12 @@ func _process(dt: float) -> void:
 		_hint.global_position = _hint.global_position.lerp(ahead, minf(1.0, dt * 4.0)) \
 			if _hint.global_position.distance_to(ahead) < 4.0 else ahead
 	sfx.listen(player.head())
-	sfx.wrap(around_you())
-	soundscape.tick(dt, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
+	# Nobody hears whether these follow in every frame or in every third.
+	_unheard += dt
+	if Engine.get_process_frames() % 3 == 0:
+		sfx.wrap(around_you())
+		soundscape.tick(_unheard, phase in [Phase.MENU, Phase.PLAYING, Phase.KEPT], phase in [Phase.PLAYING, Phase.KEPT])
+		_unheard = 0.0
 	if phase == Phase.PLAYING:
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else friend.dread(), dt * 0.8)
 		var shade := friend.foot_over_player()
@@ -716,7 +721,7 @@ func _sticky_and_sharp(dt: float) -> void:
 				kitchen.take_gum(gum)
 				_add_item("gum", player.global_position + player.facing() * 0.6 + Vector3(0, 0.3, 0))
 	for i in _items:
-		if not is_instance_valid(i) or i.is_queued_for_deletion() or i.holder != null:
+		if not is_instance_valid(i) or i.kind != "hair" and i.kind != "nail" or i.is_queued_for_deletion() or i.holder != null:
 			continue
 		if i.kind == "hair":
 			var hook := kitchen.hook_at(i.global_position)
@@ -935,6 +940,7 @@ func _set_daylight() -> void:
 		_env.fog_light_color = kitchen.light.fog
 		# Seen through the gaps around a door, when the room behind it is not drawn.
 		_env.background_color = kitchen.light.fog.darkened(0.5)
+	HouseLight.set_old(_light, _env)
 
 
 func _on_step(pos: Vector3, weight: float) -> void:

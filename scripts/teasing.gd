@@ -168,7 +168,7 @@ func _pay(dt: float) -> void:
 		_c._on_you = true
 	_caught += dt
 	var press := smoothstep(0.4, 1.6, _caught) * (1.0 - smoothstep(5.2, 6.0, _caught))
-	_c._foot_down(lerpf(2.4, 0.42, press))
+	_c._foot_down(lerpf(2.4, 0.0, press))
 	_p.fx.set_layer("shadow", 0.4 * press)
 	_game.sfx.muffle(0.7 * press)
 	if _caught > 1.6 and _caught < 5.2 and int(_caught) != int(_caught - dt):

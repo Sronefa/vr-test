@@ -739,6 +739,7 @@ func _build_home() -> void:
 	# the light of this lamp for each pixel, in rooms it never reaches.
 	lamp.light_cull_mask = Layers.LAMP
 	add_child(lamp)
+	HouseLight.set_bulb(lamp)
 
 
 ## Puts the dollhouse somewhere else. While she still carries it, only what stands in the
@@ -843,7 +844,7 @@ func take_gum(g: Dictionary) -> void:
 
 ## 1 in the morning, 0 once the sun is gone.
 func set_sun(amount: float) -> void:
-	_floor.set_shader_parameter("sun", amount)
+	Toon.tell(_floor, "sun", amount)
 	bedroom.set_sun(amount)
 	cloth.set_sun(amount)
 	hall.set_sun(amount)
@@ -1020,7 +1021,8 @@ func _scatter_specks() -> void:
 	add_child(node)
 
 
-## One mesh for each material keeps the headset's work per frame small.
+## One mesh for each material keeps the headset's work per frame small. Each is also told
+## which room lights it, so that it needn't be found out again for every pixel.
 func _merge_meshes() -> void:
 	var tools := {}
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
@@ -1033,14 +1035,16 @@ func _merge_meshes() -> void:
 			at = (node.get_parent() as Node3D).transform * at
 		# The mouse hole has its own lamp, and a room is only drawn when you can see it.
 		var where := -1 if in_hole(at.origin, -1.0) else room_of(at.origin)
-		var key := [node.material_override, where]
-		if not tools.has(key):
-			tools[key] = SurfaceTool.new()
-		tools[key].append_from(node.mesh, 0, at)
+		var parts := _by_room(node.mesh, at) if Toon.is_room(node.material_override) else {-2: node.mesh}
+		for room: int in parts:
+			var key := [node.material_override, where, room]
+			if not tools.has(key):
+				tools[key] = SurfaceTool.new()
+			tools[key].append_from(parts[room], 0, at)
 		node.get_parent().remove_child(node)
 		node.queue_free()
 	for key: Array in tools:
-		var merged := Toon.mesh(tools[key].commit(), key[0])
+		var merged := Toon.mesh(tools[key].commit(), key[0] if key[2] == -2 else Toon.still(key[0], key[2]))
 		if key[1] == -1:
 			merged.layers = Layers.BY_LAMP
 		_halves[maxi(key[1], KITCHEN)].add_child(merged)
@@ -1048,6 +1052,60 @@ func _merge_meshes() -> void:
 	# What is drawn by itself goes with its room.
 	for loose: Node in get_children().filter(func(n: Node) -> bool: return n is CPUParticles3D or n is MultiMeshInstance3D):
 		loose.reparent(_halves[KITCHEN])
+
+
+## The parts of a mesh by the room that lights them, see HouseLight.room_at. A wall between
+## two rooms has a side in each, and what reaches across a border is cut there.
+func _by_room(mesh: Mesh, at: Transform3D) -> Dictionary:
+	if not HouseLight.on:
+		return {-1: mesh}
+	var box := (Transform3D(Basis.from_scale(Vector3.ONE / K)) * at * mesh.get_aabb()).grow(0.8)
+	var room := HouseLight.room_at(box.position)
+	if [box.end, Vector3(box.end.x, 0, box.position.z), Vector3(box.position.x, 0, box.end.z)].all(
+			func(p: Vector3) -> bool: return HouseLight.room_at(p) == room):
+		return {room: mesh}
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var ways: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var spots := PackedVector2Array() if arrays[Mesh.ARRAY_TEX_UV] == null else arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+	var corners := PackedVector2Array() if arrays[Mesh.ARRAY_TEX_UV2] == null else arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var found := {}
+	for i in range(0, order.size(), 3):
+		# As in the shader, a surface belongs to the room it faces.
+		var ahead := (at.basis * ways[order[i]]).normalized() * 0.8
+		var pieces: Array[PackedVector3Array] = [PackedVector3Array([points[order[i]], points[order[i + 1]], points[order[i + 2]]])]
+		for border: Plane in HouseLight.BORDERS:
+			var there := Plane(border.normal, border.d - border.normal.dot(ahead))
+			# In the space of the mesh, where the pieces are.
+			var cut := Transform3D(Basis.from_scale(Vector3.ONE / K)).affine_inverse() * there
+			cut = at.affine_inverse() * cut
+			var next: Array[PackedVector3Array] = []
+			for piece in pieces:
+				for half: PackedVector3Array in [Geometry3D.clip_polygon(piece, cut), Geometry3D.clip_polygon(piece, -cut)]:
+					if half.size() >= 3:
+						next.append(half)
+			pieces = next
+		for piece in pieces:
+			var middle := Vector3.ZERO
+			for p in piece:
+				middle += p / piece.size()
+			var which := HouseLight.room_at(at * middle / K + ahead)
+			if not found.has(which):
+				found[which] = SurfaceTool.new()
+				found[which].begin(Mesh.PRIMITIVE_TRIANGLES)
+			for j in range(1, piece.size() - 1):
+				for c: int in [0, j, j + 1]:
+					# What gets cut is flat and has no picture on it.
+					var from := order[i + c] if pieces.size() == 1 else order[i]
+					found[which].set_normal(ways[from])
+					found[which].set_uv(spots[from] if not spots.is_empty() else Vector2.ZERO)
+					found[which].set_uv2(corners[from] if not corners.is_empty() else Vector2.ZERO)
+					found[which].add_vertex(points[from] if pieces.size() == 1 else piece[c])
+	for which: int in found:
+		found[which].index()
+		found[which] = found[which].commit()
+	return found
 
 
 ## Each door inside the house: the rooms on both sides, the leaf, and the middle of the frame.
@@ -1139,7 +1197,7 @@ func _paint_floor(floor_: ShaderMaterial, room: Rect2, window := Vector2.INF) ->
 		out[i * 3] = a[i] * b[i] / 255
 		@warning_ignore("integer_division")
 		out[i * 3 + 1] = c[i] * a[i] / 255
-	floor_.set_shader_parameter("ground", ImageTexture.create_from_image(
+	Toon.tell(floor_, "ground", ImageTexture.create_from_image(
 		Image.create_from_data(area.x, area.y, false, Image.FORMAT_RGB8, out)))
 
 
