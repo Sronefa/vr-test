@@ -155,7 +155,8 @@ func _check_visit(what: String) -> void:
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
 	if near < 9.0:
 		check(near > 0.05, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
-	check(gap < 0.35, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
+	# Her hand gives way for your eyes, so it is not always tight round you.
+	check(gap < 0.5, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
 	check(short < 0.4, "%s: her leg is long enough for where she steps (%.2f m short)" % [what, short])
 	if what == "heel":
 		var leg := BodyHealth.Part.L_LEG + c.trample.leg
