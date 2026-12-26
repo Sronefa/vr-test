@@ -16,6 +16,8 @@ const BY_LAMP := 3
 const LAMP := 2
 ## What a blurred picture of the room is made of, see FaceGoo. No other camera sees this bit.
 const BLURRED := 1 << 20
+## Only on pictures that you take: your own face, which you never see yourself. See Snapper.
+const PICTURE := 1 << 21
 
 
 ## Whatever is large below `node` shows in blurred pictures, and nothing else of it.

@@ -9,11 +9,18 @@ uniform sampler2D albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 ink : source_color = vec3(0.32, 0.2, 0.26);
 uniform float width = 0.0016;
 uniform float full_at = 60.0;
+uniform float gap_wall = -1e6;  // see anime.gdshaderinc
+uniform vec3 gap_way = vec3(0.0);
 
 varying vec3 dim;
 
 void vertex() {
-	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
+	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (place.x < gap_wall && (gap_way.z == 0.0 || (place.x > gap_wall - 1.6 && distance(place.yz, gap_way.xy) > gap_way.z))) {
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - place.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		place.x = gap_wall;
+	}
+	place /= house_unit;
 	dim = vec3(1.0);
 	bool as_shadow = CAMERA_VISIBLE_LAYERS == 4u;  // needs no ink
 	int room = k_room(place);

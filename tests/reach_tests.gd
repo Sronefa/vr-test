@@ -72,7 +72,8 @@ func _check_reach() -> void:
 	var cm := "%.1f cm: " % Kitchen.size_cm
 	for spot: Array in [["living room table", Vector3(74, 7, 65)], ["kitchen table", Vector3(12, 15, 13)],
 			["kitchen counter", Vector3(-10, 18, -20)], ["bottom of the sink", Vector3(-19, 14, -22.4)], ["vanity", Vector3(6, 15, 43)], ["hall console", Vector3(17, 15, 48)],
-			["edge of the bed", Vector3(-24, 10, 75)], ["skirting board", Vector3(38, 5, 71)]]:
+			["edge of the bed", Vector3(-24, 10, 75)], ["skirting board", Vector3(38, 5, 71)],
+			["shelf with the figures", Vector3(-51.4, 18, 44)], ["television cabinet", Vector3(61.4, 7, 37)], ["sideboard", Vector3(46.8, 12, 74.5)]]:
 		var at := _top_of(spot[1] * k)
 		await fresh(at + Vector3(0, 0.05, 0))
 		var near: Vector2i = game.kitchen._nearest_free(at)

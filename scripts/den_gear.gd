@@ -15,6 +15,7 @@ const BARS := 5  # on its gauge
 ## Where you touch each to switch it on or off. On the television the second one changes the channel.
 const SWITCH := {"den_tv": Vector3(-0.72, 0.68, -0.02), "den_console": Vector3(-0.17, 0.12, -0.08), "den_computer": Vector3(0.0, 0.39, -0.2), "den_printer": Vector3(-0.27, -0.33, -0.27)}
 const NEXT := Vector3(-0.42, 0.68, -0.02)
+const SHOOT := Vector3(-0.12, 0.68, -0.02)  # keeps the picture that is on
 
 
 static func _m(color: String, line := 0.0) -> ShaderMaterial:
@@ -84,6 +85,7 @@ static func tv() -> MeshInstance3D:
 	_add(out, glass, Vector3(0, y, -0.0275), Vector3(0, PI, 0))
 	_button(out, SWITCH.den_tv, Color("ff3a4a"))
 	_button(out, NEXT, Color("4fb4ff"), Vector3.ZERO, "LampNext")
+	_button(out, SHOOT, Color("ffd23f"), Vector3.ZERO, "LampShoot")
 	_finish(out)
 	return out
 

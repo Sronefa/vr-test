@@ -21,6 +21,7 @@ const LINES := {  # before and after she knows it is you
 	"food": [["Crumbs? We don't have mice, do we?", "Something's been nibbling here."], ["You've been eating here~", "Crumbs. Messy little thing."]],
 	"blood": [["Ew. What is that red stuff?"], ["Is that... yours? Poor thing~", "You're leaking. I can follow that, you know."]],
 	"hair": [["Is that my hair? How did it get up there?"], ["You've been climbing. On MY hair."]],
+	"figure": [["Hey. There's a piece missing. That one was EXPENSIVE."], ["My figure! You BROKE it! Do you know what that cost?", "First my food, now my figures? Oh, you'll pay for that~"]],
 	"moved": [["Huh. I didn't leave that there."], ["You moved this. I notice things~", "That was somewhere else this morning."]],
 	"bait": [["The food is gone. So there IS something."], ["You took it! I knew you would~"]],
 }

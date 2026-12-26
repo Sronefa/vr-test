@@ -8,7 +8,7 @@ const FOLDER := "res://sounds"
 const VOICES := 16
 const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living",
-	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr"]
+	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
 const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
@@ -39,6 +39,8 @@ const AROUND := {
 	"hand": {top = 3600.0, ring = 0.5, loud = 0.0, low = 1.5, echo = 0.0, size = 0.1, damp = 0.5},
 	"sock": {top = 1300.0, ring = 0.5, loud = -3.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
 	"boot": {top = 750.0, ring = 0.7, loud = -4.0, low = 1.3, echo = 0.22, size = 0.15, damp = 0.8},
+	"shoe": {top = 900.0, ring = 0.6, loud = -4.0, low = 1.3, echo = 0.12, size = 0.1, damp = 0.95},
+	"cup": {top = 420.0, ring = 0.5, loud = -12.0, low = 0.8, echo = 0.0, size = 0.1, damp = 1.0},
 	"laundry": {top = 2400.0, ring = 0.5, loud = -2.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
 }
 

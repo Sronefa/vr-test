@@ -34,6 +34,8 @@ var door := SwingDoor.new(Vector3(40, 0.3, 68.7), 0.0, 12.4, 39.6, Color("fdf3e4
 var sofa := Sofa.new()
 var lounge := Lounge.new()
 var snacks := Snacks.new()
+var cat := LuckyCat.new()
+var pad := BigPad.new()
 var floor_paint: ShaderMaterial
 var _sun_glow: StandardMaterial3D
 var _lamp: StandardMaterial3D
@@ -41,7 +43,7 @@ var _on_table: Node3D
 
 
 func _ready() -> void:
-	for part: Node in [door, sofa, lounge, snacks]:
+	for part: Node in [door, sofa, lounge, snacks, cat, pad]:
 		add_child(part)
 
 
@@ -53,6 +55,8 @@ func settle() -> void:
 	door.goal = 0.0
 	lounge.settle()
 	snacks.settle()
+	cat.settle()
+	pad.settle()
 
 
 static func supplies() -> Array:
@@ -100,6 +104,8 @@ func visited(spot: int, kitchen: Kitchen, add: Callable) -> void:
 func tick(dt: float, player: Player, friend: Friend, items: Array, sfx: Sfx) -> void:
 	door.swing(dt, player, sfx)
 	lounge.tick(dt, player, friend, items, sfx)
+	cat.tick(dt, player, sfx)
+	pad.tick(dt, player, sofa, lounge, sfx)
 
 
 func wind(p: Vector3) -> Vector3:
@@ -219,16 +225,12 @@ func _television(k: Kitchen) -> void:
 	k.big(Vector3(75, CABINET, 36), Vector3(10, 0.5, 4), _metal(Color("3a3d4e")))
 	k.big(Vector3(75, CABINET + 0.5, 35.6), Vector3(2, 1.4, 1), _metal(Color("3a3d4e")))
 	k.big(Vector3(75, CABINET + 1.8, 35.6), Vector3(27, 15.6, 0.9), _paint(Color("20222e")))
-	# A console, two game boxes, a plant and a cat that waves.
+	# A console, two game boxes, and beside the cabinet a cat that waves.
 	k.big(Vector3(64.6, CABINET, 37), Vector3(5, 0.9, 3.6), _paint(Color("f2f4fa")))
 	k.deco(Toon.bevel(Vector3(5.04, 0.14, 3.64), _paint(Color("5a78c8"))), Vector3(64.6, CABINET + 0.45, 37))
 	for i in 3:
 		k.big(Vector3(88.0 - 0.1 * i, CABINET + 0.35 * i, 37.4), Vector3(2.8, 0.34, 3.8), _paint([Color("c84b5f"), Color("7cc6b8"), Color("ffd36a")][i]))
-	k.deco(Toon.cylinder(0.8, 1.2, _paint(CREAM)), Vector3(90.4, CABINET + 0.6, 34.4))
-	k.deco(Toon.ball(0.95, _paint(CREAM)), Vector3(90.4, CABINET + 2.0, 34.4))
-	for side: float in [-1.0, 1.0]:
-		k.deco(Toon.cylinder(0.3, 0.6, _paint(Color("ffb3a0")), 0.0), Vector3(90.4 + side * 0.55, CABINET + 2.95, 34.4))
-	k.deco(Toon.bevel(Vector3(0.4, 1.4, 0.4), _paint(CREAM), 0.1), Vector3(91.3, CABINET + 2.2, 34.8))
+	LuckyCat.build(k)
 
 
 func _table(k: Kitchen) -> void:
@@ -332,10 +334,7 @@ func _sideboard(k: Kitchen) -> void:
 		k.deco(Toon.ball(0.35, _metal(BRASS)), Vector3(48.3, 8.4, 77.0 + 5.8 * i))
 	# The cord of her headphones hangs down in front.
 	k.climb(Vector3(48.12, 0, 74.4) * s + Vector3(0, 0.3, 0), Vector3(0.24, SIDEBOARD * s - 0.3, 0.5 * s), _cloth(Color("2f2a3c"), Color("e0705a"), 0.3), SIDEBOARD * s, Vector3(-1.5, 0, 0))
-	for side: float in [-1.0, 1.0]:
-		var cup := Toon.cylinder(1.3, 0.9, _paint(Color("2f2a3c")))
-		cup.rotation.z = 0.2 * side
-		k.deco(cup, Vector3(44.6 + 1.6 * side, SIDEBOARD + 0.5, 74.4))
+	Headphones.build(k)
 	# Sleeves in a crate, and a lava lamp that isn't on.
 	for i in 9:
 		k.deco(Toon.bevel(Vector3(5.2, 5.4, 0.2), _paint([Color("c84b5f"), Color("ffd36a"), Color("7cc6b8"), Color("8f6fd0"), CREAM][i % 5])), Vector3(44.4, 20.5 + 0.15 * (i % 2), 86.6 + 0.4 * i))
@@ -418,19 +417,7 @@ func _floor_things(k: Kitchen) -> void:
 	k._tunnel(Vector3(87, 0, 49.5), Vector2(9, 9), Color("ffe08a"), true, "crisps")  # a bag of crisps
 	k._tunnel(Vector3(56.5, 0, 82.5), Vector2(8, 11), Color("b7e08a"), false)  # a record sleeve
 	k._tunnel(Vector3(92.5, 0, 74), Vector2(10, 8), Color("ffb3c4"), true)  # a pizza flyer
-	# A controller with its cable across the floor: two hills and a rope.
-	var pad := _paint(Color("f2f4fa"))
-	k.big(Vector3(79.6, 0, 46), Vector3(3.6, 0.7, 2.2), pad)
-	for side: float in [-1.0, 1.0]:
-		k.deco(Toon.ball(1.0, pad), Vector3(79.6 + side * 1.9, 0.55, 46.6))
-		k.deco(Toon.cylinder(0.34, 0.4, _paint(Color("3a3d4e"))), Vector3(79.6 + side * 0.8, 0.85, 46.4))
-	for i in 4:
-		k.deco(Toon.ball(0.17, _paint([Color("e0405a"), Color("ffd36a"), Color("4fcf7a"), Color("4d8dff")][i])), Vector3(81.4 + 0.35 * cos(i * PI / 2.0), 1.45, 46.3 + 0.35 * sin(i * PI / 2.0)))
-	for i in 6:
-		var bit := Toon.cylinder(0.09, 1.3, _paint(Color("3a3d4e")))
-		bit.rotation = Vector3(PI / 2.0, 0.5 * sin(i * 1.4), 0)
-		k.deco(bit, Vector3(79.6 + 0.5 * sin(i * 1.2), 0.1, 44.3 - 1.1 * i))
-	k._keep_off(77, 44, 5.4, 4)
+	BigPad.build(k)
 
 
 func _on_the_walls(k: Kitchen) -> void:

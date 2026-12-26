@@ -8,12 +8,12 @@ extends Node3D
 const CRADLE := Vector3(-5.2, 0, 1.85)  # where the battery lies, along the wall
 const CORD := Vector3(-3.3, 1.45, 1.9)  # what you pull for the light
 const SNAPS := 0.75  # metres from the cradle
-const FULL := 31500.0  # what a new battery holds: seven days as you usually spend them
+const FULL := 37000.0  # what a new battery holds: seven days as you usually spend them
 const DRAIN := {"lamp": 1.0, "den_tv": 3.0, "den_console": 2.0, "den_computer": 4.0}  # a second
 const PRINTS := 10.0
 const WEAK := 0.06  # below that, everything flickers
 const LIGHT := Vector2(0.35, 1.15)  # of the lamp, without and with power
-const CALM := {"show": 1.0, "camera": 0.2, "game": 1.3, "computer": 0.4}  # points of mind a second
+const CALM := {"show": 1.0, "camera": 0.2, "game": 1.3, "computer": 0.4, "photos": 0.8}  # points of mind a second
 const CONTENT := 0.9 * Mind.FULL
 const SIZE := Vector2i(960, 540)
 const LIVE := 0.4  # seconds between two pictures of a hidden camera
@@ -34,6 +34,8 @@ var records := [0, 0, 0]
 var printer: DenPrinter
 var games := DenGames.new()
 var shows := DenShows.new()
+var album := DenAlbum.new()
+var _album := 0  # how many pictures there are in it
 var desktop := Desktop.new()
 var desk: WebDesk
 var printed := {"keyboard": Console.HIDDEN, "mouse": Console.HIDDEN, "smartphone": Console.HIDDEN}
@@ -68,6 +70,7 @@ var _refused := 0.0
 var _told := {}
 var _weak := 0.0
 var _heard := 0.0
+var decor := DenDecor.new()  # how the place looks, and what you put in it
 
 
 func setup(g: Node3D) -> void:
@@ -81,7 +84,11 @@ func setup(g: Node3D) -> void:
 	printer.den = self
 	add_child(printer)
 	printer.fuse_parts()
-	desktop.market = Market.new(printer, self)
+	add_child(decor)
+	decor.setup(self)
+	desktop.market = DenMarket.new(printer, self)
+	desktop.icons = Desktop.ICONS + ["photos", "sign"]
+	desktop.apps = DenApps.new(decor)
 	desktop.greeting = "Home, sweet hole"
 	desktop.answers = _answers()
 	desk = WebDesk.new(self)
@@ -106,12 +113,13 @@ func reset() -> void:
 	for kind: String in printed:
 		printed[kind] = Console.HIDDEN
 	printer.reset()
+	decor.reset()
 	_light()
 
 
 func to_dict() -> Dictionary:
 	return {"power": is_instance_valid(cell), "on": on, "channel": channel, "records": records, "printed": printed,
-		"beads": printer.beads, "plastic": printer.plastic, "made": printer.made, "job": printer.job, "told": _told}
+		"beads": printer.beads, "plastic": printer.plastic, "made": printer.made, "job": printer.job, "told": _told, "decor": decor.to_dict()}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -124,6 +132,7 @@ func from_dict(d: Dictionary) -> void:
 	printer.plastic = d.get("plastic", 0)
 	printer.made.assign(d.get("made", []))
 	printer.go_on(d.get("job", {}))
+	decor.from_dict(d.get("decor", {}))
 	if d.get("power", false):
 		for i: Item in get_tree().get_nodes_in_group("items"):
 			if i.kind == "battery" and not i.is_queued_for_deletion() and to_local(i.global_position).distance_to(_cradled().origin) < 0.6:
@@ -153,7 +162,7 @@ func draws() -> float:
 	for what: String in DRAIN:
 		if what == "lamp" and on.lamp or what != "lamp" and runs(what):
 			out += DRAIN[what]
-	return out + (PRINTS if printer.printing() else 0.0)
+	return out + (PRINTS if printer.printing() else 0.0) + decor.draws()
 
 
 func _cradled() -> Transform3D:
@@ -274,6 +283,7 @@ func tick(dt: float) -> void:
 		_desk_work(dt)
 	elif playing:
 		_stop()
+	decor.tick(dt, near)
 	_show(dt, near)
 	_noises(dt, near)
 
@@ -311,6 +321,8 @@ func _look_around(dt: float) -> void:
 	_here.cells = cells
 	computer = Console.PLUGGED if _here.has("den_computer") else Console.HIDDEN
 	printer.stand(_here.get("den_printer"))
+	if Photos.count() != _album:
+		_album = Photos.count()
 	_lend_pad()
 	_wire()
 	_paint_switches()
@@ -411,6 +423,10 @@ func _switches() -> void:
 			if h != null and runs("den_tv"):
 				_click(h)
 				change(1)
+			h = _touched(i.to_global(DenGear.SHOOT), "shoot")
+			if h != null and runs("den_tv"):
+				_click(h)
+				decor.photo.capture()
 	var at := to_global(CORD)
 	for h in _p.hands:
 		var pulls: bool = h.gripping and h.item == null and h.global_position.distance_to(at) < (0.8 if _p.flat else 0.22)
@@ -457,6 +473,8 @@ func channels() -> Array:
 		out.append(["computer", 0])
 	for i in DenShows.NAMES.size():
 		out.append(["show", i])
+	if _album > 0:
+		out.append(["photos", 0])
 	for i in CAMERAS.size():
 		out.append(["camera", i])
 	return out
@@ -477,6 +495,8 @@ func change(by: int) -> void:
 		desktop.start()
 	elif it[0] == "show":
 		shows.open(it[1])
+	elif it[0] == "photos":
+		album.open()
 	_next_live = 0.0
 
 
@@ -510,6 +530,7 @@ func _show(dt: float, near: bool) -> void:
 	_screen.set_shader_parameter("picture", _film.get_texture() if it[0] == "camera" else _view.get_texture())
 	games.visible = it[0] == "game"
 	shows.visible = it[0] == "show"
+	album.visible = it[0] == "photos"
 	desktop.get_parent().visible = it[0] == "computer"
 	_view.size_2d_override = Vector2i(256, 144) if it[0] == "computer" else Vector2i(640, 360)
 	# What moves slowly is drawn half as often.
@@ -517,13 +538,15 @@ func _show(dt: float, near: bool) -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if it[0] == "camera" or it[0] != "game" and _odd else SubViewport.UPDATE_ONCE
 	var tv: Item = _here.den_tv
 	HouseLight._tell("den_tv_at", tv.to_global(Vector3(0, 0.15, -0.25)) / Kitchen.K)
-	var tint: Color = {"game": games.tint(), "show": shows.tint(), "computer": Color("d9b8e8"), "camera": Color("6f8f86")}[it[0]]
+	var tint: Color = {"game": games.tint(), "show": shows.tint(), "computer": Color("d9b8e8"), "camera": Color("6f8f86"), "photos": Color("c8b8a8")}[it[0]]
 	var strong := 0.75 * _open * (1.0 - 0.6 * _weak * float(_odd))
 	HouseLight._tell("den_tv", Vector3(tint.r, tint.g, tint.b) * strong)
 	if it[0] == "camera":
 		_film_room(dt, it[1])
 	elif it[0] == "show":
 		shows.step(dt)
+	elif it[0] == "photos":
+		album.step(dt)
 	_play(dt, it)
 	if watching():
 		calm(CALM[it[0]] * dt)
@@ -620,6 +643,7 @@ func leave() -> void:
 		desk.leave()
 	if printer != null:
 		printer._quiet()
+	decor.leave()
 
 
 func calm(points: float) -> void:
@@ -735,7 +759,7 @@ func _noises(dt: float, near: bool) -> void:
 	var sound := ""
 	if tv:
 		var it := now()
-		sound = {"show": "tv_talk", "camera": "tv_hiss", "game": "", "computer": ""}[it[0]]
+		sound = {"show": "tv_talk", "camera": "tv_hiss", "game": "", "computer": "", "photos": ""}[it[0]]
 	if sound == "":
 		_voice.stop()
 	else:
@@ -759,6 +783,8 @@ func _noises(dt: float, near: bool) -> void:
 			_p.noise.emit(printer.global_position, 0.22)
 		elif sound == "tv_talk":
 			_p.noise.emit(_voice.global_position, 0.07)
+		if decor.loudness() > 0.0:
+			_p.noise.emit(decor._beat.global_position, decor.loudness())
 
 
 # --- Building -------------------------------------------------------------
@@ -802,6 +828,7 @@ func _build() -> void:
 	_eye.current = true
 	_view.add_child(shows)
 	_view.add_child(games)
+	_view.add_child(album)
 	var frame := DeskFrame.new()
 	_view.add_child(frame)
 	frame.add_child(desktop)

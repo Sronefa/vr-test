@@ -90,6 +90,8 @@ var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _hot_shown := -1.0
 var home_lamp: OmniLight3D
+var home_bed: StaticBody3D  # the folded tissue in the mouse hole
+var home_paint := []  # what its floor, walls and ceiling are made of
 var filming := -1  # a room that a hidden camera looks at, see Den
 var spare_jar: SpareJar
 var put_aside := false  # the dollhouse, see push_aside()
@@ -112,6 +114,7 @@ var _halves: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new(), Node3D.n
 var _shown: Array[bool] = [true, true, true, true]
 var _since_items := 0
 var toilet_water: MeshInstance3D
+var shoes: Array[Shoe] = []  # those she might pick up
 var _shades := []  # what throws shade on the floor: rectangle and clearance, in layout units
 
 
@@ -318,15 +321,26 @@ func wind(p: Vector3) -> Vector3:
 ## The worst smell of the things that lie about, see Smells.at().
 func smell_at(p: Vector3) -> Dictionary:
 	var out := smells.at(p)
+	var shoe := shoe_at(p)
+	if shoe != null:
+		return shoe.smell(p)
 	if room_of(p) == BEDROOM:
 		var old := old_boot.at(p)
 		if old.strength > out.strength:
 			out = old
 	if Hall.holds(p):
-		var shoes := hall.smell(p)
-		if shoes.strength > out.strength:
-			out = {strength = shoes.strength, from = shoes.from, inside = ""}
+		var rack := hall.smell(p)
+		if rack.strength > out.strength:
+			out = {strength = rack.strength, from = rack.from, inside = ""}
 	return out
+
+
+## The shoe that `p` is inside of, or null.
+func shoe_at(p: Vector3) -> Shoe:
+	for shoe in shoes:
+		if shoe.inside(p) >= 0.0:
+			return shoe
+	return null
 
 
 ## She has reached one of her places. `add` puts an item into the world.
@@ -339,7 +353,7 @@ func visited(spot: int, add: Callable) -> void:
 
 ## True when furniture protects this spot from her feet.
 func is_covered(p: Vector3) -> bool:
-	return cover_at(p) >= 0 or in_hole(p)
+	return cover_at(p) >= 0 or in_hole(p) or shoe_at(p + Vector3(0, 0.3, 0)) != null
 
 
 ## Past the west wall of the kitchen, where only you fit.

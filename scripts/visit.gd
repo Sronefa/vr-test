@@ -345,7 +345,7 @@ func _push_in(where: String, dt: float) -> bool:
 	const SLIDE := 3.0
 	var line: PackedVector3Array = _game.kitchen.smells.line(where)
 	var way := ((line[1] - line[0]) * Vector3(1, 0, 1)).normalized()
-	var inside := line[line.size() - 4] * Vector3(1, 0, 1) + Vector3(0, 0.1, 0)
+	var inside: Vector3 = _game.kitchen.smells.bed(where)
 	if time - dt <= 0.0:
 		_c._hold()
 		_p.prone_dir = -way

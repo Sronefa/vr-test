@@ -15,6 +15,9 @@ const KINDS := {
 	"biscuit": {food = true, label = "big scrap, needs both arms", bites = 3, heavy = true},
 	"hair": {food = false, label = "her hair: throw it at a brass pin to climb it"},
 	"nail": {food = false, label = "nail clipping: a sharp blade"},
+	"sword": {food = false, label = "point of a plastic sword: a sharp blade", big = true},
+	"wand": {food = false, label = "a witch's wand: lean on it when a leg is broken", big = true},
+	"robot_arm": {food = false, label = "hand of a robot: a lot of plastic for the printer", big = true},
 	"console": {food = false, label = "game console"},
 	"computer": {food = false, label = "computer, hold on and it comes along", heavy = true},
 	"gamepad": {food = false, label = "controller"},
@@ -66,6 +69,47 @@ const KINDS := {
 	"den_printer": {food = false, label = "a whole 3D printer, too heavy to drag far", heavy = true, drag = 0.4},
 	"battery": {food = false, label = "battery, as big as you: roll it home", heavy = true, drag = 1.6, uses = 1000},
 	"lid": {food = false, label = "jar lid: a sled for something heavy", heavy = true, drag = 1.3},
+	# To make a home of the mouse hole. See DenThings.
+	"nest_rug": {food = false, label = "old felt rug", heavy = true, drag = 1.6},
+	"nest_matchbox": {food = false, label = "matchbox: would make a fine bed", heavy = true, drag = 1.6},
+	"nest_bed": {food = false, label = "your bed", heavy = true, drag = 1.6},
+	"nest_spool": {food = false, label = "cotton reel: a table", heavy = true, drag = 1.6},
+	"nest_cap": {food = false, label = "bottle cap: a stool", heavy = true, drag = 1.8},
+	"nest_lid": {food = false, label = "big bottle cap: a door for your hole", heavy = true, drag = 1.6},
+	"nest_mint": {food = false, label = "mint leaf: hang it up against the smell", big = true, uses = 6},
+	"nest_button": {food = false, label = "button off her coat: a rug", heavy = true, drag = 1.8},
+	"nest_ruler": {food = false, label = "broken ruler: would make a desk", heavy = true, drag = 1.6},
+	"nest_desk": {food = false, label = "your desk", heavy = true, drag = 1.6},
+	"nest_earbud": {food = false, label = "one of her earbuds: a loudspeaker", heavy = true, drag = 1.8},
+	"nest_speaker": {food = false, label = "loudspeaker: tap it", heavy = true, drag = 1.8},
+	"nest_cloth": {food = false, label = "bit of cloth: a curtain", big = true},
+	"nest_curtain": {food = false, label = "curtain: hang it on a wall", big = true},
+	"nest_chair": {food = false, label = "gaming chair", heavy = true, drag = 1.8},
+	"nest_shelf": {food = false, label = "shelf: hold it to a wall", big = true},
+	"nest_sign": {food = false, label = "neon sign: hold it to a wall", big = true},
+	"nest_fairy": {food = false, label = "fairy lights: hold them to a wall", big = true},
+	"nest_figure": {food = false, label = "little figure for your shelf"},
+	"kit_chair": {food = false, label = "gaming chair, folded: set it down at home", big = true},
+	"kit_shelf": {food = false, label = "shelf, folded: set it down at home", big = true},
+	"kit_sign": {food = false, label = "neon sign, folded: set it down at home", big = true},
+	"kit_fairy": {food = false, label = "fairy lights, packed: set them down at home", big = true},
+	"nest_leds": {food = false, label = "roll of light strip"},
+	"nest_glow": {food = false, label = "glow stick: draw on the walls"},
+	"nest_polish": {food = false, label = "nail polish: paint for a whole room"},
+	"nest_broom": {food = false, label = "broom, once a toothbrush", big = true},
+	"nest_cotton": {food = false, label = "cotton pad: wet it and wipe"},
+	"nest_paper": {food = false, label = "photo paper: for a printer or a polaroid", uses = 10},
+	"nest_polaroid": {food = false, label = "polaroid: aim and pull the trigger", uses = 9},
+	"nest_photo_printer": {food = false, label = "photo printer", big = true, uses = 6},
+	"nest_photo": {food = false, label = "photo: hold it to a wall"},
+	"nest_poster": {food = false, label = "poster: hold it to a wall", big = true},
+	"nest_instant": {food = false, label = "instant picture: hold it to a wall"},
+	"cam_body": {food = false, label = "camera without lens or flash", big = true},
+	"cam_lens": {food = false, label = "lens of a tiny camera"},
+	"cam_flash": {food = false, label = "flash of a tiny camera"},
+	"pho_body": {food = false, label = "half of a photo printer", big = true},
+	"pho_roller": {food = false, label = "roller of a photo printer", big = true},
+	"pho_ink": {food = false, label = "four colours of ink"},
 }
 ## What food can look like, the likelier ones more than once, and how large next to the sculpture.
 const LOOKS := {
@@ -81,6 +125,7 @@ const LOOKS := {
 	"leftover": [["chewed", 0.75]],
 	"solecrumb": [["trodden", 0.65]],
 }
+const SHARP := ["nail", "sword"]
 const DEN := ["den_tv", "den_console", "den_computer", "den_printer"]  # what she thinks of as decoration
 const TINY := 24  # versions of the tiny ones, see Scraps
 
@@ -141,6 +186,14 @@ static func create(item_kind: String, as_look := -1) -> Item:
 			item._tall = size.y
 			size = size.max(Vector3(0.05, 0.05, 0.05) if item_kind == "tiny" else Vector3(0.2, 0.1, 0.2))
 			visual.position.y = -size.y / 2.0
+		"sword", "robot_arm":
+			visual = Toon.thing(item_kind)
+			visual.scale *= Kitchen.K
+			size = visual.mesh.get_aabb().size * Kitchen.K
+			size = size.max(Vector3(0.08, 0.08, 0.08))
+		"wand":
+			visual = Figures.wand()
+			size = Vector3(0.12, 0.12, 1.6)
 		"sugar":
 			visual = Held.centred("sugar", item.look)
 		"water":
@@ -227,6 +280,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"lid":
 			visual = DenGear.lid()
 			size = Vector3(1.2, 0.12, 1.2)
+		_ when DenThings.has(item_kind):
+			visual = DenThings.create(item_kind, item.look)
+			size = DenThings.size(item_kind, item.look)
 		"match":
 			visual = Held.centred("match")
 			size = Vector3(0.1, 0.1, 0.95)
@@ -256,6 +312,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		item.axis_lock_angular_x = true  # they are never on their side or upside down
 		item.axis_lock_angular_z = true
 		DenGear.seen_from(visual, 75.0)
+	elif item_kind in DenThings.FLAT or DenThings.has(item_kind) and item.is_heavy() or item_kind in ["nest_photo_printer", "nest_figure"]:
+		item.axis_lock_angular_x = true
+		item.axis_lock_angular_z = true
 	item.drag = KINDS[item_kind].get("drag", 0.9)
 	item.add_child(shape)
 	if item_kind == "smartphone":
@@ -490,6 +549,9 @@ func _physics_process(_dt: float) -> void:
 		if kind == "smartphone" and not stowed and holder is Hand:
 			global_transform = Smartphone.held_by(holder)
 			return
+		if not stowed and holder is Hand and DenThings.has(kind):
+			global_transform = DenThings.held(kind, holder)
+			return
 		global_transform = holder.global_transform * (Transform3D(Basis(Vector3.RIGHT, PI / 2.0)) if stowed
 			else Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.12)))
 	elif helper != null:
@@ -499,7 +561,13 @@ func _physics_process(_dt: float) -> void:
 			return
 		var side := Vector3(apart.x, 0, apart.z)
 		var turn := Basis.looking_at(side.cross(Vector3.UP)) if side.length() > 0.05 else global_basis
-		global_transform = Transform3D(turn, holder.global_position + apart / 2.0)
+		var middle := holder.global_position + apart / 2.0
+		if DenThings.has(kind):
+			# Its front to you, and far enough away that you still see where you are going.
+			if side.length() > 0.05 and holder is Hand and (holder as Hand).index == 1:
+				turn = turn.rotated(Vector3.UP, PI)
+			middle += turn.z * (_size.z / 2.0 + 0.12) - Vector3(0, minf(_size.y / 2.0, 0.3), 0)
+		global_transform = Transform3D(turn, middle)
 	else:
 		# With one hand it only drags along the floor.
 		var pull := holder.global_position - global_position

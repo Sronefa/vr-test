@@ -8,13 +8,14 @@ extends Node2D
 signal sound(what: String, pitch: float)
 signal scared(points: float)
 
-enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER, WEB, MARKET }
+enum Page { HOME, SEARCH, ANSWER, VIDEOS, VIDEO, MAIL, LETTER, WEB, MARKET, PHOTOS, PHOTO, SIGN }
 const SHOWS := preload("res://props/tv_shows.png")
 const INK := Color("201828")
 const BAR := 18  # points, above a page of the Web
 const PACE := 78.0  # of the arrow
 const ROWS := 6
 const ICONS := ["search", "videos", "mail", "web", "market"]  # on the home page, three in a row
+const NAMES := {"search": "Peek", "videos": "TinyTube", "mail": "Mail", "web": "Web", "market": "Market", "photos": "Photos", "sign": "Sign"}
 ## What you can look for, what comes up, and how much that costs you.
 const ANSWERS := [
 	["how to escape a dollhouse", "0 results.\nDid you mean:\nhow to STAY in a dollhouse?", 2.0],
@@ -50,6 +51,8 @@ var back_in := 40.0  # seconds until she is back, told by Pastimes
 var outing := ""  # when she goes out next, if anybody knows
 var live: Texture2D
 var market: Market
+var icons := ICONS
+var apps: DenApps  # only in the mouse hole
 var receipts: Array = []  # mail about what you bought
 var keyboard := false  # plugged in
 var mouse := false
@@ -95,8 +98,9 @@ func spots() -> Array:
 		out.append([Rect2(176, 2, 14, 12), "back"])
 	match page:
 		Page.HOME:
-			for i in ICONS.size():
-				out.append([Rect2(14 + 58 * (i % 3), 22 + 51 * (i / 3), 48, 50), ICONS[i]])
+			var row := 3 if icons.size() <= 6 else 4
+			for i in icons.size():
+				out.append([Rect2((14 + 58 * (i % 3)) if row == 3 else (2 + 47 * (i % 4)), 22 + 51 * (i / row), 48, 50), icons[i]])
 		Page.WEB:
 			out.append([Rect2(2, 2, 14, 14), "previous"])
 			out.append([Rect2(20, 2, 152, 14), "address"])
@@ -112,6 +116,8 @@ func spots() -> Array:
 				out.append([Rect2(8, 24 + 18 * i, 176, 16), "read %d" % i])
 		Page.MARKET:
 			out.append_array(market.spots())
+		Page.PHOTOS, Page.PHOTO, Page.SIGN:
+			out.append_array(apps.spots(page))
 	return out
 
 
@@ -138,7 +144,7 @@ func _click() -> void:
 		var what: String = spot[1].get_slice(" ", 0)
 		var which := int(spot[1].get_slice(" ", 1))
 		match what:
-			"back": page = {Page.ANSWER: Page.SEARCH, Page.VIDEO: Page.VIDEOS, Page.LETTER: Page.MAIL}.get(page, Page.HOME)
+			"back": page = {Page.ANSWER: Page.SEARCH, Page.VIDEO: Page.VIDEOS, Page.LETTER: Page.MAIL, Page.PHOTO: Page.PHOTOS}.get(page, Page.HOME)
 			"search": page = Page.SEARCH
 			"videos": page = Page.VIDEOS
 			"mail":
@@ -148,6 +154,11 @@ func _click() -> void:
 				page = Page.MARKET
 				market.said = ""
 			"buy": market.click(which)
+			"shelf": market.call("turn")
+			"photos", "sign":
+				page = Page.PHOTOS if what == "photos" else Page.SIGN
+				apps.open(page)
+			"look", "next", "print", "poster", "forget", "letter", "space", "rub": apps.click(self, what, which)
 			"web":
 				page = Page.WEB
 				arrow = Vector2(96, 80)
@@ -194,6 +205,9 @@ func read_nothing(why: String) -> void:
 
 ## From the keyboard: into the address, or on to the page.
 func type(text: String) -> void:
+	if page == Page.SIGN:
+		apps.type(text)
+		return
 	if page != Page.WEB or not can_browse():
 		return
 	if not writing:
@@ -287,6 +301,7 @@ func _draw() -> void:
 		Page.VIDEO: _draw_video()
 		Page.MAIL: _window("Mail")
 		Page.MARKET: market.draw(self)
+		Page.PHOTOS, Page.PHOTO, Page.SIGN: apps.draw(self)
 		Page.WEB:
 			_draw_web()
 			draw_rect(Rect2(176, 2, 14, 12), Color("e0405a"))
@@ -392,4 +407,12 @@ func _draw_home() -> void:
 				for wide: float in [4.5, 12.0]:
 					draw_polyline(_oval(at, Vector2(wide, 12)), INK, 1.2)
 				draw_line(at - Vector2(12, 0), at + Vector2(12, 0), INK, 1.2)
-		_text(r.position + Vector2(24, 47), {"search": "Peek", "videos": "TinyTube", "mail": "Mail", "web": "Web", "market": "Market"}[spot[1]], 9, Color.WHITE, true)
+			"photos":
+				draw_rect(Rect2(at - Vector2(15, 9), Vector2(30, 21)), INK)
+				draw_rect(Rect2(at - Vector2(6, 13), Vector2(12, 5)), INK)
+				draw_circle(at + Vector2(0, 1), 8, Color("d8f4ff"))
+				draw_circle(at + Vector2(0, 1), 4.5, Color("8f7bea"))
+			"sign":
+				draw_rect(Rect2(at - Vector2(17, 10), Vector2(34, 20)), Color("171222"))
+				_text(at + Vector2(0, 5), "HEY", 11, Color("ff7fc4"), true)
+		_text(r.position + Vector2(24, 47), NAMES[spot[1]], 9, Color.WHITE, true)

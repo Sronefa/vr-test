@@ -90,6 +90,7 @@ var hands: Array = [null, null]
 var firm: Array[float] = [1.0, 1.0]  # 1 for a hand that has to be exactly where it is sent
 var knee_ways: Array = [null, null]  # a Vector3 for a knee that bends its own way
 var grip := Grip.new()  # how her right hand holds something tiny
+var _finger := -2  # the first joint of her right first finger, once it was looked for
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
 var spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _rest := {}  # rest transform of each mapped bone, in this node's space
@@ -108,6 +109,7 @@ class Grip:
 
 
 ## The models that come with the app, laid out like a models folder.
+const FINGER_LONG := Vector3(1.2, 1.75, 1.2)
 const PACKED := "res://characters"
 static var use_packed := true  # the tests run without them
 
@@ -241,6 +243,10 @@ func soil(amount: float) -> void:
 
 
 ## Clean patches on her sole: position in the world and radius.
+func at_gap(wall: float, way := Vector3.ZERO) -> void:
+	_look.at_gap(wall, way)
+
+
 func wash(patches: Array) -> void:
 	_look.wash(patches)
 
@@ -509,6 +515,55 @@ func pinch(amount: float, thumb := 1.0) -> void:
 		var by := amount * thumb if b in grip.thumb else amount
 		skeleton.set_bone_pose_rotation(b, (grip.turns[b][0] as Quaternion).slerp(grip.turns[b][1], by))
 	_curled["rightHand"] = INF  # so that curling starts afresh
+
+
+## Her right hand with only its first finger out, bent by `hook` radians per joint. That finger
+## is longer than it should be: it has a whole wall to get through.
+func point(hook: float) -> void:
+	for c: Array in _curls.get("rightHand", []):
+		var first: bool = "index" in skeleton.get_bone_name(c[0]).to_lower()
+		skeleton.set_bone_pose_rotation(c[0], _bent(c, hook if first else 1.35))
+	var root := _finger_root()
+	if root >= 0:
+		skeleton.set_bone_pose_scale(root, FINGER_LONG)
+	_curled["rightHand"] = INF
+
+
+func unpoint() -> void:
+	if _finger_root() >= 0:
+		skeleton.set_bone_pose_scale(_finger_root(), Vector3.ONE)
+	curl("rightHand", 0.3)
+
+
+## The first joint of that finger.
+func _finger_root() -> int:
+	if _finger == -2:
+		_finger = -1
+		for c: Array in _curls.get("rightHand", []):
+			var b: int = c[0]
+			var above := skeleton.get_bone_name(skeleton.get_bone_parent(b)).to_lower()
+			if "index" in skeleton.get_bone_name(b).to_lower() and ("index" not in above or "palm" in above):
+				_finger = b
+	return _finger
+
+
+## The end of that finger, in this node's space.
+func fingertip() -> Vector3:
+	return _skin_at(grip.pads[1]) if grip.pads.size() > 1 else joint("rightHand")
+
+
+func finger_joint() -> Vector3:
+	return (_to_rig * skeleton.get_bone_global_pose(_finger_root())).origin if _finger_root() >= 0 else joint("rightHand")
+
+
+## From her wrist to the end of it.
+func reach_of_finger() -> float:
+	return fingertip().distance_to(joint("rightHand"))
+
+
+## The turn of her right hand that points that finger along `way`, with her thumb toward `thumb`.
+func point_turn(way: Vector3, thumb: Vector3) -> Basis:
+	return _pair(way, thumb) * _pair(grip.ahead, Vector3.FORWARD).inverse()
 
 
 ## Lets the thumb go back after holding something.

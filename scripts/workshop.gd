@@ -37,6 +37,7 @@ const TUG := {"plate": 1.8, "arm": 2.4, "nozzle": 3.2}  # metres of pulling
 const TWIST := 4.2  # radians of turning until a part is tight
 const CRACKS := 4.0  # metres a second that break the cake
 const ROOM := 12  # pieces of plastic it holds
+const HAND := 4  # pieces in the hand of a robot
 const LOUD := 0.3  # seconds sooner that she comes, for each second it runs
 const JAMS := 0.55  # how often a print gets stuck once
 const STINK := 70.0  # seconds after you opened the lid
@@ -417,11 +418,11 @@ func _feed(game: Node3D) -> void:
 			game.sfx.play("bell", to_global(SLOT), -8.0, 2.0)
 			game.hint("%s\nYou have %d bead%s." % ["Her lost earring! That is worth %d." % WORTH.earring if i.kind == "earring" else "Clink.", beads, "" if beads == 1 else "s"], 2.5)
 		elif stands() and i.global_position.distance_to(to_global(SPOT + HOPPER)) < 0.34:
-			if i.kind.begins_with("toy_") or i.kind == "shard":
+			if i.kind.begins_with("toy_") or i.kind in ["shard", "robot_arm"]:
 				if plastic >= ROOM:
 					_say_once(game, "It is full.")
 					continue
-				plastic += 1
+				plastic = mini(ROOM, plastic + (HAND if i.kind == "robot_arm" else 1))
 				_take(i)
 				_show_heap()
 				game.sfx.play("crack", to_global(SPOT + HOPPER), -10.0, 1.9)

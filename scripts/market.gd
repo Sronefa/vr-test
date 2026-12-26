@@ -35,6 +35,15 @@ func offers() -> Array:
 		return Item.KINDS.has(g[0]) and not (g[0] in ONCE and _has(g[0])) and (g[0] != "smartphone" or _earned()))
 
 
+## Everything that is ever sold here.
+func goods() -> Array:
+	return GOODS
+
+
+func title() -> String:
+	return "Bead Market"
+
+
 func _has(kind: String) -> bool:
 	return kind in _shop.made or not _shop.job.is_empty() and _shop.job.kind == kind or _house.has_method("owns") and _house.call("owns", kind)
 
@@ -52,10 +61,10 @@ func spots() -> Array:
 
 
 func click(which: int) -> void:
-	var goods := offers()
-	if which >= goods.size():
+	var all := offers()
+	if which >= all.size():
 		return
-	var g: Array = goods[which]
+	var g: Array = all[which]
 	if not _shop.job.is_empty():
 		said = "One at a time, please."
 	elif _shop.busy():
@@ -70,14 +79,14 @@ func click(which: int) -> void:
 
 
 func draw(d: Desktop) -> void:
-	d._window("Bead Market")
+	d._window(title())
 	if not _shop.works():
 		_draw_missing(d)
 		return
 	d._text(Vector2(82, 12), "beads %d   plastic %d" % [_shop.beads, _shop.plastic], 8, Color.WHITE)
-	var goods := offers()
-	for i in goods.size():
-		var g: Array = goods[i]
+	var all := offers()
+	for i in all.size():
+		var g: Array = all[i]
 		var r := Rect2(5, TOP + STEP * i, 182, STEP - 1.0)
 		var can: bool = _shop.beads >= g[2] and _shop.plastic >= g[3] and not _shop.busy()
 		d.draw_rect(r, Color("ffd9e8") if r.has_point(d.arrow) else Color.WHITE)
@@ -90,7 +99,7 @@ func draw(d: Desktop) -> void:
 		d._text(at + Vector2(37, 4), str(g[3]), 9, INK if _shop.plastic >= g[3] else Color("e0405a"))
 	var line := said
 	if not _shop.job.is_empty():
-		var name: String = GOODS.filter(func(g: Array) -> bool: return g[0] == _shop.job.kind)[0][1]
+		var name: String = goods().filter(func(g: Array) -> bool: return g[0] == _shop.job.kind)[0][1]
 		line = "JAMMED. Slap it." if _shop.job.stuck else "Printing: %s" % name
 		d.draw_rect(Rect2(5, 139, 182, 3), Color("d8cfe8"))
 		d.draw_rect(Rect2(5, 139, 182 * _shop.progress(), 3), Color("ff7fae"))

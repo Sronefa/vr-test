@@ -294,8 +294,12 @@ func _whole_house() -> void:
 				order.append(fr.trick.id)
 	check(rooms.size() == 5 and rooms.values().min() > 50.0, "she uses all five rooms (%s s)" % [rooms.values().map(func(s: float) -> int: return int(s))])
 	check(gap < 600.0, "and leaves none of them alone for long (%.0f s)" % gap)
-	# All but the one with the sock: that needs somebody moving in there.
-	check(tricks.size() == fr.tricks.size() - 1 and "sock" not in tricks, "she has tried every trick (%s)" % [tricks])
+	# The sock and the console need somebody who moves in there or jumps on the button.
+	# Looking for shoes is rare, so in 25 minutes one of the two may still be to come.
+	const RARE := ["shoes", "old boot"]
+	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console"])
+	check(never.size() <= 1 and never.all(func(t: Trick) -> bool: return t.id in RARE and t.appeal(fr) > 0.0) \
+		and "sock" not in tricks and "console" not in tricks, "she has tried every trick (%s)" % [tricks])
 	check(busy > 0.1 * LONG and busy < 0.65 * LONG, "but does her chores as well (%.0f %% tricks)" % (100.0 * busy / LONG))
 
 

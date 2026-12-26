@@ -58,6 +58,7 @@ var mind := Mind.new()
 var smell_from := Vector3.INF  # what a broken mind can't walk away from
 var still_time := 0.0  # how long the player has been lying still
 var carry := Carry.new()
+var _belted_at := Vector3.ZERO  # where you were when the belt was put around you
 var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
 var push := Vector3.ZERO  # air dragging you along, set by the game
@@ -466,7 +467,8 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
-		own.waist() if own != null else Transform3D.IDENTITY)
+		own.waist(self) if own != null else Transform3D.IDENTITY)
+	_belted_at = global_position
 	if rest.on and (not active or held or is_pinned or riding or glued or limp or prone or floored > 0.0 or stuck > 0.0):
 		rest.leave()
 	if not active or is_pinned or glued or floored > 0.0:
@@ -815,8 +817,10 @@ func _walk(dt: float) -> void:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
 	elif health.locomotion() == BodyHealth.Move.LIMP:
-		speed = 0.95
-		step_noise = 0.16
+		# With something to lean on it is almost a walk.
+		var stick_ := hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "wand")
+		speed = 1.5 if stick_ else 0.95
+		step_noise = 0.12 if stick_ else 0.16
 	elif running:
 		speed = SPRINT
 		step_noise = 0.5
@@ -890,7 +894,7 @@ func _gum(dt: float) -> void:
 	if stuck > 0.0:
 		var work := 1.0 if flat and Input.is_key_pressed(KEY_E) else clampf((hand_speed() - 0.8) / 2.0, 0.0, 1.0)
 		for h in hands:
-			if h.item != null and h.item.kind == "nail":
+			if h.item != null and h.item.kind in Item.SHARP:
 				work *= 4.0
 		stuck = maxf(0.0, stuck - work * dt / 5.0)
 		if work > 0.0 and randf() < dt * 2.0:
@@ -1214,7 +1218,7 @@ func _clean_up(dt: float) -> void:
 					_rinsed[h.index] = 0.0
 					h.drop(Vector3.ZERO).queue_free()
 					sfx.play("pop", at, -8.0, 0.8)
-		elif kind == "nail" and (marks.bell or marks.collar):
+		elif kind in Item.SHARP and (marks.bell or marks.collar):
 			_saw(h, work, spots)
 	if marks.costume and hands.all(func(h: Hand) -> bool: return h.item == null and h.climbing == null and (flat or h.gripping)):
 		var chest: Vector3 = spots[BodyHealth.Part.THORAX][1]
@@ -1346,12 +1350,14 @@ func climbing() -> bool:
 func _climb(dt: float) -> bool:
 	var count := 0
 	var pull := Vector3.ZERO
+	var tiring := 1.0
 	var ground := false
 	for h in hands:
 		if h.climbing == null:
 			continue
 		count += 1
 		pull += h.anchor - h.global_position - h.slack
+		tiring = maxf(tiring, h.climbing.get_meta("tiring", 1.0))
 		if h.climbing.collision_layer & Layers.CLIMB == 0 and (prone or sticky <= 0.0) and not gadgets.sucks(h):
 			ground = true
 	if count == 0:
@@ -1368,7 +1374,7 @@ func _climb(dt: float) -> bool:
 		if count == 2 and pull.length() < 0.004:
 			health.rest(dt * 0.4)
 		else:
-			health.use_stamina((1.0 if count == 2 else 1.6) * (1.6 if Mind.Scar.SHAKING in mind.scars else 1.0) * dt)
+			health.use_stamina((1.0 if count == 2 else 1.6) * (1.6 if Mind.Scar.SHAKING in mind.scars else 1.0) * tiring * dt)
 	velocity = (pull / dt).limit_length(1.6 if ground else 5.0)
 	if ground:
 		velocity.y = -1.0
@@ -1505,6 +1511,9 @@ func _build_body() -> void:
 func _update_body(dt: float) -> void:
 	if own != null:
 		own.follow(self, dt)
+		# When she swings you around, your belt would trail behind and hang before your eyes.
+		carry.global_position += global_position - _belted_at
+		_belted_at = global_position
 		_board.global_transform = own.forearm(0)
 	var points := body_points()
 	for i in 4:

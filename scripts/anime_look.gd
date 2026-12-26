@@ -18,6 +18,9 @@ const WORDS := {
 var _head_materials: Array[ShaderMaterial] = []
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
+var _all: Array[ShaderMaterial] = []
+var _wall := NAN
+var _way := Vector3.ZERO
 var _size := 0.0
 var _own_words := {}
 var _ridges := 0.0
@@ -79,6 +82,7 @@ func convert(from: BaseMaterial3D) -> Material:
 			m.set_shader_parameter("deep_shadow", Color("b596a6"))
 		Kind.METAL:
 			m.set_shader_parameter("rim", 0.6)
+	_all.append(m)
 	if kind in [Kind.FACE, Kind.HAIR]:
 		_head_materials.append(m)
 	if kind != Kind.EYES:
@@ -94,10 +98,24 @@ func convert(from: BaseMaterial3D) -> Material:
 
 ## Takes over the materials of another version of the same character.
 func absorb(other: AnimeLook) -> void:
+	_all.append_array(other._all)
 	_head_materials.append_array(other._head_materials)
 	_outlines.append_array(other._outlines)
 	_sole_materials.append_array(other._sole_materials)
 	_size = 0.0
+
+
+## With her face at a hole in the wall, no strand of hair or tip of her nose comes through
+## further than `wall`, in metres along x. NAN once she is gone from there.
+## `way` lets a finger through: how high, where along the wall and how wide.
+func at_gap(wall: float, way := Vector3.ZERO) -> void:
+	if (wall == _wall or is_nan(wall) and is_nan(_wall)) and way == _way:
+		return
+	_wall = wall
+	_way = way
+	for m: ShaderMaterial in _all + _outlines:
+		m.set_shader_parameter("gap_wall", -1e6 if is_nan(wall) else wall)
+		m.set_shader_parameter("gap_way", way)
 
 
 ## From 0, just washed, to 1, filthy.
