@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_front, shadows_disabled;
+render_mode unshaded, cull_front, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -18,9 +18,17 @@ void vertex() {
 	bool as_shadow = CAMERA_VISIBLE_LAYERS == 4u;  // needs no ink
 	int room = k_room(place);
 	if (!as_shadow && room >= 0) {
-		vec4 seen;
-		vec3 in_doll;
-		dim = min(k_doll(place, vec3(0.0, 1.0, 0.0), in_doll) ? in_doll : k_soft(room, place, vec3(0.0, 1.0, 0.0), seen) * 1.2, vec3(1.0));
+		vec3 up = vec3(0.0, 1.0, 0.0);
+		vec3 q;
+		int doll = k_doll_at(place, up, q);
+		if (doll >= 0) {
+			vec3 to_lamp;
+			vec3 lamp = k_doll_lamp(doll, q, to_lamp);
+			dim = k_doll_soft(doll, q, up) + lamp * (0.6 + 0.4 * step(0.5, normalize(to_lamp).y));
+		} else {
+			dim = k_soft_at(room, place, up) * 1.2;
+		}
+		dim = min(dim, vec3(1.0));
 	}
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float away = -seen.z;
@@ -36,4 +44,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = texture(albedo, UV).rgb * ink * dim;
+	ALBEDO = K_HAZE(ALBEDO);
 }

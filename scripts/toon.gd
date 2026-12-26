@@ -3,9 +3,13 @@ extends RefCounted
 ## Shared cel-shaded materials.
 
 const SHADER := preload("res://shaders/toon.gdshader")
+const SHADER_DOLL := preload("res://shaders/toon_doll.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 
 const ROOM := preload("res://shaders/room.gdshader")
+const ROOM_STILL := [preload("res://shaders/room_0.gdshader"), preload("res://shaders/room_1.gdshader"),
+	preload("res://shaders/room_2.gdshader"), preload("res://shaders/room_3.gdshader"), preload("res://shaders/room_4.gdshader")]
+const ROOM_OLD := preload("res://shaders/room_old.gdshader")
 enum Kind { PAINT, WOOD, TILES, METAL, CLOTH, PAPER, PICTURE }
 const PROPS := "res://props/props.glb"
 const PROPS_COLORS := preload("res://props/props_colors.png")
@@ -13,6 +17,7 @@ const PROPS_COLORS := preload("res://props/props_colors.png")
 static var _cache := {}
 static var _noise: ImageTexture
 static var _props := {}
+static var _still := {}  # for each material made by room(): its versions for what never moves
 
 
 static func mat(color: Color, outline := 0.0, stripe := Color.WHITE, stripe_size := 0.0) -> ShaderMaterial:
@@ -31,6 +36,21 @@ static func mat(color: Color, outline := 0.0, stripe := Color.WHITE, stripe_size
 		m.next_pass = o
 	_cache[key] = m
 	return m
+
+
+## Gives everything below `root` that was made with mat() the light of the dollhouse, which
+## has walls too big to light them by their corners.
+static func in_doll(root: Node) -> void:
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var from := m.material_override as ShaderMaterial
+		if from == null or from.shader != SHADER:
+			continue
+		var key := ["doll", from]
+		if not _cache.has(key):
+			var out := from.duplicate() as ShaderMaterial
+			out.shader = SHADER_DOLL
+			_cache[key] = out
+		m.material_override = _cache[key]
 
 
 ## A surface of the house. `size` is that of a tile or stripe, in layout units.
@@ -56,6 +76,28 @@ static func room(kind: Kind, color: Color, second := Color.WHITE, size := 0.0) -
 	m.set_shader_parameter("noise", _noise)
 	_cache[key] = m
 	return m
+
+
+static func is_room(m: Material) -> bool:
+	return m is ShaderMaterial and m.shader == ROOM
+
+
+## The version of a room() material for what never moves and is lit by `room`: one of
+## HouseLight.ROOMS, or -1 for the mouse hole. Far less work for the headset.
+static func still(m: ShaderMaterial, room: int) -> ShaderMaterial:
+	var versions: Dictionary = _still.get_or_add(m, {})
+	if not versions.has(room):
+		var out := m.duplicate() as ShaderMaterial
+		out.shader = ROOM_OLD if room < 0 else ROOM_STILL[room]
+		versions[room] = out
+	return versions[room]
+
+
+## Changes a room() material and all of its versions.
+static func tell(m: ShaderMaterial, what: String, value: Variant) -> void:
+	m.set_shader_parameter(what, value)
+	for version: ShaderMaterial in _still.get(m, {}).values():
+		version.set_shader_parameter(what, value)
 
 
 ## A modelled object from props/props.glb, in layout units, standing on its origin. They

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode specular_disabled, cull_back, depth_draw_never;
+render_mode unshaded, cull_back, depth_draw_never, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -14,6 +14,7 @@ varying flat vec4 what;
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
 	at = VERTEX.xz * 2.0;
+	K_LOOSE_VERTEX(place, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0))
 	what = INSTANCE_CUSTOM;
 }
 
@@ -56,6 +57,10 @@ float depth_at(vec2 p) {
 	return pool;
 }
 
+vec3 k_band(float turned) {
+	return vec3(max(turned, 0.0));
+}
+
 void fragment() {
 	float deep = depth_at(at);
 	float soft = fwidth(deep) + 0.012;
@@ -81,12 +86,7 @@ void fragment() {
 		float glint = smoothstep(0.86, 0.95, dot(r, lamp));
 		c = mix(c, vec3(0.92, 0.62, 0.6), glint * wet * (0.08 + 0.55 * bulge));
 	}
-	int room = k_room(place);
-	if (room >= 0) {
-		EMISSION = c * k_loose(room, place, up);
-		c = vec3(0.0);
-	}
-	ALBEDO = c;
+	ALBEDO = r_room >= 0.0 ? c * k_loose(place, up) : c * K_OLD(place, up);
 	ALPHA = a * mix(0.72, 0.95, max(thick, wet * 0.6)) * what.w;
-	ROUGHNESS = 1.0;
+	ALBEDO = K_HAZE(ALBEDO);
 }

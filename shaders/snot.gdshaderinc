@@ -2,13 +2,13 @@
 // clots, bubbles and a wet, hard shine. Used by what flies (slime) and what has landed (splat).
 #include "house_light.gdshaderinc"
 
+// Whoever uses this calls K_LOOSE_VERTEX first, in vertex().
 vec3 snot_light(vec3 world, vec3 n) {
-	int room = k_room(world / house_unit);
-	if (room < 0) {
+	if (r_room < 0.0) {
 		return vec3(1.0);
 	}
 	// It stays green under a pink lamp, and doesn't burn out in the sun.
-	vec3 light = k_loose(room, world / house_unit, n);
+	vec3 light = k_loose(world / house_unit, n);
 	light = mix(light, vec3(dot(light, vec3(0.3, 0.5, 0.2))), 0.55);
 	return light / max(1.0, max(light.r, max(light.g, light.b)) / 1.1);
 }

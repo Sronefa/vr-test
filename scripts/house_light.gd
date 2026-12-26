@@ -29,7 +29,7 @@ const HER_SHADE := 4  # render layer
 const LEVELS := [
 	{name = "OFF", pixels = 0, every = 0, msaa = Viewport.MSAA_DISABLED},
 	{name = "LOW", pixels = 256, every = 4, msaa = Viewport.MSAA_DISABLED},
-	{name = "MEDIUM", pixels = 512, every = 2, msaa = Viewport.MSAA_4X},
+	{name = "MEDIUM", pixels = 512, every = 3, msaa = Viewport.MSAA_4X},
 	{name = "HIGH", pixels = 1024, every = 1, msaa = Viewport.MSAA_4X},
 ]
 
@@ -61,7 +61,9 @@ static var look := "neon"
 static var on := true  # false shows the house as it was before
 static var shadows := 2  # one of LEVELS
 
+static var _told := {}
 var lamp_on := 0.0  # from 0 to 1
+var _casts := 0
 var her: Friend
 var fog := Color.WHITE
 var _late := -1.0
@@ -111,7 +113,27 @@ func set_shadows(level: int) -> void:
 		_shade.msaa_3d = LEVELS[shadows].msaa
 
 
+## The light of the engine only counts where the house has none of its own: in the mouse
+## hole. The shaders work it out themselves, from this, and the haze too.
+static func set_old(sun: DirectionalLight3D, env: Environment) -> void:
+	_tell("old_soft", _strong([env.ambient_light_color, env.ambient_light_energy]))
+	_tell("old_sun", _strong([sun.light_color, sun.light_energy]))
+	_tell("old_way", sun.basis.z.normalized())
+	var haze := env.fog_light_color
+	_tell("haze", Vector4(haze.r, haze.g, haze.b, env.fog_density))
+
+
+static func set_bulb(lamp: OmniLight3D) -> void:
+	_tell("bulb", _strong([lamp.light_color, lamp.light_energy]))
+	_tell("bulb_at", lamp.position / Kitchen.K)
+
+
+## Every change is sent to the graphics chip again, so only real changes go through.
 static func _tell(what: String, value: Variant) -> void:
+	if what in _told and typeof(_told[what]) == typeof(value) and _told[what] == value:
+		return
+	if value is not Object:
+		_told[what] = value
 	RenderingServer.global_shader_parameter_set("house_" + what, value)
 
 
@@ -167,6 +189,10 @@ func _colour() -> void:
 static func _strong(c: Array) -> Vector3:
 	var linear := Color(c[0]).srgb_to_linear()
 	return Vector3(linear.r, linear.g, linear.b) * float(c[1])
+
+
+## Where one of ROOMS ends and the next begins.
+const BORDERS: Array[Plane] = [Plane(Vector3.BACK, 31.0), Plane(Vector3.RIGHT, -40.2), Plane(Vector3.RIGHT, 41.0), Plane(Vector3.RIGHT, 15.0), Plane(Vector3.RIGHT, 40.0)]
 
 
 ## Which of ROOMS a place in layout units is in, or -1. The shaders ask the same.
@@ -236,8 +262,10 @@ static func _in_beam(room: int, p: Vector3) -> bool:
 ## Draws her outline as the light sees it: from the lamp when that is what lights her, and
 ## otherwise along the light that falls through the window.
 func _cast(room: int) -> void:
-	for m: MeshInstance3D in her.body.find_children("*", "MeshInstance3D", true, false):
-		m.layers |= HER_SHADE
+	if _casts % 20 == 0:  # she may have put something on
+		for m: MeshInstance3D in her.body.find_children("*", "MeshInstance3D", true, false):
+			m.layers |= HER_SHADE
+	_casts += 1
 	var k := Kitchen.K
 	var r: Dictionary = ROOMS[room]
 	var lamp: Vector3 = r.lamp

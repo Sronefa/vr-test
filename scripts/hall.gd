@@ -128,7 +128,7 @@ func tick(dt: float, player: Player, items: Array, sfx: Sfx) -> void:
 
 
 func set_sun(amount: float) -> void:
-	floor_paint.set_shader_parameter("sun", amount)
+	Toon.tell(floor_paint, "sun", amount)
 	_glass.albedo_color = (Color("e04aa8") if HouseLight.on else Color("2c3468")).lerp(Color("e6f4ff"), amount)
 	if not HouseLight.on:
 		_lamp.albedo_color = Color("ffe2a6").lerp(Color("f1e6d2"), amount)
