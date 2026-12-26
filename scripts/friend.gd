@@ -120,6 +120,8 @@ var _crouch_speed := 0.0
 var _lean_goal := Vector2.ZERO  # bend and squat, see FriendBody
 var _lean_speed := Vector2.ZERO
 var _lunge_goal := 0.0
+var _stand_for := Vector3.INF
+var _stand_at := Vector3.ZERO
 var _out_of_reach := 0.0  # seconds she has stood before you with too short an arm
 var _sit_speed := 0.0
 var _turn_speed := 0.0
@@ -757,6 +759,7 @@ func _set_state(s: State) -> void:
 		_lunge_goal = 0.0
 	if s != State.HUNT:
 		_out_of_reach = 0.0
+		_stand_for = Vector3.INF
 	if s == State.ROUTINE:
 		wits.give_up()
 		_closer = 0.0
@@ -1080,6 +1083,9 @@ func _wait_for_you(dt: float) -> void:
 ## Where she stands to take something off a table or a shelf: the nearest place from where
 ## she can get at it, or as close as there is room for her.
 func _beside(p: Vector3) -> Vector3:
+	# Working it out takes a while on the headset, so not again while you stand still.
+	if state == State.HUNT and _stand_for.distance_to(p) < 0.5 * K:
+		return _stand_at
 	var low := p.y < LOW * K
 	var best := Vector3.INF
 	var least := INF
@@ -1100,7 +1106,9 @@ func _beside(p: Vector3) -> Vector3:
 				best = at
 		if best != Vector3.INF and (low or how.z > 1.0):
 			break
-	return p if best == Vector3.INF else best
+	_stand_for = p
+	_stand_at = p if best == Vector3.INF else best
+	return _stand_at
 
 
 ## How she gets her shoulder near enough to `p`: bend, squat, and how much she stretches on
