@@ -13,6 +13,8 @@ const BAR := 0.0195  # metres of the screen, above the page
 const NEAR := 0.22  # metres before the glass, where your finger counts
 const TOUCH := 0.006
 const LOOKS := 3.0  # seconds that it stays on when you look away
+const DOTS := Vector2i(400, 800)  # of a picture
+const SIGHT := 62.0  # degrees, from top to bottom
 const STILL := 0.012  # share of the page that a finger may tremble without scrolling
 
 var url := Browser.HOME
@@ -35,6 +37,12 @@ var _drags := false
 var _last := Vector2.ZERO
 var _left := 0.0
 var _p: Player
+var camera := false  # instead of the browser
+var selfie := false
+var _finder := StandardMaterial3D.new()
+var _snapper := Snapper.new()
+var _switcher := Label3D.new()  # at the right of the bar
+var _blink := 0.0
 
 
 ## What the printer makes: a body, a dark glass named Screen, and a camera on the back.
@@ -95,7 +103,9 @@ func _init(item: Item, visual: MeshInstance3D) -> void:
 	white.fill(Color("ffe3ee"))
 	_glass.set_shader_parameter("bar", ImageTexture.create_from_image(white))
 	position.z = THICK / 2.0 + 0.002
-	for l: Label3D in [_bar, _note]:
+	_finder.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	add_child(_snapper)
+	for l: Label3D in [_bar, _note, _switcher]:
 		l.font_size = 40
 		l.outline_size = 0
 		l.pixel_size = 0.00028
@@ -104,6 +114,8 @@ func _init(item: Item, visual: MeshInstance3D) -> void:
 		add_child(l)
 	_bar.position = Vector3(-SCREEN.x * 0.46, SCREEN.y / 2.0 - BAR / 2.0, 0)
 	_bar.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_switcher.position = Vector3(SCREEN.x * 0.46, _bar.position.y, 0)
+	_switcher.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys = Keys.create(SCREEN.x / Keys.COLUMNS, 0.0012)
 	keys.rotation.x = PI / 2.0
@@ -129,6 +141,10 @@ func _process(dt: float) -> void:
 	_switch(_left > 0.0)
 	if not on:
 		return
+	if camera:
+		_find(dt)
+		_point(_p.hands[1 - h.index])
+		return
 	var web := Browser.get_one()
 	if web.user != self:
 		web.open(self, PIXELS, CSS, url)
@@ -138,9 +154,59 @@ func _process(dt: float) -> void:
 	var there := web.show_on(_glass) and trouble == ""
 	_glass.set_shader_parameter("pages", there)
 	_note.text = "" if there else (trouble if trouble != "" else "Loading...")
-	_bar.text = "<   " + (typed.right(22) + "|" if writing else (Browser.site(web.address()) if web.address() != "" else "Where to?").left(24))
+	_bar.text = "<   " + (typed.right(22) + "|" if writing else (Browser.site(web.address()) if web.address() != "" else "Where to?").left(20))
+	_switcher.text = "Camera"
 	keys.visible = writing or web.writable()
 	_point(_p.hands[1 - h.index])
+
+
+## The browser gives way to a finder, and back.
+func _to_camera(to: bool) -> void:
+	camera = to
+	selfie = false
+	writing = false
+	_finder.albedo_texture = _snapper.texture()
+	_snapper.belongs_to(_p.own if camera else null)
+	_page.material_override = _finder if camera else _glass
+	for l: Label3D in [_bar, _switcher]:
+		l.modulate = Color.WHITE if camera else Color("201828")
+		l.outline_size = 14 if camera else 0
+	keys.visible = false
+	_note.text = ""
+	var web := Browser.get_one()
+	if camera and web.user == self:
+		web.rest(true)
+		web.forget(self)
+	elif web.user == self:
+		web.rest(false)
+
+
+func _find(dt: float) -> void:
+	_blink = maxf(0.0, _blink - dt)
+	_finder.albedo_color = Color.WHITE * (1.0 - _blink * 4.0)
+	_bar.text = "<   Web"
+	_switcher.text = "Flip"
+	_snapper.preview(_lens(), SIGHT, DOTS, dt)
+
+
+func _lens() -> Transform3D:
+	var at := Transform3D(Basis.IDENTITY, Vector3(0.048, 0.12, -THICK * 2.0))
+	if selfie:
+		at = Transform3D(Basis(Vector3.UP, PI), Vector3(0, SCREEN.y / 2.0, 0.01))
+	return global_transform.orthonormalized() * at
+
+
+func _shoot() -> void:
+	var game: Node = _p.get_parent()
+	_blink = 0.25
+	game.sfx.play("shutter", global_position, -8.0, 1.35)
+	var image: Image = await _snapper.shoot(_lens(), SIGHT, DOTS)
+	if image == null or not is_inside_tree():
+		return
+	Photos.add(image, game.den.decor.photo.kept())
+	if not game.den._told.has("phone photo"):
+		game.den._told["phone photo"] = true
+		game.hint("Kept.\nA photo printer in the mouse hole can put it on paper.", 4.0)
 
 
 func _looked_at() -> bool:
@@ -153,11 +219,13 @@ func _switch(to: bool) -> void:
 		return
 	on = to
 	visible = on
-	_page.material_override = _glass if on else _dark
+	_page.material_override = (_finder if camera else _glass) if on else _dark
 	writing = false
 	_down = false
 	if Browser.get_one().user == self:
 		Browser.get_one().rest(not on)
+	if camera and _p != null:
+		_snapper.belongs_to(_p.own if on else null)
 	if not on:
 		Browser.get_one().forget(self)
 
@@ -188,6 +256,17 @@ func _press(h: Hand) -> void:
 	h.buzz(0.4, 0.03)
 	var web := Browser.get_one()
 	_on_page = false
+	if finger.y * SCREEN.y < BAR and finger.x > 0.72 and not camera:
+		_to_camera(true)
+		return
+	if camera:
+		if finger.y * SCREEN.y >= BAR * 1.3:
+			_shoot()
+		elif finger.x > 0.6:
+			selfie = not selfie
+		else:
+			_to_camera(false)
+		return
 	var p := (finger - Vector2(0.5, 0.5)) * SCREEN
 	var key := keys.at(Vector2(p.x, p.y + keys.position.y)) if keys.visible else -1
 	if key >= 0:

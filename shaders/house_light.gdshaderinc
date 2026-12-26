@@ -41,6 +41,11 @@ global uniform vec3 house_bulb;
 global uniform vec3 house_bulb_at;
 global uniform vec3 house_den_tv;  // light of the television in the mouse hole
 global uniform vec3 house_den_tv_at;
+// And of whatever neon you have put up in there, gathered into two lights.
+global uniform vec3 house_glow_a;
+global uniform vec3 house_glow_a_at;
+global uniform vec3 house_glow_b;
+global uniform vec3 house_glow_b_at;
 // The haze: its colour, and in w how thick it is. The haze of the engine reckons with much
 // more, so what includes this is fog_disabled and ends with K_HAZE. Colours are as bright here
 // as on a screen, but light adds up by its real strength, which is close to their square.
@@ -406,10 +411,17 @@ vec3 k_as_seen(vec3 light) {
 }
 
 // What the television in the mouse hole throws into the room.
+vec3 k_glow(vec3 light, vec3 at, vec3 p, vec3 n) {
+	vec3 to_it = (at - p) * house_unit;
+	float near = clamp(1.0 - length(to_it) / 9.5, 0.0, 1.0);
+	return light * near * near * (0.45 + 0.55 * smoothstep(-0.2, 0.5, dot(n, normalize(to_it))));
+}
+
 vec3 k_den_tv(vec3 p, vec3 n) {
 	vec3 to_it = (house_den_tv_at - p) * house_unit;
 	float near = clamp(1.0 - length(to_it) / 8.0, 0.0, 1.0);
-	return house_den_tv * near * near * (0.35 + 0.65 * smoothstep(-0.1, 0.5, dot(n, normalize(to_it))));
+	return house_den_tv * near * near * (0.35 + 0.65 * smoothstep(-0.1, 0.5, dot(n, normalize(to_it))))
+		+ k_glow(house_glow_a, house_glow_a_at, p, n) + k_glow(house_glow_b, house_glow_b_at, p, n);
 }
 
 // The old light, for a shader with a k_band(): how bright it is by how much it faces the light.

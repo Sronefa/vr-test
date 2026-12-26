@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Shrunk"
-config/version="0.63.0"
+config/version="0.66.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
@@ -136,6 +136,22 @@ house_den_tv={
 "value": Vector3(0, 0, 0)
 }
 house_den_tv_at={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+house_glow_a={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+house_glow_a_at={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+house_glow_b={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+house_glow_b_at={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }

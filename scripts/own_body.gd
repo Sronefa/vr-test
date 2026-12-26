@@ -65,6 +65,8 @@ var _was_prone := false
 var _hang_lean := 0.12
 var _kick := 0.0  # 1 with your legs stretched out in front of you
 var _was_at := Vector3.ZERO
+var _folded: Array[MeshInstance3D] = []  # what hangs on your head and is never drawn
+var _face: Skeleton3D  # the same once more, for pictures
 var _parts := []  # see parts(), until the body moves again
 
 
@@ -185,6 +187,7 @@ func _fold_head() -> void:
 			continue
 		if String(m.name).to_lower() in HEAD_PARTS:
 			m.visible = false
+			_folded.append(m)
 			continue
 		var on_head := {}
 		for i in m.skin.get_bind_count():
@@ -206,6 +209,41 @@ func _fold_head() -> void:
 					other += weights[i]
 		if all > 0.0 and other / all < 0.02:
 			m.visible = false
+			_folded.append(m)
+
+
+## A camera that you hold sees your head, and you still don't: this is a second one, as you
+## stand now, on a layer that only such cameras look at.
+func show_face(on: bool) -> void:
+	if on and _face == null:
+		_face = Skeleton3D.new()
+		for i in rig.skeleton.get_bone_count():
+			_face.add_bone(rig.skeleton.get_bone_name(i))
+			_face.set_bone_rest(i, rig.skeleton.get_bone_rest(i))
+		for i in rig.skeleton.get_bone_count():
+			_face.set_bone_parent(i, rig.skeleton.get_bone_parent(i))
+		add_child(_face)
+		for m in _folded:
+			var twin := MeshInstance3D.new()
+			twin.mesh = m.mesh
+			twin.skin = m.skin
+			twin.material_override = m.material_override
+			twin.material_overlay = m.material_overlay
+			for s in m.get_surface_override_material_count():
+				twin.set_surface_override_material(s, m.get_surface_override_material(s))
+			twin.layers = Layers.PICTURE
+			twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_face.add_child(twin)
+			twin.skeleton = NodePath("..")
+	if _face == null:
+		return
+	_face.visible = on
+	if not on:
+		return
+	_face.global_transform = rig.skeleton.global_transform
+	for i in rig.skeleton.get_bone_count():
+		_face.set_bone_pose(i, rig.skeleton.get_bone_pose(i))
+	_face.set_bone_pose_scale(rig.bones.head, Vector3.ONE)
 
 
 ## Models made for this game carry a flattened shape for every limb.

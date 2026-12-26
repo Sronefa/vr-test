@@ -283,7 +283,16 @@ static func fuse(root: Node3D, apart: Array[Node] = []) -> void:
 ## Like fuse(), but all plain colours end up in one mesh that carries them in its points, so
 ## that a thing of many colours costs three draws: with an outline, that outline, and without.
 static func paint(root: Node3D, apart: Array[Node] = []) -> void:
-	var points := {}  # by the width of the outline
+	var points := collect(root, apart)
+	for width: float in points:
+		root.add_child(mesh(coloured(points[width]), painted(width)))
+	clear_fused(root)
+
+
+## The points, normals, colours and corners of every plain colour below `root`, by the width
+## of the outline. The meshes they come from are marked as fused.
+static func collect(root: Node3D, apart: Array[Node] = []) -> Dictionary:
+	var points := {}
 	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var look := m.material_override as ShaderMaterial
 		if m.mesh == null or m.is_queued_for_deletion() or look == null or look.shader != SHADER or look.get_shader_parameter("painted") == true or look.get_shader_parameter("stripe_size") != 0.0:
@@ -317,17 +326,22 @@ static func paint(root: Node3D, apart: Array[Node] = []) -> void:
 		into[2].append_array(tint)
 		into[3].append_array(order)
 		m.set_meta("fused", true)
-	for width: float in points:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = points[width][0]
-		arrays[Mesh.ARRAY_NORMAL] = points[width][1]
-		arrays[Mesh.ARRAY_COLOR] = points[width][2]
-		arrays[Mesh.ARRAY_INDEX] = points[width][3]
-		var whole := ArrayMesh.new()
-		whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		root.add_child(mesh(whole, _paint(width)))
-	clear_fused(root)
+	return points
+
+
+## A mesh from one entry of collect().
+static func coloured(points: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	if (points[0] as PackedVector3Array).is_empty():
+		return out
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points[0]
+	arrays[Mesh.ARRAY_NORMAL] = points[1]
+	arrays[Mesh.ARRAY_COLOR] = points[2]
+	arrays[Mesh.ARRAY_INDEX] = points[3]
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
 
 
 ## What was fused goes at once, before anything else can take it for a part of `root`.
@@ -342,7 +356,8 @@ static func clear_fused(root: Node3D) -> void:
 				m.queue_free()
 
 
-static func _paint(width: float) -> ShaderMaterial:
+## What coloured() is drawn with.
+static func painted(width: float) -> ShaderMaterial:
 	var key := ["painted", width]
 	if not _cache.has(key):
 		var out: ShaderMaterial = mat(Color.WHITE, width).duplicate()

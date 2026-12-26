@@ -8,7 +8,7 @@ const FOLDER := "res://sounds"
 const VOICES := 16
 const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living",
-	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr"]
+	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
 const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,

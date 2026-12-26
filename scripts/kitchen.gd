@@ -90,6 +90,8 @@ var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _hot_shown := -1.0
 var home_lamp: OmniLight3D
+var home_bed: StaticBody3D  # the folded tissue in the mouse hole
+var home_paint := []  # what its floor, walls and ceiling are made of
 var filming := -1  # a room that a hidden camera looks at, see Den
 var spare_jar: SpareJar
 var put_aside := false  # the dollhouse, see push_aside()

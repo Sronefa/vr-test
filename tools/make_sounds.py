@@ -897,7 +897,68 @@ def whirr():
     return x + rounds(s, 120, 900) * 0.18
 
 
+def sweep():
+    """A bristle over boards: many stiff hairs that catch and spring free."""
+    s = 0.42
+    curve = swell(s, [(0, 0), (0.06, 1), (0.22, 0.75), (s, 0)])
+    x = band(hiss(s), 1400, 9500) * rough(s, 40, 160, 0.15) * curve
+    for _ in range(38):
+        onto(x, split(rng.uniform(0.08, 0.16)), rng.uniform(0.01, 0.36), rng.uniform(0.05, 0.2))
+    return x
+
+
+def tape():
+    """A strip of tape comes off its roll: it tears loose in quick small steps."""
+    s = 0.38
+    x = np.zeros(int(s * RATE))
+    at = 0.0
+    while at < s - 0.03:
+        onto(x, split(rng.uniform(0.08, 0.18)), at, rng.uniform(0.35, 1.0) * (0.6 + at))
+        at += rng.uniform(0.0022, 0.0065)
+    onto(x, band(hiss(s), 2200, 12000) * swell(s, [(0, 0), (0.03, 0.5), (0.34, 0.8), (s, 0)]), 0.0, 0.5)
+    onto(x, split(0.5), s - 0.045, 1.2)
+    return x
+
+
+def shutter():
+    """A leaf snaps open and shut, then the spring settles."""
+    x = np.zeros(int(0.24 * RATE))
+    onto(x, split(0.3), 0.0, 0.7)
+    onto(x, split(0.6), 0.045, 1.0)
+    onto(x, weight(0.08, 70), 0.045, 0.5)
+    onto(x, fibres(0.1, 14), 0.06, 0.4)
+    return x
+
+
+def feed():
+    """Rubber rollers push paper along, tooth by tooth."""
+    s = 0.72
+    x = band(hiss(s), 700, 5200) * rough(s, 26, 80, 0.25) * swell(s, [(0, 0), (0.05, 0.8), (0.6, 0.7), (s, 0)])
+    at = 0.03
+    while at < s - 0.08:
+        onto(x, split(rng.uniform(0.1, 0.2)), at, rng.uniform(0.12, 0.3))
+        at += 0.041 * rng.uniform(0.9, 1.1)
+    onto(x, split(0.4), s - 0.07, 0.5)
+    return x
+
+
+def beat():
+    """Loud music through a bad little speaker: blows and hiss, no note anywhere."""
+    s = 3.84
+    x = np.zeros(int(s * RATE))
+    step_ = s / 32
+    for i in range(32):
+        if i % 8 in (0, 3) or i in (22, 30):
+            around(x, blow(0.2, 42, 55, 210), i * step_, 1.0)
+        if i % 8 == 4:
+            around(x, skin(26, 700, 5200), i * step_, 0.7)
+            around(x, blow(0.12, 30, 150, 600), i * step_, 0.4)
+        around(x, skin(5 if i % 4 != 2 else 16, 5200, 14000), i * step_ + (0.012 if i % 2 else 0), 0.2 if i % 2 else 0.34)
+    return band(np.tanh(x * 1.7), 130, 9000)
+
+
 SOUNDS = {
+    "sweep": (sweep, HIT, -9, 3), "tape": (tape, HIT, -6, 2), "shutter": (shutter, HIT, -4, 1), "feed": (feed, HIT, -8, 2), "beat": (beat, BED, -19, 0),
     "jingle": (jingle, HIT, -3, 2), "roll": (roll, BED, -20, 0), "scrape": (scrape, BED, -20, 0), "spark": (spark, HIT, -2, 2),
     "plug": (plug, HIT, -5, 2), "whirr": (whirr, BED, -21, 0),
     "stomp": (stomp, HIT, -0.5, 2), "step_tile": (lambda: step("tile"), HIT, -2, 3),
@@ -948,7 +1009,7 @@ def finish(x, kind, level, loops):
 
 # Sronefa picked these takes of them.
 PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
-SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr"]
+SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat"]
 
 
 def main():

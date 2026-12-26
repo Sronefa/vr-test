@@ -851,11 +851,14 @@ func _found_asleep() -> bool:
 func _wake_up() -> void:
 	if captivity == null:
 		den.slept(maxf(0.0, Needs.DAY - clock))
+	var slept_at_home := captivity == null and at_home() and _ending_kind == "slept"
 	day += 1
 	clock = 0.0
 	player.needs.sleep()
 	player.mind.sleep()
 	player.health.sleep()
+	if slept_at_home:
+		den.decor.slept()
 	player.marks.sleep()
 	player.goo.clean()
 	player.still_time = 0.0
@@ -974,6 +977,7 @@ func resume() -> void:
 				item.uses = thing[4]
 			if thing.size() > 5:
 				item.rotation = thing[5]
+			den.decor.restored(item)
 	heists.from_dict(f.get_value("run", "heists", {}))
 	den.from_dict(f.get_value("run", "den", {}))
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})

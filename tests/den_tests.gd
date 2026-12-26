@@ -1,5 +1,5 @@
 extends SceneTree
-## Run: godot --headless --path . --fixed-fps 72 -s tests/den_tests.gd [-- power | screen | games | print | save | console | tv | computer | boot | battery | way | home]
+## Run: godot --headless --path . --fixed-fps 72 -s tests/den_tests.gd [-- power | screen | games | print | save | console | tv | computer | boot | battery | way | home | clean | place | neon | photo | shop | room]
 ## The mouse hole with a battery in it, the four things you take from her, and how you get
 ## them home.
 
@@ -136,6 +136,9 @@ func _run() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	game.SAVE = "user://test_den.cfg"
 	game.SETTINGS = "user://test_den_settings.cfg"
+	Photos.FOLDER = "user://test_photos/"
+	for id in Photos.all():
+		Photos.remove(id)
 	root.add_child(game)
 	pl = game.player
 	den = game.den
@@ -144,7 +147,7 @@ func _run() -> void:
 	pl.hinted.connect(func(text: String) -> void: hints.append(text))
 	await wait(0.3)
 	var parts := OS.get_cmdline_user_args()
-	for part: String in ["power", "screen", "games", "print", "save", "console", "tv", "computer", "boot", "battery", "way", "home"]:
+	for part: String in ["power", "screen", "games", "print", "save", "console", "tv", "computer", "boot", "battery", "way", "home", "clean", "place", "neon", "photo", "shop", "room"]:
 		if parts.is_empty() or part in parts:
 			print("-- " + part)
 			await call("_" + part)
@@ -654,3 +657,463 @@ func _home() -> void:
 	var frame: Vector3 = door.global_position
 	var tv := heists.item("den_tv")
 	check(tv.get_collision_exceptions().has(door), "a door is no obstacle for them (%s)" % frame)
+
+
+# --- The room -------------------------------------------------------------
+
+func things(kind: String) -> Array:
+	return get_nodes_in_group("items").filter(func(i: Item) -> bool: return i.kind == kind and not i.is_queued_for_deletion())
+
+
+## Moves the hand so that the end of what it holds is at `at`, in metres of the mouse hole.
+func point(h: Hand, at: Vector3) -> void:
+	h.global_position += Kitchen.HOME + at - DenThings.tip(h.item.kind, h)
+
+
+## Into an empty hand, wherever that is.
+func take(kind: String, hand := 1) -> Item:
+	var h := pl.hands[hand]
+	var at := h.position
+	h.global_position = Kitchen.HOME + Vector3(0, 2.4, 0)
+	h.forced_grip = true
+	await wait(0.05)
+	if h.item != null:
+		h.drop(Vector3.ZERO)
+	var item: Item = game._add_item(kind, h.global_position, 1)
+	item.grab(h)
+	h.item = item
+	h.position = at
+	await wait(0.05)
+	return item
+
+
+## Moves you without emptying your hands.
+func stand(pos: Vector3, _yaw := 0.0) -> void:
+	pl.global_position = pos
+	pl.velocity = Vector3.ZERO
+
+
+func look_at_wall(h: Hand, way: Vector3) -> void:
+	h.global_basis = Basis.looking_at(way)
+
+
+func squeeze(h: Hand) -> void:
+	h.forced_trigger = 1.0
+	await wait(0.06)
+	h.forced_trigger = 0.0
+	await wait(0.06)
+
+
+func let_go(h: Hand) -> void:
+	h.forced_grip = false
+	if h.item != null:
+		h.drop(Vector3.ZERO)
+	await wait(0.1)
+
+
+func _clean() -> void:
+	await fresh(home())
+	var d := den.decor
+	var h := pl.hands[1]
+	check(d.dirt.clean() == 0.0 and things("nest_broom").size() == 1 and things("nest_rug").size() == 1, "it starts dirty, with a broom")
+	for f: Array in DenDecor.FOUND:
+		check(things(f[0]).size() >= 1, "%s is somewhere in the house" % f[0])
+	await wait(2.0)
+	for f: Array in DenDecor.FOUND:
+		var at: Vector3 = f[1] * Kitchen.K
+		var near := things(f[0]).filter(func(i: Item) -> bool: return Vector2(i.global_position.x - at.x, i.global_position.z - at.z).length() < 0.6 and absf(i.global_position.y) < 0.6)
+		check(near.size() == 1, "%s lies on the floor where it should (%s)" % [f[0], things(f[0]).map(func(i: Item) -> Vector3: return i.global_position / Kitchen.K)])
+	await take("nest_broom")
+	var swept := 0
+	for p: Dictionary in d.dirt.pieces:
+		if p.what != DenDirt.SWEEP or swept > 11:
+			continue
+		swept += 1
+		stand(Kitchen.HOME + Vector3(p.at.x + 0.8, 0.05, 0), 0.0)
+		for n in 40:
+			point(h, p.at + Vector3(sin(n * 0.7) * 0.15, 0.06, 0))
+			await physics_frame
+		check(p.left <= 0.0, "sweeping takes piece %d away" % swept)
+	var web: Dictionary = d.dirt.pieces.filter(func(p: Dictionary) -> bool: return p.what == DenDirt.WEB)[0]
+	for n in 40:
+		point(h, web.at + Vector3(0, sin(n * 0.7) * 0.15, 0))
+		await physics_frame
+	check(web.left <= 0.0, "the broom pulls cobwebs down")
+	await let_go(h)
+	var pad := await take("nest_cotton")
+	var stain: Dictionary = d.dirt.pieces.filter(func(p: Dictionary) -> bool: return p.what == DenDirt.WIPE)[2]
+	stand(Kitchen.HOME + Vector3(stain.at.x + 0.6, 0.05, 0), 0.0)
+	for n in 40:
+		point(h, stain.at + Vector3(sin(n * 0.7) * 0.2, 0.02, 0))
+		await physics_frame
+	check(stain.left == 1.0 and told("Dry cotton"), "dry cotton wipes nothing")
+	var water: Item = game._add_item("water", pad.global_position)
+	await wait(0.1)
+	check(pad.uses == DenDecor.WET and not is_instance_valid(water), "it soaks up a bead of water")
+	for n in 40:
+		point(h, stain.at + Vector3(sin(n * 0.7) * 0.2, 0.02, 0))
+		await physics_frame
+	check(stain.left <= 0.0 and pad.uses < DenDecor.WET, "wet cotton wipes the stain (%d left in it)" % pad.uses)
+	await let_go(h)
+	var sheet: Dictionary = d.dirt.pieces.filter(func(p: Dictionary) -> bool: return p.what == DenDirt.TEAR)[2]
+	stand(Kitchen.HOME + Vector3(-7.2, 0.05, 0), 0.0)
+	h.forced_grip = true
+	for n in 30:
+		h.global_position = Kitchen.HOME + sheet.at + Vector3(0.05 + n * 0.02, -n * 0.02, 0)
+		await physics_frame
+	h.forced_grip = false
+	check(sheet.left <= 0.0, "newspaper comes off with your hands")
+	var share := d.dirt.clean()
+	game._save_run()
+	game.to_menu()
+	game.resume()
+	game.friend.enabled = false
+	await wait(0.3)
+	check(absf(d.dirt.clean() - share) < 0.02 and share > 0.1, "what is clean stays clean (%.2f)" % share)
+	check(things("nest_broom").size() == 2, "nothing is laid out twice (%d brooms, one of them mine)" % things("nest_broom").size())
+
+
+func _place() -> void:
+	await fresh(home())
+	var d := den.decor
+	# Each thing from the house becomes furniture, stands and can carry you.
+	for f: Array in [["nest_matchbox", "nest_bed"], ["nest_ruler", "nest_desk"], ["nest_earbud", "nest_speaker"], ["kit_chair", "nest_chair"], ["kit_shelf", "nest_shelf"], ["kit_sign", "nest_sign"], ["kit_fairy", "nest_fairy"], ["nest_cloth", "nest_curtain"]]:
+		var i: Item = game._add_item(f[0], Kitchen.HOME + Vector3(-3.0, 0.8, 0.9))
+		i.rotation.y = 0.7
+		await wait(2.0)
+		var out := things(f[1])
+		check(out.size() == 1 and not is_instance_valid(i), "%s unfolds into %s" % [f[0], f[1]])
+		if out.is_empty():
+			continue
+		var o: Item = out[0]
+		await wait(1.0)
+		var low := o.global_position.y - o._size.y / 2.0
+		if f[1] not in DenThings.HANGS:
+			check(o.freeze and absf(low) < 0.08 and absf(angle_difference(o.rotation.y, 0.7)) < 0.15, "it stands as you turned it (%.2f m up, %s)" % [low, o.freeze])
+		if f[1] == "nest_bed":
+			stand(o.global_position + Vector3(0, 0.6, 0), 0.0)
+			await wait(0.8)
+			check(absf(pl.global_position.y - (low + o._size.y)) < 0.12, "you can stand on the bed (%.2f)" % pl.global_position.y)
+			check(not game.kitchen.home_bed.visible, "the tissue is gone now that you have a bed")
+			stand(home(), 0.0)
+		o.queue_free()
+		await wait(0.3)
+	check(game.kitchen.home_bed.visible, "without a bed the tissue is back")
+	# Things stand on each other.
+	var desk: Item = game._add_item("nest_desk", Kitchen.HOME + Vector3(-4.0, 0.5, -2.0))
+	await wait(1.0)
+	var tv := place("den_tv", Vector3(-4.0, 1.4, -2.0), PI)
+	await wait(1.6)
+	check(tv.freeze and tv.global_position.y - tv._size.y / 2.0 > 0.6, "a television on the desk (%.2f m up)" % (tv.global_position.y - tv._size.y / 2.0))
+	battery()
+	await wait(0.8)
+	check(den.runs("den_tv"), "and it runs there")
+	var h := pl.hands[1]
+	stand(Kitchen.HOME + Vector3(-4.0, 0.05, -0.8), 0.0)
+	desk.grab(h)
+	h.item = desk
+	h.forced_grip = true
+	await wait(0.2)
+	check(not tv.freeze, "pull at the desk and what stands on it is loose")
+	await let_go(h)
+	desk.position.x += 2.4
+	await wait(1.5)
+	check(tv.global_position.y - tv._size.y / 2.0 < 0.2, "take the desk away and it comes down")
+	desk.queue_free()
+	# Hanging.
+	for way: Array in [[Vector3(-4.2, 1.6, -2.0), Vector3.FORWARD, Vector3.BACK], [Vector3(-2.0, 1.5, 2.0), Vector3.BACK, Vector3.FORWARD], [Vector3(-7.5, 1.4, 0.4), Vector3.LEFT, Vector3.RIGHT]]:
+		for kind: String in ["nest_shelf", "nest_sign", "nest_photo"]:
+			stand(Kitchen.HOME + way[0] * Vector3(1, 0, 1) - way[1] * 0.3 + Vector3(0, 0.05, 0), 0.0)
+			var i := await take(kind)
+			look_at_wall(h, way[1])
+			h.global_position = Kitchen.HOME + way[0]
+			await wait(0.15)
+			await let_go(h)
+			var n: Vector3 = way[2]
+			var off := (i.global_position - Kitchen.HOME).dot(n) + (DenRoom.SIDE if n.z != 0.0 else -DenRoom.WEST)
+			check(DenDecor.hung(i) and i.freeze and i.global_basis.z.dot(-n) > 0.99 and i.global_basis.y.y > 0.99 and off < i._size.z / 2.0 + 0.2, "%s hangs straight on the wall (%.2f m off it)" % [kind, off])
+			if kind == "nest_shelf":
+				await wait(0.3)
+				var figure: Item = game._add_item("nest_figure", i.global_position + Vector3(0, 0.4, 0))
+				await wait(1.5)
+				check(figure.freeze and figure.global_position.y > i.global_position.y, "and carries a figure")
+				figure.queue_free()
+			var at := i.global_transform
+			game._save_run()
+			i.grab(h)
+			h.item = i
+			await wait(0.1)
+			check(not DenDecor.hung(i), "it comes off again")
+			h.drop(Vector3.ZERO)
+			i.queue_free()
+			if kind == "nest_photo":
+				game.to_menu()
+				game.resume()
+				game.friend.enabled = false
+				await wait(0.5)
+				var back := things(kind)
+				check(back.size() == 1 and back[0].global_transform.is_equal_approx(at) or back.size() == 1 and back[0].global_position.distance_to(at.origin) < 0.02, "after a save it hangs there again")
+				for i_: Item in back:
+					i_.queue_free()
+	var bed: Item = game._add_item("nest_bed", Kitchen.HOME + Vector3(-6.0, 0.4, 0))
+	await wait(1.5)
+	stand(bed.global_position + Vector3(0, 0.4, 0), 0.0)
+	pl.mind.level = 40.0
+	d._cosy = 0.0
+	d.slept()
+	check(absf(pl.mind.level - 64.0) < 0.5, "a real bed is a better night")
+
+
+func _neon() -> void:
+	await fresh(home())
+	var d := den.decor
+	var h := pl.hands[1]
+	battery()
+	await wait(1.0)
+	# A strip along the wall and around the corner.
+	await take("nest_leds")
+	stand(Kitchen.HOME + Vector3(-6.0, 0.05, -1.0), 0.0)
+	point(h, Vector3(-5.8, 1.8, -2.55))
+	h.forced_trigger = 1.0
+	await wait(0.1)
+	for n in 30:
+		point(h, Vector3(-5.8 - n * 0.05, 1.8, -2.55))
+		await physics_frame
+	h.forced_trigger = 0.0
+	await wait(0.1)
+	check(d.strips.size() == 1 and absf(d._strip_length() - 1.45) < 0.15, "a strip of light as long as you pull it (%.2f m)" % d._strip_length())
+	point(h, Vector3(-7.0, 2.4, -2.55))
+	h.forced_trigger = 1.0
+	await wait(0.1)
+	point(h, Vector3(-7.95, 2.4, -1.8))
+	await wait(0.1)
+	h.forced_trigger = 0.0
+	await wait(0.1)
+	check(d.strips.size() == 2 and d.strips[1].size() == 3, "also around a corner")
+	point(h, Vector3(-6.4, 1.8, -2.55))
+	await squeeze(h)
+	check(d.strips.size() == 1, "and off again")
+	await let_go(h)
+	await wait(0.4)
+	check(d.shines() and d.draws() > 0.0, "it uses current")
+	# The switch for everything.
+	place("den_tv", Vector3(-5.0, 0.7, -2.0), PI)
+	await wait(1.5)
+	stand(Kitchen.HOME + Vector3(1.6, 0.05, 1.6), 0.0)
+	h.global_position = Kitchen.HOME + DenDecor.SWITCH - h.fingers().x * 0.05
+	await wait(0.1)
+	check(not d.neon and not den.on.lamp and not den.on.den_tv and den.draws() < 0.01, "one switch turns every light off")
+	h.global_position += Vector3(-0.8, 0, -0.8)
+	await wait(0.3)
+	h.global_position = Kitchen.HOME + DenDecor.SWITCH - h.fingers().x * 0.05
+	await wait(0.1)
+	check(d.neon and den.on.lamp and den.on.den_tv, "and on again")
+	h.global_position = Kitchen.HOME + DenDecor.KNOB - h.fingers().x * 0.05
+	await wait(0.1)
+	check(d.tint == 1, "the knob changes the colour")
+	# Glow sticks and paint.
+	await take("nest_glow")
+	stand(Kitchen.HOME + Vector3(-6.0, 0.05, 1.0), 0.0)
+	look_at_wall(h, Vector3.BACK)
+	for n in 40:
+		point(h, Vector3(-6.0 + n * 0.02, 1.5 + sin(n * 0.3) * 0.2, 2.57))
+		await physics_frame
+	point(h, Vector3(-6.0, 1.5, 1.6))
+	await wait(0.1)
+	check(d.lines.size() == 1 and d.lines[0].points.size() > 10, "you can draw on the wall")
+	var was := h.item.look
+	await squeeze(h)
+	check(h.item.look != was, "the trigger changes its colour")
+	await let_go(h)
+	var pad := await take("nest_cotton")
+	pad.uses = DenDecor.WET
+	for n in 40:
+		point(h, Vector3(-6.0 + n * 0.02, 1.5 + sin(n * 0.3) * 0.2, 2.57))
+		await physics_frame
+	check(d.lines.is_empty(), "wet cotton wipes it off")
+	await let_go(h)
+	var brush := await take("nest_polish")
+	var old := d._colour_of("walls")
+	for n in 150:
+		point(h, Vector3(-6.0 + sin(n * 0.2) * 0.4, 1.5, 2.57))
+		await physics_frame
+	check(d.paint.walls.tint == DenThings.color(brush.look).to_html(false) and not d._colour_of("walls").is_equal_approx(old), "nail polish paints the walls")
+	await let_go(h)
+	# Words on the sign.
+	var sign_: Item = game._add_item("nest_sign", Kitchen.HOME + Vector3(-3.0, 1.8, -2.3))
+	d._hang(sign_)
+	await wait(0.5)
+	d.words = "GAMER"
+	await wait(0.1)
+	var face := sign_._visual.get_child(0).get_node("LampWords") as MeshInstance3D
+	check((face.mesh as TextMesh).text == "GAMER", "the sign says what you want")
+	game._save_run()
+	game.to_menu()
+	game.resume()
+	game.friend.enabled = false
+	await wait(0.8)
+	check(d.words == "GAMER" and d.strips.size() == 1 and d.tint == 1 and d.paint.has("walls") and d.shines(), "all of it is saved")
+	check(d.cosy() > 0.1, "it is cosier (%.2f)" % d.cosy())
+	# At rest in there, your mind heals.
+	d._cosy = 1.0
+	pl.mind.level = 50.0
+	var before := pl.mind.level
+	stand(home(), 0.0)
+	await wait(4.0)
+	check(pl.mind.level > before + 0.5, "a home heals your mind (%.1f)" % (pl.mind.level - before))
+
+
+func _photo() -> void:
+	await fresh(home())
+	var d := den.decor
+	var ph := d.photo
+	var h := pl.hands[1]
+	# Put together by hand.
+	for s: Array in [["cam_body", "cam_lens", "cam_flash", "nest_polaroid"], ["pho_body", "pho_roller", "pho_ink", "nest_photo_printer"]]:
+		var body: Item = game._add_item(s[0], Kitchen.HOME + Vector3(-5.0, 0.4, 0))
+		await wait(1.0)
+		for part: String in [s[1], s[2]]:
+			h.global_position = Kitchen.HOME + Vector3(-2.0, 1.5, 0)
+			await take(part)
+			await wait(0.05)
+			h.global_position = body.to_global(DenPhoto.PLACES[part])
+			await wait(1.0)
+		h.forced_grip = false
+		check(things(s[3]).size() == 1 and things(s[0]).is_empty(), "two parts make a %s" % s[3])
+		await wait(1.0)
+	var cam: Item = things("nest_polaroid")[0]
+	cam.queue_free()
+	cam = await take("nest_polaroid")
+	cam.uses = 1
+	await squeeze(h)
+	check(Photos.count() == 0 and told("out of paper"), "without paper it only clicks")
+	var paper := await take("nest_paper", 0)
+	await wait(0.6)
+	pl.hands[0].global_position = cam.global_position
+	await wait(0.2)
+	pl.hands[0].forced_grip = false
+	check(cam.uses == 9 and (not is_instance_valid(paper) or paper.uses < 9), "paper goes in (%d)" % cam.uses)
+	pl.hands[0].drop(Vector3.ZERO)
+	pl.hands[0].global_position = Kitchen.HOME + Vector3(-1.0, 1.5, 0)
+	if is_instance_valid(paper):
+		paper.queue_free()
+	await squeeze(h)
+	await wait(1.2)
+	var out := things("nest_instant")
+	check(Photos.count() == 1 and out.size() == 1 and cam.uses == 8, "a picture comes out (%d, %d, %d, %s)" % [Photos.count(), out.size(), cam.uses, h.item])
+	var print_: Item = out[0]
+	check(ph._developing.has(print_) and ph._developing[print_] < 0.2, "blank at first")
+	print_.grab(pl.hands[0])
+	pl.hands[0].item = print_
+	pl.hands[0].forced_grip = true
+	await wait(DenPhoto.DEVELOPS + 1.0)
+	check(not ph._developing.has(print_), "then it develops")
+	await let_go(pl.hands[0])
+	await let_go(h)
+	# The phone takes pictures too.
+	var phone := await take("smartphone")
+	await wait(0.2)
+	var glass: Smartphone = phone.find_children("*", "Smartphone", true, false)[0]
+	var had := Photos.count()
+	glass.finger = Vector2(0.9, 0.02)
+	glass._p = pl
+	glass._press(pl.hands[0])
+	check(glass.camera, "the phone has a camera")
+	glass.finger = Vector2(0.5, 0.5)
+	glass._press(pl.hands[0])
+	await wait(0.2)
+	check(Photos.count() == had + 1, "a touch on its glass takes a picture")
+	glass.finger = Vector2(0.1, 0.02)
+	glass._press(pl.hands[0])
+	check(not glass.camera, "and back to the browser")
+	await let_go(h)
+	phone.queue_free()
+	Photos.remove(Photos.all()[-1])
+	# The computer orders prints.
+	battery()
+	place("den_computer", Vector3(-2.8, 0.4, -2.0), PI)
+	place("den_tv", Vector3(-5.4, 0.7, -2.0), PI)
+	await wait(2.0)
+	var pc := den.desktop
+	check(pc.icons.size() == 7, "two more programs on the computer")
+	den.change(0)
+	check(den.channels().any(func(c: Array) -> bool: return c[0] == "photos"), "the television shows your pictures")
+	ph.capture()
+	check(Photos.count() == 2, "the yellow button keeps what is on the screen")
+	pc.page = Desktop.Page.PHOTOS
+	pc.apps.open(pc.page)
+	pc.apps.click(pc, "look", 0)
+	ph.device().uses = 3
+	pc.apps.click(pc, "poster", 0)
+	check(pc.apps.said == "It needs more paper.", "a poster needs paper (%s)" % pc.apps.said)
+	ph.device().uses = 5
+	pc.apps.click(pc, "poster", 0)
+	check(ph.printing() and ph.device().uses == 2, "three sheets for a poster")
+	await wait(DenPhoto.FEED * 2.0 + 2.5)
+	check(things("nest_poster").size() == 1, "and there it is")
+	pc.apps.click(pc, "forget", 0)
+	check(Photos.count() == 2, "what is on paper can't be deleted")
+	# Red string between two pictures.
+	var a: Item = print_
+	var b: Item = things("nest_poster")[0]
+	for p: Array in [[a, Vector3(-5.0, 1.6, 2.3)], [b, Vector3(-3.6, 1.6, 2.3)]]:
+		p[0].freeze = false
+		p[0].global_transform = Transform3D(Basis(Vector3.UP, PI), Kitchen.HOME + p[1])
+		d._hang(p[0])
+	stand(Kitchen.HOME + Vector3(-4.3, 0.05, 1.4), 0.0)
+	await take("thread")
+	for i: Item in [a, b]:
+		h.global_position = i.global_position + Vector3(0, 0, -0.1)
+		await squeeze(h)
+	await wait(0.4)
+	check(d.links.size() == 1, "red string from one picture to the other")
+	b.grab(pl.hands[0])
+	pl.hands[0].item = b
+	pl.hands[0].forced_grip = true
+	await wait(0.6)
+	check(d.links.is_empty(), "it falls off with the picture")
+
+
+func _shop() -> void:
+	await fresh(home())
+	battery()
+	place("den_printer", Vector3(-6.4, 0.6, -1.0), PI / 2.0)
+	place("den_computer", Vector3(-2.8, 0.4, -2.0), PI)
+	await wait(2.0)
+	var m := den.desktop.market as DenMarket
+	den.printer.beads = 30
+	den.printer.plastic = 30
+	check(m != null and m.goods().size() > 14, "the market has more to sell in here")
+	for s in DenMarket.SHELVES.size():
+		check(m.offers().size() <= 7, "%s fits on the page (%d)" % [m.title(), m.offers().size()])
+		for g: Array in m.offers():
+			check(Item.KINDS.has(g[0]), "%s is a real thing" % g[0])
+		m.turn()
+	m.turn()
+	m.click(0)
+	check(den.printer.job.get("kind", "") == "kit_chair", "a gaming chair is on order (%s)" % [den.printer.job])
+
+
+## All of it at once, to see that nothing gets in the way.
+func _room() -> void:
+	await fresh(home())
+	var d := den.decor
+	for p: Dictionary in d.dirt.pieces:
+		p.left = 0.0
+	d.dirt._refresh()
+	await furnish()
+	for f: Array in [["nest_bed", Vector3(-6.4, 0.5, 1.7)], ["nest_chair", Vector3(-3.0, 0.5, -0.9)], ["nest_spool", Vector3(-6.9, 0.6, -0.6)], ["nest_cap", Vector3(-1.4, 0.4, 1.6)],
+			["nest_button", Vector3(-3.2, 0.2, 0.6)], ["nest_speaker", Vector3(-7.4, 0.7, -2.0)]]:
+		game._add_item(f[0], Kitchen.HOME + f[1])
+	d.strips = [PackedVector3Array([Vector3(-7.9, 2.8, -2.58), Vector3(0, 2.8, -2.58)])]
+	for f: Array in [["nest_sign", Vector3(-4.0, 2.2, -2.3)], ["nest_fairy", Vector3(-4.0, 2.2, 2.3)], ["nest_curtain", Vector3(-7.7, 1.4, 0)], ["nest_shelf", Vector3(-1.9, 1.4, 2.4)]]:
+		var i: Item = game._add_item(f[0], Kitchen.HOME + f[1])
+		d._hang(i)
+	await wait(3.0)
+	check(d.cosy() > 0.75, "a real home (%.2f)" % d.cosy())
+	check(told("best room") or d._stage >= 2, "and the game says so")
+	heard = 0.0
+	await wait(2.0)
+	check(d._beat.playing, "the speaker plays")
+	var day := Needs.DAY * (Den.DRAIN.lamp + 0.5 * d.draws() + 0.2 * (Den.DRAIN.den_tv + Den.DRAIN.den_console) + 0.1 * Den.DRAIN.den_computer) + 60.0 * Den.PRINTS
+	check(Den.FULL / day > 5.5, "with neon and music for half of the day a battery still lasts %.1f days" % (Den.FULL / day))
