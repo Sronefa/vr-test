@@ -419,10 +419,11 @@ func _physics_process(dt: float) -> void:
 			_check_menu()
 		Phase.PLAYING:
 			survived += dt
+			var hours := dt * nest.pace()  # they pass faster while she waits for you
 			friend.wits.hour = clock / Needs.DAY
 			_leave_blood(dt)
 			player.health.tick(dt)
-			player.needs.tick(dt * (2.0 if clock > Needs.DAY else 1.0))
+			player.needs.tick(hours * (2.0 if clock > Needs.DAY else 1.0))
 			player.health.stamina_modifiers["needs"] = player.needs.strength()
 			_smell(dt)
 			_hazards(dt)
@@ -432,28 +433,28 @@ func _physics_process(dt: float) -> void:
 				player.health.die_of(player.needs.failing_from)
 				return
 			for meal: float in MEALS:
-				if _reaches(meal, dt):
+				if _reaches(meal, hours):
 					friend.hungry = true
-			if _reaches(BEDTIME, dt):
+			if _reaches(BEDTIME, hours):
 				friend.sleepy = true
-			if _reaches(SNACK, dt):
+			if _reaches(SNACK, hours):
 				friend.peckish = true
 			for show: float in FILMS:
-				if _reaches(show, dt):
+				if _reaches(show, hours):
 					friend.film = true
-			if _reaches(POST, dt):
+			if _reaches(POST, hours):
 				kitchen.hall.deliver()
-			if _reaches(ERRAND, dt):
+			if _reaches(ERRAND, hours):
 				friend.errand = true
-			if day % 2 == 0 and _reaches(VACUUM, dt):
+			if day % 2 == 0 and _reaches(VACUUM, hours):
 				friend.dusty = true
-			if day % LAUNDRY_DAYS == 0 and _reaches(LAUNDRY, dt):
+			if day % LAUNDRY_DAYS == 0 and _reaches(LAUNDRY, hours):
 				friend.washing = true
-			if day % LAUNDRY_DAYS == LAUNDRY_DAYS - 1 and _reaches(0.7, dt):
+			if day % LAUNDRY_DAYS == LAUNDRY_DAYS - 1 and _reaches(0.7, hours):
 				friend.say("Laundry day tomorrow. Yay.", 5.0)
-			if _reaches(SPILL, dt):
+			if _reaches(SPILL, hours):
 				kitchen.spill(Vector3(randf_range(-28.0, -12.0), 0, randf_range(-14.0, -9.0)) * Kitchen.K, 3.0 * Kitchen.K, 0.85, 260.0, Color("bfe9ff"))
-			clock += dt
+			clock += hours
 			_set_daylight()
 			_check_sleep()
 		Phase.KEPT:

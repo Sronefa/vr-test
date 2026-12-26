@@ -29,7 +29,7 @@ const LIPS := Vector3(DenRoom.EAST + 0.42, 1.15, 0)
 const KNUCKLE := Vector3(DenRoom.EAST + 1.0, 1.1, 0)
 const REACH := 4.4  # metres into the room
 const THICK := 0.62  # half of her finger
-const AIR := 0.16  # between your eyes and her
+const AIR := 0.28  # between your eyes and her
 const FEELS := 26.0  # seconds
 const HOLDS := 0.34  # metres between your hand and something solid
 const BREATHS := 3
@@ -352,12 +352,15 @@ func _do_up(_dt: float) -> bool:
 func _start_eye() -> void:
 	_here = _n.at_home()
 	_her.body.gap = Kitchen.HOME + EYE
+	if not _here:
+		plan = "empty"
+		_follow(["nobody", "up"])
+		return
 	if not _n.found:
 		_say("found", 4.0)
 	elif plan == "eye":
 		_say("eye", 4.0)
-	if _here:
-		_n.discover()
+	_n.discover()
 
 
 func _do_eye(_dt: float) -> bool:
@@ -407,13 +410,16 @@ func _start_poke() -> void:
 
 
 func _do_poke(dt: float) -> bool:
-	if time < 1.6:
-		return false
-	_her.body.poke = Kitchen.HOME + _tip
 	_her.body.look_at_point = _hole()
+	if time < 1.2:
+		return false
+	# Her hand finds the hole first, and only then comes in.
+	_her.body.poke = Kitchen.HOME + _tip
+	if time < 3.4:
+		return false
 	_goal = Vector3(1.6, 0.9, 0)
 	_feel_to(dt, 1.5)
-	return _tip.distance_to(_goal) < 0.1 or time > 6.0
+	return _tip.distance_to(_goal) < 0.1 or time > 8.0
 
 
 func _start_feel() -> void:
@@ -700,8 +706,6 @@ func _do_siege(dt: float) -> bool:
 	_look_in()
 	_push_in()
 	_spent += dt
-	_p.needs.tick(dt * (PASSES - 1.0))
-	_game.clock = minf(_game.clock + dt * (PASSES - 1.0), Needs.DAY * 0.98) if _game.clock < Needs.DAY * 0.98 else _game.clock
 	_until -= dt
 	if _until <= 0.0:
 		_until = _her.rng.randf_range(30.0, 50.0)

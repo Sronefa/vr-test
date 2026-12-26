@@ -128,6 +128,12 @@ func taken() -> void:
 	plug.clear()
 
 
+## How fast the day goes by.
+func pace() -> float:
+	var waits: bool = scene.on and not scene.steps.is_empty() and scene.steps[0] == "siege"
+	return AtNest.PASSES if waits and game.clock < Needs.DAY * 0.98 else 1.0
+
+
 ## Days since the run began.
 func now() -> float:
 	return game.day + game.clock / Needs.DAY
@@ -172,6 +178,7 @@ func tick(dt: float) -> void:
 			if come("warn"):
 				warned += 1
 	elif sum() >= FINDS and kinds() >= KINDS and _since > PAUSE and at_home():
+		_since = 0.0
 		come(scene.choose(true))
 
 

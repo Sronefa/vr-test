@@ -86,6 +86,7 @@ func shut() -> bool:
 
 
 func tick(dt: float) -> void:
+	_string.visible = beads and not game.nest.plug.cork
 	_shake = move_toward(_shake, 0.0, dt * 2.5)
 	if door:
 		var far := Vector2(to_local(_p.global_position).x - DenRoom.EAST, to_local(_p.global_position).z).length()

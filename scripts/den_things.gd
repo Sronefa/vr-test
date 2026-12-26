@@ -242,7 +242,7 @@ static func _cap(out: Node3D, look: int) -> void:
 ## A crown cap off a big bottle, lying on its teeth. See DenGuard for what it is good for.
 static func lid(out: Node3D) -> void:
 	var red := _m("d8433f", 0.01)
-	_add(out, Toon.lathe(PackedVector2Array([Vector2(0.002, 0.13), Vector2(0.84, 0.13), Vector2(0.93, 0.09), Vector2(1.0, -0.13), Vector2(0.96, -0.13), Vector2(0.88, 0.05), Vector2(0.002, 0.07)]), red, 36), Vector3.ZERO)
+	_add(out, Toon.lathe(PackedVector2Array([Vector2(0.002, 0.07), Vector2(0.88, 0.05), Vector2(0.96, -0.13), Vector2(1.0, -0.13), Vector2(0.93, 0.09), Vector2(0.84, 0.13), Vector2(0.002, 0.13)]), red, 36), Vector3.ZERO)
 	for i in 21:
 		var a := TAU * i / 21.0
 		_add(out, Toon.box(Vector3(0.05, 0.25, 0.1), _m("b8322f")), Vector3(cos(a) * 0.965, -0.02, sin(a) * 0.965), Vector3(0, -a, 0))
@@ -260,7 +260,7 @@ static func _mint(out: Node3D) -> void:
 		var half := 0.3 * pow(sin(PI * minf(0.98, 0.06 + t * 0.94)), 0.75) * (1.0 + 0.12 * float(i % 2))
 		var y := -0.32 + 0.76 * t
 		var deep := 0.02 * sin(t * 9.0)
-		rows.append(PackedVector3Array([Vector3(-half, y - 0.05, deep + 0.012), Vector3(0, y, deep - 0.018), Vector3(half, y - 0.05, deep + 0.012), Vector3(0, y, deep + 0.022)]))
+		rows.append(PackedVector3Array([Vector3(-half, y - 0.05, deep + 0.012), Vector3(0, y, deep + 0.022), Vector3(half, y - 0.05, deep + 0.012), Vector3(0, y, deep - 0.018)]))
 	_add(out, Toon.loft(rows, leaf), Vector3.ZERO)
 	_add(out, Toon.cord(PackedVector3Array([Vector3(0, -0.46, 0), Vector3(0, -0.3, -0.02), Vector3(0, 0.42, -0.022)]), 0.012, _m("a8e6a0"), 4), Vector3.ZERO)
 	for i in 6:

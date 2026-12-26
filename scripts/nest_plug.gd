@@ -72,8 +72,8 @@ func setup(g: Node3D) -> void:
 		var way := luck.randf_range(-0.8, 0.8)
 		for n in 9:
 			var t := n / 8.0
-			loop.append(Vector3(-0.2 * sin(t * PI), 0.1 * sin(t * PI) - 0.05 * t, (t - 0.5) * 0.14 + 0.04 * sin(t * TAU + way)))
-		var node := Toon.cord(loop, 0.016, Toon.mat([Smells.KNIT, Smells.KNIT_STRIPE][i % 2]), 4)
+			loop.append(Vector3(0.04 - 0.26 * sin(t * PI), 0.05 * way * sin(t * PI) - 0.06 * t, -0.13 * sin(t * TAU) + 0.05 * (t - 0.5)))
+		var node := Toon.cord(loop, 0.02, Toon.mat([Smells.KNIT, Smells.KNIT_STRIPE][i % 2]), 4)
 		add_child(node)
 		_loops.append({node = node, y = y, z = z, there = false})
 	Toon.by_lamp(self)
@@ -288,8 +288,9 @@ func _shape() -> void:
 			var p := Vector3(FACE - _bulge(u, v), v * 2.42, u * 1.32)
 			if sags:
 				p.z = lerpf(0.55, 1.32, (u + 1.0) / 2.0)
-				p.y *= 0.62
-				p.x -= 0.12 * (1.0 - v)
+				# A heap: lower at its ends, and falling back toward the top.
+				p.y *= 0.6 * (1.0 - 0.5 * u * u) + 0.03 * sin(u * 7.0)
+				p.x = FACE - (0.2 + 0.5 * sqrt(maxf(0.0, 1.0 - u * u)) * sqrt(maxf(0.0, 1.0 - v * v)) + 0.05 * sin(u * 9.0 + v * 8.0) * (1.0 - v)) + 0.55 * v * v
 			spots.append(p)
 			# Ribs of the knitting, a pink stripe, and years of being worn.
 			var band := fposmod(v * 7.0 + 0.35 * sin(u * 3.0), 3.0)
@@ -301,7 +302,7 @@ func _shape() -> void:
 			if i > 0 and j > 0:
 				var a := (j - 1) * (ACROSS + 1) + i - 1
 				var b := a + ACROSS + 1
-				order.append_array([a, a + 1, b, b, a + 1, b + 1])
+				order.append_array([a, b, a + 1, a + 1, b, b + 1])
 	var ways := PackedVector3Array()
 	ways.resize(spots.size())
 	for t in range(0, order.size(), 3):
@@ -331,10 +332,10 @@ func _draw_tape() -> void:
 			for v: float in [low, high]:
 				var part := 0.3 * maxf(0.0, gone * 1.1 - v)
 				row.append(Vector3(FACE - part * 0.8, v * 2.45, s * part))
-				row.append(Vector3(FACE + 0.02 * sin(v * 9.0 + s), v * 2.45, s * 1.35))
+				row.append(Vector3(FACE + 0.02 * sin(v * 9.0), v * 2.45, s * 1.35))
 			for k: int in [0, 1, 2, 2, 1, 3]:
 				# Three strips over each other, and light on their creases.
 				var strip := fposmod(low * 3.0, 1.0)
-				st.set_color(Color(0.93, 0.88, 0.72, 0.62 if strip < 0.12 else 0.34 + 0.12 * absf(sin(n * 2.3 + s))))
+				st.set_color(Color(0.93, 0.88, 0.72, 0.62 if strip < 0.12 else 0.34 + 0.12 * absf(sin(n * 2.3))))
 				st.add_vertex(row[k])
 	_tape.mesh = st.commit()

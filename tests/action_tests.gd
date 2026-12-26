@@ -149,7 +149,24 @@ func _check_menu() -> void:
 	check(not FileAccess.file_exists(game.SAVE), "and that run counts again")
 
 
+## These begin with you at home and her on her way. tests/nest_tests.gd plays them to the end.
+func _check_at_home(id: String) -> void:
+	var step: String = {"warn": "wonder", "sock": "guard", "finger": "feel", "breath": "breathe", "tape": "shut"}.get(id.trim_prefix("nest "), id.trim_prefix("nest "))
+	game.rehearse(id)
+	var scene: AtNest = game.nest.scene
+	check(scene.on and game.at_home() and game.phase == game.Phase.PLAYING and game.testing, "%s: she is on her way" % ActionList.title(id))
+	var t := 0.0
+	while t < PATIENCE * 1.5 and scene.on and scene.steps[0] != step:
+		await physics_frame
+		t += 1.0 / 72
+	check(scene.on and scene.steps[0] == step, "%s: it begins (%.0f s)" % [ActionList.title(id), t])
+	game.leave()
+
+
 func _check_action(id: String, way: String) -> void:
+	if id.begins_with("nest "):
+		await _check_at_home(id)
+		return
 	var name_ := ActionList.title(id, way)
 	game.rehearse(id, way)
 	var c: Captivity = game.captivity
