@@ -159,6 +159,7 @@ func _ready() -> void:
 		Toon.fuse(_leaves[d])
 	add_child(loft)
 	add_child(workshop)
+	Toon.in_doll(self)
 	settle()
 	process_priority = 100  # after everything that moves the house
 

@@ -105,7 +105,7 @@ func wind(p: Vector3) -> Vector3:
 
 
 func set_sun(amount: float) -> void:
-	floor_paint.set_shader_parameter("sun", amount)
+	Toon.tell(floor_paint, "sun", amount)
 	_sun_glow.albedo_color = Color("232a5c").lerp(Color.WHITE, amount)
 	if not HouseLight.on:
 		_lamp.albedo_color = Color("ffe2a6").lerp(Color("efe2cb"), amount)

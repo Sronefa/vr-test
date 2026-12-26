@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode specular_disabled, cull_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -50,6 +50,7 @@ const float SLOPE_COS = 0.819;
 varying vec3 place;
 varying float lift;
 varying float layer;
+varying vec3 world_n;
 
 float over(float a, float b, float k) {
 	float h = max(k - abs(a - b), 0.0) / k;
@@ -207,6 +208,15 @@ void vertex() {
 	place = mode == 0 ? (MODEL_MATRIX * vec4(q, 1.0)).xyz : q;
 	VERTEX = (inverse(model) * vec4(q, 1.0)).xyz;
 	NORMAL = normalize(inverse(mat3(model)) * n);
+	world_n = mode == 0 ? normalize(mat3(MODEL_MATRIX) * n) : n;
+	// Seen from behind it faces the other way, as in fragment().
+	vec3 seen_n = dot(world_n, CAMERA_POSITION_WORLD - place) < 0.0 ? -world_n : world_n;
+	K_LOOSE_VERTEX(place / unit, seen_n, seen_n)
+}
+
+vec3 k_band(float turned) {
+	float wrap = turned * 0.5 + 0.5;
+	return mix(mix(deep_shadow, half_shadow, smoothstep(0.34, 0.46, wrap)), vec3(1.0), smoothstep(0.62, 0.74, wrap));
 }
 
 void fragment() {
@@ -232,19 +242,7 @@ void fragment() {
 	c = c * mix(1.0, 0.86, layer) + COLOR.rgb * vec3(1.0, 0.72, 0.5) * through;
 	c *= mix(vec3(0.88, 0.83, 0.9), vec3(1.0), smoothstep(0.0, 6.0, place.y / unit));
 	vec3 p = place / unit;
-	int room = k_room(p);
-	if (room >= 0) {
-		EMISSION = k_calm(c * k_loose(room, p, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
-		c = vec3(0.0);
-	}
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
-}
-
-void light() {
-	float wrap = dot(normalize(NORMAL), LIGHT) * 0.5 + 0.5;
-	float lit = smoothstep(0.62, 0.74, wrap);
-	float mid = smoothstep(0.34, 0.46, wrap);
-	vec3 band = mix(mix(deep_shadow, half_shadow, mid), vec3(1.0), lit);
-	DIFFUSE_LIGHT += band * LIGHT_COLOR * ATTENUATION / PI;
+	vec3 n = normalize(FRONT_FACING ? world_n : -world_n);
+	ALBEDO = r_room >= 0.0 ? k_calm(c * k_loose(p, n)) : c * K_OLD(p, n);
+	ALBEDO = K_HAZE(ALBEDO);
 }

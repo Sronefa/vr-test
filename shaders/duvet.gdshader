@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode specular_disabled, cull_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -15,6 +15,7 @@ uniform float size = 2.0;
 
 varying vec2 spot;
 varying vec3 place;
+varying vec3 world_n;
 
 float height(vec2 p) {
 	float top = 0.0;
@@ -41,6 +42,13 @@ void vertex() {
 	VERTEX.y = h + tense * 0.06 * sin(TIME * 60.0 + p.x * 3.0);
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / house_unit;
 	NORMAL = normalize(vec3(h - height(p + vec2(0.3, 0.0)), 0.3, h - height(p + vec2(0.0, 0.3))));
+	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	K_LOOSE_VERTEX(place, world_n, world_n)
+}
+
+vec3 k_band(float turned) {
+	float wrap = turned * 0.5 + 0.5;
+	return mix(mix(vec3(0.68, 0.6, 0.82), vec3(0.85, 0.8, 0.93), smoothstep(0.42, 0.46, wrap)), vec3(1.0), smoothstep(0.7, 0.74, wrap));
 }
 
 void fragment() {
@@ -49,24 +57,10 @@ void fragment() {
 	// Quilting: a stitched line around every square.
 	vec2 f = abs(fract(spot / size) - 0.5);
 	c *= mix(0.86, 1.0, smoothstep(0.0, 0.05, 0.5 - max(f.x, f.y)));
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
 	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
 		c *= vec3(0.62, 0.55, 0.75);
-		ALBEDO = c;
 	}
-	int room = k_room(place);
-	if (room >= 0) {
-		EMISSION = k_calm(c * k_loose(room, place, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)));
-		ALBEDO = vec3(0.0);
-	}
-}
-
-void light() {
-	float wrap = dot(normalize(NORMAL), LIGHT) * 0.5 + 0.5;
-	float lit = smoothstep(0.7, 0.74, wrap);
-	float mid = smoothstep(0.42, 0.46, wrap);
-	vec3 band = mix(mix(vec3(0.68, 0.6, 0.82), vec3(0.85, 0.8, 0.93), mid), vec3(1.0), lit);
-	DIFFUSE_LIGHT += band * LIGHT_COLOR * ATTENUATION / PI;
+	vec3 n = normalize(world_n);
+	ALBEDO = r_room >= 0.0 ? k_calm(c * k_loose(place, n)) : c * K_OLD(place, n);
+	ALBEDO = K_HAZE(ALBEDO);
 }

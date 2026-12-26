@@ -74,7 +74,10 @@ const LOOKS := {
 const TINY := 24  # versions of the tiny ones, see Scraps
 
 var kind := ""
-var holder: Node3D
+var holder: Node3D:
+	set(value):
+		holder = value
+		set_physics_process(holder != null or _below != null)  # a hundred things lie about
 var helper: Node3D  # the second hand on something heavy
 var bites := 1
 var uses := 1  # of a tool
@@ -212,6 +215,10 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		item.add_child(Smartphone.new(item, visual))
 	Toon.by_lamp(item)
 	return item
+
+
+func _ready() -> void:
+	holder = holder  # stops it from running in every tick
 
 
 ## One of the sculpted scraps, turned and sized its own way, standing on its origin.

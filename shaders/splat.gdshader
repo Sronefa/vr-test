@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 
 #include "snot.gdshaderinc"
 
@@ -33,6 +33,7 @@ void vertex() {
 	turn = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
 	VERTEX.y += height(textureLod(shapes, cell(UV), 1.5)) * what.z;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	K_LOOSE_VERTEX(world / house_unit, turn[1], turn[1])
 }
 
 void fragment() {
@@ -49,4 +50,5 @@ void fragment() {
 	float edge = smoothstep(0.02, 0.09, h);
 	ALBEDO = c.rgb * mix(0.55, 1.0, smoothstep(0.03, 0.26, h));
 	ALPHA = c.a * edge * fade;
+	ALBEDO = K_HAZE(ALBEDO);
 }

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
 
@@ -69,6 +69,7 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_n = normalize((MODEL_MATRIX * vec4(n, 0.0)).xyz);
 	NORMAL = n;
+	K_LOOSE_VERTEX(world / house_unit, world_n, world_n)
 }
 
 // Soft round buds, one in every cell. From too far away to see them there are none.
@@ -127,9 +128,8 @@ void fragment() {
 	reach *= mix(1.0, 0.25, smoothstep(-1.55, -2.1, spot.z));
 	vec3 cave = mix(vec3(0.75, 0.32, 0.36), vec3(1.0), reach) * reach * tones;
 	vec3 lit = cave;
-	int room = k_room(world / house_unit);
-	if (room >= 0 && inside < 1.0) {
-		lit = mix(k_loose(room, world / house_unit, wn), cave, inside);
+	if (r_room >= 0.0 && inside < 1.0) {
+		lit = mix(k_loose(world / house_unit, wn), cave, inside);
 	}
 	vec3 color = ground * lit * (1.0 + bump * 0.5);
 	// Spit shines in hard little highlights that slide as you move.
@@ -140,4 +140,5 @@ void fragment() {
 	float edge = pow(1.0 - max(0.0, dot(wn, eye)), 3.0);
 	color += vec3(0.3, 0.1, 0.1) * edge * mix(0.4, 1.0, reach) * 0.6;
 	ALBEDO = color;
+	ALBEDO = K_HAZE(ALBEDO);
 }
