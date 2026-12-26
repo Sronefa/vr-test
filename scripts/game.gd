@@ -720,10 +720,8 @@ func _sticky_and_sharp(dt: float) -> void:
 				player.in_gum = false
 				kitchen.take_gum(gum)
 				_add_item("gum", player.global_position + player.facing() * 0.6 + Vector3(0, 0.3, 0))
-	if Engine.get_physics_frames() % 3 != 0:
-		return
 	for i in _items:
-		if not is_instance_valid(i) or i.kind not in ["hair", "nail"] or i.is_queued_for_deletion() or i.holder != null:
+		if not is_instance_valid(i) or i.kind != "hair" and i.kind != "nail" or i.is_queued_for_deletion() or i.holder != null:
 			continue
 		if i.kind == "hair":
 			var hook := kitchen.hook_at(i.global_position)
