@@ -842,6 +842,7 @@ func visit_over() -> void:
 func _leave() -> void:
 	time = 0.0
 	_coming = false
+	Talk.keep()
 	alone_for = randf_range(ALONE.x, ALONE.y) * peace * (EXPLORE if place == "dollhouse" else 1.0)
 	rung = false
 	peace = 1.0

@@ -3,6 +3,8 @@ extends RefCounted
 ## What has happened between you and her in this run, for what she says about it. Whoever does
 ## something worth remembering calls friend.past.note("lost"). Talk reads it through facts().
 
+const COUNTED := ["caught", "escaped", "lost", "won", "visits", "broke", "obeyed", "refused"]  # and did_ with the name of an act
+
 var counts := {}  # what: how often
 var kept_since := -1  # the day she first caught you, or -1
 var day := 1  # set by Game

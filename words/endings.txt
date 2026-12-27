@@ -1,0 +1,406 @@
+// When you can't get up again, and what she says when it is over.
+# finds you broken
+= Oh. Oh no. Look at you.
+= Did that hurt? It LOOKED like it hurt.
+= You're all broken. What am I supposed to do with that?
+Well. That's not going to get better by itself.
+You're lying there like a dropped sandwich.
+Can you hear me? Blink. No? Blink.
+Oh, sweetie. You've come apart.
+And I've only just mopped.
+There's more of you outside than inside.
+You look like something the cleaner should see.
+Hey. Hey, you. Don't go yet.
+What have you done to yourself? And without me?
+So that's how it ends. On my floor, next to a pea.
+You're still breathing. That's just stubborn.
+[1] I leave you alone for one minute.
+[1] I thought we had more time. I had a whole list.
+[1 kept] After everything I've put into you.
+[2] Look at me. No, look at me. I want to be the last thing in there.
+[2 kept>3] <kept> days. It was a good run. For you.
+[3] I've thought about what I'll miss about you. Give me a moment. No. Nothing.
+# ends it with her foot
+= I could help you. Or... no.
+= You're not getting up, are you? Good.
+= Hold still. Oh, right. You have to.
+I'll make it quick. No. I'll make it medium.
+Close your eyes. Or watch. I'd watch.
+You know what comes now. You've always known what comes now.
+There's only one thing to do with something like that.
+It's just one step. For me.
+Shh. The big foot makes it all go away.
+Look up. There's your ceiling, coming down.
+[1] I've been waiting for a good reason. You're not a good reason. But you're here.
+[1 did_crush] All the other times I stopped. This time I won't.
+[2] Any last words? Louder. No, sorry. It was only a squeak.
+[3] I'd like to say I'm sorry. I'd like to say all kinds of things.
+# ends it with her mouth
+= You know, I haven't had a snack yet.
+= Waste not, want not~
+= Well, I can't just leave food on the floor.
+Five-second rule.
+Hm. Still warm. Still kicking. Still fresh.
+I was going to throw you away. But I'm hungry.
+It'd be a shame to let you go cold.
+Open wide. Not you.
+One less thing to clean up.
+Don't worry. I chew slowly.
+[1 did_taste] I've wanted to finish that since the first time.
+[1] You'll be with me for ever. Well. Until tomorrow.
+[2] Bite, chew, swallow. That's all you ever were. Three words.
+# ends it with the toilet
+= Eww, you're leaking. Come here.
+= Broken things go in the trash. You're not even worth a bag.
+= Let's see how much is left in there.
+You're not staying on my floor like that.
+Come on. Last trip. It's a short one.
+I had a goldfish that looked like you at the end.
+The bin's full. So.
+You can still swim, can't you? No? Oh.
+[1] I'd bury you, but the ground's so hard, and I'm so lazy.
+[2] Nobody will ever find anything. I like that. Neat.
+# twists her foot
+= Do you feel that? That's just my toes.
+= Shhh. Slowly.
+= Like putting out a cigarette~
+= Still in there?
+= You crunch. How cute.
+Left... and right... and left...
+That's the ribs. And that's... I don't know what that is.
+Ooh, something popped.
+Grind, grind, grind.
+There's still a bit that moves.
+You're going into the cracks in the floor.
+Is that your hand? It was your hand.
+Almost smooth.
+You're so warm. I'm going to miss that. My foot is.
+Round and round, like stirring a pot.
+[1] Can you still hear me? Good. Then I'll keep going.
+[2] I could stop now. You'd live for an hour. Let's not.
+# squeezes you out
+= Pop, or crunch? Let's find out.
+= You're so SOFT.
+= Ew. Ew! It's on my fingers!
+You're running down my wrist.
+There goes the top. And there goes the bottom.
+Like a tube of toothpaste. Nearly empty.
+I can feel it all moving about in there.
+Hold on. No, you hold on. Ha.
+Squeak? No more squeak?
+[1] Look at me while I do it. It's only polite.
+# on the way to the end
+= You can't lie around on my floor like that.
+= Almost there. Any last words? No? Didn't think so.
+= I'd bury you, but that's so much work.
+Say bye to the kitchen. Bye, kitchen.
+You're dripping on my hand. Rude.
+We had some fun, didn't we? I did.
+Nearly. Don't die yet. I want you awake for it.
+You're so light now. Lots of you's still on the floor.
+Look. That's the bathroom door. You never got this far by yourself.
+[1] I'm already thinking about who comes next.
+[2] No one's coming. I listened, just to be fair.
+# floating
+= Look, it floats!
+= Aww. Don't look at me like that.
+Paddle, paddle, paddle!
+Is it cold? It looks cold.
+You're going round already. I haven't even flushed.
+Wave to me! Ha, you did!
+Take a deep breath. No, a deeper one.
+There's a hair in there with you. Company.
+You're cleaner now than you've been all week.
+[1] I could fish you out. I've got my hand right here. See? See it going away?
+# flushes
+= Bye-bye, little mess.
+= Whee~
+And down you go!
+Bon voyage!
+Say hi to the sea!
+Swoosh!
+Gone. Hands washed. What's for lunch?
+Round and round~
+Don't come back.
+# recap sock
+= You chose the sock. I only wore it.
+= I could feel you wriggle. And then I couldn't.
+= That one goes in the wash now. Thanks.
+I walked all day. You lasted till about the bus stop.
+I turned it inside out in the evening. Oh dear.
+That's what you get for sleeping in other people's socks.
+One sock, one stain. I'll wear it anyway.
+You were between my toes until the end. That's more than most people get.
+I thought it was a seam. Then the seam went quiet.
+You got what you crawled into.
+# recap mind
+= You stopped looking at the door. That's how I knew.
+= See? Staying isn't so hard.
+= I told you you'd like it here.
+You don't even cry any more. It's so peaceful.
+I left the door open yesterday. You didn't notice.
+There's nobody in there now. I knocked.
+You smile when I take my shoes off. That's all that's left of you.
+I won. It took a while, but I won.
+You're the best pet I ever made.
+They're still looking for you. You're not in here any more, either.
+# recap game
+= You were so bad at that game.
+= I didn't say it was a FAIR game.
+= Best of three? ...Hello?
+The rules were very simple. Don't die.
+You should have practised.
+I've put the game back in the box. There's still a bit of you on it.
+Second place! Out of two.
+I'd play again. You wouldn't.
+It's only a game. For one of us.
+Sore loser. Well, sore everything.
+# recap eaten
+= Tiny. A bit salty. Would snack again.
+= You tickled all the way down.
+= Oops. I swallowed. I ALWAYS swallow.
+I had to pick a shoe out of my teeth.
+You were gone in three chews. I counted.
+I had hiccups afterwards. Was that you?
+Not very filling.
+A bit more pepper next time.
+I felt you kick. For quite a while, actually.
+You were delicious. I didn't expect that.
+# recap breath
+= I just breathed in! That's not even my fault!
+= So that's what was in my nose.
+I sneezed for an hour. Nothing came out.
+Something went down the wrong way. Something with arms.
+I only sighed! Because I was BORED!
+Doctors say that's really rare.
+# recap sneeze
+= You're supposed to say bless you.
+All the way across the room. I'm quite proud.
+You were in the way of my cold.
+A hundred and sixty kilometres an hour, they say. Splat.
+It took two tissues. One for me, one for you.
+Bless me? Bless you, more like.
+# recap flushed
+= You waved. That was cute.
+= Say hi to the goldfish for me.
+= Round and round and gone~
+You went round four times. I made a wish.
+I flushed twice. To be sure.
+Somewhere there's a rat who's having a really good day.
+I still think of you. Every time I sit down.
+All drains lead to the sea. You didn't.
+# recap wiped
+= You were just another crumb in the end.
+= Now I need a new sponge.
+Wipe, rinse, wring. Goodbye.
+Streaky. You left a streak.
+I didn't even look at the cloth until afterwards.
+The table's never been so shiny.
+# recap vacuum
+= I'm not going through that bag to look for you.
+= You always did hate cleaning day.
+It went "flup". That was you.
+The bag's half full. I'll change it at Christmas.
+I thought I'd swallowed a sock.
+You rattled for a while. Then the fluff got you.
+# recap washed
+= Well, at least you're clean now.
+= Thirty degrees, gentle cycle. I thought you'd be fine.
+You came out two sizes smaller. I didn't think that was possible.
+Found your shoe in the filter.
+One thousand four hundred spins a minute. Wheee.
+You smell of lavender now. It's a nice way to go.
+# recap washed up
+= I finally do the dishes and THIS happens.
+= You were down there the whole time? With the noodles?
+I pulled the plug, and there was a little scream.
+That's why I never do the dishes.
+You're blocking my sink. Even now, you're annoying.
+# recap thirst
+= There's a whole tap in the kitchen, silly.
+= I would have given you water. You only had to beg.
+I watered the plants that day. All of them. You were watching, weren't you?
+One drop. You needed one drop. I spill more than that.
+You dried up like a raisin. I'm keeping you like that.
+I had a big, cold glass of water in my hand when I found you.
+# recap hunger
+= You could have asked. I drop food all the time.
+= Starved, in MY kitchen? That's almost an insult.
+There was half a biscuit behind the bin. Half a BISCUIT.
+You weighed nothing when I picked you up. Less than nothing.
+I was eating while you did it. I feel I should mention that.
+So thin! I'm a bit jealous.
+# recap infected
+= Eww. You should have washed that.
+= I had plasters, you know. In the drawer. Way up there.
+You went all kinds of colours. I took pictures.
+It started in one little cut. It's always one little cut.
+That's from my floor. I should be ashamed. I'm not.
+You smelled bad before you even died.
+# recap fall
+= I heard that from the other room.
+= Did you think you'd bounce?
+= You climbed all the way up there. For THAT.
+Up is the easy part.
+There was a carpet a metre to the left. Just saying.
+Splat. That was the neighbours' word for it, not mine.
+I'd have caught you. Wouldn't I? No.
+Gravity one, you nil.
+You screamed for longer than I thought it was high.
+# recap sat on
+= Wait. Was that YOU?
+= I thought the cushion felt lumpy.
+= You picked the worst seat in the house.
+I sat there for two hours. It was a really good film.
+Next time, say something. Louder.
+I only got up for crisps. That's when I saw you.
+You've ruined my trousers.
+# recap foot
+= You're still stuck between my toes, you know.
+= I barely even felt it.
+= Now I have to wash my foot. Thanks.
+= Crunchy.
+You were there, and then you were floor.
+I wore you around for the rest of the day.
+Look down, they say. I never do.
+A bit of warm, a bit of wet, and gone.
+You had such a good view of it coming.
+It's really hard to get out from under the nail.
+My heel says sorry. The rest of me doesn't.
+You made a sound like a grape.
+I've stepped on Lego that fought harder.
+There's a you-shaped stain on the tiles. I put a mat over it.
+It went on for much longer for you, I guess.
+# recap hand
+= I only squeezed a little.
+= You break so EASILY.
+= Hm. You were softer than you looked.
+I got carried away. So did you, ha.
+I held on a second too long. Or ten.
+You just... stopped. In the middle of a scream.
+Washed my hands twice. I can still smell you.
+I really thought you had one more in you.
+Nobody taught me how to hold things.
+# recap slap
+= That was supposed to be my alarm clock.
+= Mmh. Five more minutes.
+Snooze. Splat. Same thing.
+I didn't even wake up. I found you at lunch.
+It stopped beeping, so I thought: job done.
+# recap boot
+= I haven't worn those in YEARS.
+= Of all the places to hide. Did you SMELL it in there?
+The boot was empty when I last looked. In 2022.
+You died in the one place even spiders won't go.
+I'll leave you there. It's a kind of coffin.
+# recap house
+= I didn't even do anything this time!
+= Beaten by my furniture. Wow.
+= The house got you before I could. Not fair.
+I was in the other ROOM.
+I had such big plans, and then a THING got you.
+You survived me. And then that.
+That's just embarrassing for both of us.
+My house loves me. It does things for me.
+I had nothing to do with it. I'd have been slower.
+# recap clueless sock
+= There's something stuck in my sock. Ew.
+= Why is my sock wet on the inside?
+There was a berry in my sock. I don't eat berries.
+Something popped in there. I'm not looking.
+# recap clueless foot
+= Eww. What did I just step in?
+= Something went crunch. Please let it be cereal.
+= Ugh, is that a raisin?
+Something's on my heel. Red. Jam, I hope.
+Squish. That's the third time this month.
+I should put slippers on. Or a light.
+It's stuck. I'll scrape it off on the step.
+# recap clueless sat on
+= There's a stain on here. When did THAT happen?
+= Did something just pop?
+Great. A stain. On the good cushion.
+I sat on something. A grape? In the living room?
+# recap clueless hand
+= Ugh, what's this on my hand?
+= Got it! Stupid bug.
+One bug less. You're welcome, world.
+Ew. It had a tiny belt on.
+# recap clueless slap
+= Why is the snooze button sticky?
+I hit a fly this morning. In my sleep. I'm amazing.
+# recap clueless eaten
+= That crumb had a weird taste.
+= Huh. Crunchy.
+There was something hard in that. A bit of shell?
+That olive had a stone in it. And shoes.
+# recap clueless breath
+= Bleh! I think I breathed in a fly.
+*cough* That was a big one. *cough*
+Protein. That's what they say.
+# recap clueless wiped
+= Where do all these crumbs come from?
+That crumb had hair. Whatever.
+All wiped. What was that red bit?
+# recap clueless vacuum
+= Something's rattling in the vacuum cleaner. Oh well.
+It sucked up something big. It went "aaah". Funny.
+I should empty that bag one of these years.
+# recap clueless washed
+= There's a stain on my clean sock. Great.
+There's a tiny shoe in the filter. A tiny SHOE?
+Something was in the pocket. It isn't any more.
+# recap clueless washed up
+= Something's blocking the drain again.
+Ew. The drain spat something out.
+# recap clueless flushed
+= Was there something in there?
+I thought I heard a splash before the splash.
+# recap clueless infected
+= Something smells funny in here.
+Did something die under the fridge?
+# recap clueless needs
+= I should really dust under there some day.
+Look at all that dust. And there's a... doll? How did that get there?
+Something dried up back there. A lizard, maybe.
+# recap clueless fall
+= Hm? Did something drop?
+Something went thud. I'll look tomorrow.
+Did a figure fall off the shelf?
+# recap clueless boot
+= Something fell out of that old boot. Ew. Ew. Ew.
+There was a skeleton in my boot. A tiny one. I'm moving.
+# recap clueless house
+= What was that noise? ...Probably nothing.
+= Do I have mice?
+Something's moving about at night. Moved about. It's quiet now.
+It's so quiet lately. It used to rustle.
+# recap no day
+= Not even one day? I had PLANS for us.
+= I didn't even get to name you.
+A few hours. That's what you had in you?
+I've had yoghurts that lasted longer.
+I hadn't even unpacked my ideas.
+You didn't even see the sunset.
+That's not surviving. That's visiting.
+# recap few days
+= I was only just getting used to you.
+= And it was going so well.
+A few days. I've had colds like that.
+You were just getting interesting.
+I'd bought you a tiny spoon.
+We were at the best part.
+# recap many days
+= You lasted longer than I thought.
+= I'd started saving crumbs for you.
+I'd got used to the little noises at night.
+I almost told somebody about you.
+You nearly made it feel like a flatshare.
+I had you down for three days. You won me nothing.
+# recap longest
+= The house is so quiet now. I hate it.
+= Nobody else ever stayed this long.
+I still look under the table when I come home.
+I'll have to find another one. It won't be the same.
+You nearly had a birthday here.
+I kept your lamp. I don't switch it on.

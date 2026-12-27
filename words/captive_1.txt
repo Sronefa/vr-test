@@ -73,7 +73,7 @@ Shall we take the long way? I like how you go stiff at the corners.
 [1 escaped] You planned that for days, didn't you? And it took me one arm.
 [1 escaped] I found the loose bar. It isn't loose any more.
 [1 broken] Is that one broken? It's hanging funny. Leave it. It suits you.
-[1 lost] You lost <lost> of our games. You owe me so much.
+[1 lost>1] You lost <lost> of our games. You owe me so much.
 [1 saliva] You're still sticky from last time. I didn't rinse you on purpose.
 [2] They printed your picture so small in the paper. Bigger than you, though.
 [2] Your birthday's coming up. I'll have cake. You'll have the candle.
