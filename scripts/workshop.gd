@@ -190,8 +190,8 @@ func _tug(p: Player, at: Vector3, close: float, dt: float) -> float:
 func _search(game: Node3D, dt: float) -> void:
 	var p: Player = game.player
 	var house: Dollhouse = game.kitchen.dollhouse
-	if parts.frame == HIDDEN and house.loft.uncovered(BURIED):
-		_find("frame", BURIED, game, "The frame of some machine!\nParts are missing. Five in all, by the holes.")
+	if parts.frame == HIDDEN:
+		_lay_frame(game, house)
 	if parts.plate == HIDDEN:
 		var step := _tug(p, DRAWER + Vector3(0, 0, 0.05 + _drawer.position.z - DRAWER.z), 0.3, dt)
 		if step > 0.0:
@@ -227,6 +227,21 @@ func _search(game: Node3D, dt: float) -> void:
 		_items.earring = game._add_item("earring", to_global(LOST))
 
 
+## It lies there from the start, deep in the socks. Crawl in, take hold of it, and it is yours.
+func _lay_frame(game: Node3D, house: Dollhouse) -> void:
+	var it: Variant = _items.get("frame")
+	if not is_instance_valid(it) or it.is_queued_for_deletion():
+		it = game._add_item("printer_frame", to_global(BURIED))
+		it.freeze = true
+		_items.frame = it
+		house.loft.prizes.frame = it
+	elif it.holder != null:
+		_got("frame", game, "The frame of some machine!\nParts are missing. Five in all, by the holes.")
+	else:
+		it.freeze = true
+		it.global_position = to_global(BURIED)
+
+
 ## Below the frame of the picture that changes.
 static func _rail() -> Vector3:
 	var picture: Array = Dollhouse.PICTURES[Dollhouse.CHANGING]
@@ -239,9 +254,13 @@ func _creak(game: Node3D, at: Vector3) -> void:
 
 
 func _find(part: String, at: Vector3, game: Node3D, text: String) -> void:
-	parts[part] = FOUND
 	_items[part] = game._add_item("printer_" + part, to_global(at))
-	game.sfx.play("pop", to_global(at), 0.0, 0.7)
+	_got(part, game, text)
+
+
+func _got(part: String, game: Node3D, text: String) -> void:
+	parts[part] = FOUND
+	game.sfx.play("pop", (_items[part] as Item).global_position, 0.0, 0.7)
 	var left := PARTS.size() - found()
 	game.hint(text + ("" if left == 0 or part == "frame" else "\n%d more to find." % left), 5.0)
 	show_parts()

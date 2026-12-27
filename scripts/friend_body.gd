@@ -629,6 +629,7 @@ func _pose_in_bed(dt: float) -> void:
 			rig.point(poke_hook)
 			rig.hands[1] = Basis(_hand_turn)
 		hip = _bridge(hip, hands, dt)
+		rig.knee_ways = [null, null]  # or they still bend the way they did on her last long step
 		rig.pose(hip, spine, chest, Basis(_head.quaternion), hands, ankles, toes, toes, chest.lerp(front, t).normalized(), [-chest, -chest] as Array[Vector3])
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
 		if floored:
@@ -642,6 +643,27 @@ func _pose_in_bed(dt: float) -> void:
 	lumps = [[hip + full * 0.3, neck - spine * 1.5 + full, 3.3], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
 		[hip + across * 1.7, knees[1], 1.8], [hip - across * 1.7, knees[0], 1.8],
 		[knees[1], ankles[1], 1.4], [knees[0], ankles[0], 1.4]]
+	if rig != null and not floored:
+		_lump_the_rest(across)
+
+
+## What else of her lifts the duvet: where her knees really are, her feet to the tips of her
+## toes, her arms as far as they lie under it, and the bag on her hip.
+func _lump_the_rest(across: Vector3) -> void:
+	for i in 2:
+		var side: String = ["left", "right"][i]
+		var n := 1 - i  # the right leg comes first
+		var knee := rig.joint(side + "LowerLeg")
+		var heel := rig.joint(side + "Foot")
+		lumps[2 + n] = [rig.joint(side + "UpperLeg"), knee, 2.4]
+		lumps[4 + n] = [knee, heel, 1.9]
+		lumps.append([heel, heel + (_feet[i].transform.basis * Vector3(0, -0.6, -1.0)).normalized() * 3.4, 1.8])
+		if i == 0 and slap != null:
+			continue
+		var elbow := rig.joint(side + "LowerArm")
+		var hand := rig.joint(side + "Hand")
+		if minf(elbow.z, hand.z) < Bed.CORNER.z + Bed.SPREAD.y + 1.0:
+			lumps.append([elbow, hand + (hand - elbow).normalized() * 1.6, 1.7])
 
 
 ## Every model has its eyes and lips elsewhere, so she shifts until they are where they should

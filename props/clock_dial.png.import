@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0p3gyw7fv53m"
-path="res://.godot/imported/lid.png-10aff7bd6a49a6bffc1b5571a85c5783.ctex"
+uid="uid://bnao0twb7nrmy"
+path="res://.godot/imported/clock_dial.png-7edb9222dff565c4c394d3cdf80146ce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://props/items/lid.png"
-dest_files=["res://.godot/imported/lid.png-10aff7bd6a49a6bffc1b5571a85c5783.ctex"]
+source_file="res://props/clock_dial.png"
+dest_files=["res://.godot/imported/clock_dial.png-7edb9222dff565c4c394d3cdf80146ce.ctex"]
 
 [params]
 

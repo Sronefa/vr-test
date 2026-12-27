@@ -57,7 +57,6 @@ const SECTIONS := [
 		{kind = "grapple", name = "GRAPPLING HOOK", since = "0.46.0"},
 		{kind = "gloves", name = "SUCTION GLOVES", since = "0.46.0"},
 		{kind = "parachute", name = "PARACHUTE", since = "0.46.0"},
-		{kind = "lid", name = "JAR LID", since = "0.64.0"},
 	]},
 	{name = "PRINTER AND MARKET", note = "Parts, plastic and money", color = Color("55c9a0"), items = [
 		{kind = "shard", name = "PLASTIC", since = "0.46.0"},

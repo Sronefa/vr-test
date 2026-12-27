@@ -98,6 +98,23 @@ func stow(item: Item, at: Vector3) -> bool:
 	return true
 
 
+## Why what you hold over your belt or bag at `at` doesn't go in there, or nothing.
+func refusal(item: Item, at: Vector3) -> String:
+	var belt := false
+	var bag := false
+	for i in slots.size():
+		if (i < BELT or has_bag) and slots[i].global_position.distance_to(at) < REACH * 0.7:
+			belt = belt or i < BELT
+			bag = bag or i >= BELT
+	if not belt and not bag:
+		return ""
+	if item.is_heavy():
+		return ""  # nobody would try
+	if belt and not bag and not item.is_small():
+		return "Too big for your belt"
+	return "Your bag is full" if bag else "There is something on your belt already"
+
+
 func put(item: Item, slot: Slot) -> void:
 	item.grab(slot)
 	item.stowed = true

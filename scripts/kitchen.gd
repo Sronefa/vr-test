@@ -1002,12 +1002,11 @@ func _build_details() -> void:
 	var rail := Toon.room(Toon.Kind.WOOD, Color("c98d52"), Color("8f5a30"))
 	for z: float in [3.6, 16.4]:
 		deco(Toon.bevel(Vector3(23, 1.6, 0.6), rail), Vector3(12, 13.2, z))
-	for part: Array in [[4.2, 0.6, dark, 39.8], [3.8, 0.7, white, 39.7]]:
-		var dial := Toon.cylinder(part[0], part[1], part[2])
-		dial.rotation.z = PI / 2.0
-		deco(dial, Vector3(part[3], 36, 10))
-	deco(Toon.bevel(Vector3(0.1, 2.8, 0.3), dark), Vector3(39.2, 37.2, 10))
-	deco(Toon.bevel(Vector3(0.1, 0.3, 2.0), dark), Vector3(39.2, 36, 10.9))
+	var clock := Dial.new(Color("3f8f8a"))
+	clock.rotation.y = -PI / 2.0
+	clock.scale = Vector3.ONE * 3.5 * K
+	clock.position = Vector3(38.85, 36, 9.3) * K
+	_halves[KITCHEN].add_child(clock)
 	deco(Toon.bevel(Vector3(7.6, 1.0, 7.6), dark), Vector3(-31, 13.4, 24))
 	_motes = _dust()
 	add_child(_motes)

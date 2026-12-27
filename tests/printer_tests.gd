@@ -89,27 +89,23 @@ func _parts() -> void:
 	# The frame, below the socks.
 	check(w.parts.frame == Workshop.HIDDEN and h.loft.depth(Vector2(Workshop.BURIED.x, Workshop.BURIED.z)) > 0.4, "the frame lies deep (%.2f m)" % h.loft.depth(Vector2(Workshop.BURIED.x, Workshop.BURIED.z)))
 	var arm := pl.hands[0]
-	var hauls := 0
-	while w.parts.frame == Workshop.HIDDEN and hauls < 24:
-		hauls += 1
-		pl.health.stamina = 100.0
-		var from := Vector3(-0.9, 0.05, -0.55)
-		pl.global_position = d + from + Vector3(0, Dollhouse.ATTIC, 0)
-		arm.global_position = d + Workshop.BURIED + Vector3(0, 0.3, 0.1 - 0.35 * (hauls % 2))
-		arm.forced_grip = true
-		await wait(0.05)
-		for i in 110:
-			pl.global_position = d + from + Vector3(1.5 * i / 110.0, Dollhouse.ATTIC, 0.0)
-			pl.stuck = 0.0
-			pl.mind.level = 100.0
-			await physics_frame
-		arm.forced_grip = false
-		await wait(0.1)
-	check(w.parts.frame == Workshop.FOUND and hauls >= 2, "you haul the cloth off it (%d hauls)" % hauls)
-	w.bury(h)
-	check(w.parts.frame == Workshop.HIDDEN, "she puts it back if she finds you up there")
+	var frame: Item = w._items.frame
+	check(frame.freeze and frame.global_position.distance_to(d + Workshop.BURIED) < 0.05, "it lies there from the start")
+	pl.global_position = d + Vector3(-0.95, Dollhouse.ATTIC + 0.05, -0.45)
+	arm.global_position = frame.global_position + Vector3(0.1, 0.15, 0.1)
 	await wait(0.1)
-	check(w.parts.frame == Workshop.FOUND, "but where it lies bare you find it again")
+	check(w.parts.frame == Workshop.HIDDEN and pl.burrow > 0.3, "you have to go into the socks for it (%.2f)" % pl.burrow)
+	arm.forced_grip = true
+	await wait(0.1)
+	check(w.parts.frame == Workshop.FOUND and arm.item == frame, "you take it, without moving any cloth")
+	arm.forced_grip = false
+	await wait(0.1)
+	clear_hands()
+	w.bury(h)
+	await wait(0.1)
+	check(w.parts.frame == Workshop.HIDDEN and (w._items.frame as Item).global_position.distance_to(d + Workshop.BURIED) < 0.05, "she puts it back if she finds you up there")
+	w.parts.frame = Workshop.FOUND
+	(w._items.frame as Item).freeze = false
 	(w._items.frame as Item).global_position = d + Vector3(0, 0.5, 0)
 	h.loft.settle()
 	pl.put(d + Vector3(-1.4, 0.05, -1.0), 0.0)

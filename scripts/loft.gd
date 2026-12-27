@@ -31,7 +31,7 @@ var bolted := false
 var shut_for := 0  # of her visits, because she found you up here
 var stir := 0.0  # 1 when you have just moved the cloth
 var _held_by: Array[Dictionary] = [{}, {}]  # what each hand has hold of: sheet, rest and at
-var prize: Item  # what you came for, in there
+var prizes := {}  # what you came for, in there, by name
 var _leg: MeshInstance3D
 var _tail: MeshInstance3D
 var _knit := Cloth.paint(Cloth.Mode.SHEET)
@@ -340,6 +340,15 @@ func depth(at: Vector2) -> float:
 	return heap[0].height_at(at) + heap[1].height_at(at)
 
 
+func _prize_near(at: Vector3) -> Item:
+	var best: Item = null
+	for i: Variant in prizes.values():
+		if is_instance_valid(i) and not i.is_queued_for_deletion() and i.freeze and i.holder == null and i.global_position.distance_to(at) < 0.6 \
+				and (best == null or i.global_position.distance_to(at) < best.global_position.distance_to(at)):
+			best = i
+	return best
+
+
 ## Take a fistful of cloth and walk: it comes along, slowly. The stench is at its worst then.
 func _drag(p: Player, game: Node3D, dt: float) -> void:
 	for h in p.hands:
@@ -353,7 +362,8 @@ func _drag(p: Player, game: Node3D, dt: float) -> void:
 		var at := Vector2(there.x, there.z)
 		if mine.is_empty():
 			# You feel around for it in the dark, so your hand prefers it to the cloth.
-			if is_instance_valid(prize) and prize.freeze and prize.holder == null and h.global_position.distance_to(prize.global_position) < 0.6:
+			var prize := _prize_near(h.global_position)
+			if prize != null:
 				prize.grab(h)
 				h.item = prize
 				h.buzz(0.8, 0.15)

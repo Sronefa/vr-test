@@ -5,8 +5,7 @@ extends Node3D
 ## Let go, and it falls.
 
 const SHORT := 1.3  # metres of thread between you and it at least
-const SPEED := {"den_tv": 1.9, "den_computer": 2.1, "den_console": 3.0, "den_printer": 0.6, "battery": 2.2, "lid": 2.4}
-const SLEDDED := 1.9
+const SPEED := {"den_tv": 1.9, "den_computer": 2.4, "den_console": 3.0, "den_printer": 2.4, "battery": 2.2}
 const TIES := 0.32  # metres from it, to tie or untie
 const SLIPS := 5.0  # metres it may lag behind until it pulls the reel out of your hand
 static var PAYS: float:  # metres a second, with the trigger all the way
@@ -151,7 +150,7 @@ func _pull(dt: float) -> void:
 		_free()
 	to.sleeping = false
 	var way := gap / far
-	var most: float = SLEDDED if _h.sledded(to) else SPEED[to.kind]
+	var most: float = SPEED[to.kind]
 	var v := to.linear_velocity
 	var along := v.dot(way)
 	var wanted := (far - long) * 7.0

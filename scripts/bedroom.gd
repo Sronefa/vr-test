@@ -524,9 +524,8 @@ func _on_the_walls(k: Kitchen) -> void:
 	var lantern := Toon.ball(4.4, Toon.room(Toon.Kind.PAPER, Color("fff3dc"), Color("ffe3c0"), 0.9))
 	lantern.scale.y = 0.85
 	k.deco(lantern, Vector3(-20, 41, 60))
-	for part: Array in [[3.4, 0.5, _paint(PLUM), 13.8], [3.0, 0.6, _paint(MILK), 13.7]]:
-		var dial := Toon.cylinder(part[0], part[1], part[2])
-		dial.rotation.z = PI / 2.0
-		k.deco(dial, Vector3(part[3], 34, 57))
-	k.deco(Toon.bevel(Vector3(0.1, 2.0, 0.25), wire), Vector3(13.3, 34.9, 57))
-	k.deco(Toon.bevel(Vector3(0.1, 0.25, 1.5), wire), Vector3(13.3, 34, 57.7))
+	var clock := Dial.new(PLUM, Color("2b1a30"), false)
+	clock.rotation.y = -PI / 2.0
+	clock.scale = Vector3.ONE * 3.0 * Kitchen.K
+	clock.position = Vector3(13.45, 34, 57) * Kitchen.K
+	add_child(clock)
