@@ -65,10 +65,9 @@ const KINDS := {
 	"den_console": {food = false, label = "tiny game console from her keychain", big = true},
 	"den_pad": {food = false, label = "controller: hold it in front of the television"},
 	"den_tv": {food = false, label = "flat television: drag it, or tie a thread to it", heavy = true, drag = 1.1},
-	"den_computer": {food = false, label = "computer with a glass side", heavy = true, drag = 1.3},
-	"den_printer": {food = false, label = "a whole 3D printer, too heavy to drag far", heavy = true, drag = 0.4},
+	"den_computer": {food = false, label = "computer with a glass side: carry it in both arms", heavy = true, drag = 1.3},
+	"den_printer": {food = false, label = "a whole 3D printer: tie a thread to it", heavy = true, drag = 1.0},
 	"battery": {food = false, label = "battery, as big as you: roll it home", heavy = true, drag = 1.6, uses = 1000},
-	"lid": {food = false, label = "jar lid: a sled for something heavy", heavy = true, drag = 1.3},
 	# To make a home of the mouse hole. See DenThings.
 	"nest_rug": {food = false, label = "old felt rug", heavy = true, drag = 1.6},
 	"nest_matchbox": {food = false, label = "matchbox: would make a fine bed", heavy = true, drag = 1.6},
@@ -277,9 +276,6 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"battery":
 			visual = DenGear.battery()
 			size = Vector3(DenGear.CELL.x * 2.0, DenGear.CELL.x * 2.0, DenGear.CELL.y)
-		"lid":
-			visual = DenGear.lid()
-			size = Vector3(1.2, 0.12, 1.2)
 		_ when DenThings.has(item_kind):
 			visual = DenThings.create(item_kind, item.look)
 			size = DenThings.size(item_kind, item.look)
@@ -308,7 +304,7 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		shape.shape = round_
 		shape.rotation.x = PI / 2.0
 		item.angular_damp = 0.5
-	elif item_kind in DEN or item_kind == "lid":
+	elif item_kind in DEN:
 		item.axis_lock_angular_x = true  # they are never on their side or upside down
 		item.axis_lock_angular_z = true
 		DenGear.seen_from(visual, 75.0)
@@ -466,6 +462,26 @@ func is_heavy() -> bool:
 	return KINDS[kind].get("heavy", false)
 
 
+## You carry these in both arms as fast as you walk, and you can run with them.
+func is_computer() -> bool:
+	return kind in ["computer", "den_computer"]
+
+
+## Broadside against your chest: it takes up most of what you see in front of you.
+func _hug(side: Vector3, middle: Vector3) -> void:
+	var on := -side.cross(Vector3.UP).normalized() if side.length() > 0.05 else global_basis.x
+	if holder is Hand and (holder as Hand).index == 1:
+		on = -on
+	var eyes := middle - on
+	for n in holder.get_parent().get_children():
+		if n is XRCamera3D:
+			eyes = (n as Node3D).global_position
+	var at := middle + on * _size.x / 2.0
+	at += on * maxf(0.0, 0.24 + _size.x / 2.0 - (at - eyes).dot(on))  # never in your face
+	at.y = maxf(at.y + 0.1, eyes.y - 0.12 - _size.y * 0.12)
+	global_transform = Transform3D(Basis.looking_at(on.cross(Vector3.UP)), at)
+
+
 ## Small enough for the belt.
 func is_small() -> bool:
 	return kind not in ["cheese", "match", "keyboard"] and not is_heavy() and not KINDS[kind].get("big", false)
@@ -562,6 +578,9 @@ func _physics_process(_dt: float) -> void:
 		var side := Vector3(apart.x, 0, apart.z)
 		var turn := Basis.looking_at(side.cross(Vector3.UP)) if side.length() > 0.05 else global_basis
 		var middle := holder.global_position + apart / 2.0
+		if is_computer():
+			_hug(side, middle)
+			return
 		if DenThings.has(kind):
 			# Its front to you, and far enough away that you still see where you are going.
 			if side.length() > 0.05 and holder is Hand and (holder as Hand).index == 1:

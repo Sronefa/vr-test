@@ -302,7 +302,7 @@ func _look_around(dt: float) -> void:
 	_here.clear()
 	var cells: Array[Item] = []
 	for i: Item in get_tree().get_nodes_in_group("items"):
-		if i.is_queued_for_deletion() or not (i.kind in Item.DEN or i.kind in ["battery", "den_pad", "lid"]):
+		if i.is_queued_for_deletion() or not (i.kind in Item.DEN or i.kind in ["battery", "den_pad"]):
 			continue
 		if not Kitchen.in_hole(i.global_position, -1.0):
 			continue
@@ -316,7 +316,7 @@ func _look_around(dt: float) -> void:
 		if i.freeze or i.kind == "den_pad":
 			continue
 		_rests[i.kind] = _rests.get(i.kind, 0.0) + dt if i.linear_velocity.length() < 0.3 else 0.0
-		if _rests[i.kind] > 0.5 and i.kind != "lid":
+		if _rests[i.kind] > 0.5:
 			_settle(i)
 	_here.cells = cells
 	computer = Console.PLUGGED if _here.has("den_computer") else Console.HIDDEN
@@ -707,7 +707,7 @@ func _answers() -> Array:
 		["when does she go out", "", 0.0],
 		["how long does a battery last", "About a week, if you sleep\nwith the television off.\nA print costs the most.", 0.0],
 		["where to find batteries", "Remotes, toothbrushes, clocks.\nAnd that one drawer.\nSome are dead. They look the same.", 0.0],
-		["how to move something heavy", "Tie a thread to it.\nPut it on something that slides.", 0.0],
+		["how to move something heavy", "Tie a thread to it.\nThen walk.", 0.0],
 		["how to be quiet", "Socks on wood. Never on tiles.\nDon't drop anything.", 0.0],
 		["what is that smell", "Is there a boot under the bed?\nThere is always a boot.", 0.0],
 		["does she know I live here", "0 results. Keep it that way.", 0.0],

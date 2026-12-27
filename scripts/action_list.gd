@@ -37,7 +37,7 @@ const SECTIONS := [
 		{id = "free vacuum", name = "VACUUM", changed = "0.25.0", note = "Up and down the kitchen floor.\nIt sucks in what lies too close."},
 		{id = "free laundry", name = "LAUNDRY", changed = "0.15.0", note = "She fetches the basket from the bathroom."},
 		{id = "free film", name = "TELEVISION", changed = "0.61.0", note = "Her show is on. She sits down on the sofa\nand puts her feet up."},
-		{id = "free bed", name = "BEDTIME", changed = "0.61.0", note = "She goes to bed and falls asleep."},
+		{id = "free bed", name = "BEDTIME", changed = "0.69.0", note = "She goes to bed and falls asleep."},
 		{id = "free snack", name = "MIDNIGHT SNACK", changed = "0.25.0", note = "Half asleep to the fridge.\nHalf of what she takes falls down."},
 		{id = "free console", name = "THE CONSOLE", changed = "0.62.0", note = "It started by itself.\nShe goes and switches it off."},
 		{id = "free boot", name = "OLD BOOT", changed = "0.64.0", note = "She fishes the old boot from under her bed,\nshakes it and changes her mind."},
@@ -60,7 +60,7 @@ const SECTIONS := [
 		{id = "hover", name = "HOVERING FOOT", changed = "0.52.0", note = "Her foot hangs over you. Stay under it,\nwherever it goes."},
 		{id = "nudge", name = "HER TOES", changed = "0.51.0", note = "Her toes push you over, again and again."},
 		{id = "tease", name = "TWO SOLES", changed = "0.64.0", note = "She holds both soles in front of you.\nLook away, or they draw you in."},
-		{id = "rag", name = "FOOT RAG", changed = "0.64.0", note = "She wipes her dirty feet with you, held in her hand.", ways = [["calm", "SLOWLY"], ["harsh", "AS A PUNISHMENT"]]},
+		{id = "rag", name = "FOOT RAG", changed = "0.69.0", note = "She wipes her dirty feet with you, held in her hand. Now and then she shows them to you.", ways = [["calm", "SLOWLY"], ["harsh", "AS A PUNISHMENT"]]},
 		{id = "wipe", name = "DOORMAT", changed = "0.56.0", note = "You lie on the floor and she wipes her feet on you."},
 		{id = "scrub", name = "SCRUB", changed = "0.64.0", note = "You clean her sole with your own hands.\nShe tells you where.", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
 		{id = "lick", name = "LICK IT CLEAN", changed = "0.64.0", note = "You clean her sole with your tongue.", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
@@ -90,7 +90,7 @@ const SECTIONS := [
 		{id = "fetch", name = "OUT OF YOUR ROOM", changed = "0.41.0", note = "You left your room. She gets you back into it.", ways = [
 			["shake", "SHE SHAKES THE HOUSE"], ["drawer", "SHE PULLS THE ROOM OUT"]]},
 		{id = "housewarming", name = "HOUSEWARMING", changed = "0.41.0", note = "She puts her face to the window and welcomes you."},
-		{id = "move", name = "MOVING HOUSE", changed = "0.41.0", note = "She carries the whole dollhouse to another room,\nwith you inside.", ways = [["bedroom", "TO HER BEDROOM"], ["living", "TO THE LIVING ROOM"]]},
+		{id = "move", name = "MOVING HOUSE", changed = "0.69.0", note = "She carries the whole dollhouse to another room,\nwith you inside.", ways = [["bedroom", "TO HER BEDROOM"], ["living", "TO THE LIVING ROOM"]]},
 	]},
 	{name = "YOUR MOUSE HOLE", note = "She has found it", color = Color("ff8f5c"), actions = [
 		{id = "nest warn", name = "AT THE WALL", changed = "0.67.0", note = "She heard something and stops at your wall.\nShe does not find you yet."},

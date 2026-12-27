@@ -98,3 +98,19 @@ func finish() -> void:
 	_paint.albedo_texture = ImageTexture.create_from_image(_image)
 	_changed = false
 	set_process(false)
+
+
+## To save it with the run.
+func to_png() -> PackedByteArray:
+	return _image.save_png_to_buffer()
+
+
+static func from_png(png: PackedByteArray) -> Drawing:
+	var picture := Image.new()
+	if png.is_empty() or picture.load_png_from_buffer(png) != OK or picture.get_size() != DOTS:
+		return null
+	picture.convert(Image.FORMAT_RGB8)
+	var out := Drawing.new()
+	out._image = picture
+	out.finish()
+	return out

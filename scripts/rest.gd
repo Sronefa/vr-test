@@ -112,8 +112,18 @@ func begin(which: int) -> bool:
 
 ## Why you can't take a break now, or nothing.
 func _refusal(next: Pose) -> String:
-	if not _p.active or _p.is_pinned or _p.held or _p.riding or _p.glued or _p.limp or _p.floored > 0.0 or not _p.is_on_floor():
+	if _p.held:
+		return "Not while she holds you"
+	if _p.is_pinned:
+		return "Not while you are pinned down"
+	if _p.glued:
+		return "You are stuck fast"
+	if _p.limp or _p.floored > 0.0:
+		return "You can't move"
+	if not _p.active or _p.riding:
 		return "You can't do that now"
+	if not _p.is_on_floor():
+		return "You need solid ground for that"
 	# Sitting still to breathe is the one thing you can do on ruined legs.
 	if _p.health.locomotion() == BodyHealth.Move.CRAWL and not next is Pose.Calm:
 		return "Your legs are too hurt for that"

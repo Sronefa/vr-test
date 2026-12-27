@@ -67,11 +67,44 @@ func next_day() -> void:
 	for d in lying.filter(func(l: Drawing) -> bool: return l.seen):
 		lying.erase(d)
 		hung.append(d)
-		var magnet := Toon.ball(0.03, Toon.mat(Color("e0405a"), 0.002))
-		magnet.position = Vector3(0, 0.01, -Drawing.SIZE.y * 0.42)
-		d.add_child(magnet)
+		_magnet(d)
 	while hung.size() > HANG:
 		hung.pop_front().queue_free()
+	_hang()
+
+
+func _magnet(d: Drawing) -> void:
+	var magnet := Toon.ball(0.03, Toon.mat(Color("e0405a"), 0.002))
+	magnet.position = Vector3(0, 0.01, -Drawing.SIZE.y * 0.42)
+	d.add_child(magnet)
+
+
+func _hang() -> void:
 	for i in hung.size():
 		var k := Kitchen.K
 		hung[i].global_transform = Transform3D(Basis(Vector3.BACK, [0.06, -0.09, 0.04][i]) * Basis(Vector3.RIGHT, PI / 2.0) * Basis.from_scale(Vector3.ONE * 3.0), SPOTS[i] * k)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"lying": lying.map(func(d: Drawing) -> Array: return [d.to_png(), d.global_transform, d.seen]),
+		"hung": hung.map(func(d: Drawing) -> PackedByteArray: return d.to_png()),
+	}
+
+
+func from_dict(saved: Dictionary) -> void:
+	clear()
+	for one: Array in saved.get("lying", []):
+		var d := Drawing.from_png(one[0])
+		if d != null:
+			add_child(d)
+			d.global_transform = one[1]
+			d.seen = one[2]
+			lying.append(d)
+	for png: PackedByteArray in saved.get("hung", []):
+		var d := Drawing.from_png(png)
+		if d != null:
+			add_child(d)
+			_magnet(d)
+			hung.append(d)
+	_hang()

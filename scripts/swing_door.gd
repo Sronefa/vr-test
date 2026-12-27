@@ -19,6 +19,7 @@ var tall: float
 var paint: Color
 var angle := 0.0
 var goal := 0.0
+var held := false  # open, while she carries something big past it
 var _hurt := 0.0
 
 
@@ -67,6 +68,8 @@ func watch(friend: Friend) -> void:
 	for p in friend._path:
 		crossing = crossing or ((p / Kitchen.K - hinge).dot(through) > 0.0) != ((at - hinge).dot(through) > 0.0)
 	goal = OPEN if not friend.away and gap < NEAR + 4.0 and (crossing or gap < 7.0) else 0.0
+	if held:
+		goal = OPEN + 0.12
 
 
 func swing(dt: float, player: Player, sfx: Sfx) -> void:
