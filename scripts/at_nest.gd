@@ -675,6 +675,9 @@ func _fly(way: float, dt: float) -> void:
 			continue
 		var at := _local(i.global_position)
 		var room := at.x - DenRoom.WEST if way > 0.0 else DenRoom.EAST - 1.2 - at.x
+		if way < 0.0:
+			# It comes to rest before the doorway, however fast it came: nothing of yours is lost.
+			i.linear_velocity.x = minf(i.linear_velocity.x, maxf(0.0, room) * 4.0)
 		if room < 0.5:
 			continue
 		i.sleeping = false

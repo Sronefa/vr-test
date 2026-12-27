@@ -4,7 +4,7 @@ extends Node3D
 ## stands still, and you look through a second set of eyes. Your body stays where it is,
 ## and closing the menu puts your view back into it.
 
-enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION, ACTIONS, SECTION, WAYS }
+enum Page { CLOSED, PAUSED, HEIGHT, FLYING, OPTIONS, SHADOWS, POSES, VIBRATION, ACTIONS, WAYS, CHEATS, NUMBERS, ITEMS }
 
 const SIZE := Vector2(0.44, 0.16)  # of a card
 const GAP := 0.185  # from one card to the next
@@ -40,8 +40,8 @@ const HOUSE_TO := Vector3(81, 48, 92)
 
 var page := Page.CLOSED
 var _straight := false  # the poses were opened without the pause menu
-var _section := {}  # of ActionList
-var _action := {}
+var big := BigMenu.new(self)  # the pages with categories
+var _action := {}  # of ActionList
 var _last := []  # the action you chose last, and its variant
 var from_menu := false  # opened before a run, only for the options
 var origin := XROrigin3D.new()
@@ -67,6 +67,7 @@ var _lit := -1
 var _clear := false  # cards react again once nothing presses
 var _sure := false  # asked once already about leaving
 var _snap_ready := true
+var _mouse := Input.MOUSE_MODE_VISIBLE  # on a PC, before the pause
 var _pitch := 0.0
 var _eye := Vector3.ZERO  # where your view was
 var _way := Vector3.FORWARD
@@ -140,6 +141,9 @@ func open() -> void:
 	_sit_in_body()
 	origin.current = true
 	camera.current = true
+	if _player.flat:
+		_mouse = Input.mouse_mode
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_show(Page.OPTIONS if from_menu else Page.PAUSED)
 
 
@@ -157,6 +161,8 @@ func close() -> void:
 	_player.origin.current = true
 	_player.camera.current = true
 	_player.wake_from_pause(_eye, _way)
+	if _player.flat:
+		Input.mouse_mode = _mouse
 	_straight = false
 	get_tree().paused = false
 
@@ -189,16 +195,18 @@ func back() -> void:
 			_sit_in_body()
 			_game.kitchen.show_around(_eye)
 			_fx.blackout = 1.0
+			if _player.flat:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_show(Page.PAUSED)
 		Page.HEIGHT, Page.SHADOWS, Page.VIBRATION:
 			_show(Page.OPTIONS)
 		Page.WAYS:
-			_show(Page.SECTION)
-		Page.SECTION:
 			_show(Page.ACTIONS)
+		Page.NUMBERS, Page.ITEMS:
+			_show(Page.CHEATS)
 		Page.ACTIONS when from_menu:
 			_show(Page.OPTIONS)
-		Page.OPTIONS, Page.POSES, Page.ACTIONS when not from_menu and not _straight:
+		Page.OPTIONS, Page.POSES, Page.ACTIONS, Page.CHEATS when not from_menu and not _straight:
 			_show(Page.PAUSED)
 		_:
 			close()
@@ -222,11 +230,6 @@ func take_pose(kind: int) -> void:
 		_player.rest.begin(kind)
 
 
-func open_section(section: Dictionary) -> void:
-	_section = section
-	_show(Page.SECTION)
-
-
 ## One of her actions, or first the question which variant of it.
 func choose(action: Dictionary) -> void:
 	_action = action
@@ -245,6 +248,27 @@ func act(id: String, way := "") -> void:
 	_last = [id, way]
 	close()
 	_game.rehearse(id, way)
+
+
+## From the first cheat on, a run no longer counts. True once you know that.
+func may_cheat() -> bool:
+	if _game.testing:
+		return true
+	if not _sure:
+		_sure = true
+		_title.text = "THIS RUN WON'T COUNT ANY MORE. SURE?\nChoose again to go on"
+		return false
+	_game.testing = true
+	return true
+
+
+func toggle_panel() -> void:
+	_game.show_numbers(not _game.showing_numbers())
+	_write_panel()
+
+
+func _write_panel() -> void:
+	_write(2, _numbered(2, "IN VIEW: %s" % ("ON" if _game.showing_numbers() else "OFF")), "Show the numbers\nwhile you play")
 
 
 func leave() -> void:
@@ -292,6 +316,14 @@ func _show_vibration() -> void:
 		_write(i, _numbered(i, ("> %s <" if i == Hand.vibration else "%s") % Hand.LEVELS[i][0]), VIBRATION_NOTES[i])
 
 
+## An item out of nowhere. The menu stays open, for the next one.
+func give(kind: String) -> void:
+	if not may_cheat():
+		return
+	var name_: String = ItemCatalog.find(kind).name
+	_title.text = "ITEMS\n%s" % ("%s lies in front of you" % name_ if _game.conjure(kind) else "Not while she has you in her hands")
+
+
 func toggle_counter() -> void:
 	_game.show_frames(not _game.counting())
 	_show_shadows()
@@ -324,16 +356,19 @@ func _show(to: Page) -> void:
 	_shade.visible = in_menu and to != Page.POSES  # there you want to see where you are
 	_title.visible = to != Page.POSES
 	_note.visible = to == Page.POSES
+	big.clear()
 	_you.visible = not in_menu
 	_tip_time = 0.0
 	if to == Page.PAUSED:
-		_title.text = "PAUSED\nDay %d" % _game.day
+		_title.text = "PAUSED\nDay %d   Version %s" % [_game.day, _game.version()]
 		_add("RESUME", "Back to it", Color("55c9a0"), close)
 		_add("POSES", "Take a break", Color("ff9ec4"), _show.bind(Page.POSES))
 		_add("FREE CAMERA", "Fly around the house", Color("6fa8ff"), fly)
-		_add("OPTIONS", "Height, shadows,\nvibration", Color("c58bff"), _show.bind(Page.OPTIONS))
-		_add("ACTIONS", "Try out anything\nshe can do", Color("ffb35c"), _show.bind(Page.ACTIONS))
+		_add("OPTIONS", "Height and shadows", Color("c58bff"), _show.bind(Page.OPTIONS))
+		_add("ACTIONS", "All that she can do", Color("ffb35c"), _show.bind(Page.ACTIONS))
+		_add("CHEATS", "Numbers and items", Color("f2c14e"), _show.bind(Page.CHEATS))
 		_add("MAIN MENU", "Leave this run", Color("ff5470"), leave)
+		_two_columns()
 	elif to == Page.POSES:
 		var file := "res://props/poses_%s.png" % (Character.wearing().id if Character.wearing() != null else "")
 		_pictures = load(file if ResourceLoader.exists(file) else "res://props/poses_everyday.png")
@@ -351,26 +386,24 @@ func _show(to: Page) -> void:
 			_add("ACTIONS", "Try out anything\nshe can do", Color("ff9ec4"), _show.bind(Page.ACTIONS))
 		_add("BACK", "", Color("ff5470"), back)
 	elif to == Page.ACTIONS:
-		_title.text = "ACTIONS\nShe has you at once, and it starts.\nNothing you try out here is saved"
-		for s: Dictionary in ActionList.SECTIONS:
-			_add(s.name, s.note, s.color, open_section.bind(s))
-		if not _last.is_empty():
-			_add("AGAIN", ActionList.title(_last[0], _last[1]).capitalize(), Color("ffd23f"), act.bind(_last[0], _last[1]))
-		_add("BACK", "", Color("ff5470"), back)
-		_two_columns()
-	elif to == Page.SECTION:
-		_title.text = _section.name
-		for a: Dictionary in _section.actions:
-			_add(a.name + (" ..." if a.has("ways") else ""), a.note, _section.color, choose.bind(a))
-		_add("BACK", "", Color("ff5470"), back)
-		_two_columns()
+		_title.text = "ACTIONS\nNothing you try out here is saved"
+		big.actions(_last)
 	elif to == Page.WAYS:
-		_title.text = _action.name
-		_add("UP TO HER", "Like in a real run", Color("ffd23f"), act.bind(_action.id))
-		for w: Array in _action.ways:
-			_add(w[1], "", _section.color, act.bind(_action.id, w[0]))
+		_title.text = "%s\nWhich one?" % _action.name
+		big.ways(_action)
+	elif to == Page.CHEATS:
+		_title.text = "CHEATS\nChanges make this a test run"
+		_add("NUMBERS", "Yours and hers,\nto read and to change", Color("55c9a0"), _show.bind(Page.NUMBERS))
+		_add("ITEMS", "Any item, right\nin front of you", Color("ffb35c"), _show.bind(Page.ITEMS))
+		_add("", "", Color("6fa8ff"), toggle_panel)
 		_add("BACK", "", Color("ff5470"), back)
-		_two_columns()
+		_write_panel()
+	elif to == Page.NUMBERS:
+		_title.text = "NUMBERS\nMinus and plus change them"
+		big.numbers(CheatList.all(_game))
+	elif to == Page.ITEMS:
+		_title.text = "ITEMS\nChoose one and it lies in front of you"
+		big.items(give)
 	elif to == Page.SHADOWS:
 		for i in HouseLight.LEVELS.size():
 			_add("", "", Color("6fa8ff"), set_shadows.bind(i))
@@ -466,7 +499,7 @@ func _say_note() -> void:
 
 ## On a PC the number keys choose a card.
 func _numbered(i: int, heading: String) -> String:
-	return ("%d  " % (i + 1) if _player.flat and i < 9 else "") + heading
+	return ("%d  " % (i + 1) if _player.flat and i < 9 and not big.on else "") + heading
 
 
 func _write(i: int, heading: String, note: String) -> void:
@@ -481,9 +514,15 @@ func _place_board() -> void:
 		var off := f * POSES_AT.x + Vector3(0, POSES_AT.y, 0)
 		_board.global_transform = Transform3D(Basis.looking_at(off, Vector3.UP), camera.global_position + off)
 		return
+	if big.on:
+		_board.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), camera.global_position + f * BigMenu.AWAY + Vector3(0, BigMenu.UP, 0))
+		_title.position = Vector3(0, BigMenu.TITLE, 0)
+		_title.pixel_size = 0.0009
+		return
 	var tall := cards[0].position.y - cards[-1].position.y
 	_board.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), camera.global_position + f * AWAY + Vector3(0, tall / 2.0 - 0.08, 0))
 	_title.position = Vector3(0, 0.21, 0)
+	_title.pixel_size = 0.0013
 
 
 func _flat_way() -> Vector3:
@@ -551,6 +590,11 @@ func _point() -> void:
 				lit = int(hit.x)
 			pressing = pressing or pull
 	if _player.flat:
+		var mouse := get_viewport().get_mouse_position()
+		var hit := _card_on(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+		if hit.x >= 0.0:
+			lit = int(hit.x)
+			pressing = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		for i in mini(9, cards.size()):
 			if Input.is_key_pressed(KEY_1 + i):
 				lit = i
@@ -561,6 +605,7 @@ func _point() -> void:
 			cards[i].scale = Vector3.ONE * (1.07 if i == lit else 1.0)
 		if page == Page.POSES:
 			_say_note()
+		big.tell(lit)
 	if not pressing:
 		_clear = true
 	elif _clear and lit >= 0:

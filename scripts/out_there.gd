@@ -1,0 +1,192 @@
+class_name OutThere
+extends RefCounted
+## What she does while you are free, started from the ActionList: the ids that begin with
+## "free ". Each has a line in SCENES with where you stand and where she comes from, in
+## layout units, and a function _<what>() that begins it. Chores are `calm`: she means no
+## harm then, so that you can watch all of it.
+
+const UNDER := Vector3.INF  # under a table, where she can't see you yet
+const SCENES := {
+	"stomp": {you = Vector3(-4, 0, 8), her = Vector3(-14, 0, -2)},
+	"grab": {you = Vector3(74, 7, 65), her = Vector3(74, 0, 48)},
+	"stare": {you = Vector3(-4, 0, 8), her = Vector3(-22, 0, -8)},
+	"search": {you = UNDER, her = Vector3(-14, 0, -8)},
+	"ambush": {you = UNDER, her = Vector3(20, 0, 22)},
+	"double": {you = UNDER, her = Vector3(-20, 0, 2)},
+	"bait": {you = UNDER, her = Vector3(20, 0, 22)},
+	"listen": {you = Vector3(-4, 0, 8), her = Vector3(-18, 0, -2)},
+	"sock": {you = Vector3.ZERO, her = Vector3(-18, 0, 8)},
+	"shoes": {you = Vector3.ZERO, her = Vector3(6, 0, 8)},
+	"boot": {you = Vector3(-34, 0, 60), her = Vector3(-10, 0, 60), calm = true},
+	"console": {you = Vector3(74, 0, 48), her = Vector3(80, 0, 74), calm = true},
+	"meal": {you = Vector3(6, 0, 3), her = Vector3(20, 0, 22), calm = true},
+	"vacuum": {you = Vector3(-4, 0, 14), her = Vector3(-22, 0, 4), calm = true},
+	"laundry": {you = Vector3(60, 0, 8), her = Vector3(54, 0, 14), calm = true},
+	"film": {you = Vector3(74, 0, 48), her = Vector3(60, 0, 60), calm = true},
+	"bed": {you = Vector3(-12, 0, 60), her = Vector3(-6, 0, 50), calm = true},
+	"snack": {you = Vector3(20, 0, -8), her = Vector3(10, 0, 4), calm = true},
+}
+
+
+## The run has just started. False if there is nothing by that name.
+static func rehearse(game: Node3D, what: String, way := "") -> bool:
+	if not SCENES.has(what):
+		return false
+	var scene: Dictionary = SCENES[what]
+	var her: Friend = game.friend
+	var you: Player = game.player
+	her._appear(her.body.ground)
+	if scene.get("calm", false):
+		her.mode = Friend.Mode.CLUELESS
+		her.hostile = false
+	else:
+		her.knows = true
+	her._wait = 5.0
+	var at: Vector3
+	if scene.you == UNDER:
+		var table: Rect2 = game.kitchen.covers[-1].rect
+		at = Vector3(table.get_center().x, 0, table.get_center().y)
+	else:
+		at = _ground(game, scene.you * Kitchen.K)
+	_come(her, scene.her * Kitchen.K, at)
+	_put(you, at, her.body.ground)
+	OutThere.new().call("_" + what, game, her, you, way)
+	return true
+
+
+static func _come(her: Friend, from: Vector3, look: Vector3) -> void:
+	var cell := her.kitchen._nearest_free(from)
+	var at := Vector3(cell.x, 0, cell.y) * Kitchen.CELL
+	var d := look - at
+	her._place_at(at, atan2(-d.x, -d.z))
+	her._set_state(Friend.State.ROUTINE)
+	her.enabled = true
+
+
+## Looking at `at`.
+static func _put(you: Player, pos: Vector3, at: Vector3) -> void:
+	var d := at - pos
+	you.put(pos + Vector3(0, 0.05, 0), atan2(-d.x, -d.z))
+
+
+## The top of whatever is there.
+static func _ground(game: Node3D, p: Vector3) -> Vector3:
+	var from := p + Vector3(0, 6.0 * Kitchen.K if p.y > 0.0 else 1.0, 0)
+	var ray := PhysicsRayQueryParameters3D.create(from, p - Vector3(0, 6.0 * Kitchen.K, 0), Layers.WORLD)
+	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.position if not hit.is_empty() else p
+
+
+static func _sure(her: Friend, at: Vector3) -> void:
+	her.suspicion.value = Suspicion.HUNT_AT
+	her.suspicion.level = Suspicion.Level.HUNTING
+	her.suspicion.last_known = at
+	her.suspicion.unseen = 0.0
+
+
+func _trick(her: Friend, id: String) -> Trick:
+	for t in her.tricks:
+		if t.id == id:
+			return t
+	return null
+
+
+# --- After you -------------------------------------------------------------
+
+func _stomp(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_sure(her, you.global_position)
+	her._set_state(Friend.State.HUNT)
+
+
+func _grab(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_stomp(_game, her, you, _way)
+
+
+func _stare(_game: Node3D, her: Friend, you: Player, way: String) -> void:
+	if way != "":
+		her.pretend_chance = float(way == "pretend")
+	_sure(her, you.global_position)
+	her._set_state(Friend.State.NOTICED)
+
+
+func _search(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var look := Tricks.Check.new()
+	look.at = you.global_position
+	her.perform(look)
+
+
+func _ambush(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.wits.note(you.global_position, 4.0)
+	her.perform(_trick(her, "ambush"))
+
+
+func _double(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.wits.note(you.global_position, 4.0)
+	her.perform(_trick(her, "double back"))
+
+
+func _bait(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.wits.note(you.global_position, 4.0)
+	her.perform(_trick(her, "bait"))
+
+
+func _listen(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.perform(_trick(her, "listen"))
+
+
+func _sock(_game: Node3D, her: Friend, you: Player, way: String) -> void:
+	var trick: SockTrick = _trick(her, "sock")
+	var sock: Sock = her.kitchen.smells.socks[0]
+	you.put(sock.home * Vector3(1.0 * Kitchen.K, 0.05, 0), 0.0)
+	you._set_prone(true, -sock.way())
+	trick.sock = sock
+	trick._called = true
+	her.perform(trick)
+	if way != "":
+		trick.steps = SockTrick.PLANS[way].steps.duplicate()
+	trick.steps.erase("watch")  # she might lose interest there if you lie still
+
+
+func _shoes(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var trick: ShoeTrick = _trick(her, "shoes")
+	var shoe: Shoe = her.kitchen.shoes[0]
+	you.put(shoe.to_global(shoe.seat(0.75, 0.05)), 0.0)
+	trick.shoe = shoe
+	trick._found = true
+	her.perform(trick)
+
+
+# --- Her chores ------------------------------------------------------------
+
+func _boot(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.perform(_trick(her, "old boot"))
+
+
+func _console(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var living: Living = game.kitchen.living
+	living.pad._press(you, living.sofa, living.lounge, game.sfx)
+	her.perform(_trick(her, "console"))
+
+
+func _meal(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.hungry = true
+
+
+func _vacuum(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.dusty = true
+
+
+func _laundry(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.washing = true
+
+
+func _film(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.film = true
+
+
+func _bed(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.sleepy = true
+
+
+func _snack(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.start_snack()

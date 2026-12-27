@@ -1,0 +1,236 @@
+extends SceneTree
+## Takes the picture of every action for the ACTIONS page, into props/actions/, in the game:
+##   xvfb-run -a godot --path . --fixed-fps 72 -s tools/action_pictures.gd [-- IDS]
+## Without ids it takes those that are missing, and "2/4" the second quarter of them.
+## With "try FOLDER IDS" it saves many moments from both cameras there instead, to pick
+## from for SHOTS. Afterwards run godot --headless --import.
+
+const SIZE := Vector2i(256, 192)
+const PATIENCE := 60.0
+const TRY_AT := [0.4, 1.5, 3.0, 5.0, 8.0, 12.0]
+## For each action, or "id way", the seconds after it has begun and the camera: "you" is what
+## you see, "out" stands beside you both, "low" does so near the floor. Then, for the last
+## two, which way around her (degrees) and how close, if the usual won't do.
+const SHOTS := {
+	"free stare": [1.5, "her"], "free stare hunt": [4.0, "you"], "free stare pretend": [6.0, "her"], "free stomp": [0.8, "low"],
+	"free grab": [1.5, "out"], "free search": [3.0, "out"], "free ambush": [1.5, "out"], "free double": [4.0, "her"],
+	"free bait": [1.5, "out"], "free listen": [1.5, "her"], "free sock": [2.0, "out"], "free sock look": [3.0, "you"],
+	"free sock trample": [5.0, "low"], "free sock knot": [1.5, "out"], "free sock wear": [3.0, "out"], "free shoes": [1.5, "out"],
+	"free meal": [5.0, "her"], "free vacuum": [1.5, "her"], "free laundry": [3.0, "her"], "free film": [12.0, "her"],
+	"free bed": [3.0, "her"], "free snack": [5.0, "her"], "free console": [1.5, "out"], "free boot": [3.0, "out"],
+	"squeeze": [5.0, "hand"], "taste": [3.0, "you"], "taste head": [1.5, "you"], "taste legs": [3.0, "hand"],
+	"taste swallowed": [12.0, "you"], "taste finished": [8.0, "you"], "smear": [5.0, "you"], "snot": [12.0, "you"],
+	"stare": [5.0, "you"], "nurse": [9.0, "hand", 35.0, 0.45], "bell": [9.0, "hand", 35.0, 0.45], "collar": [9.0, "hand", 35.0, 0.45],
+	"dress": [20.0, "hand", 35.0, 0.45],
+	"crush": [8.0, "low"], "crush flat": [5.0, "out"], "crush spit": [8.0, "you"], "crush heel": [12.0, "low"],
+	"hover": [3.0, "you"], "nudge": [5.0, "you"], "tease": [1.5, "you"], "rag": [3.0, "out"],
+	"rag calm": [3.0, "you"], "rag harsh": [1.5, "you"], "wipe": [8.0, "you"], "scrub": [1.5, "out"],
+	"scrub side": [1.5, "you"], "scrub other": [1.5, "you"], "scrub heels": [1.5, "you"], "scrub open": [1.5, "you"],
+	"scrub over": [1.5, "you"], "lick": [1.5, "low"], "lick side": [1.5, "you"], "lick other": [1.5, "you"],
+	"lick heels": [1.5, "you"], "lick open": [1.5, "you"], "lick over": [1.5, "you"], "leash": [5.0, "low"],
+	"leash ankle": [1.5, "you"], "leash toe": [3.0, "you"],
+	"music": [3.0, "low"], "redlight": [3.0, "you"], "ice": [5.0, "out", -35.0], "shaker": [5.0, "out", -35.0],
+	"flypaper": [5.0, "low"], "jar": [1.5, "you"], "attic": [0.4, "out", -35.0], "shoe": [0.4, "you"],
+	"bedtime": [0.4, "out"], "gift": [3.0, "you"], "spit": [1.5, "low"], "fetch shake": [8.0, "you"],
+	"housewarming": [5.0, "you"], "move": [5.0, "out"], "move bedroom": [12.0, "out"], "move living": [8.0, "out"],
+	"nest warn": [3.0, "out"], "nest eye": [3.0, "nest"], "nest sock": [1.5, "nest"], "nest finger": [5.0, "nest"],
+	"nest breath": [3.0, "nest"], "nest siege": [3.0, "nest"], "nest tape": [5.0, "nest"], "nest talk": [3.0, "nest"],
+	"picked up": [1.5, "you"], "carried": [5.0, "out"], "underfoot": [8.0, "you"], "end crush": [12.0, "you"],
+	"end eat": [3.0, "you"], "end toilet": [12.0, "out"],
+}
+const USUAL := [1.5, "you"]
+
+var game: Node3D
+var pl: Player
+var fr: Friend
+var cam := Camera3D.new()
+
+
+func _initialize() -> void:
+	RenderingServer.render_loop_enabled = false  # drawing every frame would take ages
+	_run()
+
+
+func wait(seconds: float) -> void:
+	for i in int(seconds * 72):
+		await physics_frame
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var folder := ProjectSettings.globalize_path(ActionList.PICTURES)
+	var trying := not args.is_empty() and args[0] == "try"
+	if trying:
+		folder = args[1] + "/"
+		args = args.slice(2)
+	DirAccess.make_dir_recursive_absolute(folder)
+	root.size = SIZE * 2
+	var own := "".join(args).replace("/", "_").replace(" ", "")
+	load("res://scripts/game.gd").SETTINGS = "user://pictures_settings_%s.cfg" % own
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.SAVE = "user://pictures_run_%s.cfg" % own
+	await wait(0.3)
+	pl = game.player
+	fr = game.friend
+	cam.fov = 50.0
+	cam.far = 160.0 * Kitchen.K
+	game.add_child(cam)
+	var all := []
+	for s: Dictionary in ActionList.SECTIONS:
+		for a: Dictionary in s.actions:
+			for w: Array in [[""]] + a.get("ways", []):
+				all.append([a.id, w[0]])
+	if not args.is_empty() and "/" in args[0]:
+		var part := int(args[0].get_slice("/", 0)) - 1
+		var parts := int(args[0].get_slice("/", 1))
+		all = range(all.size()).filter(func(i: int) -> bool: return i % parts == part).map(func(i: int) -> Array: return all[i])
+		args = []
+	if not args.is_empty():
+		all = all.filter(func(a: Array) -> bool: return a[0] in args)
+	elif not trying:
+		all = all.filter(func(a: Array) -> bool: return not FileAccess.file_exists(folder + _file(a[0], a[1])))
+	for a: Array in all:
+		await _picture(folder, a[0], a[1], trying)
+	print("%d pictures" % all.size())
+	quit()
+
+
+static func _file(id: String, way: String) -> String:
+	return (id if way == "" else id + "_" + way).replace(" ", "_") + ".jpg"
+
+
+func _picture(folder: String, id: String, way: String, trying: bool) -> void:
+	game.rehearse(id, way)
+	pl.health.hp.fill(1000.0)
+	var t := 0.0
+	while t < PATIENCE and not _begun(id):
+		await physics_frame
+		t += 1.0 / 72
+	if t >= PATIENCE:
+		push_error("%s %s never began" % [id, way])
+	var shot: Array = SHOTS.get(id + " " + way, SHOTS.get(id, USUAL))
+	if not trying:
+		await wait(shot[0])
+		await _take(folder + _file(id, way), shot)
+		return
+	var last := 0.0
+	for at: float in TRY_AT:
+		await wait(at - last)
+		last = at
+		for camera: String in ["you", "out", "low", "her"]:
+			await _take("%s%s.%04.1f.%s.jpg" % [folder, _file(id, way).get_basename(), at, camera], [at, camera])
+
+
+func _take(file: String, shot: Array) -> void:
+	paused = true
+	game._hint.visible = false
+	fr._bubble.visible = false
+	var you: bool = shot[1] == "you"
+	# What sits in front of your eyes is a dark ball from outside.
+	var veils := [pl.fx, game.pause._fx] if you else [pl.fx, pl.goo, game.pause._fx]
+	var were := veils.map(func(v: Node3D) -> Vector3: return v.scale)
+	for v: Node3D in veils:
+		v.scale = Vector3.ONE * 0.0001
+	if not you:
+		game.pause._fold_head(true)
+		_place(shot)
+		cam.current = true
+		game.kitchen.show_around(cam.global_position)
+		pl.own.visible = shot[1] != "nest"  # you would stand in the way
+	RenderingServer.render_loop_enabled = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	RenderingServer.render_loop_enabled = false
+	image.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
+	image.save_jpg(file, 0.88)
+	if not you:
+		game.pause._fold_head(false)
+		pl.own.visible = true
+		pl.camera.current = true
+	for i in veils.size():
+		veils[i].scale = were[i]
+	paused = false
+
+
+## Beside the two of you, where no wall is in between.
+func _place(shot: Array) -> void:
+	var k := Kitchen.K
+	if shot[1] == "nest":
+		cam.look_at_from_position(Kitchen.HOME + Vector3(-1.9, 1.3, 0.4), Kitchen.HOME + Vector3(1.0, 0.75, 0))
+		return
+	var eye := fr.body.eye()
+	var you := pl.middle()
+	var ahead := fr._forward()
+	var look: Vector3
+	var far: float
+	var up: float
+	if shot[1] == "out":
+		look = eye.lerp(you, 0.5 if eye.distance_to(you) < 25.0 * k else 0.4)
+		far = maxf(13.0 * k, eye.distance_to(you) * 1.25)
+		up = 0.15
+	elif shot[1] == "hand":
+		look = you + Vector3(0, 0.3, 0)
+		far = 4.2 * k
+		up = 0.25
+	elif shot[1] == "her":
+		look = eye - Vector3(0, 7.0 * k, 0)
+		far = 24.0 * k
+		up = 0.1
+	else:
+		look = you + Vector3(0, 2.2 * k, 0)
+		far = 13.0 * k
+		up = 0.22
+	if shot.size() > 3:
+		far *= shot[3]
+	var space := game.get_world_3d().direct_space_state
+	var best := 0.0
+	for angle: float in ([shot[2]] if shot.size() > 2 else [35.0, -35.0, 65.0, -65.0, 95.0, -95.0, 0.0, 130.0, -130.0]):
+		var way := (ahead.rotated(Vector3.UP, deg_to_rad(angle)) + Vector3(0, up, 0)).normalized()
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(look, look + way * far, Layers.WORLD))
+		var free: float = far if hit.is_empty() else look.distance_to(hit.position) - 0.6
+		if free > best * 1.15:
+			best = free
+			cam.look_at_from_position(look + way * free, look)
+
+
+## Whether what the picture should show is going on.
+func _begun(id: String) -> bool:
+	var trick := fr.trick
+	match id:
+		"free stare": return fr.state == Friend.State.NOTICED
+		"free stomp": return fr.state == Friend.State.STOMP
+		"free grab": return fr.state in [Friend.State.REACH, Friend.State.GRAB]
+		"free search": return trick is Tricks.Check and trick._down > 0.0
+		"free ambush": return trick is Tricks.Ambush and trick.waiting()
+		"free double": return trick is Tricks.DoubleBack and trick._step == 2
+		"free bait": return trick is Tricks.Bait and trick._down > 0.8
+		"free listen": return trick is Tricks.Listen
+		"free sock": return trick is SockTrick and not trick.steps.is_empty() and trick.steps[0] in ["look", "trample", "knot", "tied", "wear"]
+		"free shoes": return trick is ShoeTrick and not trick.steps.is_empty() and trick.steps[0] in ["look", "turn"]
+		"free meal": return fr.state == Friend.State.MEAL and fr._meal > 1.0
+		"free vacuum": return fr.state == Friend.State.VACUUM and fr._lane > 1
+		"free laundry": return fr.state == Friend.State.LAUNDRY and fr._path.is_empty()
+		"free film": return fr.state == Friend.State.SOFA and fr.body.sit > 0.9
+		"free bed": return fr.in_bed()
+		"free snack": return fr.state == Friend.State.SNACK and fr._meal > 0.0
+		"free console": return trick is ConsoleTrick and trick._time > 0.0
+		"free boot": return trick is Heists.OldBoot and trick._t > 0.0
+	if id.begins_with("nest "):
+		var step: String = {"warn": "wonder", "sock": "guard", "finger": "feel", "breath": "breathe", "tape": "shut"}.get(id.trim_prefix("nest "), id.trim_prefix("nest "))
+		return game.nest.scene.on and game.nest.scene.steps[0] == step
+	var c: Captivity = game.captivity
+	if c == null:
+		return false
+	match id:
+		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
+		"underfoot": return c.trip.at_her_feet() and not pl.held
+		"end crush": return c.finish.steps[0] == "foot"
+		"end eat": return c.act == "taste"
+		"end toilet": return c.finish.steps[0] == "squish"
+		"jar", "attic": return c.place == id
+		"shoe": return c.place == "boot"
+		"bedtime": return c.place == "sock"
+	return c.act == id

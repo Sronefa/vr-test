@@ -82,6 +82,8 @@ var heists := Heists.new()  # what you can carry home from all over the house
 var nest := NestHunt.new()  # whether she knows about the mouse hole, and what she does there
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
+var _numbers := LiveNumbers.new(self)
+var _conjured := 0
 var _hint_time := 0.0
 var _ending := 0.0
 var _ending_kind := ""
@@ -105,6 +107,7 @@ func _ready() -> void:
 		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
 		Keys.azerty = settings.get_value("player", "azerty", false)
 		_frames.visible = settings.get_value("graphics", "frame_counter", false)
+		_numbers.visible = settings.get_value("cheats", "numbers", false)
 		Hand.vibration = clampi(settings.get_value("player", "vibration", Hand.vibration), 0, Hand.LEVELS.size() - 1)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
@@ -127,6 +130,7 @@ func _ready() -> void:
 	add_child(pause)
 	pause.setup(self, player)
 	add_child(_frames)
+	add_child(_numbers)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
 	friend.tricks.append(SockTrick.new(self))
@@ -289,6 +293,40 @@ func counting() -> bool:
 	return _frames.visible
 
 
+## The bars as numbers, at the edge of your view.
+func show_numbers(yes: bool) -> void:
+	_numbers.visible = yes
+	_remember("cheats", "numbers", yes)
+
+
+func showing_numbers() -> bool:
+	return _numbers.visible
+
+
+static func version() -> String:
+	return ProjectSettings.get_setting("application/config/version", "?")
+
+
+## Any item, dropped in front of you: a cheat, see ItemCatalog. False while she holds you.
+func conjure(kind: String) -> bool:
+	if phase not in [Phase.PLAYING, Phase.KEPT] or player.held or player.is_pinned:
+		return false
+	_conjured += 1
+	var from := player.global_position + Vector3(0, 1.0, 0)
+	# Side by side, so that they don't land on top of each other.
+	var way := player.facing().rotated(Vector3.UP, [0.0, 0.5, -0.5, 1.0, -1.0][_conjured % 5])
+	var item := Item.create(kind)
+	var room := maxf(item._size.x, item._size.z) / 2.0
+	var far := 0.9 + room
+	var ray := PhysicsRayQueryParameters3D.create(from, from + way * (far + room), Layers.WORLD | Layers.HOUSE)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		far = maxf(0.3, from.distance_to(hit.position) - room - 0.1)
+	item.free()
+	_add_item(kind, from + way * far, Photos.all()[-1] if kind in DenThings.PICTURES and Photos.count() > 0 else -1)
+	return true
+
+
 func remember_lift(metres: float) -> void:
 	_remember("player", "lift", metres)
 
@@ -310,7 +348,7 @@ func leave() -> void:
 	to_menu()
 
 
-## One of her actions, straight away: a fresh run with you in her hand. See ActionList.
+## One of her actions, straight away: a fresh run, mostly with you in her hand. See ActionList.
 func rehearse(what: String, way := "") -> void:
 	var mode := friend.mode if phase in [Phase.PLAYING, Phase.KEPT] and friend.mode != Friend.Mode.CLUELESS else Friend.Mode.HUNTER
 	if captivity != null:
@@ -323,6 +361,9 @@ func rehearse(what: String, way := "") -> void:
 	_hint_time = 0.0
 	if what.begins_with("nest "):
 		nest.rehearse(what.trim_prefix("nest "))
+		return
+	if what.begins_with("free "):
+		OutThere.rehearse(self, what.trim_prefix("free "), way)
 		return
 	captivity = Captivity.new(self)
 	add_child(captivity)
@@ -395,6 +436,7 @@ func start(mode: Friend.Mode) -> void:
 	Browser.get_one().close()
 	Browser.get_one().visited.clear()
 	friend.wits = Wits.new()
+	friend.dirt = 0.0  # none of what a tried out action left on them
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
 	den.reset()
@@ -1398,7 +1440,7 @@ func _build_menu() -> void:
 	var help := "Touch a card to choose how she behaves"
 	if player.flat:
 		help = "Press 1, 2 or 3 to choose how she behaves"
-	var title := _label("SHRUNK\n" + help, 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
+	var title := _label("SHRUNK\nVersion %s\n%s" % [version(), help], 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
 	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nTrigger: grappling hook and suction gloves\nMenu or Y: pause, and options here"

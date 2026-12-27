@@ -81,13 +81,10 @@ func _check_list() -> void:
 			missing[a] = true
 	check(missing.is_empty(), "everything she can do is in scripts/action_list.gd (missing: %s)" % ", ".join(missing.keys()))
 	var ids := {}
-	var most := 0
 	for s: Dictionary in ActionList.SECTIONS:
-		most = maxi(most, s.actions.size())
 		for a: Dictionary in s.actions:
 			check(not ids.has(a.id), "%s is there once" % a.id)
 			ids[a.id] = true
-	check(most <= 11, "no page is longer than twelve cards (%d)" % (most + 1))
 	game.leave()
 
 
@@ -112,9 +109,9 @@ func _check_menu() -> void:
 	check(menu.page == Pause.Page.ACTIONS, "the pause menu has the actions")
 	await _press("HER FEET")
 	await _press("STEPPED ON")
-	check(menu.page == Pause.Page.WAYS and menu.cards.size() == 5, "one with variants asks which")
+	check(menu.page == Pause.Page.WAYS, "one with variants asks which")
 	menu.back()
-	check(menu.page == Pause.Page.SECTION, "back to the section")
+	check(menu.page == Pause.Page.ACTIONS, "back to the category")
 	await _press("STEPPED ON")
 	await _press("HER HEEL")
 	check(menu.is_open() and game.phase == game.Phase.PLAYING, "a run that counts isn't ended without asking")
@@ -163,7 +160,41 @@ func _check_at_home(id: String) -> void:
 	game.leave()
 
 
+## She means it, or goes about her day, and you are free. Until her state or her trick says so.
+func _check_free(id: String, way: String) -> void:
+	const STATES := {"stomp": [Friend.State.STOMP], "grab": [Friend.State.GRAB], "stare": [Friend.State.HUNT, Friend.State.PRETEND], "meal": [Friend.State.MEAL], "vacuum": [Friend.State.VACUUM],
+		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
+	const TRICKS := {"search": "check", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console"}
+	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
+	var what := id.trim_prefix("free ")
+	game.rehearse(id, way)
+	check(game.phase == game.Phase.PLAYING and game.testing and not pl.held and game.captivity == null, "%s: you are free" % ActionList.title(id, way))
+	var t := 0.0
+	var ok := false
+	var seen := {}
+	while t < PATIENCE and not ok and not pl.health.dead:
+		await physics_frame
+		t += 1.0 / 72
+		if STATES.has(what):
+			ok = fr.state in STATES[what] and (way == "" or what != "stare" or (fr.state == Friend.State.PRETEND) == (way == "pretend"))
+		elif fr.trick != null and fr.trick.id == TRICKS[what]:
+			seen[fr.trick.steps[0] if what in ["sock", "shoes"] and not fr.trick.steps.is_empty() else ""] = true
+			match what:
+				"sock": ok = seen.has(STEPS[way]) if way != "" else seen.has("look") or seen.has("trample") or seen.has("knot") or seen.has("wear")
+				"shoes": ok = seen.has("look")
+				"ambush": ok = fr.trick.waiting()
+				"bait": ok = fr.trick._laid
+				"double": ok = fr.trick._step == 2
+				"search": ok = fr.trick._down > 0.0
+				_: ok = fr.trick.get("_time") != null and fr.trick._time > 0.0 or fr.trick.get("_t") != null and fr.trick._t > 0.0 or what == "listen"
+	check(ok, "%s: she does it (%.0f s, %s)" % [ActionList.title(id, way), t, CheatList.doing(game)])
+	game.leave()
+
+
 func _check_action(id: String, way: String) -> void:
+	if id.begins_with("free "):
+		await _check_free(id, way)
+		return
 	if id.begins_with("nest "):
 		await _check_at_home(id)
 		return
