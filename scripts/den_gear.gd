@@ -242,17 +242,6 @@ static func _light_bars(gauge: MeshInstance3D, share: float) -> void:
 	gauge.mesh = st.commit()
 
 
-## From a jar of honey. Turned over it slides like a sled.
-static func lid() -> MeshInstance3D:
-	var out := MeshInstance3D.new()
-	_add(out, Toon.lathe(PackedVector2Array([Vector2(0.002, -0.05), Vector2(0.52, -0.05), Vector2(0.6, -0.02), Vector2(0.62, 0.07), Vector2(0.59, 0.075), Vector2(0.57, 0.0), Vector2(0.5, -0.025), Vector2(0.002, -0.025)]), _m("d8433f", 0.01), 36), Vector3.ZERO)
-	_add(out, Toon.mesh(Item._ring(0.4, 0.008), _m("ffd9a0")), Vector3(0, -0.024, 0))
-	for i in 5:
-		_add(out, Toon.ball(0.03 + 0.008 * (i % 2), _m("e8a22e")), Vector3(0.5 * cos(i * 1.9), -0.01, 0.5 * sin(i * 1.9)))
-	Toon.paint(out)
-	return out
-
-
 ## Bits of foil and a clothes peg. The battery lies between them with its plus to -Z.
 static func cradle() -> Node3D:
 	var out := Node3D.new()

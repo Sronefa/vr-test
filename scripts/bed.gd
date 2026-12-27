@@ -11,6 +11,7 @@ const STAND_TOP := 10.0  # of the nightstand
 const DUVET := Color("8f6fd0")
 const DUVET_SECOND := Color("d9c6ff")
 const CHECK := 2.6
+const LUMPS := 12  # as many as in duvet.gdshader
 const CORNER := Vector3(-44, TOP, 53)
 const SPREAD := Vector2(28, 24.5)
 const CELL := 1.75
@@ -95,12 +96,12 @@ func _build_clock() -> void:
 	var looks := Toon.prop("clock")
 	looks.scale *= k
 	_clock.add_child(looks)
-	for hand: Vector2 in [Vector2(0.7, 0.5), Vector2(0.45, 2.3)]:
-		var pointer := Toon.box(Vector3(0.08, hand.x, 0.04) * k, Toon.mat(Color("2b1a30")))
-		pointer.position = Vector3(sin(hand.y) * hand.x / 2.0, 1.33 + cos(hand.y) * hand.x / 2.0, -0.4) * k
-		pointer.rotation.z = -hand.y
-		_clock.add_child(pointer)
 	Toon.fuse(_clock)
+	var dial := Dial.new()
+	dial.rotation.y = PI
+	dial.position = Vector3(0, 1.33, -0.4) * k
+	dial.scale = Vector3.ONE * 0.95 * k
+	_clock.add_child(dial)
 
 
 # --- Nights ---------------------------------------------------------------
@@ -494,7 +495,7 @@ func _drape() -> void:
 	var body := friend.body
 	var full := smoothstep(0.55, 1.0, body.bed)
 	var swell := 0.12 * sin(clampf(_breath / BREATH, 0.0, 1.0) * TAU) if asleep() else 0.0
-	for i in 7:
+	for i in LUMPS:
 		if i >= body.lumps.size() or full <= 0.0:
 			from.append(Vector4.ZERO)
 			to.append(Vector3.ZERO)
@@ -531,7 +532,7 @@ func height(p: Vector2) -> float:
 ## An empty bed.
 func _smooth_over() -> void:
 	var none: Array[Vector4] = []
-	none.resize(7)
+	none.resize(LUMPS)
 	none.fill(Vector4.ZERO)
 	_duvet.set_shader_parameter("lump_from", none)
 	_duvet.set_shader_parameter("tense", 0.0)

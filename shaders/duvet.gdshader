@@ -6,8 +6,8 @@ render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // Her duvet, lying over whatever is under it. The lumps are capsules in layout units
 // around the bed's corner: xyz and radius at one end, the other end in lump_to. Bed.height()
 // is the same sum for what you walk on.
-uniform vec4 lump_from[7];
-uniform vec3 lump_to[7];
+uniform vec4 lump_from[12];
+uniform vec3 lump_to[12];
 uniform float tense = 0.0;  // it shivers before she turns
 uniform vec3 color : source_color = vec3(1.0);
 uniform vec3 second : source_color = vec3(1.0);
@@ -19,7 +19,7 @@ varying vec3 world_n;
 
 float height(vec2 p) {
 	float top = 0.0;
-	for (int i = 0; i < 7; i++) {
+	for (int i = 0; i < 12; i++) {
 		vec4 a = lump_from[i];
 		if (a.w <= 0.0) {
 			continue;

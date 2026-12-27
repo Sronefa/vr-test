@@ -6,6 +6,7 @@ extends CharacterBody3D
 signal bled(pos: Vector3, strength: float)  # hard enough to splash
 signal crashed(pos: Vector3)  # after a long fall, alive
 signal noise(pos: Vector3, loudness: float)
+signal retched(bad: bool)  # from a smell
 signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
@@ -18,6 +19,7 @@ const EYES := 1.6  # height of your eyes when you stand
 const LIFTS := Vector2(-0.8, 1.6)  # how far the height option goes down and up
 const WALK := 2.2
 const SPRINT := 5.5
+const QUEASY := 0.3  # smell that you can't take quietly
 const EMPTY := 5.0  # stamina at which you can't run any further
 const RECOVERED := 25.0  # and at which you can again
 const LOOK_STEP := deg_to_rad(15.0)  # up or down for each push of the right stick
@@ -61,6 +63,10 @@ var carry := Carry.new()
 var _belted_at := Vector3.ZERO  # where you were when the belt was put around you
 var gadgets := Gadgets.new()  # what you have printed
 var slick := 0.0  # how slippery the floor is here, set by the game
+var _numb := [false, false]  # a hand that would like to grip and can't
+var _refused := ""
+var _refused_at := -10000
+var _queasy := 2.5  # seconds until the smell makes you groan or gag
 var push := Vector3.ZERO  # air dragging you along, set by the game
 var riding := false  # holding on to her clothes
 var sliding := false  # down the kitchen roll, see PaperSlide
@@ -678,7 +684,7 @@ func _too_much() -> String:
 		return "Stand up to run"
 	if health.faint() > 0.5:
 		return "You have lost too much blood to run"
-	if hauling() or towing():
+	if hauling() and not hands[0].item.is_computer() or towing():
 		return "Too heavy to run with"
 	return "Out of breath" if _winded else ""
 
@@ -824,10 +830,11 @@ func _walk(dt: float) -> void:
 		step_noise = 0.12 if stick_ else 0.16
 	elif running:
 		speed = SPRINT
-		step_noise = 0.5
-		health.use_stamina(9.0 * dt)
+		var laden := hauling()
+		step_noise = 0.8 if laden else 0.5
+		health.use_stamina((36.0 if laden else 9.0) * dt)
 	if hauling():
-		speed *= 0.55
+		speed *= 1.0 if hands[0].item.is_computer() else 0.55
 	elif towing():
 		speed *= 0.7
 	speed *= lerpf(1.0, 0.6, health.faint())
@@ -1004,10 +1011,29 @@ func jump() -> void:
 	if rest.on:
 		rest.rise()
 		return
-	if active and not playing and is_on_floor() and not prone and not is_pinned and stuck <= 0.0 \
-			and health.locomotion() == BodyHealth.Move.NORMAL and health.stamina > 10.0:
+	if not active or playing or not is_on_floor() or is_pinned:
+		return
+	if health.locomotion() != BodyHealth.Move.NORMAL:
+		refuse("Your legs are too hurt to jump")
+	elif stuck > 0.0:
+		refuse("Your feet are stuck")
+	elif prone:
+		refuse("Stand up to jump")
+	elif health.stamina <= 10.0:
+		refuse("Too tired to jump")
+	else:
 		health.use_stamina(8.0)
 		velocity.y = JUMP
+
+
+## Says why something doesn't work. The same reason only once in a while.
+func refuse(why: String) -> void:
+	var now := Engine.get_physics_frames()
+	if why == _refused and now - _refused_at < 4 * Engine.physics_ticks_per_second:
+		return
+	_refused = why
+	_refused_at = now
+	hinted.emit(why)
 
 
 func toggle_prone() -> void:
@@ -1017,7 +1043,11 @@ func toggle_prone() -> void:
 		rest.rise()
 		return
 	if prone:
-		if health.locomotion() == BodyHealth.Move.CRAWL or not _room_to_stand():
+		if health.locomotion() == BodyHealth.Move.CRAWL:
+			refuse("Your legs won't hold you")
+			return
+		if not _room_to_stand():
+			refuse("There is no room to stand here")
 			return
 		_set_prone(false, prone_dir)
 	else:
@@ -1056,6 +1086,9 @@ func _update_grips(dt := 0.0) -> void:
 		_closing[h.index] -= dt
 		var want := _wants_grip(h.index) or gadgets.sucks(h)
 		if not health.can_grip(h.index):
+			if want and not _numb[h.index]:
+				refuse("Your %s is broken, that hand can't hold anything" % BodyHealth.PART_NAMES[BodyHealth.Part.L_ARM + h.index])
+			_numb[h.index] = want
 			want = false
 		if want and not h.gripping:
 			h.gripping = true
@@ -1146,6 +1179,9 @@ func _release(h: Hand) -> void:
 			h.buzz(0.5, 0.08)
 			sfx.play("pop", h.global_position, -10.0, 0.6)
 			return
+		var why := carry.refusal(h.item, h.global_position) if h.velocity.length() < 1.0 else ""
+		if why != "":
+			refuse(why)
 		h.drop(origin.global_basis * h.throw_velocity() + velocity)
 
 
@@ -1316,16 +1352,40 @@ func _breathe(dt: float) -> void:
 		air = minf(AIR, air + dt * 2.0)
 		if air >= AIR:
 			_gasping = false
+	_retch(dt)
 	_wheeze_timer += dt
 	if panting > 0.15 and not mouth_covered and _wheeze_timer > 1.5:
 		_wheeze_timer = 0.0
 		noise.emit(global_position, panting * 0.35)
 
 
+## A bad smell turns your stomach, and you can't keep that to yourself. A hand over your mouth
+## helps, and so does a mind that is too far gone to mind.
+func _retch(dt: float) -> void:
+	if mind.broken or mind.smell < QUEASY or Mind.Scar.CRAVING in mind.scars:
+		_queasy = maxf(_queasy, 2.5)
+		return
+	_queasy -= dt * (0.5 if mouth_covered else 1.0)
+	if _queasy > 0.0:
+		return
+	_queasy = lerpf(15.0, 6.0, mind.smell) * randf_range(0.75, 1.3)
+	var bad := randf() < smoothstep(0.45, 0.85, mind.smell)
+	var quiet := 0.3 if mouth_covered else 1.0
+	sfx.play("gag" if bad else "groan", head(), (-3.0 if bad else -7.0) - (9.0 if mouth_covered else 0.0), randf_range(0.96, 1.05))
+	noise.emit(global_position, (0.32 if bad else 0.15) * quiet)
+	retched.emit(bad)
+	for h in hands:
+		h.buzz(0.4 if bad else 0.15, 0.2)
+
+
 ## Hold food or water to your mouth for a moment.
 func _eat(dt: float) -> void:
 	for h in hands:
-		if h.item == null or not h.item.is_food() or not h.item.lifted() or _aid[h.index] > 0.0:
+		if h.item == null or not h.item.is_food() or _aid[h.index] > 0.0:
+			continue
+		if not h.item.lifted():
+			if (Input.is_key_pressed(KEY_E) if flat else h.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < 0.25):
+				refuse("You need both hands to lift it")
 			continue
 		var at_mouth := Input.is_key_pressed(KEY_E) if flat \
 			else h.item.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < (0.6 if h.item.is_heavy() or h.item.kind == "popcorn" else 0.27)
@@ -1389,6 +1449,7 @@ func _climb(dt: float) -> bool:
 			elif h.climbing != null and not h.climbing.has_meta("hangs") and _over_edge(h):
 				return true
 	if health.stamina <= 0.0:
+		refuse("Your arms give out")
 		for h in hands:
 			h.let_go()
 			h.buzz(0.8, 0.3)
@@ -1485,7 +1546,8 @@ func _update_effects(dt: float) -> void:
 	if needs.level.energy < 10.0 and fmod(Time.get_ticks_msec() / 1000.0, 9.0) < dt:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
-	fx.set_layer("smell", mind.smell * 0.5, Color(0.36, 0.38, 0.08))
+	# Green from the edges in: just there when something smells, and closer the worse it is.
+	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell), Color(0.2, 0.62, 0.1))
 	fx.set_layer("mind", clampf(1.0 - mind.share() * 2.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)

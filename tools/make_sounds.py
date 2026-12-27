@@ -345,6 +345,55 @@ def burp():
     return x * swell(1.15, [(0, 0), (0.08, 1), (0.8, 0.8), (1.15, 0)])
 
 
+def throat(seconds, pitch, vowels, rasp):
+    """A voice forced through a tight throat. `pitch` is a curve, `vowels` are (time, first, second) resonances."""
+    t = span(seconds)
+    f = swell(seconds, pitch)
+    # It never holds a note: the pitch jitters, and every few beats of the cords one is missed.
+    f = f * (1 + 0.05 * unit(band(rng.normal(0, 1, len(t)), None, 28, 1)) + rasp * 0.1 * unit(band(rng.normal(0, 1, len(t)), None, 70, 1)))
+    turns = np.cumsum(f) / RATE
+    cords = signal.sawtooth(TAU * turns) * (1 - rasp * 0.7 * (np.sin(TAU * turns / 2) > 0.2))
+    x = cords * (1 - 0.35 * rasp) + hiss(seconds) * (0.5 + 1.2 * rasp)
+    out = np.zeros(len(x))
+    at, first, second = zip(*vowels)
+    for i in range(len(at)):
+        points = [(a, float(a == at[i])) for a in at]
+        if len(at) == 1:
+            share = np.ones(len(x))
+        else:
+            share = swell(seconds, points)
+        out += share * (band(x, first[i] * 0.75, first[i] * 1.3) + 0.55 * band(x, second[i] * 0.85, second[i] * 1.18) + 0.14 * band(x, 2700, 4200))
+    return out
+
+
+def groan():
+    """Eugh. Short, from the back of the throat, and it ends in a breath through the nose."""
+    long = rng.uniform(0.55, 0.75)
+    high = rng.uniform(235, 265)
+    x = np.zeros(int((long + 0.55) * RATE))
+    voice_ = throat(long, [(0, high), (0.12, high * 1.12), (long, high * 0.66)], [(0, 520, 1750), (0.45 * long, 640, 1250), (long, 380, 900)], rng.uniform(0.45, 0.7))
+    onto(x, voice_ * swell(long, [(0, 0), (0.05, 1), (0.5 * long, 0.75), (long, 0)]), 0.0, 1.0)
+    onto(x, wind(0.5, [(0, 0), (0.12, 1), (0.5, 0)], 700, 3200), long, 0.22)
+    return hard(x, 1.6)
+
+
+def gag():
+    """The throat shuts, everything comes up, and it is only just kept down."""
+    x = np.zeros(int(1.5 * RATE))
+    at = 0.02
+    for i in range(rng.integers(1, 3)):
+        long = rng.uniform(0.26, 0.36)
+        onto(x, skin(14, 200, 1500), at, 0.7)
+        heave = throat(long, [(0, 190), (0.05, 290), (long, 120)], [(0, 420, 1100), (long, 620, 1350)], 1.0)
+        onto(x, heave * swell(long, [(0, 0), (0.025, 1), (0.6 * long, 0.7), (long, 0)]), at + 0.015, 1.25)
+        onto(x, unit(wet(0.3, 250, 1700)) * np.exp(-9 * span(0.3)), at + 0.05, 0.35)
+        at += long + rng.uniform(0.08, 0.16)
+    onto(x, skin(12, 180, 1100), at + 0.05, 0.6)
+    onto(x, slur(0.3, [(0, 800), (0.3, 240)]) * swell(0.3, [(0, 0), (0.06, 1), (0.3, 0)]), at + 0.06, 0.5)
+    onto(x, wind(0.45, [(0, 0), (0.1, 1), (0.45, 0)], 500, 2800), at + 0.32, 0.3)
+    return hard(x, 1.8)
+
+
 def munch():
     x = np.zeros(int(0.55 * RATE))
     for at, size in [(0.0, 1.0), (0.1, 0.6), (0.27, 0.5)]:
@@ -1019,6 +1068,7 @@ SOUNDS = {
     "hum_a": (lambda: hum(HUM_A, 0.46), BED, -18, 0), "hum_b": (lambda: hum(HUM_B, 0.52), BED, -18, 0),
     "hum_c": (lambda: hum(HUM_C, 0.5), BED, -18, 0),
     "snore": (snore, HIT, -3, 1), "sneeze": (sneeze, HIT, -1, 1), "burp": (burp, HIT, -3, 1),
+    "groan": (groan, HIT, -6, 4), "gag": (gag, HIT, -4, 4),
     "splat": (splat, HIT, -3, 2), "wipe": (wipe, HIT, -7, 2), "splash": (splash, HIT, -3, 1), "flush": (flush, HIT, -3, 1), "lick": (lick, HIT, -4, 2),
     "gulp": (gulp, HIT, -3, 1), "squelch": (squelch, HIT, -5, 2),
     "bone": (bone, HIT, -1, 4), "crush": (crush, HIT, -0.5, 3), "grind": (grind, HIT, -3, 3), "skull": (skull, HIT, -0.5, 1),

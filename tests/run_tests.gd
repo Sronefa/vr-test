@@ -1030,7 +1030,8 @@ func _kept() -> void:
 	c.start("rag")
 	await wait(12.0)
 	check(pl.held and pl.marks.dirt > 0.5, "she wipes her sole with you (%.2f)" % pl.marks.dirt)
-	await wait(12.0)
+	check(c.teasing._shows >= 1, "and holds you up to look at it")
+	await wait(33.0)
 	check(fr.dirt < 0.6, "and her foot is cleaner for it (%.2f)" % fr.dirt)
 	check(not c._possible("rag") if fr.dirt < 0.15 else c._possible("rag"), "she only needs a rag when her feet are dirty")
 

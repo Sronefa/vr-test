@@ -501,6 +501,7 @@ func _physics_process(dt: float) -> void:
 			if _reaches(SPILL, hours):
 				kitchen.spill(Vector3(randf_range(-28.0, -12.0), 0, randf_range(-14.0, -9.0)) * Kitchen.K, 3.0 * Kitchen.K, 0.85, 260.0, Color("bfe9ff"))
 			clock += hours
+			Dial.now = clock / Needs.DAY
 			_set_daylight()
 			_check_sleep()
 		Phase.KEPT:
@@ -908,8 +909,8 @@ func _check_sleep() -> void:
 		if can_sleep():
 			_begin_ending("slept")
 			player.active = false
-		elif _hint_time <= 0.0 and player.still_time < 4.0 and not nest.under_siege():
-			hint("Not tired enough to sleep yet")
+		elif _hint_time <= 0.0 and player.still_time < 4.0:
+			hint("You can't sleep while she waits outside" if captivity == null and nest.under_siege() else "Not tired enough to sleep yet")
 
 
 ## Sleeping in the open is asking for it.
@@ -991,6 +992,7 @@ func _save_run() -> void:
 	f.set_value("run", "den", den.to_dict())
 	f.set_value("run", "nest", nest.to_dict())
 	f.set_value("run", "heists", heists.to_dict())
+	f.set_value("run", "drawings", gallery.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
 	f.save(SAVE)
@@ -1051,6 +1053,8 @@ func resume() -> void:
 			if is_instance_valid(i) and not i.is_queued_for_deletion() and _stays(i):
 				i.queue_free()
 		for thing: Array in f.get_value("run", "things"):
+			if not Item.KINDS.has(thing[0]):
+				continue  # no longer in the game
 			var item := _add_item(thing[0], thing[1], thing[3] if thing.size() > 3 else -1)
 			while item.bites > thing[2]:
 				item.bite()
@@ -1060,6 +1064,7 @@ func resume() -> void:
 				item.rotation = thing[5]
 			den.decor.restored(item)
 	heists.from_dict(f.get_value("run", "heists", {}))
+	gallery.from_dict(f.get_value("run", "drawings", {}))
 	den.from_dict(f.get_value("run", "den", {}))
 	nest.from_dict(f.get_value("run", "nest", {}))
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
@@ -1287,6 +1292,7 @@ func _be_kept(dt: float) -> void:
 		_get_away()
 		return
 	clock += dt
+	Dial.now = clock / Needs.DAY
 	_set_daylight()
 	if captivity.act == "":
 		_check_sleep()

@@ -187,7 +187,7 @@ func _dig() -> void:
 			tower.rotation.y = -PI / 2.0  # its lamp towards the hatch
 			tower.freeze = true
 			_hum(tower)
-			_house.loft.prize = tower
+			_house.loft.prizes.computer = tower
 			_fell = 0.0
 		elif tower.freeze and tower.holder == null:
 			tower.global_position = _spot(Loft.COMPUTER)

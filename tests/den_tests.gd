@@ -147,7 +147,7 @@ func _run() -> void:
 	pl.hinted.connect(func(text: String) -> void: hints.append(text))
 	await wait(0.3)
 	var parts := OS.get_cmdline_user_args()
-	for part: String in ["power", "screen", "games", "print", "save", "console", "tv", "computer", "boot", "battery", "way", "home", "clean", "place", "neon", "photo", "shop", "room"]:
+	for part: String in ["power", "screen", "games", "print", "save", "console", "tv", "computer", "hugged", "boot", "battery", "way", "home", "clean", "place", "neon", "photo", "shop", "room"]:
 		if parts.is_empty() or part in parts:
 			print("-- " + part)
 			await call("_" + part)
@@ -509,6 +509,59 @@ func _computer() -> void:
 	h.let_go()
 
 
+func _key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## In both arms: as fast as you walk, and you can run with it, at a price.
+func _hugged() -> void:
+	for kind: String in ["den_computer", "computer"]:
+		await fresh(Vector3(-20, 0.05, 25) * Kitchen.K)
+		var pc := game._add_item(kind, pl.global_position + Vector3(0, 0.5, -0.5)) as Item
+		pl.rotation.y = 0.0
+		for h in pl.hands:
+			h.forced_grip = true
+			h.gripping = true
+			h.item = pc
+			pc.grab(h)
+			h.global_position = pl.head() + pl.facing() * 0.4 + pl.facing().cross(Vector3.UP) * (-0.24 + 0.48 * h.index) - Vector3(0, 0.4, 0)
+		await wait(0.2)
+		check(pc.lifted() and pl.hauling(), "%s: you have it in both arms" % kind)
+		var half := pc._size / 2.0
+		var near := pc.to_local(pl.camera.global_position)
+		check(absf(near.x) > half.x + 0.15, "%s: right in front of you, not in your face (%.2f)" % [kind, absf(near.x) - half.x])
+		var hid := 0
+		for x in 9:
+			for y in 9:
+				var ray := pl.camera.global_basis * Vector3(tan(deg_to_rad(-40.0 + 10.0 * x)), tan(deg_to_rad(-40.0 + 10.0 * y)), -1.0)
+				hid += int(AABB(-half, pc._size).intersects_ray(near, pc.global_basis.inverse() * ray) != null)
+		print("%s hides %d of 81" % [kind, hid])
+		check(hid > (40 if kind == "den_computer" else 16), "%s: it takes up most of your view (%d of 81)" % [kind, hid])
+		pl.health.stamina = 100.0
+		pl.flat = true
+		_key(KEY_W, true)
+		var from := pl.global_position
+		await wait(1.0)
+		check(pl.global_position.distance_to(from) > Player.WALK * 0.85, "%s: at walking speed (%.1f m)" % [kind, pl.global_position.distance_to(from)])
+		check(pl.health.stamina > 99.0, "%s: without getting tired" % kind)
+		_key(KEY_SHIFT, true)
+		heard = 0.0
+		from = pl.global_position
+		await wait(1.0)
+		var spent: float = 100.0 - pl.health.stamina
+		check(pl.global_position.distance_to(from) > Player.SPRINT * 0.8, "%s: running works (%.1f m)" % [kind, pl.global_position.distance_to(from)])
+		check(spent > 30.0 and heard > 0.7, "%s: it costs a lot and is loud (%.0f, %.2f)" % [kind, spent, heard])
+		_key(KEY_W, false)
+		_key(KEY_SHIFT, false)
+		for h in pl.hands:
+			h.forced_grip = false
+		await wait(0.3)
+
+
 func _boot() -> void:
 	var line := heists._line
 	await fresh(line[0] + Vector3(0, 0.1, -1.5))
@@ -543,14 +596,7 @@ func _boot() -> void:
 	var at := it.global_position
 	await walk(pl.global_position, pl.global_position + Vector3(8.0, 0, 0), 2.0)
 	var slow := it.global_position.distance_to(at)
-	game._add_item("lid", it.global_position + Vector3(0.9, 0.1, 0))
-	await wait(0.6)
-	check(heists.sledded(it), "it goes onto a lid")
-	pl.global_position = it.global_position + Vector3(-1.3, 0, 0)
-	at = it.global_position
-	await walk(pl.global_position, pl.global_position + Vector3(-8.0, 0, 0), 2.0)
-	var fast := it.global_position.distance_to(at)
-	check(fast > slow * 1.6, "which slides much better (%.1f m, not %.1f m)" % [fast, slow])
+	check(slow > 3.5, "on the thread it keeps up with you (%.1f m)" % slow)
 	pl.hands[1].let_go()
 	await fresh(line[3])
 	var her: Friend = game.friend
@@ -645,8 +691,6 @@ func _home() -> void:
 		i.global_position = Vector3(-31.2, 0.3, 15) * k
 		i.rotation.y = PI / 2.0
 		await wait(0.4)
-		if kind == "den_printer":
-			heists._sled(i, true)
 		await _tie(i)
 		to(pl.hands[1], pl.global_position + Vector3(-0.2, 1.0, 0.3))
 		await walk(pl.global_position, Kitchen.HOME + Vector3(-3.6, 0, 0.3), 1.6)

@@ -11,7 +11,6 @@ const TOWER_AT := Vector3(-12.6, Bed.STAND_TOP, 87.0)
 ## The old boot, under her bed: from the mouth of its shaft round the heel to the toes.
 const BOOT := [Vector3(-38.0, 0, 74.6), Vector3(-38.0, 0, 76.4), Vector3(-38.0, 0, 78.2), Vector3(-37.7, 0, 79.7),
 	Vector3(-36.9, 0, 80.6), Vector3(-35.7, 0, 80.9), Vector3(-34.5, 0, 80.9), Vector3(-33.4, 0, 80.9), Vector3(-32.7, 0, 80.9)]
-const LID_AT := Vector3(-26.5, 0, 20.5)
 const ORIGINS := {"den_console": "her keys", "den_tv": "the shelf", "den_computer": "her nightstand", "den_printer": "the boot"}
 const JINGLE := 1.0  # how much noise the keys make until she hears it
 const CALM := 0.32  # metres a second that the keys don't mind
@@ -51,7 +50,7 @@ var _charm: MeshInstance3D
 var _chain: MeshInstance3D
 var _cable: MeshInstance3D
 var _clock: Node3D
-var _hands: Node3D
+var _dial: Dial
 var _brush := Node3D.new()
 var _tray: MeshInstance3D
 var _buzz := 0.0
@@ -103,11 +102,10 @@ func reset() -> void:
 	fill.shuffle()
 	for i in JUNK.size():
 		_cell(JUNK[i] * Kitchen.K + Vector3(0, 0.3, 0), fill[i], randf() * TAU)
-	_g._add_item("lid", LID_AT * Kitchen.K + Vector3(0, 0.1, 0))
 
 
 func to_dict() -> Dictionary:
-	return {"loose": loose, "empty": empty, "deep": _deep, "told": _told, "sled": sledded(item("den_printer"))}
+	return {"loose": loose, "empty": empty, "deep": _deep, "told": _told, "stopped": _dial.stopped}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -118,6 +116,7 @@ func from_dict(d: Dictionary) -> void:
 	empty = d.get("empty", {})
 	_deep = d.get("deep", TOE)
 	_told = d.get("told", {})
+	_dial.stopped = d.get("stopped", -1.0)
 	_items.clear()
 	for kind: String in ORIGINS:
 		if kind != "den_console" and not loose[kind]:
@@ -126,8 +125,6 @@ func from_dict(d: Dictionary) -> void:
 			if kind == "den_printer":
 				_deep = deep
 				item(kind).global_transform = _in_boot(deep)
-	if d.get("sled", false) and item("den_printer") != null:
-		_sled(item("den_printer"), true)
 	for i: Item in get_tree().get_nodes_in_group("items"):
 		if i.kind == "battery" and not i.is_queued_for_deletion():
 			DenGear.show_charge(i, i.uses / 1000.0)
@@ -204,7 +201,6 @@ func _put_back(kind: String) -> void:
 		_items[kind] = i
 	if kind == "den_printer":
 		_deep = TOE
-		_sled(i, false)
 	i.freeze = true
 	i.touched = false
 	i.found = false
@@ -429,52 +425,7 @@ func _steal_printer(dt: float) -> void:
 	it.collision_layer = Layers.ITEM
 	it.global_position = land
 	it.freeze = false
-	_g.hint("Out! Breathe.\nIt drags like an anchor. Put it on something that slides,\nlike the lid of a jar in the kitchen.", 7.0)
-
-
-func _sled(it: Item, on: bool) -> void:
-	var under := it.get_node_or_null("Sled") as Node3D
-	if on and under == null:
-		under = DenGear.lid()
-		under.name = "Sled"
-		under.position.y = -DenGear.PRINTER.y / 2.0 + 0.03
-		it.add_child(under)
-		Toon.by_lamp(it)
-	elif not on and under != null:
-		it.remove_child(under)
-		under.queue_free()
-	it.drag = 1.4 if on else 0.4
-
-
-func sledded(it: Item) -> bool:
-	return it != null and it.has_node("Sled")
-
-
-## Push the lid against the printer, or the printer onto the lid.
-func _join() -> void:
-	var it := item("den_printer")
-	if it == null or not loose.den_printer:
-		return
-	var home := Kitchen.in_hole(it.global_position, -1.0)
-	if sledded(it):
-		if home and it.freeze:
-			_sled(it, false)
-			_g._add_item("lid", it.global_position + it.global_basis.z * 1.2)
-		return
-	if home:
-		return
-	for i: Item in get_tree().get_nodes_in_group("items"):
-		if i.kind == "lid" and not i.is_queued_for_deletion() and i.global_position.distance_to(it.global_position) < 1.35:
-			if tow.to == i:
-				tow.clear()
-			for hand: Node3D in [i.holder, i.helper]:
-				if hand != null:
-					hand.call("lose_item")
-			i.queue_free()
-			_sled(it, true)
-			_g.sfx.play("plug", it.global_position, 0.0, 0.8)
-			_g.hint("It sits on the lid. Now it slides.\nOn tiles she can hear it, on carpet she can't.", 5.0)
-			return
+	_g.hint("Out! Breathe.\nTie a thread to it, and it keeps up with you.", 7.0)
 
 
 # --- Batteries ------------------------------------------------------------
@@ -484,7 +435,10 @@ func _empty_things(dt: float) -> void:
 	_clock.visible = k.shows(_clock.global_position)
 	_brush.visible = _clock.visible and _p.global_position.distance_to(_brush.global_position) < 60.0
 	_tray.visible = k.shows(_tray.global_position)
-	_hands.rotation.x = -fmod(Time.get_ticks_msec() * 0.001, 60.0) / 60.0 * TAU if not empty.has("clock") else _hands.rotation.x
+	if not empty.has("clock"):
+		_dial.stopped = -1.0
+	elif _dial.stopped < 0.0:
+		_dial.stopped = Dial.now
 	for what: String in CELLS:
 		if empty.has(what) or what == "remote" and not _g.kitchen.living._on_table.visible:
 			continue
@@ -565,7 +519,7 @@ func _moving() -> Array[Item]:
 	if _slow == 1 or _known.is_empty():
 		_known.clear()
 		for i: Item in get_tree().get_nodes_in_group("items"):
-			if (i.kind == "battery" or i.kind == "lid" or i.kind in Item.DEN) and not i.is_queued_for_deletion() and not i.freeze:
+			if (i.kind == "battery" or i.kind in Item.DEN) and not i.is_queued_for_deletion() and not i.freeze:
 				_known.append(i)
 				_past_doors(i)
 	return _known.filter(func(i: Variant) -> bool: return is_instance_valid(i) and not i.is_queued_for_deletion() and not i.freeze)
@@ -601,7 +555,6 @@ func _watch_falls_and_her(dt: float) -> void:
 	for i: Variant in _falling.keys():
 		if not is_instance_valid(i):
 			_falling.erase(i)
-	_join()
 	# She has found it lying about. To her it only fell down, or she put it there herself.
 	for kind: String in ORIGINS:
 		if not loose[kind]:
@@ -679,23 +632,16 @@ func _build() -> void:
 		m.position = at
 		m.rotation = turn
 		_clock.add_child(m)
-	part.call(Toon.cylinder(1.5, 0.7, Toon.mat(Color("ff7f6e"), 0.05)), Vector3(0, 1.75, 0), Vector3(0, 0, PI / 2.0))
-	part.call(Toon.cylinder(1.3, 0.72, Toon.mat(Color("fffaf0"))), Vector3(0.02, 1.75, 0), Vector3(0, 0, PI / 2.0))
+	part.call(Toon.cylinder(1.42, 0.5, Toon.mat(Color("ff7f6e"), 0.05)), Vector3(-0.1, 1.75, 0), Vector3(0, 0, PI / 2.0))
 	for s: float in [-1.0, 1.0]:
 		part.call(Toon.cylinder(0.14, 0.7, Toon.mat(Color("5a4a58"))), Vector3(0, 0.3, s * 0.9), Vector3(s * 0.4, 0, 0))
-	for i in 12:
-		var a := TAU * i / 12.0
-		part.call(Toon.box(Vector3(0.03, 0.22 if i % 3 == 0 else 0.12, 0.06), Toon.mat(Color("5a4a58"))), Vector3(0.38, 1.75 + cos(a) * 1.08, sin(a) * 1.08), Vector3(a, 0, 0))
-	part.call(Toon.box(Vector3(0.03, 0.62, 0.1), Toon.mat(Color("3a2c44"))), Vector3(0.4, 1.95, 0.22), Vector3(0.85, 0, 0))
-	part.call(Toon.box(Vector3(0.03, 0.9, 0.07), Toon.mat(Color("3a2c44"))), Vector3(0.41, 2.1, -0.24), Vector3(-0.6, 0, 0))
 	part.call(Toon.box(Vector3(0.12, 0.4, 0.62), Toon.mat(Color("d8594a"), 0.02)), Vector3(-0.4, 0.75, 0))
 	Toon.paint(_clock)
-	_hands = Node3D.new()
-	_hands.position = Vector3(0.43, 1.75, 0)
-	var second := Toon.box(Vector3(0.02, 1.0, 0.035), Toon.mat(Color("e0405a")))
-	second.position.y = 0.4
-	_hands.add_child(second)
-	_clock.add_child(_hands)
+	_dial = Dial.new(Color("ff7f6e"))
+	_dial.rotation.y = PI / 2.0
+	_dial.position = Vector3(0.24, 1.75, 0)
+	_dial.scale = Vector3.ONE * 1.27
+	_clock.add_child(_dial)
 	var solid := StaticBody3D.new()
 	solid.collision_layer = Layers.WORLD
 	solid.collision_mask = 0

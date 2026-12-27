@@ -32,6 +32,7 @@ const WATCH := 26.0  # seconds she looks on while you clean yourself
 const PACE := 4.5  # layout units a second, with a house in her hands
 const TURN := 0.7  # radians a second
 const LIFT := 3.5  # seconds
+const REACH := 6.6  # layout units it is away from her
 const HELD := 21.0  # layout units from the floor to the house, while she carries it
 const RUB := {"snot": 0.045, "dirt": 0.026}  # share that a metre of rubbing takes off
 const LOOKING := Vector2(3.5, 9.0)  # points of mind a second, at first and after a while
@@ -52,11 +53,6 @@ var _from := Vector3.ZERO
 var _phase := 0
 var _beat := 0.0
 var _speed := 0.0
-var _aside := 0.0  # radians the house is off from straight ahead of her
-var _aside_goal := 0.0
-var _reach := 6.6  # layout units it is away from her
-var _reach_goal := 6.6
-var _look_in := 0.0
 var _stood := Vector3.ZERO  # where she was a moment ago
 var _line_in := 0.0
 var _slide := PackedVector3Array()
@@ -111,9 +107,6 @@ func start(what: String) -> void:
 	_speed = 0.0
 	_line_in = 6.0
 	_slide.clear()
-	_aside = 0.0
-	_aside_goal = 0.0
-	_reach = 6.6
 	_pull = -1.0
 	match what:
 		"spit":
@@ -156,6 +149,7 @@ func clear() -> void:
 ## You got away, or the run is over: the house stands in the kitchen again, empty.
 func leave() -> void:
 	clear()
+	_hold_doors(false)
 	_p.fx.set_layer("pictures", 0.0)
 	_p.fx.set_layer("attic", 0.0)
 	for i in _food:
@@ -476,6 +470,7 @@ func _run_move(dt: float) -> void:
 	var k := Kitchen.K
 	_beat += dt
 	_f._grace = 1.0
+	_hold_doors(_phase < 3)
 	InHand.swing_doors(_game, dt)
 	_f.body.look_at_point = _house.position + Vector3(0, 1.5, 0)
 	match _phase:
@@ -491,14 +486,15 @@ func _run_move(dt: float) -> void:
 			if _beat > LIFT + 0.3:
 				_game.kitchen.house_to(_to, true)
 				var goal: Vector3 = _game.window_pose().at
-				_f._path = _game.kitchen.path(_f.body.ground, goal)
-				_f._path.append(goal)
+				_f._path = _way_to(goal)
 				_next_phase()
 		1:
-			_speed = move_toward(_speed, PACE * k, dt * 2.0 * k)
 			var facing := _f.body.yaw
+			var turn := _way_ahead()
+			var off := absf(angle_difference(facing, turn))
+			_speed = move_toward(_speed, PACE * k * (1.0 - smoothstep(0.08, 0.5, off)), dt * 4.0 * k)
 			_f._walk(dt, _speed)
-			_f.body.yaw = rotate_toward(facing, _f.body.yaw, TURN * dt)
+			_f.body.yaw = rotate_toward(facing, turn, TURN * dt)
 			_follow(dt)
 			_line_in -= dt
 			if _line_in < 0.0 and _f.quiet():
@@ -543,6 +539,7 @@ func _grip(ridge: Vector3, close: float) -> void:
 
 
 func _release() -> void:
+	_hold_doors(false)
 	_f.body.grasp_above = false
 	_f.body.grasp = null
 	_f.body.grasp_close = 0.0
@@ -554,60 +551,87 @@ func _next_phase() -> void:
 	_beat = 0.0
 
 
-## Where the house is while she carries it: in front of her, clear of her own body, and to
-## one side when a door frame would come through your rooms.
+## Where the house is while she carries it: in front of her, clear of her own body.
 func _hold_place() -> Vector3:
-	return _held_at(_aside, _reach)
+	return _f.body.ground * Vector3(1, 0, 1) + _f._forward() * _reach() + Vector3(0, HELD * Kitchen.K, 0)
 
 
-func _held_at(aside: float, reach: float) -> Vector3:
-	var out := maxf(reach * Kitchen.K, 5.0 + 3.4 * Kitchen.K)
-	return _f.body.ground * Vector3(1, 0, 1) + _f._forward().rotated(Vector3.UP, aside) * out + Vector3(0, HELD * Kitchen.K, 0)
+## How far away from her.
+func _reach() -> float:
+	return maxf(REACH * Kitchen.K, 5.0 + 3.4 * Kitchen.K)
 
 
-## How much of the room around the house would stick into it there: 0, 1 or 2.
-func _in_the_way(at: Vector3) -> int:
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.collision_mask = Layers.WORLD
-	q.exclude = _c._walls.map(func(w: StaticBody3D) -> RID: return w.get_rid())
-	var box := BoxShape3D.new()
-	q.shape = box
-	q.transform.origin = at + Vector3(-0.3, 3.0, -1.25)
-	var space := _game.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
-	for i in 2:
-		box.size = Vector3(13.4, 5.6, 7.4) * (1.0 - 0.45 * i)
-		if space.intersect_shape(q, 1).is_empty():
-			return i
-	return 2
-
-
-func _steer(dt: float) -> void:
-	_look_in -= dt
-	if _look_in < 0.0:
-		_look_in = 0.12
-		var best := INF
-		for aside: float in [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]:
-			for reach: float in [6.6, 7.8]:
-				var cost := _in_the_way(_held_at(aside, reach)) * 10.0 + absf(aside) + (reach - 6.6) * 0.3 + absf(aside - _aside_goal) * 0.6
-				if cost < best:
-					best = cost
-					_aside_goal = aside
-					_reach_goal = reach
-	_aside = move_toward(_aside, _aside_goal, dt * 0.6)
-	_reach = move_toward(_reach, _reach_goal, dt * 1.5)
+## Which way she has to turn so that the house, too, goes where she is about to walk. Her way
+## leads through the middle of the doors, and she doesn't cut the corners with it.
+func _way_ahead() -> float:
+	var from := _f.body.ground * Vector3(1, 0, 1)
+	var a := from
+	var on := _f._forward()
+	for p in _f._path:
+		var b := p * Vector3(1, 0, 1)
+		if b.distance_to(from) >= _reach():
+			# The last place on this piece of the way that is as far as her arms hold it.
+			var along := (b - a).normalized()
+			var near := (from - a).dot(along)
+			var side := (a + along * near).distance_to(from)
+			on = a + along * (near + sqrt(maxf(0.0, _reach() * _reach() - side * side))) - from
+			return atan2(-on.x, -on.z)
+		if a.distance_to(b) > 0.01:
+			on = b - a
+		a = b
+	# Past the end of it, straight on.
+	on = a + on.normalized() * _reach() - from
+	return atan2(-on.x, -on.z)
 
 
 ## Smoothly, without her steps in it.
 func _follow(dt: float) -> void:
-	if _phase == 1:
-		_steer(dt)
-	else:
-		_aside = move_toward(_aside, 0.0, dt * 0.6)
-		_reach = move_toward(_reach, 6.6, dt * 1.5)
 	# It keeps up with her, or she would walk into it.
 	var step := (_f.body.ground - _stood) * Vector3(1, 0, 1)
 	_stood = _f.body.ground
-	_shift(step + (_hold_place() - _house.position - step) * minf(1.0, dt * 3.0))
+	_shift(step + (_hold_place() - _house.position - step) * minf(1.0, dt * 6.0))
+
+
+## Straight through the middle of every door on her way, with room to turn before and after it.
+func _way_to(goal: Vector3) -> PackedVector3Array:
+	var k := Kitchen.K
+	var house: Kitchen = _game.kitchen
+	var from := _f.body.ground
+	var out := PackedVector3Array()
+	var a := from
+	for b in house.path(from, goal) + PackedVector3Array([goal]):
+		for door in _doors():
+			var middle := (door.hinge * Vector3(1, 0, 1) - Vector3(0, 0, door.wide / 2.0).rotated(Vector3.UP, door.turn)) * k
+			var through := Vector3.RIGHT.rotated(Vector3.UP, door.turn)
+			var here := (a - middle).dot(through)
+			var there := (b - middle).dot(through)
+			if (here > 0.0) == (there > 0.0) or a.lerp(b, here / (here - there)).distance_to(middle) > door.wide * k:
+				continue
+			through *= signf(there - here)
+			for side: float in [-1.0, 1.0]:
+				var far := 10.0
+				while far > 4.0 and not house.can_stand(middle + through * side * far * k):
+					far -= 1.0
+				var spot := middle + through * side * far * k
+				if side < 0.0:
+					out.append_array(house.path(from, spot))
+				out.append(spot)
+				from = spot
+		a = b
+	out.append_array(house.path(from, goal))
+	out.append(goal)
+	return out
+
+
+func _doors() -> Array[SwingDoor]:
+	return [_game.kitchen.door, _game.kitchen.bedroom.door, _game.kitchen.hall.door, _game.kitchen.living.door]
+
+
+## A door that is open stays open until the house is well past it.
+func _hold_doors(on: bool) -> void:
+	for door in _doors():
+		var away := (door.position - _house.position) * Vector3(1, 0, 1)
+		door.held = on and door.angle > 0.0 and away.length() < 18.0 * Kitchen.K
 
 
 ## What lies about in one room, or anywhere in the house.
