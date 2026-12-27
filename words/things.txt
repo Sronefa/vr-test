@@ -1,0 +1,492 @@
+// Her socks, her shoes and your mouse hole.
+# sock moved
+= Hm? Did that sock just move?
+= Oh? My sock is wriggling~
+= Did that just move?!
+Socks don't do that.
+That one's got a pulse.
+Well, well. It's alive.
+Look at that lump. It's walking.
+I left that sock empty.
+Is my sock... breathing?
+Somebody's trying it on~
+It twitched. I saw it twitch.
+Hello, sock. Something you want to tell me?
+There's a little bulge in the toe. It's got elbows.
+[1] Oh, you didn't. You DIDN'T. In there? In THAT one?
+# sock moved, a bug
+= Ew. Is something IN my sock?
+= Huh. Did my sock move?
+= Is that a draught?
+There's something in my sock. There's something IN MY SOCK.
+Nope. Nope. Socks lie still. That's the deal.
+A mouse! In my sock! My favourite sock!
+I'm going to burn it. I'm going to burn all of them.
+# sock lies still
+= Hm. I'm watching you, sock.
+= Maybe not. Maybe.
+= Must have been the draught.
+= I'm seeing things.
+= Silly me.
+All right. Good sock. Stay.
+It stopped. That's worse.
+I've got my eye on you.
+Socks. They get you every time.
+Fine. Be a normal sock.
+Need sleep. Definitely need sleep.
+# nothing in the sock
+= Huh. Nothing in here.
+= Empty. Just the smell.
+Just fluff. And, wow. That smell.
+I put my hand in there. For nothing.
+Nobody. But it's warm.
+Only a hole. That's where it got out.
+# you in the sock
+= There you are. Cosy in there?
+= Of all the places to hide... you like it, don't you?
+You crawled into my dirty sock. You. Used to be a person.
+Look who I found. In the toe, of all places.
+How can you even breathe in there?
+I wore that for three days. And you got IN it.
+That's the worst place in the whole house. And you chose it.
+Aww. A little sausage in its skin.
+Your eyes are watering. Did you miss me that much?
+[1] I didn't have to do anything. You packaged yourself.
+[1 passouts] You keep coming back to the smell. That's not hiding any more, is it?
+[2] I'll tell you what that is. That's love. Or it's brain damage.
+# a bug in the sock
+= ...that's not a bug.
+= EEK! There's a BUG in my sock!
+Aah! It's got a FACE!
+Out! Get OUT of my sock!
+It's in there! It's looking UP at me!
+# stamps on the sock
+= Whoops~ Clumsy me.
+= I should flatten this first.
+= Hold still in there~
+Let's iron that lump out.
+There's a crease. With legs.
+Stamp, stamp, stamp~
+Oh, I'm sorry, was somebody in there?
+I'm just softening it up.
+Bump. Bump. Is this you?
+That's one way to fold a sock.
+[1] I'll know it's flat when it stops squeaking.
+[2] It keeps everything in one place. Nice and tidy.
+# stamps on the sock, a bug
+= Squish it. Squish it!
+Die in there! DIE!
+I'm ruining my own sock! I don't care!
+Flat! Be FLAT!
+# ties the sock
+= And a little knot. There~
+= Now you're not going anywhere.
+= All wrapped up. A present for me.
+Left over right, and pull. Done.
+You went in by yourself. I only closed the door.
+Tied with a bow. I do like a bow.
+There. Now it's a bag of you.
+You can kick. It looks funny from outside.
+[1] Double knot. I'm not cruel. I'm thorough.
+[1] Untying that takes two hands and somebody who cares.
+# puts the sock on
+= Move over, little one. My foot's cold.
+= You wanted to be in there. So be in there.
+= There's my other sock~
+= Brr. Cold floor. Socks.
+Budge up. Here come five toes.
+Knock knock. It's the owner.
+In goes the foot. Mind your head. And everything else.
+It was my sock first, you know.
+Make room. No? Then I'll make room.
+There's somebody in my seat.
+[1] I know you're in there. I want you to know that I know.
+[1] One long day, coming up. Eight thousand steps. I checked.
+[2] By tonight you'll have the shape of my foot. On both sides.
+# walks on you
+= I can feel you between my toes~
+= Every step. Can you count them?
+= Warm, isn't it?
+You've moved. You were under the big toe a minute ago.
+Left, right, squish. Left, right, squish.
+Still with me?
+Shall we take the stairs?
+You're sweating. Or I am. We are.
+Ooh, there. Right under the ball. Stay there.
+It's like having a pebble that begs.
+I'll stand still for a second. Just to feel you.
+Shall I go for a run?
+[1] I stopped feeling you a while ago. Then you twitched. I was so relieved.
+[1] There's a wet spot. Is that you, or is that more of you?
+[2] My whole day, right on your face. How was yours?
+[2] I put my weight on that foot when I think about you.
+# walks on a lump
+= Hm, this one's lumpy.
+These socks are getting old. All knobbly.
+There's a seam or something. I'll walk it flat.
+Need new socks. These have got bits in.
+Something's rolled up in the toe. It'll settle.
+# sock tickles
+= Hihi! That tickles! Do it again.
+= Kick all you want~
+Hihihi! Stop! Don't stop!
+Oh! That was a punch! So cute!
+You're scratching! Harder! There's an itch right there!
+Biting? Really? That's sweet.
+[1] Every kick makes me want to scrunch my toes. See? Scrunch.
+# pebble in the sock
+= Ow. Is there a pebble in my sock?
+Ouch. Something's poking me.
+There's a crumb in there or something.
+What IS that? It moves about.
+# shakes the sock out
+= Out you come~
+= Let's see you run.
+Plop! It's a girl!
+Down the chute!
+Shake, shake. There's my prize.
+Sock's giving birth. Congratulations.
+Get out before I sew it shut.
+[1] Run. I'll give you as long as it takes to put my foot down.
+# shakes a bug out
+= Out! OUT!
+= Out! Out, out, out!
+Get out of there, you beast!
+Shoo! Away! Off!
+Out! It's going in the wash! Everything's going in the wash!
+# checks if it moves, you
+= Still moving? Let me see.
+Are you still in one piece in there?
+Hm. It's quiet. Let's have a look.
+Did I overdo it? Let me check.
+# checks if it moves, bug
+= Is it dead? ...Let me look.
+Is it over? Please be over.
+I'm going to look. On three. ...On ten.
+# flat, you
+= There. Nice and flat~
+Perfect. You could post that.
+That's how I like my laundry. Quiet.
+All smooth. Not a bump left.
+# flat, bug
+= That should do it.
+Nothing survives that.
+Dead. Good. Bin.
+# you live there now
+= You know what? You live in there now.
+You like it so much in there. Then stay.
+I've decided. That's your room.
+New address: the sock. I'll have the post redirected.
+I was going to let you out. But you chose it. I respect that.
+# looks for shoes
+= Where are my shoes...
+= Shoes, shoes, shoes~
+= Which ones today?
+Shoes. I had shoes. I came home in shoes.
+Left one... left one... why's there never a left one?
+Something I can run in. I won't run, but still.
+Where did I kick them off?
+One under here, one over there. Every day the same.
+Toes, get ready.
+Come out, come out, wherever you two are. The shoes, I mean.
+# chooses shoes
+= Hmm. These? Or those?
+= The comfy ones, I think.
+= Ugh, they really smell by now.
+Pretty and painful, or ugly and nice?
+The ones with the hole. Nobody'll see.
+Do these go with being late?
+Phew. These need a window seat.
+My feet have opinions. They want those.
+# something in the shoe
+= Huh? There's something in there.
+= ...why is this one heavy?
+Something's sliding about in the toe.
+Hm. That's not my foot. I haven't put it in yet.
+It rattles. Shoes don't rattle.
+This one's warm. Why's it warm?
+# pebble in the shoe
+= Ow. Is there a pebble in my shoe?
+= Eh? What's that lump?
+Ouch! There's something under my heel!
+Something's in there. It's soft. Ew, it's soft.
+That's not a pebble. Pebbles don't push back.
+# you in the shoe
+= In my SHOE? Really?
+= Cosy? That's where my toes go.
+= Found you~ And you smell like my foot now.
+There's a tenant in my shoe! And you haven't paid.
+Of all the holes in this house, you picked the one I fill.
+I nearly put my foot in there. Do you know how close that was?
+Come out of there. No, wait. Stay. Let me think.
+You look so small in there. It's a size thirty-eight.
+Were you waiting for me to put it on?
+[1] I should lace it up and go dancing.
+[1] I had half a mind to just stamp down and pretend I hadn't looked.
+[2] A second later, and you'd have been a wet insole.
+# bug in the shoe
+= Eek! Something's in my shoe!
+There's a BEAST in my shoe!
+I nearly put my FOOT in there!
+Aah! It's got little ARMS!
+# other shoes
+= Nah. The other ones.
+= These will do.
+= Fine. These.
+Good enough.
+Whatever. They're only feet.
+In you go, toes.
+# tips you out of the shoe
+= Out. OUT. I need those.
+= Out! Shoo!
+Down the slide!
+Out with you. I've got an appointment.
+Tap, tap, tap. And there it drops.
+That's a shoe, not a flat. Out.
+# old boot, you
+= Oh? OH. Look who's in my boot.
+In THERE? With THAT smell? You must really hate me.
+Four years nobody's opened this. And then you.
+Did you dig yourself in there? How was it?
+# old boot, bug
+= Eek! There's something ALIVE in it!
+It's got a whole ANIMAL in it!
+Back under the bed! BACK UNDER THE BED!
+# mouse hole, she wonders
+= Hm. Was there always a hole down there?
+= Something keeps rustling behind this wall...
+= Mice? No... mice don't leave the light on.
+There's a draught from down here.
+That's a very neat hole. For a hole.
+Something's shining behind the skirting board.
+Why's the dust so clean here? As if somebody had swept.
+I hear music. Tiny music. Am I ill?
+Scratch, scratch. Behind the wall. Every night.
+There's crumbs going in. No crumbs coming out.
+That smells of... paint?
+I never noticed that before. I'll have to remember where it is.
+What lives in a hole and says "ow"?
+[knows] So THAT'S where the light comes from.
+[knows] You wouldn't be so stupid as to live right here. Would you?
+# mouse hole, found
+= THERE you are. You LIVE in here?
+= Oh my god. It has a little lamp.
+= So this is where you go every night~
+You've got FURNITURE? You've got furniture!
+All this time. Behind my own wall.
+It's got a carpet! You made a CARPET!
+You built a whole little life in here. Oh, I could cry. I could reach in and cry.
+So this is where all my things went.
+I've been hoovering past this for weeks.
+You had a home. HAD.
+Knock knock. I'm your new neighbour. And your old one.
+[1] It's lovely. It'd be awful if somebody knew about it.
+[1] You'll never sleep in here again without listening for me. Isn't that something?
+[2] I'm not going to break it. Not today. I want you to watch the hole every night first.
+# mouse hole, her eye
+= I see you~
+= Don't get up. I'm only looking.
+= It's so cute in there.
+Oh, you've made it so cosy.
+Is that my button? You're sitting on my button!
+You're in your pyjamas. No, you're not. You're just creased.
+It's like a telly, but it's afraid of me.
+Do go on. Pretend I'm not here.
+What's for dinner? A crumb? The same crumb?
+You've moved the bed. I liked it better by the wall.
+Look into my eye. You can see yourself. How small is that?
+I could watch this for hours. I have.
+[1] Turn round. I want to see where I'd grab you.
+[1] You've got nowhere to run in there. You know that, don't you? You built a dead end.
+[2] I look in when you're asleep, too. You don't always wake up.
+# mouse hole, bye eye
+= Sleep well. I know where you live~
+= I won't tell anybody.
+Don't let me keep you up. Ha.
+See you tomorrow. Or in an hour. Or behind you.
+I'll leave you alone now. Listen to how alone you are.
+Night night, little hole.
+Keep the light on. I like it when the light's on.
+[1] Lock the door. Oh. You haven't got one.
+[1] I'll be back when you've stopped shaking. That's the deal.
+# mouse hole, nobody home
+= Nobody home? I can wait~
+= Hm. Your lamp is on, but you're out.
+Out? At this hour? Where, I wonder. In MY house.
+The bed's still warm. I can't feel it, but I bet.
+Hello? Pizza!
+Your place is empty. So you're out here. With me.
+You left the light on. Do you know what that costs?
+I'll just have a look at your things while you're out.
+# mouse hole, talks
+= Knock knock~ I know you're awake.
+= You were loud last night, neighbour.
+= Did you eat today? I could bring you something. Come out and get it.
+= I put my ear on the wall sometimes. You talk in your sleep.
+= You've made it so pretty in there. It would be a shame.
+= I could just take the skirting board off, you know.
+I'm lying on the floor for you. In my good trousers.
+Shall we be friends? I'll put my hand in, and you shake a finger.
+Do you hear that? That's my stomach. It's right next to your wall.
+It must be nice to have your own place. I remember when you did.
+We should do this more often. You, shaking. Me, breathing.
+What do you do in there all day? Dust? Cry?
+There's a builder coming on Monday. I might ask for a bigger hole.
+Come out, and I'll give you a real cushion.
+You've got a television in there? What's on? Am I on?
+I used to talk to my plants. You're better. You sweat.
+You're holding your breath. I can hear you NOT breathing.
+[1] I've got expanding foam in the cupboard. It fills everything. I keep looking at it.
+[1] Do you know what hot water does in a small hole?
+[1] I told the wall a secret last night. Did you hear it?
+[2] Someone's looking for you. I told them there's nothing here but mice.
+[2] I could put my mouth over this hole and just suck. Have you ever thought about that?
+[2 kept] You lived with me for a while. I think of that every time I look at this wall.
+[3] I want you to be happy in there. Really happy. Take your time. I'll know when.
+# mouse hole, finger in
+= Let me feel your little bed~
+= Where are you... where are you...
+= Hold still, I can't see a thing.
+Just my finger. It's quite clean.
+Knock knock, it's me, but thinner.
+What's this? Soft. A pillow? Aww. And this? Soft, too. Hm.
+Let me see with my finger.
+A bit to the left... a bit to the back...
+Feel, feel, feel. Table. Lamp. ...You?
+You're pressed against the back wall, aren't you? I would be.
+[1] When I feel something warm, I'll hook it.
+[1] My nail's a bit long. Mind your eyes.
+[2] It's like looking for a hair in a sink.
+# mouse hole, touched you
+= Oh! What's THIS?
+= That was warm.
+= Was that a leg?
+Ooh. That moved.
+Something squeaked.
+There! No... there!
+That's not a cushion.
+You feel so breakable.
+# mouse hole, hooked you
+= Got you~
+= Out you come, little one.
+Like a snail out of its shell.
+And the fish is on the hook!
+Say goodbye to your lamp.
+Gently... gently... there goes your sleeve.
+Out of the nest, little bird.
+# mouse hole, felt nothing
+= Hm. Only furniture.
+= You're flat as a flea, aren't you?
+Nothing. And now I've got dust under my nail.
+You must be right at the back. Shaking.
+All right. My finger's not long enough. Something else will be.
+Next time I'll bring a hook.
+You must have been SO close. I could smell it on my finger.
+# mouse hole, breath
+= It's cold in there. Let me warm you up.
+= Say aaah~
+I'll huff. And I'll puff.
+A little fresh air! Well. Air.
+Hold on to your curtains.
+I had onions. Enjoy.
+Let's see what flies about in there.
+Deep breath. Mine, I mean.
+# mouse hole, sucked you out
+= Mmh! Got you.
+Mmf! There you are!
+Pfft. You taste of carpet.
+Like a noodle!
+# mouse hole, after the breath
+= There. Now it smells of me.
+That's aired it. Sort of.
+You'll be picking that up for days.
+Everything's damp now. You're welcome.
+Tidy up, will you? What a mess.
+[1] You'll smell my mouth when you go to sleep. That's the point.
+# mouse hole, siege
+= I've got all day.
+= You have to come out some time. You have to drink.
+= Go on. Do whatever you do all day.
+I've brought a cushion. And a book. And a sandwich.
+Let's see who gets thirsty first. I've got a tap.
+I took the day off. For you.
+I'm just going to lie here. You're going to live there.
+Two crumbs and a drop. That's what you've got. I counted.
+You could make a run for it. My hand's right here.
+[1] There's no hurry. Thirst does all the work.
+[2] It takes about three days without water. For something your size, less.
+# mouse hole, still there
+= Still there. Me too.
+= Are you thirsty yet?
+= I can hear your stomach~
+= Don't mind me.
+Chapter four's really good.
+Mmh. This sandwich.
+That was a sigh. I heard a sigh.
+Glug, glug, glug. Ahh. Water.
+You've stopped walking up and down. Are you tired?
+I'm in no hurry. I'm really comfortable.
+It's getting dark in there. It's getting dark out here as well. I like the dark.
+[1] I dropped some water in front of the hole. Look. It's right there. Look how it shines.
+# mouse hole, siege over
+= Ugh, my shoulder. Fine. You win today.
+= Fine! I need the toilet.
+My arm's fallen asleep. You're lucky I've got nerves.
+My phone's dead. So this is over. For today.
+All right. I'm hungry, and you're boring.
+You're stubborn. I'll come back with a pillow.
+# mouse hole, taped
+= And... shut. Goodnight, little mouse.
+= There. Now you're safe in there. Sleep tight.
+Rrrip. Stick. Smooth it down. Done.
+One strip, two strips, three strips. Bye.
+Now nothing gets in. Or out. Mostly out.
+Out of sight, out of mind. Ha. As if.
+[1] There's enough air for a night. I think. I didn't do the sums.
+[2] If I forget, that's it, you know. That's really all it would take. Me forgetting.
+# mouse hole, sock in
+= I wore this one all week. Just for you~
+= Here. So you don't get a draught.
+A little curtain for your front door.
+There. It fits as if it was knitted for it.
+Don't thank me. Breathe.
+Special delivery. It's still warm.
+I ran for the bus in this one. Twice.
+[1] You like hiding in my smell? Then have all of it.
+[1 passouts] You know what this one does to you. So do I.
+# mouse hole, guards the sock
+= Can you smell it yet?
+= Breathe in~
+= It gets worse, you know.
+= Just knock when you've had enough.
+Has it reached your bed yet?
+You're coughing. Good. That means it's working.
+It crawls along the floor, that smell. Try climbing.
+Open a window. Oh.
+I can do this all night. Can you?
+Is it going funny in your head yet?
+[1] When you go quiet, I'll pull it out and have a look at you.
+# mouse hole, listens
+= Shh. I'm listening.
+= Quiet now. What are you doing in there?
+What was that? Was that a thread?
+Hush. Let me hear you.
+Nothing. ...Nothing? Hm.
+# mouse hole, heard you pull
+= Hey! Hands off my sock.
+= I HEARD that. Back in with it.
+Ah! No! Naughty! Back in!
+Are you unravelling my SOCK?
+You'll leave that right where it is.
+Tug again, and I'll push it all the way in.
+# mouse hole, takes the sock
+= Still not asleep? Stubborn little thing.
+= Fine. I need that sock.
+My foot's cold. You got lucky.
+All right. Give it back. I'll wear it a bit more, and then we'll try again.
+You're still conscious? In THAT? I'm nearly impressed.
+# mouse hole, a door
+= A door? You made a DOOR?
+You've got a front door! Shall I knock?
+A bottle cap! You're hiding behind a BOTTLE CAP!
+That's adorable. I could flick it open with a sneeze.
