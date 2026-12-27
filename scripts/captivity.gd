@@ -686,6 +686,8 @@ func start(what: String) -> void:
 			_f.say(housing.lines("fetch").pick_random(), 4.0)
 			begin_act("fetch")
 			return
+	_f.past.note("visits")
+	_f.past.note("did_" + what.replace(" ", "_"))
 	var called := rung and place == "dollhouse"
 	rung = false
 	if called:
@@ -698,8 +700,8 @@ func start(what: String) -> void:
 		_since.tease += 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
-	var greeting: String = CALLED.pick_random() + "\n" if called else ""
-	_f.say(greeting + (QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random(), 5.0 if called else 4.0)
+	var greeting: String = Talk.instead(CALLED.pick_random()) + "\n" if called else ""
+	_f.say(greeting + Talk.instead((QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random()), 5.0 if called else 4.0)
 	if trip != null:
 		begin_act(what)  # she has you in her hand already
 	elif hurry:
@@ -918,9 +920,11 @@ func _run_order(dt: float) -> void:
 	if obeyed:
 		_done += dt
 	if _done > 3.0:
+		_f.past.note("obeyed")
 		_f.say(["Good little thing.", "You learn fast. Pity.", "See? Easy."][randi() % 3], 3.0)
 		_finish(0.22, -0.2)
 	elif time > 13.0:
+		_f.past.note("refused")
 		_f.say(["No? We'll see about that.", "Cute. You think you have a choice."][randi() % 2], 3.0)
 		_finish(-0.15, 0.3)
 

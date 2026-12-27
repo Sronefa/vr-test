@@ -1,0 +1,611 @@
+// Her day: meals, chores, going out, coming home, television, bed.
+# lovely day ~
+= What a lovely day~
+Nothing to do, nowhere to be. Perfect.
+The sun's out! I'm not going out, but the sun is.
+Today I'll be nice to everybody. Nobody's here, so that's easy.
+I feel good. Suspicious.
+Fresh air! ...That's enough fresh air.
+A quiet house. I love a quiet house.
+What shall I do today? Nothing? Nothing!
+I should call someone. Nah.
+Everything's fine. Everything's really fine.
+A day like a bowl of pudding.
+Maybe I'll bake. Maybe I'll buy.
+Birds are singing. Shut up, birds.
+No plans. Best plan.
+I could get used to this.
+Coffee, sofa, coffee, sofa. That's a schedule.
+Somewhere people are working. Poor them.
+It's so nice when nothing happens.
+I might even tidy up. Ha. No.
+Slippers off, hair down. Mine, all mine.
+# food time
+= Finally, food!
+At last. I was fading away.
+Sit. Eat. Don't think.
+I've been waiting for this since breakfast.
+Fork, plate, me. Go.
+Nobody talk to me for ten minutes.
+Smells like victory.
+I earned this. I don't know how, but I did.
+Hot, hot, hot. Don't care.
+A feast! For one. The best kind.
+My favourite part of the day. There are five of them.
+Dinner's served, madam. Why, thank you, madam.
+Get in my face.
+Napkin? Who needs a napkin? I've got a sleeve.
+I'm so hungry I could eat the table.
+Come to me, potatoes.
+Enough standing. Time for sitting and chewing.
+Look at that. I made that. On purpose!
+Let's see if it tastes better than it looks.
+Quiet, stomach. It's coming.
+[knows] Dinner time. You can watch. From under the table, like a dog.
+[knows] If I drop something, that's not a present. That's just me being clumsy.
+[1 knows] I eat better when I know somebody's starving.
+[2 knows] Big mouth, big appetite. Think about that while you listen.
+# eating ~
+= So good~
+Mmmh.
+Why did I ever eat salad?
+Crunchy. Excellent.
+Oh, that's nice. That's really nice.
+One more bite. And one after that.
+I'm a genius.
+Needs salt. Everything needs salt.
+Mmh, the corner bit.
+I'm full. Anyway.
+This is what living is for.
+Oops. Down my front.
+Licking the plate is allowed when you live alone.
+Chewy. In a good way? In a way.
+My compliments to me.
+Ow. Bit my cheek.
+I should've made double.
+Little crispy bits. The best bits.
+There goes a pea. Bye, pea.
+Mmh, gravy.
+[knows] Do you hear that? That's what crunching sounds like.
+[knows] Somebody down there is drooling, I bet.
+[1 knows] Bones are the best part. You get right down to the middle.
+[2 did_taste knows] It's nice. But you were saltier.
+# crumbs again
+= Ugh, crumbs everywhere. Better clean that up.
+How can one sandwich make so many crumbs?
+I've walked in it. It's between my toes. Right, that's it.
+There's more bread on the floor than in the cupboard.
+Look at this place. Who lives like this? Me. Fine.
+Before the ants move in.
+One crumb's fine. This is a beach.
+Crunch, crunch, crunch. I hate that under my feet.
+Come on, lazy. Pick it up.
+If anyone saw this floor, I'd die.
+Where's the cloth? I had a cloth. In spring.
+It's not going to clean itself. I've waited.
+All right, floor. You win.
+A normal person would've done this yesterday.
+I could write my name in this.
+[knows] That's your dinner I'm wiping up. Sorry. Not sorry.
+[knows] I'm cleaning now. Anything on the floor goes.
+[1 knows] Say goodbye to your supper. All of it, into the cloth.
+[2 knows] No crumbs, no food. Let's see how long something your size lasts.
+# floor done
+= There. Spotless.
+= All clean.
+Look at that. You could eat off it. I have.
+Done! Nobody walk here. Ever.
+Shiny. I can see up my own nose.
+That'll last an hour.
+Phew. I need a reward. A crumbly one.
+Good as new. Newish.
+Not a crumb. Not a single one.
+And that's enough housework for this month.
+Clean floor, clean mind. Ha.
+My back. My poor back.
+It even smells clean. Lemon and pride.
+Finished. Let the messing up begin.
+I missed a bit. I'm leaving it. It's a decoration.
+Perfect. I'm so grown-up.
+That was disgusting. Never again. Until next week.
+[knows] Not a crumb left. How sad for somebody.
+[knows] Now I'll see every single footprint you leave.
+[1 knows] All gone. Go to bed hungry, little thing.
+# vacuum
+= Ugh, dust everywhere. Vacuum time~
+Right. The noisy one.
+The dust's got dust on it.
+When I can write in it, it's time.
+Out of the way, fluff. Here I come.
+Where's the plug? There's the plug.
+Time to make some noise.
+I'll just do the middle. Nobody looks at the edges.
+Vroom, vroom. That's how you make it fun.
+Sorry, spiders.
+Everything that isn't nailed down is going in the bag.
+I've been putting this off since the last time I put it off.
+Let's see what it finds today.
+Dust bunnies, your time has come.
+[knows] You'd better hold on to something.
+[knows] This thing swallows everything. I've lost earrings. I'll lose you.
+[1 knows] I don't empty the bag for months. Just think about it.
+[2 knows] They don't die right away in there. I've heard them.
+# laundry
+= Right. Laundry.
+I'm out of socks. It's come to this.
+Whites, colours, and whatever this is.
+It's walking to the machine by itself soon.
+Phew. How long has that been in there?
+Basket's full. Basket's been full for a week.
+In you all go, no sorting. Live dangerously.
+Where do all these socks come from?
+Hold your breath, pick it up, go.
+I've sniffed them all. It's time.
+Every stain a memory. Bye, memories.
+Let's go, stinkers.
+Laundry. The game you never win.
+One sock. Where's its brother?
+[knows] If you're asleep in the basket, wake up now.
+[knows] I shake them out first. Mostly. Sometimes.
+[1 knows] Hot wash, long spin. Nothing comes out alive. That's hygiene.
+# laundry in
+= Everything in. Sixty degrees~
+Powder, softener, button. Easy.
+Round you go.
+Two hours twelve. Who decides that?
+Something's clunking in there. Probably a coin.
+Off it goes. I feel so productive.
+Did I leave a tissue in a pocket? Too late.
+Bye, smell.
+Spin, spin, spin. I could watch this for hours. I have.
+Now I just have to remember it's in there.
+There's foam. Is there always foam?
+It's shaking a bit. It'll be fine.
+[knows] If anything screams, that's the bearings.
+[1 knows] It thumps when there's something in the pocket. Thump, thump. Then it stops.
+# laundry tomorrow
+= Laundry day tomorrow. Yay.
+Tomorrow I'll wash everything. Tonight I'll wear it once more.
+No clean socks left. Tomorrow, then.
+The basket's looking at me. Tomorrow, basket.
+One more night, you stinky things. Tomorrow you drown.
+Remember: tomorrow, laundry. Don't forget. I'll forget.
+I'd do it tonight, but I don't want to.
+Tomorrow every sock in this house gets a bath.
+# popping out
+= Just popping out for a minute~
+We're out of milk. I'm out of patience.
+Back in a bit!
+Keys, bag, coat. Did I say keys?
+Quick trip. Don't burn down, house.
+I need bread. And air. Mostly bread.
+Post office. Ugh. Queue. Ugh.
+See you later, everything.
+Out into the world. Only the near part of it.
+Five minutes. Ten. We'll see.
+If the parcel comes, somebody take it. Oh. Nobody's here.
+Shoes. I hate shoes. Bye!
+The shop shuts at eight. It's seven fifty-five. Run!
+[knows] I'm going out. Don't touch anything. I'll check.
+[knows] You have the house to yourself. Enjoy it. I'll be back too soon.
+[knows] I'm locking the door. For your safety. Ha.
+[1 knows] I'll get you something. Tweezers, perhaps.
+[1 knows] I'll tell everybody you say hello. No, I won't.
+[2 knows] There's a poster of you by the bus stop. I'll draw a moustache on it.
+# home
+= I'm back!
+Home! Shoes off. Freedom.
+Never leaving the house again.
+It's raining. Of course it's raining.
+People. Why are there so many people?
+I bought everything but the milk.
+My feet are killing me.
+Ahh. My floor. My socks. My peace.
+Hello, house. Did you miss me?
+That took longer than a minute.
+I forgot what I went out for.
+Bag down. Me down.
+Somebody trod on my foot on the bus.
+Hello? ...Good. Nobody.
+There's no place like it.
+# home to you
+= I'm hooome~
+Honey, I'm home~ Where's my honey hiding?
+Did you miss me? Say yes.
+I ran up the stairs. That's how excited I was.
+What have you been up to? I'll find out, you know.
+Don't get up. I'll find you.
+I thought about you in the queue. The whole time.
+Nobody asked about you. I waited for it, too.
+I can smell you've been in the hall.
+Lights off, shoes off. Now, where were we?
+It's me. Who else? Nobody else ever comes here.
+Tell me about your day. Actually, don't. I'll guess.
+Still in here? Good. I left the door locked for a reason.
+[1] I met your mother's face on a poster. She looks tired.
+[1] They've put up posters. The photo's awful. You look tall.
+[1] I bought a new magnifying glass. Guess who for.
+[1] I was in such a bad mood outside. Lucky you're here.
+[2] They asked me to sign a card for your family. I wrote "she's in a better place".
+[2] There's a reward for you now. It's not very much. I was almost offended for you.
+[2 kept>2] <kept> days, and people have already stopped lowering their voices.
+[3] They stopped searching today. I helped them fold up the maps.
+[3] I held your friend's hand today. The same hand I hold you in.
+# yawn to bed
+= *yawn* ...Bed.
+That's me done.
+My eyes are closing by themselves.
+Bedtime. No arguments, me.
+One more episode? No. No! ...No.
+I'm asleep already. My legs just don't know it.
+Lights, teeth, bed. Or just bed.
+What a day. What did I even do?
+Good night, kitchen.
+So... sleepy...
+Tomorrow. Everything tomorrow.
+Pillow. I hear you calling.
+I'm too old for midnight. I'm too old for ten.
+*yawn* ...My jaw clicked.
+[knows] Good night, wherever you are. Don't run on the floorboards.
+[knows] I sleep lightly. Remember that when you're tiptoeing.
+[1 knows] Sleep if you can. I always find people who are asleep.
+[2 knows] I'll dream about what I'll do to you. I always do, and then I wake up in such a good mood.
+# back to bed
+= ...I'm going back to bed.
+= ...bed...
+...why am I up...
+...too bright... back... bed...
+...mmh... my blanket misses me...
+That's enough awake for one night.
+...where's my bed... there's my bed...
+...forgot why I came... good night...
+...feet cold... bed warm...
+...five in the morning isn't real...
+# cheese in her sleep
+= ...mmh... cheese...
+...just one slice... or the block...
+...mmh... where's the... mmh...
+...hungry... not awake... hungry...
+...who put the light on... me...
+...mmh... cold sausage...
+...nobody's seen this...
+...it doesn't count at night...
+...pickle... yes...
+...chew... quietly...
+# into bed
+= Finally... bed.
+Mmmh. Nobody move me.
+Ahh. This is it. This is the good part.
+My back says thank you.
+Cold sheets. Warm me. Perfect.
+Come here, pillow.
+Lamp off. World off.
+I'm never getting up again.
+Oof. That's better.
+What was I thinking about? Oh, who cares.
+There's still a crumb in here. I'll live.
+Toes out, blanket up. Good night.
+Mmh. Goodbye, today.
+Finally flat.
+[knows] I can hear better with my ear on the pillow. Everything in the floor comes up.
+[knows] If you come near my face tonight, I'll sleep-slap you. I've done it to flies.
+[1 knows] Come and lie next to me. I might roll the other way. I might.
+# asleep
+= ...zzz
+...mmh... no... the red one...
+...nngh...
+...tell the fish I'm out...
+...mmh... mine...
+...zzz... crunchy... zzz...
+...stop... running...
+...hh... got you... hh...
+...don't want to... school...
+...mmh... tiny... tiny hat...
+...three more... potatoes...
+...zzz... it wasn't me...
+...get off... my stairs...
+# snooze
+= Snooze...
+= Shut up...
+= Five more minutes...
+No...
+Go away, morning...
+Mmmnot yet...
+Who invented mornings...
+Broken... clock's broken... good...
+I'm ill. I'm on holiday. I'm dead...
+Where's the button... where's the...
+Ten more... twenty...
+It's a lie... it's still night...
+Be quiet or be a hammer's problem...
+One more dream... I was winning...
+Hush, stupid thing...
+# starts awake
+= Huh? Is it morning?
+Wha... who... huh?
+I'm awake! I'm awake. I'm not awake.
+Did I fall out of something?
+What? Yes. No. What?
+Huh? Was that me?
+Mmh? Mum?
+Is it Sunday? Please be Sunday.
+# who's there
+= WHO'S THERE?!
+What was that?! Who's in here?!
+I HEARD that!
+Something touched the bed!
+Light! Where's the light?!
+You. It's you, isn't it?!
+Who's crawling around in my room?!
+I've got a slipper and I'm not afraid to use it!
+Come out! I'm awake now, and that's YOUR fault!
+# cough
+= *cough* ...mmh. Dust.
+*cough* Something went down the wrong way.
+*cough* ...spider. Please not a spider.
+*cough* *cough* Ugh. Fluff.
+*cough* Did I just swallow something?
+*cough* ...tasted like shoe.
+# show starts
+= Ooh, my show's on!
+It's nearly time! Where's the remote?
+Move, move, it's on!
+I've been waiting for this all week.
+Snacks! No time! Snacks!
+If I miss the start, I'll scream.
+Is it that late? The film!
+Sofa, blanket, volume. Go go go.
+Tonight she finds out who did it!
+Everybody quiet. That means me.
+They'd better not have killed off the good one.
+Last week it stopped at the WORST moment.
+# on the sofa
+= Shh, it's starting~
+Shhh. The music. I love the music.
+Budge up, cushions.
+Feet up. Brain off.
+Here we go, here we go.
+Previously on. Yes, yes, I remember.
+Nobody ring me for ninety minutes.
+Ooh, it's the one with the axe.
+[knows] No talking during the film. Or crying. Or breathing.
+[knows] You can watch, too. If you stay where I can't step on you.
+# watching ~
+= Haha!
+= No, don't go in there!
+= It's right behind you, dummy.
+= Ooh, I love this part.
+= Why is it always the tiny ones?
+Don't split up. They always split up.
+Oh, she's so dead.
+The butler. It's the butler. There's no butler? It's still him.
+RUN! Not that way!
+Turn the light ON. Why do they never turn it on?
+Ew! ...Again. Rewind that.
+He's lying. Look at his eyebrows.
+I'd have been out of there an hour ago.
+That's not how blood looks.
+Cry, cry, cry. Get on with it.
+Kiss! No? Stab! Yes!
+Hah, called it.
+Whoever wrote this deserves a raise. Or prison.
+I can't look. I'm looking.
+Not the dog. Anybody but the dog.
+Under the bed! She's under the BED!
+Oh no. Oh no, oh no, oh no. Ha!
+Advert. Of course.
+That's exactly what I'd do.
+He should check the cellar.
+They're going to find him by his breathing. Wait for it.
+Is that the same actor? He was a doctor last week.
+The music's getting creepy. Yesss.
+Don't pick it up. She picked it up.
+Bad acting, good screaming.
+Why would you hide in a cupboard? It's a CUPBOARD.
+I didn't see that coming. I did, but still.
+The quiet ones always do it.
+[knows] See? Hiding never works. It's a whole genre.
+[knows] Are you taking notes down there?
+[knows] That one reminds me of you. The one who just died.
+[1 knows] Look at her crawl! You do it better.
+[1 knows broken] They got the sound of the bone wrong. You know how it really goes.
+[2 knows] They cut away before the good bit. I never cut away.
+# jump scare
+= That was a good one~
+= Eek! What was that?!
+Aah! ...Stupid film.
+My heart! Oh, that was mean.
+I spilled everything.
+I wasn't scared. I was stretching.
+Whoa! Okay. Okay. Breathe.
+Who edits these things?!
+Ha! Nearly wet myself.
+# i saw that
+= I SAW that.
+That wasn't the film.
+Somebody jumped when I jumped~
+I saw you flinch. Cute.
+Two screams. One of them wasn't mine.
+You liked that one, too, didn't you?
+# noise in the evening
+= Hm? Did something fall?
+Hm? What was that thud?
+Something fell off something. As usual.
+I'll pick that up. Later. Never.
+Did I leave a window open?
+There goes a book. Or a shelf.
+Whatever that was, it's on the floor now.
+Gravity. It never sleeps.
+Bump? What goes bump?
+Please let that not have been a glass.
+Hello, thud.
+That's the third thing this week.
+This house is falling apart.
+Did the shelf give up?
+I didn't do that. I was over here.
+# stepped in something
+= Huh? What did I step in?
+= Did I step on something? ...Whatever.
+= Huh? Something crunched.
+Ew. Squishy.
+Something popped. Hope it wasn't mine.
+Was that a grape? I don't remember grapes.
+Ouch. No, not ouch. Just wet.
+I'm not looking. If I don't look, it's jam.
+Ugh, my foot's sticky.
+Whatever that was, it isn't any more.
+Crisps. I'm choosing to believe in crisps.
+That's what I get for walking barefoot.
+Oops. Sorry, whatever you were.
+Snail? Indoors? No.
+There's something between my toes. Wiggle, wiggle. Gone.
+I'll wipe it off on the rug. Nobody saw.
+Warm. Why's it warm?
+That squeaked. Things shouldn't squeak.
+# console by itself
+= Huh? Did the console just turn on?
+= I'm sure I switched that off.
+Who's playing? Nobody's playing.
+That light wasn't on before.
+Hello? Player two?
+Is it doing an update? It's always doing an update.
+Haunted. Great. My console's haunted.
+Did I sit on the controller again?
+It's beeping at me.
+I pay for that electricity, you know.
+# console again
+= Again? Is that thing broken?
+= Why does it keep doing that...
+AGAIN? I just switched you off!
+Third time! That's not normal.
+Fine. I'm getting up. I'm getting UP.
+Either it's broken, or I'm going mad.
+If I have to get off this sofa one more time...
+It's doing it on purpose.
+I should have bought the other one.
+# console off
+= There. Off.
+= Stupid thing.
+= And stay off.
+And good night to you, too.
+Off. Off, off, off.
+I'm watching you, box.
+One more beep and you're out of the window.
+Plug out, next time.
+Nobody move. Especially you, console.
+# console culprit
+= That's not the console. That's the CONTROLLER~
+= Somebody is jumping on my buttons, hm?
+You're playing without me? Rude.
+So it wasn't haunted. It was infested.
+Look at you, hopping about on my buttons.
+Did you get past level two, at least?
+Oh, you little gamer. Come here.
+You wanted my attention? Now you have it. All of it.
+You scared me! My turn now.
+Player two has been found~
+[1] Do you know what I do with things that break my toys?
+[2] Jump again. Go on. Let's see if you can still jump with one leg.
+# battery gone
+= Dead AGAIN? I just changed those.
+= Why does this thing eat batteries?
+Not again! I'm buying the expensive ones.
+It's empty. No, really, it's empty. The battery's GONE.
+Did I take that out myself? When?
+Two weeks, they said. Two WEEKS.
+Everything in this house dies on me.
+Click, click, click. Nothing.
+Where do they go? Is somebody eating them?
+I'm keeping a list now. This is number five.
+# clock stopped
+= Huh. The clock stopped. Batteries, batteries...
+Is it still four? It can't still be four.
+So that's why I'm late. For everything.
+Tick? ...Tock? Dead.
+Time stood still. Literally. Cheap clock.
+Twice a day it's right. That's better than me.
+Even the clock's given up.
+# old boots
+= Didn't I have an old pair under here...?
+There were boots under here. Old, ugly, lovely boots.
+Come on, arm, longer. Got them? No. Dust.
+I know they're here. I can smell them.
+Somewhere in the back... ew, what's that... somewhere...
+I wore those at the festival. Every day. In the mud.
+# rattling boot
+= Something rattles in it. Ew. No.
+There's something in the toe. Not putting my hand in there.
+Rattle, rattle. Nope.
+It's got a tenant. I'm not interested in who.
+That smell! Back you go. Back, back, back.
+No. Whatever that is, it can keep the boot.
+# phone found
+= There it is.
+There you are! Who put you there?
+Got it. Eight per cent. Living on the edge.
+Right in front of my nose. Every time.
+Oh. It was on silent. Of course it was.
+Never leave me again.
+Four messages! All adverts.
+It's sticky. Why is it sticky?
+Found you, you stupid, beautiful thing.
+The screen's all smudged. Tiny smudges.
+# burp
+= *burp* ...Nobody heard that.
+*burp* Excuse me. Who am I talking to?
+*burp* That one came from my toes.
+*burp* ...Tastes like onion.
+*burp* A nine. At least a nine.
+*burp* Oh, that's better.
+*burp* I'm a lady.
+# itch on her ankle
+= Something's crawling on my ankle!
+Ew ew ew, something's on my leg!
+Get off! Whatever you are!
+A spider! It's a spider! IT'S A SPIDER!
+Something's walking on me!
+That tickles. Why does that tickle?
+Legs! I felt legs!
+# stuck to her foot
+= Ew, what's stuck to my foot?
+Something's stuck to me. Gum? Please be gum.
+What have I been dragging around all day?
+Eww. It won't come off.
+There's something on my sole. It's looking at me.
+Peel it off. Don't look. Peel it.
+# sings a drawing kind
+= Aww, a tiny drawing! Who made this?
+= Did I draw this? It's so small.
+= Another one! I love these.
+= Someone tiny is an artist.
+It's no bigger than a stamp! It's adorable.
+Did this come out of a cereal box?
+I'm putting it on the fridge. With the smallest magnet.
+You'd need a brush with one hair for this.
+It's better than anything I can draw.
+I hope whoever made this makes more.
+Look at the tiny lines!
+Is that me? Is that my NOSE?
+Where do these keep coming from?
+A little gallery. In my house!
+I'll need my glasses for this one.
+# drawing cruel
+= A drawing? So you have time to play.
+= Cute. The paper is still warm.
+= You draw. I'm keeping this one.
+= You left me something. How sweet.
+Is that supposed to be me? You made me too small.
+You'll need both hands to draw. Keep that in mind.
+Ooh, a map of where you like to sit. Thank you.
+I'll hang it up. Next to where I'll hang you.
+You drew the door. It's a pity you'll never reach it.
+Crying for help in crayon. That's a new one.
+Your lines are shaky. Are you cold? Scared?
+How many of these are there? I'm collecting you.
+[1] I'll keep it when you're gone. It's more than you've earned.
+[1] I tore up the last one. It made a nice sound.
+[1] You smudged it. Were you crying on it? You were.
+[2] I'll send this one to your mother. Without a note.
+[2] An artist's worth more dead. Shall we make you famous?
+[2 arm] Drew it with the good arm, did you? Which one was that again?
+[3] I put the last one's drawings in a drawer. She got worse towards the end. You can see it in the lines.
