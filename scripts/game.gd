@@ -419,7 +419,10 @@ func start(mode: Friend.Mode) -> void:
 	player.goo.warm_up()
 	player.active = true
 	player.health.died.connect(_on_died)
-	player.health.part_fractured.connect(func(_part: int) -> void: sfx.snap(player.head()))
+	player.health.part_fractured.connect(func(_part: int) -> void:
+		sfx.snap(player.head())
+		if captivity != null:
+			friend.past.note("broke"))
 	kitchen.settle()
 	accidents.reset()
 	_groceries = false
@@ -436,6 +439,7 @@ func start(mode: Friend.Mode) -> void:
 	Browser.get_one().close()
 	Browser.get_one().visited.clear()
 	friend.wits = Wits.new()
+	friend.past = Past.new()
 	friend.dirt = 0.0  # none of what a tried out action left on them
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
@@ -923,6 +927,7 @@ func _wake_up() -> void:
 		den.slept(maxf(0.0, Needs.DAY - clock))
 	var slept_at_home := captivity == null and at_home() and _ending_kind == "slept"
 	day += 1
+	friend.past.day = day
 	clock = 0.0
 	player.needs.sleep()
 	player.mind.sleep()
@@ -973,6 +978,8 @@ func _save_run() -> void:
 	f.set_value("run", "dirt", friend.dirt)
 	f.set_value("run", "traits", friend.traits)
 	f.set_value("run", "habits", friend.wits.to_dict())
+	f.set_value("run", "past", friend.past.to_dict())
+	Talk.keep()
 	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "code", kitchen.phone.code)
 	f.set_value("run", "carry", player.carry.to_dict())
@@ -1036,6 +1043,8 @@ func resume() -> void:
 	kitchen.dollhouse.workshop.from_dict(house.get("workshop", {}))
 	friend.traits = f.get_value("run", "traits", friend.traits)
 	friend.wits.from_dict(f.get_value("run", "habits", {}))
+	friend.past.from_dict(f.get_value("run", "past", {}))
+	friend.past.day = day
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
 		kitchen.hang_hair(i)
@@ -1301,6 +1310,7 @@ func _get_away() -> void:
 	friend.reset(friend.mode)
 	friend.hostile = true
 	friend.knows = true
+	friend.past.note("escaped")
 	friend.dirt = dirt
 	friend.alertness = 1.0 + 0.12 * day
 	if place in ["dollhouse", "jar", "attic"]:

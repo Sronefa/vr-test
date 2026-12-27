@@ -66,6 +66,7 @@ var hostile := true
 var state := State.ROUTINE
 var suspicion := Suspicion.new()
 var wits := Wits.new()  # what she has learned about you
+var past := Past.new()  # and what there has been between you
 var tricks := Tricks.all()  # add yours, see trick.gd
 var trick: Trick  # the one she is in, or null
 var ears := 1.0  # above 1 while she listens
@@ -185,6 +186,7 @@ var _waits: Array = []  # the lines that come after it: words and seconds
 func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 	kitchen = k
 	k.her = self
+	Talk.her = self
 	player = p
 	sfx = s
 	add_child(body)
@@ -367,6 +369,9 @@ func rise() -> void:
 
 ## Her next line. If you have not had time to read the last one, it waits for that.
 func say(text: String, time := 3.0) -> void:
+	text = Talk.instead(text)
+	if text == "":
+		return  # she only looks at you
 	if not _waits.is_empty() or _bubble_time > 0.0 and _shown < _reading():
 		_waits.append([text, time])
 		if _waits.size() > 2:
@@ -377,12 +382,16 @@ func say(text: String, time := 3.0) -> void:
 
 ## Something she can't hold back: a shout, a sneeze, an order in a game.
 func cut_in(text: String, time := 3.0) -> void:
+	text = Talk.instead(text)
+	if text == "":
+		return
 	_waits.clear()
 	_begin(text, time)
 
 
 func _begin(text: String, time: float) -> void:
 	_bubble.write(text, _bubble_time <= 0.0)
+	time = maxf(time, _reading())
 	_bubble_time = time
 	_shown = 0.0
 	_silent = 0.0
@@ -406,7 +415,7 @@ func hush() -> void:
 
 ## Seconds it takes to read the line she is on.
 func _reading() -> float:
-	return minf(3.6, 0.9 + _bubble.text.length() * 0.05)
+	return minf(8.0, 0.9 + _bubble.text.length() * 0.05)
 
 
 func _speak(dt: float) -> void:
@@ -1296,6 +1305,7 @@ func _caught() -> void:
 	player.active = false
 	enabled = false
 	captured_count += 1
+	past.caught()
 	captured.emit()
 
 
