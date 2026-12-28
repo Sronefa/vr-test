@@ -59,8 +59,8 @@ func spare_eyes(to: Vector3, deep := DEEP, far := EYES, feet := [0, 1]) -> void:
 
 
 ## All of you: your eyes, and your body and hands go flat between her foot and the floor.
-func spare_you(to: Vector3, deep := DEEP, eyes := EYES) -> void:
-	spare_eyes(to, deep, eyes)
+func spare_you(to: Vector3, deep := DEEP, eyes := EYES, feet := [0, 1]) -> void:
+	spare_eyes(to, deep, eyes, feet)
 	var points := _p.body_points()
 	var axis := ((points[BodyHealth.Part.STOMACH] as PackedVector3Array)[-1] - _p.head()) * Vector3(1, 0, 1)
 	axis = axis.normalized() if axis.length() > 0.2 else -_p.prone_dir
