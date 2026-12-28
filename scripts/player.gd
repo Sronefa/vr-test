@@ -213,6 +213,7 @@ func reset(pos: Vector3, yaw: float) -> void:
 ## Somewhere else at once, just as you are.
 func put(pos: Vector3, yaw: float) -> void:
 	rest.leave()
+	rest.soon = -1
 	gadgets.loose()
 	smell_from = Vector3.INF
 	still_time = 0.0
@@ -476,6 +477,9 @@ func _physics_process(dt: float) -> void:
 	carry.follow(head(), prone_dir if prone else front(), global_position.y, prone,
 		own.waist(self) if own != null else Transform3D.IDENTITY)
 	_belted_at = global_position
+	if rest.soon >= 0 and active and is_on_floor():
+		rest.begin(rest.soon)
+		rest.soon = -1
 	if rest.on and (not active or held or is_pinned or riding or glued or limp or prone or floored > 0.0 or stuck > 0.0):
 		rest.leave()
 	if not active or is_pinned or glued or floored > 0.0:

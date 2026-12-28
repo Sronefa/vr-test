@@ -18,7 +18,6 @@ const DROP := 0.32  # seconds
 const HOLDS := 1.7
 const HURTS := 22.0  # points of mind
 
-var sits := false  # from the testing menu: you sit down first
 var _saw := 0.0
 var _decided := false
 var _step := ""
@@ -94,7 +93,6 @@ func begin(her: Friend) -> void:
 
 
 func stop(her: Friend) -> void:
-	sits = false
 	var b := her.body
 	b.lie = 0.0
 	b.gape = 0.0
@@ -119,11 +117,9 @@ func tick(her: Friend, dt: float) -> bool:
 	var p := her.player
 	if p.health.dead or p.held:
 		return true
-	if sits:
-		if p.is_on_floor() and p.rest.begin(Rest.Kind.CALM):
-			_decided = true
-			sits = false
-		return _time > 3.0
+	if p.rest.soon >= 0:
+		_decided = true  # from the testing menu: you are about to sit down
+		return false
 	if not _done and (not breathing(p) or p.global_position.distance_to(_spot) > (REACH + 4.0) * Kitchen.K):
 		# You got up. No more games.
 		_hunt(her)
