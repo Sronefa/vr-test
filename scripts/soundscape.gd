@@ -25,6 +25,7 @@ var _loops := {}  # AudioStreamPlayer3D: how loud it is now
 var _fridge := AudioStreamPlayer3D.new()
 var _clock := AudioStreamPlayer3D.new()
 var _outside := AudioStreamPlayer3D.new()
+var _crackle := AudioStreamPlayer3D.new()  # the needle in the groove
 var _her_breath := AudioStreamPlayer3D.new()
 var _spots := {}  # and where the ones that stand still are
 var _air := SILENT
@@ -39,6 +40,7 @@ var _was_pretending := false
 var _sniff := 5.0
 var _sigh := 40.0
 var _shift := 10.0
+var _alarmed := false
 var _was := [0.0, 0.0]  # how far she was down, and how far she sat
 
 
@@ -46,9 +48,10 @@ func setup(sfx: Sfx, kitchen: Kitchen, friend: Friend) -> void:
 	_sfx = sfx
 	_kitchen = kitchen
 	_friend = friend
-	for l: Array in [[_fridge, "fridge", 5.0], [_clock, "clock", 6.0], [_outside, "street", 9.0], [_her_breath, "her_breath", 6.0]]:
+	for l: Array in [[_fridge, "fridge", 5.0], [_clock, "clock", 6.0], [_outside, "street", 9.0], [_her_breath, "her_breath", 6.0],
+			[_crackle, "crackle", 10.0]]:
 		var p: AudioStreamPlayer3D = l[0]
-		p.stream = sfx.sounds[l[1]]
+		p.stream = sfx.sounds.get(l[1])
 		p.unit_size = l[2] * Kitchen.K
 		p.max_distance = 158.0 * Kitchen.K
 		p.panning_strength = Sfx.SIDES
@@ -127,6 +130,8 @@ func _play_machines(dt: float, on: bool) -> void:
 	if on and (record or lounge.tv):
 		level = -8.0 if record else -14.0
 	_loop(_music, _sfx.sounds.tune, (Lounge.DISC if record else Vector3(75, 14, 36)) * Kitchen.K, level, dt if on else INF, 1.0 if record else 0.6)
+	if _crackle.stream != null:
+		_loop(_crackle, _crackle.stream, Lounge.DISC * Kitchen.K, -6.0 if on and record else SILENT, dt if on else INF)
 	if not _friend.enabled and _sfx.motor.playing:
 		_sfx.set_loop(_sfx.motor, false)
 
@@ -157,6 +162,11 @@ func _play_her(dt: float, about: bool) -> void:
 	if not about or f.holds_breath():
 		return
 	_move(f)
+	# She heard something, and swings round on her heel.
+	var alarmed := state in [Friend.State.INVESTIGATE, Friend.State.HUNT]
+	if alarmed and not _alarmed and not f.quiet_feet and f.body.crouch < 0.1:
+		_sfx.play("heel_turn", f.body.feet[1], 0.0, Sfx.vary(0.85, 1.0))
+	_alarmed = alarmed
 	if f.body.bed > 0.0 or f.trick != null and f.trick.has_method("mute"):
 		return
 	_sniff -= dt
@@ -212,6 +222,7 @@ func _move(f: Friend) -> void:
 			_sfx.play("cloth", hip, -2.0, randf_range(0.8, 0.95))
 			if i == 0 and now[i] > _was[i]:
 				_sfx.play("joint", hip, -4.0, 0.8)
+				_sfx.play("kneel", f.body.ground, 0.0, Sfx.vary(0.9, 1.0))
 	_was = now
 
 

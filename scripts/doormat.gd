@@ -170,6 +170,7 @@ func _wipes(dt: float) -> void:
 		for h in _p.hands:
 			h.buzz(0.3 + 0.6 * fast, 0.2)
 	if int(part * 2.0) != int(_was * 2.0) or _n != n:
+		_game.sfx.play("foot_rag", _p.head(), 0.0, Sfx.vary(0.8, 0.95))
 		strokes += 1
 		_p.marks.smear("dirt", minf(0.35 + 0.65 * _f.dirt, _p.marks.dirt + 0.09))
 		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.6, "her feet, wiped on you")

@@ -523,6 +523,8 @@ func _do_feel(dt: float) -> bool:
 	# Over you they are as straight as they go.
 	var hook := -0.13 if _tip.y > LOW + 0.5 else 0.02 + 0.07 * maxf(0.0, sin(time * 1.7)) * float(_tip.y < LOW + 0.2)
 	_her.body.probe_hook = move_toward(_her.body.probe_hook, hook, dt * 0.4)
+	if _tip.y < LOW + 0.2 and sin(time * 1.7) > 0.0 and sin((time - dt) * 1.7) <= 0.0:
+		_game.sfx.play("nail_scratch", Kitchen.HOME + _tip, -2.0, Sfx.vary(0.8, 0.95))
 	var gap := _gap_to_you()
 	var moves := _p.motion()
 	var flat := _p.prone

@@ -119,6 +119,7 @@ func _watch(dt: float) -> void:
 	_bite -= dt
 	if _bite <= 0.0:
 		_bite = f.rng.randf_range(6.0, 12.0)
+		f.sfx.play("munch", body.eye(), -4.0, 0.9)
 		f.dropped_crumb.emit(Vector3(f.rng.randf_range(64.0, 78.0), 10.0, f.rng.randf_range(70.5, 77.5)) * k)
 	_line -= dt
 	if _line <= 0.0 and f.quiet():

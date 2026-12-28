@@ -79,6 +79,7 @@ var alone_for := 50.0
 var loose := 0.0  # 0 to 1, how far the way out has come
 var free := false  # out of there: the round goes on
 var quiet := false  # you passed out in the attic, and she noticed
+var _rubs := 0.0  # seconds until you hear yourself scrub again
 var washed: Array[Vector4] = []  # clean patches on her sole: world position and size
 var spots: Array[Dictionary] = []
 
@@ -986,6 +987,8 @@ func _run_squeeze(dt: float) -> void:
 	pinching = 1.12 + 0.05 * sin(time * 5.0)
 	_f.body.smug = 1.0
 	_p.fx.set_layer("grip", 0.55 + 0.1 * sin(time * 5.0), Color(0.3, 0.02, 0.05))
+	if time - dt < 3.0 or int((time - 3.0) / 2.2) != int((time - dt - 3.0) / 2.2):
+		_game.sfx.play("fist", _p.head(), lerpf(-5.0, 0.0, _struggle), Sfx.vary(0.9, 1.05))
 	if int(time - dt) != int(time):
 		# Going limp bores her. Fighting is what she wants to feel.
 		var limb: int = BodyHealth.Part.L_ARM + randi() % 4
@@ -1268,6 +1271,7 @@ func _run_cleaning(dt: float) -> void:
 		_game.hint("Put your face to the dirty spots.\nMiss one, and she uses you as the rag." if tongue \
 			else "Rub the dirty spots with your hands.\nMiss one, and she uses you as the rag.", 6.0)
 	var left := 0
+	_rubs -= dt
 	for i in spots.size():
 		var s := spots[i]
 		if s.left <= 0.0:
@@ -1283,6 +1287,9 @@ func _run_cleaning(dt: float) -> void:
 					work += minf(h.velocity.length(), 2.5) * 0.3 * dt
 		if work > 0.0:
 			s.left -= work
+			if _rubs <= 0.0 and work > 0.15 * dt:
+				_rubs = 1.5 if tongue else 0.8
+				_game.sfx.play("lick" if tongue else "scrub", s.pos, -8.0 if tongue else -3.0, Sfx.vary(1.2, 1.4) if tongue else Sfx.vary(0.92, 1.1))
 			_marks[i].scale = Vector3.ONE * maxf(0.05, s.left) * s.size
 			for h in _p.hands:
 				h.buzz(0.15, 0.03)

@@ -42,6 +42,15 @@ jobs:
           unzip -qj /tmp/templates.zip 'templates/android*' templates/version.txt -d $dir
           rm /tmp/templates.zip
 
+      # Without the key the app is built with the sounds in sounds/ only.
+      - name: Unlock the recorded sounds
+        env:
+          SOUNDS_KEY: ${{ secrets.SOUNDS_KEY }}
+        run: |
+          python3 -m venv /tmp/unlock
+          /tmp/unlock/bin/pip install -q soundfile==0.14.0
+          /tmp/unlock/bin/python tools/unlock_sounds.py
+
       - name: Import and test
         run: |
           godot --headless --import

@@ -675,7 +675,7 @@ func _wet(sneeze: bool) -> void:
 	var from := _her.body.mouth().origin
 	var target := car
 	_her.cut_in("AH... CHOO! ...Oops." if sneeze else ["Ptoo! Try driving like THAT.", "Ptoo~"][_her.rng.randi() % 2], 2.0)
-	_game.sfx.play("sneeze" if sneeze else "squelch", from, 5.0, 0.9 if sneeze else 1.4)
+	_game.sfx.play("sneeze" if sneeze else "spit", from, 5.0, 0.9 if sneeze else 1.0)
 	var blob := MeshInstance3D.new()
 	blob.mesh = SphereMesh.new()
 	blob.scale = Vector3(1.0, 1.0, 1.6) * (1.5 if sneeze else 0.9)
@@ -1109,6 +1109,8 @@ func _shake_step(dt: float) -> bool:
 	b.look_at_point = car.global_position
 	b.fist_at[0] = _palm_at()
 	b.fist_open[0] = 1.0
+	if time >= 0.7 and time - dt < 0.7:
+		_game.sfx.play("roof_off", car.global_position, 2.0, 0.9)
 	if int(time * 5.0) != int((time - dt) * 5.0) and time > TURNED and time < OUT:
 		_shake_you(1.0)
 		_game.sfx.play("car_bump", car.global_position, -4.0, randf_range(0.8, 1.2))

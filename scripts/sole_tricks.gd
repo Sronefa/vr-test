@@ -584,6 +584,7 @@ class PhoneCall extends OnYou:
 		if since >= 0.0 and since - dt < 0.0:
 			body.jolt(1, 0.5)
 			_game.sfx.play("press", _p.head(), -4.0, 0.6)
+			_game.sfx.play("weight", _p.head(), 0.0, Sfx.vary(0.85, 0.95))
 			var part: int = BREAKS[_count % BREAKS.size()]
 			if part == BodyHealth.Part.THORAX:
 				_creak(1.0)
@@ -798,7 +799,7 @@ class Weighing extends OnYou:
 		return false
 
 	func _creaks(hard: float) -> void:
-		_game.sfx.play("springs", BathScale.AT * _k, lerpf(-4.0, 4.0, hard), randf_range(0.85, 1.0))
+		_game.sfx.play("scale" if hard != 0.6 else "springs", BathScale.AT * _k, lerpf(-4.0, 4.0, hard), randf_range(0.85, 1.0))
 		if _was_under:
 			_buzz(0.4 + 0.6 * hard, 0.4)
 
@@ -998,6 +999,7 @@ class Arch extends OnYou:
 		press.spare_you(Vector3.UP, 0.9)
 		_p.fx.set_layer("sole", 0.4 * down * hard, Color(0.3, 0.0, 0.03))
 		if part * EACH < dt:
+			_game.sfx.play("weight", _p.head(), lerpf(-6.0, 0.0, hard), Sfx.vary(0.85, 0.95))
 			if n == 0 or n == 3 or n == 5:
 				_say("arch rocks")
 			if n == 1:
@@ -1288,7 +1290,7 @@ class Nap extends OnSofa:
 
 	func _on_your_face(dt: float) -> void:
 		if _touching == 0.0:
-			_game.sfx.play("press", _p.head(), -4.0, 0.6)
+			_game.sfx.play("sole_press", _p.head(), -2.0, 0.9)
 			_dirty()
 		_touching += dt
 		press.sag(_p.head() + Vector3.UP * 0.3, 0.12, Vector3.UP, 1.6)

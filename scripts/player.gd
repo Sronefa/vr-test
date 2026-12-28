@@ -1020,7 +1020,7 @@ func _walk(dt: float) -> void:
 			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
 			noise.emit(global_position, step_noise)
 			# As loud as she can hear it.
-			sfx.play("crawl" if prone else "pat", global_position, clampf(-26.0 + 45.0 * step_noise, -24.0, -6.0), randf_range(0.9, 1.1))
+			sfx.play(("drag_legs" if health.fractured[BodyHealth.Part.L_LEG] or health.fractured[BodyHealth.Part.R_LEG] else "crawl") if prone else "pat", global_position, clampf(-26.0 + 45.0 * step_noise, -24.0, -6.0), randf_range(0.9, 1.1))
 			if marks.bell:
 				sfx.play("bell", global_position, -6.0 if speed >= SPRINT else -20.0, randf_range(0.95, 1.05))
 
@@ -1125,7 +1125,7 @@ func _lie_there(dt: float) -> void:
 
 func _land(speed: float) -> void:
 	noise.emit(global_position, clampf(speed / 14.0, 0.1, 0.8))
-	sfx.play("slap", global_position, -6.0)
+	sfx.play("land", global_position, clampf(speed - 11.0, -8.0, 2.0))
 	var before := health.hp[BodyHealth.Part.L_LEG]
 	health.fall(speed)
 	if speed > BodyHealth.LONG_FALL and not health.dead:
