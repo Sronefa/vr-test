@@ -329,7 +329,7 @@ func _whole_house() -> void:
 	const RARE := ["shoes", "old boot"]
 	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console"] and t is not SoleTricks.OnYou)
 	check(never.size() <= 1 and never.all(func(t: Trick) -> bool: return t.id in RARE and t.appeal(fr) > 0.0) \
-		and "sock" not in tricks and "console" not in tricks, "she has tried every trick (%s)" % [tricks])
+		and "sock" not in tricks and "console" not in tricks, "she has tried every trick (%s, never %s)" % [tricks, never.map(func(t: Trick) -> String: return "%s %.1f" % [t.id, t.appeal(fr)])])
 	check(busy > 0.1 * LONG and busy < 0.65 * LONG, "but does her chores as well (%.0f %% tricks)" % (100.0 * busy / LONG))
 
 
