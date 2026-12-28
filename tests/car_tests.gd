@@ -424,6 +424,11 @@ func _test_chase() -> void:
 			stopped["arm" if low else "foot"] += 1
 		pl.hands[1].forced_trigger = -1.0
 	check(stopped.foot >= 2, "her foot stops a fast car, and it hurts (%d of 3)" % stopped.foot)
+	var c: Car = cars.one("race")
+	t.car = c
+	t._wet(true)
+	await wait(1.0)
+	check(c.model.goo > 0.8 and c.model.snot > 0.9, "what she sneezes lands on the windscreen")
 	check(stopped.arm >= 2, "so does her arm on the floor (%d of 3)" % stopped.arm)
 
 

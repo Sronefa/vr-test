@@ -272,7 +272,7 @@ func tick(_f: Friend, dt: float) -> bool:
 		_said = false
 		_start(steps[0])
 	time += dt
-	_her.body.spares = _p.camera if car.driven() else null
+	_her.body.spares = _p.camera
 	var now: String = steps[0]
 	if now in ["go", "wait", "trample", "reach", "chase", "kick"] and _got_out():
 		return true
@@ -380,7 +380,9 @@ func _glide(to: Transform3D, t: float) -> void:
 
 ## Where she takes it: at the end where you don't sit, so that you see her and not her thumb.
 func _hold_at() -> Vector3:
-	return Vector3(0, car.model.size().size.y * 0.4 * (1.0 - 0.7 * car.model.crush), 1.5 if car.eye().z < 0.7 else -1.3)
+	var box := car.model.size()
+	var z := minf(car.eye().z + 2.9, box.end.z - 0.25) if car.eye().z < 0.7 else -1.3
+	return Vector3(0, box.size.y * 0.4 * (1.0 - 0.7 * car.model.crush), z)
 
 
 ## Her fingers on both sides of it.
@@ -661,8 +663,39 @@ func _use_foot(dt: float) -> void:
 		_follow(["go"])
 		return
 	dodges += 1
-	if _her.quiet(0.2):
+	var luck := _her.rng.randf()
+	if car.driven() and car.place == "front" and luck < 0.4:
+		_wet(luck < 0.07)
+	elif _her.quiet(0.2):
 		_say(MISSED)
+
+
+## All over your windscreen. What comes out of her nose sticks far longer than spit.
+func _wet(sneeze: bool) -> void:
+	var from := _her.body.mouth().origin
+	var target := car
+	_her.cut_in("AH... CHOO! ...Oops." if sneeze else ["Ptoo! Try driving like THAT.", "Ptoo~"][_her.rng.randi() % 2], 2.0)
+	_game.sfx.play("sneeze" if sneeze else "squelch", from, 5.0, 0.9 if sneeze else 1.4)
+	var blob := MeshInstance3D.new()
+	blob.mesh = SphereMesh.new()
+	blob.scale = Vector3(1.0, 1.0, 1.6) * (1.5 if sneeze else 0.9)
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.75, 0.88, 0.55, 0.85) if sneeze else Color(0.92, 0.95, 1.0, 0.7)
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.roughness = 0.1
+	blob.material_override = wet
+	_cars.add_child(blob)
+	blob.global_position = from
+	var fly := blob.create_tween()
+	fly.tween_method(func(t: float) -> void:
+		var to := target.to_global(Vector3(0, 1.1, -0.9))
+		blob.global_position = from.lerp(to, t) + Vector3(0, 4.0 * sin(PI * t), 0), 0.0, 1.0, 0.7)
+	fly.tween_callback(func() -> void:
+		target.soil(0.9 if sneeze else 0.55, 1.0 if sneeze else 0.0)
+		_game.sfx.play("splat", target.global_position, 3.0, 0.8)
+		if target.driven():
+			_p.mind.hurt(6.0 if sneeze else 3.0)
+		blob.queue_free())
 
 
 ## Your car against her foot or her arm. It doesn't give way.
@@ -1030,6 +1063,8 @@ func _look_step(dt: float) -> bool:
 			_follow(["away", "set"])
 		return false
 	_p.mind.hurt(1.2 * dt)
+	if car.model.crush > 0.3 and time > 1.6:
+		return true  # there is no window left to look through
 	if not _said and time > 1.6:
 		_said = true
 		_say(PEEKS)
@@ -1153,8 +1188,9 @@ func _set_step(dt: float) -> bool:
 	var b := _her.body
 	_her._walk(dt, 0.0)
 	var on_floor := _from.origin.y < 2.0
-	var to := b.ground + _her._forward() * 7.2 * Kitchen.K
-	to.y = 0.05
+	if time <= dt:
+		_middle = _beside(b.ground * Vector3(1, 0, 1) + _her._forward() * 7.2 * Kitchen.K, Basis(Vector3.UP, b.yaw + PI / 2.0))
+	var to := _middle + Vector3(0, 0.05, 0)
 	if not on_floor:
 		_her._crouch_goal = smoothstep(0.0, 1.0, time / LONG)
 	_glide(Transform3D(Basis(Vector3.UP, b.yaw + PI / 2.0), to), time / LONG)
@@ -1173,11 +1209,53 @@ func _set_step(dt: float) -> bool:
 
 # --- Playing --------------------------------------------------------------
 
+## Whether there is room for the car there, `wide` to both sides of it.
+func _room_at(at: Vector3, turn: Basis, wide := 0.0) -> bool:
+	var box := BoxShape3D.new()
+	var size := car.model.size().size
+	box.size = Vector3(size.x, 1.6, size.z + wide * 2.0) + Vector3(0.4, 0, 0.6)
+	var ask := PhysicsShapeQueryParameters3D.new()
+	ask.shape = box
+	ask.transform = Transform3D(turn, at + Vector3(0, 1.1, 0))
+	ask.collision_mask = Layers.WORLD
+	ask.exclude = [car.get_rid()]
+	return _game.get_world_3d().direct_space_state.intersect_shape(ask, 1).is_empty()
+
+
+## The nearest place where nothing lies in the way. The car is a toy, but you sit in it.
+func _beside(at: Vector3, turn: Basis) -> Vector3:
+	var right := _her._forward().cross(Vector3.UP)
+	for away: float in [0.0, 1.0, 2.0, 3.0]:
+		for by: Vector3 in [right, -right * 0.6, -_her._forward() * 0.6]:
+			var spot := at + by * away * Kitchen.K
+			if _room_at(spot, turn):
+				return spot
+	return at
+
+
 ## How far it can roll to her left and to her right.
 func _plan_strokes() -> void:
 	var b := _her.body
 	var right := _her._forward().cross(Vector3.UP)
-	_middle = b.ground + _her._forward() * 7.4 * Kitchen.K
+	var turn := Basis(Vector3.UP, b.yaw + PI / 2.0)
+	_middle = _beside(b.ground * Vector3(1, 0, 1) + _her._forward() * 7.4 * Kitchen.K, turn)
+	_wide = 1.0
+	# As far as it gets, wherever between her hands that is.
+	for long: float in [3.4, 2.8, 2.2, 1.6, 1.0]:
+		var found := false
+		for ahead: float in [7.6, 6.9, 8.2]:
+			for aside: float in [0.6, 1.4, 0.0, 2.2]:
+				var at := b.ground * Vector3(1, 0, 1) + (_her._forward() * ahead + right * aside) * Kitchen.K
+				if ahead < 7.5 and aside - long < -2.0 or not _room_at(at, turn, long * Kitchen.K):
+					continue
+				_middle = at
+				_wide = long * Kitchen.K
+				found = true
+				break
+			if found:
+				break
+		if found:
+			break
 	_middle.y = 0.03
 	var space := _game.get_world_3d().direct_space_state
 	var free := [0.0, 0.0]
@@ -1186,7 +1264,6 @@ func _plan_strokes() -> void:
 		var from := _middle + Vector3(0, 1.0, 0)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * 70.0 * Kitchen.K, Layers.WORLD, [car.get_rid()]))
 		free[i] = 70.0 * Kitchen.K if hit.is_empty() else from.distance_to(hit.position) - 3.4
-	_wide = clampf(minf(free[0], free[1]), 1.5, 3.6 * Kitchen.K)
 	# Where it goes in the end: against something, and not too soon.
 	_way = -right if free[0] > free[1] else right
 

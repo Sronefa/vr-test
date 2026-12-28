@@ -202,8 +202,9 @@ func _put_step(dt: float) -> bool:
 	const AWAY := 1.5
 	var b := _her.body
 	_her._walk(dt, 0.0)
-	var to := b.ground + _her._forward() * 8.0 * Kitchen.K
-	to.y = 0.05
+	if time <= dt:
+		_middle = _beside(b.ground * Vector3(1, 0, 1) + _her._forward() * 8.0 * Kitchen.K, Basis(Vector3.UP, b.yaw))
+	var to := _middle + Vector3(0, 0.05, 0)
 	_her._crouch_goal = smoothstep(0.0, 1.0, time / LONG)
 	_glide(Transform3D(Basis(Vector3.UP, b.yaw), to), time / LONG)
 	_hold_car(HOLD * (1.0 - smoothstep(LONG, LONG + 0.4, time)))
