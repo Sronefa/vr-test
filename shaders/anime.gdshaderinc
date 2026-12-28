@@ -34,11 +34,6 @@ uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_up = vec3(0.0, 1.0, 0.0);
 uniform float head_size = 1.0;
-// While she looks into the mouse hole: nothing of her comes further through the wall than this,
-// in metres, and it is the lamp in there that lights her face.
-uniform float gap_wall = -1e6;
-uniform vec3 gap_way = vec3(0.0);  // how high and where along the wall a finger comes through, and how much room it has
-
 varying vec3 world_pos;
 varying vec3 ball;
 varying vec4 l_rim_;
@@ -52,9 +47,10 @@ void vertex() {
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (aside - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		world_pos = aside;
 	}
-	if (world_pos.x < gap_wall && (gap_way.z == 0.0 || (world_pos.x > gap_wall - 1.6 && distance(world_pos.yz, gap_way.xy) > gap_way.z))) {
-		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - world_pos.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
-		world_pos.x = gap_wall;
+	if (gap_wall > -1e5) {
+		vec3 kept = k_at_gap(world_pos);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		world_pos = kept;
 	}
 	ball = (world_pos - head_centre) / head_size;
 	vec3 place = world_pos / house_unit;

@@ -89,6 +89,8 @@ var neck := 0.4  # how much the neck goes along with the head
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 ## How each hand is turned, in this node's space, or null to let it follow the arm. See `hand_turn`.
 var hands: Array = [null, null]
+var flat: Array[float] = [0.0, 0.0]  # how far each hand lies flat, turned as in `floor_turns`
+var floor_turns: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var firm: Array[float] = [1.0, 1.0]  # 1 for a hand that has to be exactly where it is sent
 var knee_ways: Array = [null, null]  # a Vector3 for a knee that bends its own way
 var grip := Grip.new()  # how her right hand holds something tiny
@@ -244,8 +246,8 @@ func soil(amount: float) -> void:
 	_look.soil(amount)
 
 
-func at_gap(wall: float, way := Vector3.ZERO) -> void:
-	_look.at_gap(wall, way)
+func at_gap(wall: float, hole := Vector3.ZERO) -> void:
+	_look.at_gap(wall, hole)
 
 
 ## Her hair out of the way of her lower eye, from 0 to 1.
@@ -420,8 +422,11 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hand_at: Ar
 			arm, elbows[i], Vector3.BACK)
 		if hands[i] != null:
 			_hold_wrist(side, hands[i])
-		elif not palms[i].is_zero_approx():
-			_bend_wrist(side, palms[i])
+		else:
+			if not palms[i].is_zero_approx():
+				_bend_wrist(side, palms[i])
+			if flat[i] > 0.0:
+				_lay_hand(side, floor_turns[i], flat[i])
 	_turn("head", head)
 	_follow()
 	var size := torso * HEAD_SIZE
@@ -502,6 +507,17 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	_turn_on(lower, now, side + "Hand", turn)
 
 
+## From how the hand hangs now to that turn, `share` of the way.
+func _lay_hand(side: String, turn: Basis, share: float) -> void:
+	var lower: int = bones[side + "LowerArm"]
+	var hand: int = bones[side + "Hand"]
+	var was := [skeleton.get_bone_pose_rotation(lower), skeleton.get_bone_pose_rotation(hand)]
+	_hold_wrist(side, turn)
+	if share < 1.0:
+		skeleton.set_bone_pose_rotation(lower, (was[0] as Quaternion).slerp(skeleton.get_bone_pose_rotation(lower), share))
+		skeleton.set_bone_pose_rotation(hand, (was[1] as Quaternion).slerp(skeleton.get_bone_pose_rotation(hand), share))
+
+
 ## The turn that brings a right hand to what it holds along `fingers`, with its thumb on the
 ## `thumb` side of it as far as possible.
 func hand_turn(thumb: Vector3, fingers: Vector3) -> Basis:
@@ -559,9 +575,12 @@ func reach_of_finger() -> float:
 	return fingertip().distance_to(joint("rightHand"))
 
 
-## The turn of her right hand with its fingers along `way` and its palm facing `palm`.
-func flat_hand(way: Vector3, palm := Vector3.DOWN) -> Basis:
-	return _pair(way, way.cross(palm)) * _pair(grip.ahead, Vector3.FORWARD).inverse()
+## The turn of a hand, her right one unless told otherwise, with its fingers along `way` and
+## its palm facing `palm`.
+func flat_hand(way: Vector3, palm := Vector3.DOWN, i := 1) -> Basis:
+	if i == 1:
+		return _pair(way, way.cross(palm)) * _pair(grip.ahead, Vector3.FORWARD).inverse()
+	return _pair(way, way.cross(palm)) * _pair((grip.ahead as Vector3) * Vector3(-1, 1, 1), Vector3.BACK).inverse()
 
 
 ## From her wrist to the tip of her middle finger, held straight.

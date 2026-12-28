@@ -3,7 +3,7 @@ extends SceneTree
 ## Whatever she does, no part of her body may jump. It follows her joints from frame to frame
 ## and complains about any that suddenly go somewhere else. Names of parts after -- run only those.
 
-const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit", "table"]
+const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit", "table", "nest"]
 const JUMP := 0.9  # how far a joint may stray in one frame from where it was going. One is 5 cm on her.
 const JOINTS := ["hips", "head", "leftHand", "rightHand", "leftFoot", "rightFoot", "leftLowerLeg", "rightLowerLeg", "leftLowerArm", "rightLowerArm",
 	"leftToes", "rightToes"]
@@ -79,7 +79,7 @@ func _tick() -> void:
 func _what() -> String:
 	var b := fr.body
 	return "%s %s at %.1f s (crouch %.2f, sit %.2f, lounge %.2f, bed %.2f)" % [Friend.State.keys()[fr.state].to_lower(),
-		game.captivity.act if game.captivity != null else "", _clock, b.crouch, b.sit, b.lounge, b.bed]
+		game.captivity.act if game.captivity != null else " ".join(game.nest.scene.steps.slice(0, 1)) if game.nest.scene.on else "", _clock, b.crouch, b.sit, b.lounge, b.bed]
 
 
 func _follow(seconds: float, until := Callable()) -> void:
@@ -215,3 +215,36 @@ func _table() -> void:
 			return fr.state == Friend.State.GRAB)
 		check(fr.state == Friend.State.GRAB, "table: she takes you at %s" % spot)
 		await _follow(12.0)
+
+
+## At your mouse hole: down on the floor, her hand through the hole, tape, the sock, and up.
+func _nest() -> void:
+	for plan: String in ["eye", "finger", "tape", "sock"]:
+		await _start(Friend.Mode.HUNTER)
+		pl.active = true
+		pl.put(Kitchen.HOME + Vector3(-6.8, 0.05, 1.2), -PI / 2.0)
+		pl._set_prone(true, Vector3.LEFT)
+		fr.stage(Vector3(-20, 0, 12) * Kitchen.K, Kitchen.HOME, 0.0)
+		fr.state = Friend.State.ROUTINE
+		fr.enabled = true
+		fr.knows = true
+		fr.suspicion.calm()
+		game.nest.found = true
+		if plan == "eye":
+			game.nest.guard.door = true
+		check(game.nest.come(plan), "nest: she comes to do the %s" % plan)
+		var still := 0
+		var low := 0
+		var was := Vector3.ZERO
+		var scene: AtNest = game.nest.scene
+		for i in 72 * 75:
+			await _tick()
+			if not scene.on or scene.steps.is_empty() or plan == "sock" and scene.steps[0] == "guard" and scene.time > 14.0:
+				break
+			if fr.body.lie > 0.9:
+				low += 1
+				var now := fr.body.rig.joint("head") + fr.body.rig.joint("hips")
+				still += int(now.distance_to(was) * 72.0 < 0.02)
+				was = now
+		check(low > 72 and still < low * 0.2, "nest: she is never quite still down there (%d%% of the time, %s)" % [100 * still / maxi(1, low), plan])
+		game.nest.leave()

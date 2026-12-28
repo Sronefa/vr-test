@@ -11,7 +11,7 @@ const BED := Vector3(-6.75, 0, -1.7)
 const LAMP := Vector3(-4.0, 2.5, 0.0)
 const EAST := 3.5  # the wall to the kitchen, with the hole in it
 const HOLE := Vector2(2.35, 2.7)  # half its width, and its height
-const BARE := Vector2(-3.4, 4.3)  # from here to there the skirting board has come off, in layout units from the hole
+const BARE := Vector2(-9.0, 4.3)  # from here to there the skirting board has come off, in layout units from the hole
 const STUDS := [-7.3, -5.2, -3.1, -1.0]  # they stand out from the walls by STUD
 const STUD := 0.11
 ## Grey with years of dust. Clean, they are far lighter.

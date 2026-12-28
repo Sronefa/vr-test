@@ -83,6 +83,7 @@ var gap_part := "eye"  # her lower one; or "mouth", "chin", or "away" to look pa
 var gap_way := Vector3.LEFT  # where her face points down there
 var cheek := 1.0  # 1 with her left cheek on the floor, 0 with her head upright
 var gap_wall := NAN  # how far her hair may come through the wall, along x
+var gap_hole := Vector3.ZERO  # where a hand comes through it: along the wall, half its width, its height
 var plant: Array = [null, null]  # where each palm lies flat on the floor, in metres, or null
 var probe = null  # Vector3 in metres: the tips of her right fingers, flat, on their way through a hole
 var probe_way := Vector3.LEFT  # which way they point
@@ -433,7 +434,7 @@ func pose(dt: float, moving: bool) -> void:
 		rig.lie_down(bed > 0.2)
 		rig.droop(smoothstep(0.45, 0.9, crouch) if by_knees else 0.0)
 		# Only her face stops at the wall. A hand that comes in is let through.
-		rig.at_gap((gap_wall if _probes <= 0.0 else gap_wall - 30.0) if lie > 0.0 else NAN)
+		rig.at_gap(gap_wall if lie > 0.0 or by_knees and _probes > 0.0 else NAN, gap_hole if _probes > 0.0 else Vector3.ZERO)
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
@@ -484,6 +485,12 @@ func pose(dt: float, moving: bool) -> void:
 		if rig != null and _by_knees > 0.0:
 			target = target.lerp(_hand_down(i, shoulder, shoulder + _hang[i], fwd), smoothstep(0.0, 1.0, _by_knees))
 			target = _laid(i, target, dt)
+			# Her palm is turned to the floor before it gets there, with her fingers ahead.
+			rig.flat[i] = smoothstep(0.55, 0.68, crouch) * smoothstep(0.0, 1.0, _by_knees)
+			var spread := 0.35 if i == 0 else -0.35
+			rig.floor_turns[i] = rig.flat_hand(fwd.rotated(Vector3.UP, spread), Vector3.DOWN, i)
+		elif rig != null:
+			rig.flat[i] = 0.0
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1:
 			target = target.lerp(_reached, smoothstep(0.0, 1.0, _reaching))
@@ -863,7 +870,7 @@ func _over() -> float:
 func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vector3:
 	var out := _side() * (1.0 if i == 1 else -1.0)
 	if lie > 0.0:
-		var bent := out * 0.9 + Vector3.UP * 0.7 - fwd * 0.5
+		var bent := out * 0.7 + Vector3.UP * (0.7 if i == 1 else 1.3) - fwd * 0.5
 		if i == 1 and _probes > 0.0:
 			bent = bent.lerp(Vector3.UP * 0.8 - probe_way.normalized() * 0.7, _probes)
 		return (-fwd).lerp(bent, smoothstep(0.0, 1.0, lie)).normalized()
@@ -1194,6 +1201,7 @@ func _go_down(dt: float, hip: Vector3, up: Vector3, knees: Vector3, fwd: Vector3
 	var roll := -cheek * (1.42 + 0.03 * stir * sin(_clock * 0.61))
 	var pitch := 0.03 * stir * sin(_clock * 0.83 + 1.0)
 	var face := Basis(way, roll) * Basis.looking_at(way) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.UP, 0.04 * stir * sin(_clock * 0.47))
+	_face_low = face.get_rotation_quaternion()
 	_head_low = face.get_rotation_quaternion() if dt >= 1.0 or lie < 0.02 else _head_low.slerp(face.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0))
 	var seen := _head.quaternion
 	_head.quaternion = _head.quaternion.slerp(_head_low, t)
@@ -1227,6 +1235,7 @@ func _of_face_at(part: String, _turn: Quaternion) -> Vector3:
 
 
 var _face_parts := {}
+var _face_low := Quaternion.IDENTITY
 var _probe_dir := Vector3.LEFT
 var _parting := 0.0  # her hair, brushed away from that eye
 
@@ -1237,7 +1246,10 @@ func _settle_low(dt: float) -> void:
 		_gap_by = _gap_by.lerp(Vector3.ZERO, minf(1.0, dt * 2.0))
 		return
 	var is_at := rig.joint("head") + Basis(_head.quaternion) * _of_face_at(gap_part, _head.quaternion)
-	_gap_by = (_gap_by + (gap / K - is_at).limit_length(1.0) * minf(1.0, dt * 2.5) * smoothstep(0.6, 1.0, lie)).limit_length(2.5)
+	# Only what is left once she has arrived. Added up on the way it would send her through the floor.
+	if _neck_speed.length() > 1.0 or _head.quaternion.angle_to(_head_low) > 0.1 or _head_low.angle_to(_face_low) > 0.1:
+		return
+	_gap_by = (_gap_by + (gap / K - is_at).limit_length(1.0) * minf(1.0, dt * 1.1) * smoothstep(0.6, 1.0, lie)).limit_length(0.9)
 
 
 ## A palm on the floor. It only moves by being lifted and put down somewhere else.
@@ -1277,7 +1289,7 @@ func _reach_in(target: Vector3, dt: float) -> Vector3:
 		var miss: Vector3 = _probe_at - (rig.joint("rightHand") + way * rig.hand_length())
 		_probe_by = (_probe_by + miss * minf(1.0, dt * 4.0)).limit_length(1.5)
 	_hand_turn = turn.get_rotation_quaternion() if _probes < 0.05 else _hand_turn.slerp(turn.get_rotation_quaternion(), minf(1.0, dt * 8.0))
-	rig.hands[1] = Basis(_hand_turn)
+	rig.hands[1] = Basis(rig.floor_turns[1].get_rotation_quaternion().slerp(_hand_turn, t))
 	rig.firm[1] = t
 	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t), 0)
 

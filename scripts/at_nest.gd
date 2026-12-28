@@ -27,8 +27,8 @@ const SPOT := Vector3(-31.9, 0, 6.5)  # layout units: where she kneels down
 const AHEAD := Vector3(-0.64, 0, 0.77)  # and which way: along the wall, a little toward it
 ## All of these in metres of the mouse hole. The wall is 1 m thick.
 const FRONT := DenRoom.EAST + 1.0  # its other side
-const EYE := Vector3(FRONT + 1.95, 1.95, 0)  # the tip of her nose almost touches the wall
-const LIPS := Vector3(FRONT + 0.95, 1.6, 0)
+const EYE := Vector3(FRONT + 1.95, 2.1, 0)  # the tip of her nose almost touches the wall
+const LIPS := Vector3(FRONT + 0.95, 2.4, 0)
 const ASIDE := Vector3(FRONT + 9.5, 5.6, 5.0)  # her chin, while it is her hand that looks for you
 const REACH := 4.0  # how far her fingers come into the room
 const WIDE := 1.75  # half of four fingers, and how thick they are
@@ -139,6 +139,8 @@ func choose(at_home: bool) -> String:
 
 func begin(_f: Friend) -> void:
 	on = true
+	_her.body.gap_wall = Kitchen.HOME.x + FRONT
+	_her.body.gap_hole = Vector3(Kitchen.HOME.z, DenRoom.HOLE.x, DenRoom.HOLE.y)
 	steps = (PLANS[plan] as Array).duplicate()
 	_begun = false
 	_here = false
@@ -799,7 +801,7 @@ func _do_shut(_dt: float) -> bool:
 	var from := -DenRoom.HOLE.x - 0.4
 	var to := DenRoom.HOLE.x + 0.6
 	var back := smoothstep(0.0, 0.33, at - strip) if strip > 0 else 1.0  # to where the next one starts
-	b.probe = Kitchen.HOME + Vector3(FRONT + 0.75 + 0.8 * sin(PI * back), 0.75 + 0.95 * (strip - 1.0 + back), lerpf(lerpf(to, from, back), to, t))
+	b.probe = null if at >= 3.0 else Kitchen.HOME + Vector3(FRONT + 0.75 + 0.8 * sin(PI * back), 0.75 + 0.95 * (strip - 1.0 + back), lerpf(lerpf(to, from, back), to, t))
 	if at > _count and _count < 3:
 		_count += 1
 	if t > 0.0 and at < 3.0:
@@ -814,7 +816,6 @@ func _do_shut(_dt: float) -> bool:
 	if _taped < 9:
 		_taped = 9
 		_n.plug.lay(3.0)
-		b.probe = null
 		_say("tape", 4.5)
 		_game.hint("Taped shut. Something with an edge would cut it.\nYour fingers can too, but it takes long.", 7.0)
 	if at > 3.8:
