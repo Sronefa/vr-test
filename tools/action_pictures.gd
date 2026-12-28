@@ -9,11 +9,11 @@ const SIZE := Vector2i(256, 192)
 const PATIENCE := 60.0
 const TRY_AT := [0.4, 1.5, 3.0, 5.0, 8.0, 12.0]
 ## For each action, or "id way", the seconds after it has begun and the camera: "you" is what
-## you see, "out" stands beside you both, "low" does so near the floor. Then, for the last
+## you see, "mind" the same with your eyes closed, "out" stands beside you both, "low" does so near the floor. Then, for the last
 ## two, which way around her (degrees) and how close, if the usual won't do.
 const SHOTS := {
 	"free stare": [1.5, "her"], "free stare hunt": [4.0, "you"], "free stare pretend": [6.0, "her"], "free stomp": [0.8, "low"],
-	"free grab": [1.5, "out"], "free search": [3.0, "out"], "free sweep": [9.0, "out"], "free startle": [0.7, "you"], "free feet": [3.6, "you"], "free ambush": [1.5, "out"], "free double": [4.0, "her"],
+	"free grab": [1.5, "out"], "free search": [3.0, "out"], "free sweep": [0.7, "her"], "free startle": [0.7, "out"], "free feet": [5.6, "mind"], "free ambush": [1.5, "out"], "free double": [4.0, "her"],
 	"free bait": [1.5, "out"], "free listen": [1.5, "her"], "free sock": [2.0, "out"], "free sock look": [3.0, "you"],
 	"free sock trample": [5.0, "low"], "free sock knot": [1.5, "out"], "free sock wear": [3.0, "out"], "free shoes": [1.5, "out"],
 	"free meal": [5.0, "her"], "free vacuum": [1.5, "her"], "free laundry": [3.0, "her"], "free film": [12.0, "her"],
@@ -22,7 +22,7 @@ const SHOTS := {
 	"taste swallowed": [12.0, "you"], "taste finished": [8.0, "you"], "smear": [5.0, "you"], "snot": [12.0, "you"],
 	"stare": [5.0, "you"], "nurse": [9.0, "hand", 35.0, 0.45], "bell": [9.0, "hand", 35.0, 0.45], "collar": [9.0, "hand", 35.0, 0.45],
 	"dress": [20.0, "hand", 35.0, 0.45],
-	"crush": [8.0, "low"], "crush flat": [5.0, "out"], "crush spit": [8.0, "you"], "crush heel": [12.0, "low"],
+	"crush": [8.0, "low"], "crush flat": [5.0, "low"], "crush spit": [8.0, "you"], "crush heel": [12.0, "low"],
 	"hover": [3.0, "you"], "nudge": [5.0, "you"], "tease": [1.5, "you"], "rag": [3.0, "out"],
 	"rag calm": [3.0, "you"], "rag harsh": [1.5, "you"], "wipe": [8.0, "you"], "scrub": [1.5, "out"],
 	"scrub side": [1.5, "you"], "scrub other": [1.5, "you"], "scrub heels": [1.5, "you"], "scrub open": [1.5, "you"],
@@ -31,10 +31,10 @@ const SHOTS := {
 	"leash ankle": [1.5, "you"], "leash toe": [3.0, "you"],
 	"music": [3.0, "low"], "redlight": [3.0, "you"], "ice": [5.0, "out", -35.0], "shaker": [5.0, "out", -35.0],
 	"flypaper": [5.0, "low"], "jar": [1.5, "you"], "attic": [0.4, "out", -35.0], "shoe": [0.4, "you"],
-	"bedtime": [0.4, "out"], "gift": [3.0, "you"], "spit": [1.5, "low"], "fetch shake": [8.0, "you"],
+	"bedtime": [0.4, "out"], "gift": [3.0, "you"], "spit": [1.5, "low"], "fetch": [2.0, "out"], "fetch shake": [0.5, "you"], "fetch drawer": [5.5, "you"], "fetch above": [11.0, "mind"],
 	"housewarming": [5.0, "you"], "move": [5.0, "out"], "move bedroom": [12.0, "out"], "move living": [8.0, "out"],
 	"nest warn": [3.0, "out"], "nest eye": [3.0, "nest"], "nest sock": [1.5, "nest"], "nest finger": [5.0, "nest"],
-	"nest breath": [3.0, "nest"], "nest siege": [3.0, "nest"], "nest tape": [5.0, "nest"], "nest talk": [3.0, "nest"],
+	"nest breath": [3.0, "nest"], "nest siege": [3.0, "nest"], "nest tape": [5.0, "nest"], "nest talk": [3.0, "out"],
 	"picked up": [1.5, "you"], "carried": [5.0, "out"], "underfoot": [8.0, "you"], "end crush": [12.0, "you"],
 	"end eat": [3.0, "you"], "end toilet": [12.0, "out"],
 }
@@ -126,9 +126,11 @@ func _take(file: String, shot: Array) -> void:
 	paused = true
 	game._hint.visible = false
 	fr._bubble.visible = false
-	var you: bool = shot[1] == "you"
+	var you: bool = shot[1] in ["you", "mind"]
 	# What sits in front of your eyes is a dark ball from outside.
 	var veils := [pl.fx, game.pause._fx] if you else [pl.fx, pl.goo, game.pause._fx]
+	if shot[1] == "mind":
+		veils = [game.pause._fx]  # with what is behind your eyelids
 	var were := veils.map(func(v: Node3D) -> Vector3: return v.scale)
 	for v: Node3D in veils:
 		v.scale = Vector3.ONE * 0.0001
@@ -204,7 +206,7 @@ func _begun(id: String) -> bool:
 		"free stomp": return fr.state == Friend.State.STOMP
 		"free grab": return fr.state in [Friend.State.REACH, Friend.State.GRAB]
 		"free search": return trick is Tricks.Check and trick._down > 0.0
-		"free sweep": return trick is Sweep and trick._down > 0.0
+		"free sweep": return trick is Sweep and trick._down > 0.8
 		"free startle": return fr.body.lie > 0.9
 		"free feet": return pl.rest.now is Pose.Calm and pl.rest.now.haunted()
 		"free ambush": return trick is Tricks.Ambush and trick.waiting()
@@ -234,6 +236,7 @@ func _begun(id: String) -> bool:
 		"end eat": return c.act == "taste"
 		"end toilet": return c.finish.steps[0] == "squish"
 		"jar", "attic": return c.place == id
+		"fetch": return c.housing._pull >= 0.0 or not c.housing._slide.is_empty() or c.act == "visit"
 		"shoe": return c.place == "boot"
 		"bedtime": return c.place == "sock"
 	return c.act == id

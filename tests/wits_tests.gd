@@ -80,6 +80,7 @@ func _run() -> void:
 	if part in ["", "a"]:
 		_memory()
 		await _search()
+		await _sweeps()
 		await _traces()
 		await _lying_in_wait()
 		await _new_things()
@@ -127,6 +128,32 @@ func _memory() -> void:
 	for i in 100:
 		w.note(Vector3(i * 9.0 - 40.0, 0, 0) * k, 1.0)
 	check(w.habits.size() <= Wits.MOST, "she only remembers so much")
+
+
+## The same room, once too often.
+func _sweeps() -> void:
+	var k := Kitchen.K
+	await fresh(Vector3(97.5, 0.02, 38.5) * k)
+	fr._place_at(Vector3(10, 0, -9) * k, -PI / 2.0)
+	fr.knows = true
+	var from := Vector3(24, 0.5, -8) * k
+	fr.hear(from, 1.0)
+	await wait(1.0)
+	fr.hear(from, 1.0)
+	check(not fr.wits.fed_up(from), "one noise that goes on is one noise")
+	await wait(Wits.APART + 1.0)
+	fr.hear(from + Vector3(-12, 0, 6) * k, 1.0)
+	check(fr.wits.fed_up(from), "a second one from the same room is one too many")
+	var t := await _until(func() -> bool: return fr.trick == fr.sweep, 30.0)
+	var all := Sweep.places(game.kitchen, Kitchen._between_walls(from)).size()
+	check(fr.trick == fr.sweep and all > 12, "and she goes over all of the room (after %.0f s, %d places)" % [t, all])
+	t = await _until(func() -> bool: return fr.trick != fr.sweep, 60.0 * 8.0)
+	check(fr.sweep.seen >= all - 2 and fr.state == Friend.State.ROUTINE, "until she has looked everywhere (%d places, %.0f s)" % [fr.sweep.seen, t])
+	check(not fr.wits.fed_up(from), "then she has had enough of it")
+	fr.hear(Kitchen.HOME, 1.0)
+	await wait(Wits.APART + 1.0)
+	fr.hear(Kitchen.HOME, 1.0)
+	check(not fr.wits.fed_up(from) and not fr.wits.fed_up(Kitchen.HOME), "noises in the mouse hole don't count")
 
 
 ## Where she looks after you got away.

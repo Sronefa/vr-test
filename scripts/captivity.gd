@@ -175,9 +175,10 @@ func rehearse(what: String, way := "") -> void:
 		"fetch":
 			go_to("dollhouse")
 			_let_go()
-			_p.put(_game.kitchen.dollhouse.way_back("living")[0], PI)
-			_at_the_window()
 			var how := asked_for()
+			# Only the kitchen and the bathroom come out like a drawer.
+			_p.put(_game.kitchen.dollhouse.way_back("kitchen" if how == "drawer" else "living")[0], PI)
+			_at_the_window()
 			if how != "":
 				housing.above = float(how == "above")
 				housing.drawer = float(how == "drawer")

@@ -954,9 +954,9 @@ func _over() -> float:
 func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vector3:
 	var out := _side() * (1.0 if i == 1 else -1.0)
 	if lie > 0.0:
-		var bent := out * 0.7 + Vector3.UP * (0.7 if i == 1 else 1.3) - fwd * 0.5
+		var bent := out * 0.7 + Vector3.UP * (1.3 if i == 1 else 1.5) - fwd * 0.5
 		if i == 1 and _probes > 0.0:
-			bent = bent.lerp(Vector3.UP * 0.8 - probe_way.normalized() * 0.7, _probes)
+			bent = bent.lerp(Vector3.UP * 1.3 - probe_way.normalized() * 0.7, _probes)
 		return (-fwd).lerp(bent, smoothstep(0.0, 1.0, lie)).normalized()
 	if i == 0 and _lids > 0.0:
 		return (-fwd).lerp(out + Vector3.UP * 0.35 - fwd * 0.4, smoothstep(0.0, 1.0, _lids)).normalized()

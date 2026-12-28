@@ -40,6 +40,7 @@ var _feet: Array[MeshInstance3D] = []
 var _paint: ShaderMaterial
 var _twist := 0.0
 static var at_once := false  # for the testing menu
+var dared := false  # called from that menu, where they stay even if you don't breathe along
 static var _baked := {}  # by character
 
 
@@ -149,6 +150,7 @@ func fade() -> void:
 
 func _appear(eyes: Vector3, look: Vector3) -> void:
 	_to(Now.FORM)
+	dared = at_once
 	at_once = false
 	form = 0.0
 	_free = 0.0

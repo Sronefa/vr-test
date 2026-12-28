@@ -444,8 +444,10 @@ class Calm extends Pose:
 			feet = MindFeet.new(p)
 			show(feet)
 			feet.prepare(Talk.her.body.rig)
-		if MindFeet.at_once:
+		if MindFeet.at_once or feet.dared and feet.there():
 			harmony = 0.9
+			if MindFeet.at_once and _time < 2.0:
+				return  # you are still sitting down
 		if feet.tick(dt, harmony, p.mind.share()):
 			harmony = 0.0
 			_away = 0.0
