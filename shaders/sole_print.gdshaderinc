@@ -1,6 +1,6 @@
 // The skin under a foot: ridges in loops and whorls like a fingerprint, folds, a pale arch and
-// a dry heel. The two maps lie flat under the foot as it stands (made by soles.py, see
-// characters/README), so a point on her sole is found by where it was over the floor.
+// a dry heel. The two maps lie flat under the foot as it stands (painted once for
+// each model), so a point on her sole is found by where it was over the floor.
 uniform bool printed = false;
 uniform sampler2D ridges : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D creases : filter_linear_mipmap_anisotropic, repeat_disable;  // slope across, slope along, depth, redness

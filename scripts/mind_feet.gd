@@ -64,7 +64,7 @@ func prepare(rig: Rig) -> bool:
 	_paint.shader = preload("res://shaders/mind_foot.gdshader")
 	_paint.render_priority = ON_TOP
 	var skin: ShaderMaterial = baked[1]
-	for name_of: String in ["albedo", "detail", "dirt", "dirt_area"]:
+	for name_of: String in ["albedo", "detail", "dirt", "dirt_area", "ridges", "creases", "printed"]:
 		var value: Variant = skin.get_shader_parameter(name_of)
 		if value != null:
 			_paint.set_shader_parameter(name_of, value)
@@ -245,7 +245,8 @@ static func _bake(rig: Rig) -> Array:
 		points[i] = (points[i] - middle) / box.size.z
 	best[0][Mesh.ARRAY_VERTEX] = points
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, best[0])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, best[0], [], {},
+			Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if best[0][Mesh.ARRAY_CUSTOM0] != null else 0)
 	return [mesh, best[1]]
 
 
@@ -294,6 +295,11 @@ static func _cut(a: Array, under: PackedByteArray, turn: Array[Transform3D]) -> 
 	out[Mesh.ARRAY_VERTEX] = v
 	out[Mesh.ARRAY_NORMAL] = n
 	out[Mesh.ARRAY_INDEX] = index
+	if a[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array and a[Mesh.ARRAY_CUSTOM0].size() == points.size() * 3:
+		var prints := PackedFloat32Array()
+		for i in from:
+			prints.append_array(a[Mesh.ARRAY_CUSTOM0].slice(i * 3, i * 3 + 3))
+		out[Mesh.ARRAY_CUSTOM0] = prints
 	for which: int in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
 		if a[which] != null:
 			var values: Variant = a[which].duplicate()
