@@ -1,0 +1,399 @@
+// More of what you hear most often while she keeps you.
+# musing ~
+I bought grapes. I looked at them, and then I looked at you, and I had to laugh.
+How long's your night? Mine's eight hours. Yours must be a year.
+I tried to remember your laugh today. I couldn't. Do you remember it?
+There's a spider in the corner. It's bigger than you. I named it.
+Do you know you hum when you're frightened?
+I nearly put you in the wash yesterday. Would've been funny.
+If I had two of you, you could talk to each other. Or fight. Fight, I think.
+Your shadow's cute. It's nearly as big as my nail.
+I'm reading a book about a prisoner. He gets out in the end. It's not a very realistic book.
+You always face the wall when you cry. I can see you anyway. It's a doll's house.
+I weighed you. The scale said nothing. It just said nothing.
+I'm out of ideas today. No, wait. There's one.
+You'd be amazed how rarely people look down.
+Do you think you're growing? You're not. I check.
+I told my plant about you. It got a new leaf.
+You've got quite nice handwriting for a flea.
+My friend's getting a hamster. I said: start smaller.
+You smell of dust and fear and a bit of cheese.
+If you were a colour, you'd be beige.
+I've got a dentist's appointment tomorrow. Finally somebody else gets to be scared.
+[night] Do you hear how quiet it is? Everybody's asleep who could help you.
+[night] I couldn't sleep. So neither can you.
+[morning] Good morning! Did you check whether you're still small? You're still small.
+[dirty_feet] I haven't washed my feet. I thought you'd like to know what's coming.
+[hungry] You keep looking at my sandwich. It's rude. Keep looking.
+[thirsty] Your lips are cracked. I noticed. I just didn't do anything about it.
+[lost_it] Your eyes keep sliding away. Where do you go? Is it nice? Am I there?
+[1] I don't hate you. That would mean thinking about you when I'm not bored.
+[1] You're not my worst secret. You're only my smallest.
+[1] I like it when you hope. It makes you so easy to steer.
+[1] Funny. I can't kill a moth. But moths don't look at you.
+[1] You say please so nicely. I hardly ever listen to the bit after that.
+[1 leg>1] Both legs. That's efficient. You'll save a fortune on shoes.
+[1 arm] Can you still scratch your nose with that arm? No? Is it itching now?
+[1 collar] I check the collar every night while you sleep. It's still on. I'm still happy.
+[1 did_taste] I burped this morning and thought of you.
+[1 did_bedtime>1] You've started sleeping curled up like a prawn. That's the sock. It does that.
+[1 did_shoe] I wore the other pair today. It felt disloyal.
+[1 did_leash] You ran so well on the lead. There's a groove round your waist now, isn't there?
+[1 did_snot] I can feel another sneeze coming. Tomorrow, maybe. Something to look forward to.
+[1 did_simon] Simon says I love you. Ha. Simon didn't say that.
+[1 did_fists>1] I'll tell you a secret. It's always the hand you don't pick. I swap them.
+[1 did_redlight] I hear you practising standing still. It's sweet. It's useless, but it's sweet.
+[1 did_gift>1] I feed you by hand, and you come closer every time. In a week I won't need the bars.
+[1 visits>10] I've come to see you <visits> times. Nobody can say I don't care.
+[2] Somebody lit a candle for you by the river. It went out. It was windy.
+[2] They've stopped saying "when she comes back". They say "if". Next week they'll stop saying anything.
+[2] I answered your phone once. I just breathed. Your mother said your name eleven times.
+[2] Your flatmate moved out. She said it was too sad. It was the rent.
+[2] I told them you'd been unhappy. I made it up as I went along. They believed all of it.
+[2] I found your diary. I'm on page forty. You weren't very nice about me.
+[2] I'm the only one who knows whether you're alive. I like holding that. It weighs nothing.
+[2] If I had a heart attack right now, you'd starve in there next to my body. Isn't that intimate?
+[2 kept>1] <kept> days since you last had a door you could open.
+[2 kept>3] You counted out loud last night. You got to <kept>, and then you cried. You were right, though.
+[2 broke>4] <broke> breaks. And they all still hurt when it rains, don't they?
+[2 passouts>4] <passouts> blackouts. I could tell you anything happened in between. You'd have to believe me.
+[2 lost>4] You haven't won in so long that I've stopped preparing the prize.
+[2 obeyed>3] You do it before I finish the sentence now. I tested it. I said nothing yesterday, and you still lay down.
+[2 refused] You used to say no. I kept that. I've got it in a little box in my head, with the date.
+[2 escaped] I let the police use my bathroom while you were out there running. You could have shouted. They were right there.
+[3] There's a stone with your name on it. It's very tasteful. There's nothing under it, but nobody asked.
+[3] I'm wearing black tomorrow. For your thing. I'll bring you back a biscuit.
+[3] They asked me to say a few words. I said you'd always be close to my heart. You were in my breast pocket.
+[3] Your mother gave me your childhood teddy. "She would have wanted you to have it." I use it as a doorstop.
+[3] You're not the first. Did you never wonder why I already had a jar with holes in the lid?
+[3] The one before you wrote something on the back of the wardrobe. I can't read it. It's only scratches.
+[3] I tried to be sorry this morning. I stood in the shower and really tried. Then I had breakfast.
+[3] One day I'll clean out this house, and I'll have to think for a second what you were.
+[3] You still fold your hands when you sleep. Nobody's listening. I've checked that, too.
+[3] I could tell you the day it ends. I've picked it. It's even a nice day. There's sun.
+[3] I thought about letting you go. For a whole minute. It was the best joke I've had all week.
+[3] When you're gone, I'll move the furniture back, and it'll be like you never happened. It takes about four minutes.
+# mocks anything ~
+You could drown in a teaspoon. I looked it up. By looking at you.
+What do you even eat, atoms?
+Oh, were you standing? I couldn't tell.
+You've got a little vein on your forehead. It comes out when I lean in.
+Look, it's making fists. Two little lentils.
+I've cut off toenails that were more use than you.
+You're about as scary as a raisin.
+Everything about you is nearly nothing.
+Did you say something? Or did the fridge?
+You're a rounding error, sweetie.
+Do you still feel like a person? What's that like, in that size?
+You're one good cough away from the end of the table.
+I should put you on a key ring.
+Is that you being brave? It looks like needing the toilet.
+Aren't you sweet. Like something that got stuck to a sweet.
+[1] The dust in here has done more with its life.
+[1] I'd swap you for a decent sandwich. Not even a big one.
+[1] When I call you "little thing", it's because I can't be bothered to remember.
+[1] You wouldn't even make a nice stain.
+[1] Go on, hate me. It's like being hated by a button.
+[1 refused] You said no to me with that face? THAT face?
+[1 won] You still think about that one win, don't you? You had a good second.
+[1 escaped>1] You've escaped <escaped> times and you still live here. That's not escaping. That's exercise.
+[2] Nobody's angry at me. That's the thing. Nobody even wonders.
+[2] You had dreams, didn't you? Tell me one. I want to see how silly it sounds from down there.
+[2] If I left you on the pavement, people would step round the puddle, not round you.
+[2 kept>3] <kept> days ago you had opinions. Now you've got bruises.
+[2 hungry] Dance for a crumb. No, never mind. You would. That's sadder than if you wouldn't.
+[3] You're not suffering for anything. There's no reason. I want you to know that. It's just what I do in the evenings.
+[3] I've seen what's inside you by now. It's nothing special.
+[3] Every person who ever loved you is having dinner right now.
+# mocks saliva
+You're so sticky you could hang pictures.
+There's a bubble on your head. It's popping. Ha.
+Did it get into your shoes? It got into your shoes.
+That's a whole mouthful, that is. And you're wearing it.
+You smell like a dog's toy.
+Ew, you're pulling strings. Do the strings again.
+Look, the crumbs stick to you. You're breaded.
+I'd dry you off, but I like the shine.
+[1] That's not going to dry before tonight. And I've got more.
+[1] You've got my mouth all over you, and you didn't even get a kiss good night. Good. Ew.
+[2] First you wiped it off. Then you waited for it to dry. Now you just sit there. I love watching that.
+# mocks snot
+There's a hair in it. It's not yours.
+You're wobbling. The snot's wobbling, too. Half a second later.
+Sneeze number two would finish you off, I think.
+You look like something that fell out of a pocket.
+Don't sniff. Oh, you sniffed. Ew.
+It's dried on your eyebrows. You look surprised.
+You've got more of my cold than I have.
+[1] Wash it off? With what? Tears? Go on, then. I've got time.
+[2] The flies won't even land on you. FLIES.
+# mocks dirt
+You've gone the colour of my heel.
+Somebody should wash you. Not me. Somebody.
+You smell like the inside of a gym.
+What IS that in your hair? Oh. That's skin. Mine.
+You brought half my foot into the house with you.
+I can tell where you've been sitting. There's a stain.
+Every time you move, it gets me right in the nose. Well done, me.
+[1] You smell so bad I can hardly enjoy you.
+[1] That's how you'll be remembered. As a smell.
+[2] You've stopped noticing it, haven't you? That's how it goes. First the smell, then you.
+# mocks costume
+Is that a ruffle, or are you happy to see me?
+You look like you're about to be put on a shelf. You are.
+Twirl! Trip! Even better!
+Put your little hand on your hip. No? I'll put it there.
+You're so pink I've got toothache.
+Every doll I had lost its head. I'm just saying.
+[1] Cry in it. It looks good with crying.
+[2] You had taste once. I borrowed your clothes. Now look.
+# mocks collar
+Come when I call it. The collar, I mean. You're just attached.
+It's got a little ring. I could hang you up by it.
+You've got a red line all round. It's pretty. Like a gift ribbon.
+My name looks so good on you.
+[1] It says "if found, return". It doesn't say "alive".
+[2] You touch it when you're scared. Like other people touch a cross.
+# you lose
+That was over so fast I didn't get to enjoy it.
+Oh no. Oh, what a shame. Oh, I'm so sorry. Hahaha!
+You lose, I choose~
+I've had tougher games against the cat flap.
+Do you want a clap? Clap. That was it.
+And the winner is... me! Out of everybody!
+You did so well. Compared to nobody.
+Did you see that? That was you losing. Shall I describe it?
+There's trying, and there's trying, and there's whatever that was.
+You gave up a second before the end. I saw it. I love that second.
+[1] Someone has to pay for all this fun. Guess who's got no money.
+[1] I hoped you'd lose. I'd already got everything ready.
+[1 lost>2] <lost> losses. One of those was even close. No. None of them.
+[1 broken] It's harder with something broken, isn't it? That's why I broke it.
+[1 obeyed] You're good at obeying, bad at games. That's a pet, then.
+[2] I could've gone easy on you. I thought about it while you were falling over.
+[2 kept>2] <kept> days, and you still think the game's the point. The bit after it is the point.
+[2] You've got the face of somebody who's lost before. All your life, I mean. Before me.
+[3] I'll tell you why you lose. You still want something. I don't.
+# you win
+Again! Double or nothing! ...No? Coward.
+You WON. I need to sit down.
+Look at you, all puffed up. You're nearly four centimetres tall.
+I'll allow it.
+That doesn't count, I was laughing.
+Write it down. Frame it. It won't happen again.
+Tsk. I'm teaching you too well.
+[1] You won a crumb and an hour. Be proud. It's more than anyone's won in here.
+[1 won>1] <won> wins? I'm going to have to look at the rules.
+[2] Careful. I break the things that beat me.
+# order
+Oh, I love this one. I talk, you jump.
+No reason. I just want to see you do something.
+You've been lying about all day. Work for me a bit.
+Let's see how fast fear can walk.
+One finger from me, one whole you. That's how this works.
+Pay attention. I only say it once, and I enjoy the second time more.
+Ready? You're never ready. Go.
+You know how a remote control works? You're the telly.
+[1] I don't even need it. I just want to see that you'd do it.
+[1 did_order>2] I've ordered you about <did_order> times. It still tickles.
+[1 lost] Maybe you're better at orders than at games.
+[2] When I'm bored of telling you what to do, there won't be much reason to keep you.
+[2] Show me there's nothing I could say that you wouldn't do.
+[3] You used to have a job, and friends, and a favourite mug. Sit.
+# gift
+Look, look, look! It's nearly fresh!
+It fell on the floor, and I thought: who lives near the floor?
+One bite for you. The other two hundred were mine.
+I picked out the biggest crumb. It took me ages. Be happy.
+Ding dong, dinner.
+I'm spoiling you.
+Guess what we're having! I'm having pasta. You're having this.
+Something sweet, because you've been so sour.
+[thirsty] And something wet. You sound like paper.
+[1 obeyed] For being such a good little nothing.
+[1 did_gift>2] Do you notice how you hold your hands out now? You never used to.
+[1] It's not kindness. It's upkeep.
+[2] Eat slowly. I've forgotten when I last fed you, and I'll forget again.
+[2] They had a buffet at your memorial. I brought you a pea.
+# scrub
+Soles up, sponge out, mouth shut.
+The left one's got something living on it. Say hi.
+These have seen the whole flat today. And the stairs. And the bins.
+You'll need to climb for the top bit. Hold on to the wrinkles.
+I walked barefoot through the kitchen just so you'd have something to do.
+Those aren't shadows. That's dirt.
+Off you go, little car wash.
+Scrub. I'm going to look at my phone and forget you're there.
+[1] I had a foot bath once. It was warm water. You're better. You shake.
+[1 did_scrub>2] <did_scrub> times, and they're still never clean enough. Isn't that funny? It isn't about clean.
+[1 dirt] You're putting it back on. You're dirtier than they are!
+[2] I could wash them myself in a minute. This isn't about my feet.
+[2] Do you know what they'll write about you? Nothing. But if they did: "good with a sponge".
+# lick
+It's the tongue today. The sponge has got the day off.
+Don't be fussy. It's only a foot. It's only a month.
+Start with the heel. It's the driest. Then it gets interesting.
+Big long strokes. Like a stamp.
+Put your hands on your back. No cheating.
+[1] Don't spit. I'll see it if you spit.
+[1 thirsty] You were thirsty, weren't you? There's a bit of sweat in the middle.
+[2] There was a time when you wouldn't share my glass.
+# squeeze
+I need to crack my knuckles. You can come along.
+You know bubble wrap? Hello, bubble wrap.
+Let me see how round I can get you.
+I've been typing all day. My fingers need something with a spine.
+Come on, I want to feel your heart go.
+You look like you're holding something in. Let's get it out.
+Hug time. Don't hug back. You can't, anyway.
+[1] Tell me when it hurts. I won't stop. I just want you to tell me.
+[1 did_squeeze>2] We've done this <did_squeeze> times. I think you're getting longer.
+[2] I like the moment when you run out of air to scream with. It's so polite.
+# taste
+Close your nose. Not for you. For me.
+I brushed my teeth. You're welcome.
+Just the toes. Then the legs. Then we'll see where I stop.
+I'm on a diet. You've got no calories. I think.
+My mouth's bored.
+Everything goes in the mouth once. That's how babies learn.
+You'll come out warm. If.
+[1] Did you know my tongue can feel every button on you?
+[1 costume] The lace'll get stuck between my teeth. Worth it.
+[2] I'll put you on the back teeth and then just... rest them.
+# tease
+Tada! Didn't miss them, did you?
+I've got ten toes, and you've got nowhere to look.
+Left one says hello. Right one says worse.
+Wiggle, wiggle. It's like a puppet show that hates you.
+They've been in wet shoes since breakfast.
+Pretend it's a landscape. There's the hills. There's the swamp.
+Shut your eyes, and I'll put them closer.
+Your nose is crinkling. I haven't even started.
+[1] Every day you turn your head away a little later.
+[1 did_tease>2] I've shown you <did_tease> times, and you still go white. I'm flattered.
+[1 lost_it] Look at your eyes. They're not even trying to get away any more.
+[2] That's what's going to be standing on whatever's left of you.
+# into the jar
+Hop in. The lid's a bit rusty.
+You've been so loud. Glass is so good against loud.
+It was pickles before. Then it was the other one. Now it's you.
+You'll be able to see the window. You won't be able to smell it.
+[1] You'll steam it up in ten minutes. Then you can't even see out.
+[1 did_jar>2] <did_jar> times in the jar. I should scratch your name in it. If I knew it.
+[2] I might send it to somebody. Postage is so cheap, for something that weighs nothing.
+# into the boot
+It's an old one. It's got character. And mould.
+Down the shaft you go, little miner.
+Mind the laces on the way in. You won't be needing them on the way out.
+Think of it as a cave. A cave that's had a foot in it for ten years.
+[1] It's got a hole in the sole. Don't get excited, it's as big as a pin.
+[2] If I sell them, I'll mention it. Maybe.
+# bedtime in the sock
+Lights out, sock on.
+You'll sleep like a baby. Up every hour, crying.
+In you go. I've got an early start tomorrow. You haven't got anything.
+Toe end, please. The heel end's for guests.
+Sweet dreams. Dream of soap.
+[1] It'll be stiff by morning. So will you.
+[1 did_bedtime>2] I don't need to push you in any more. You crawl in by yourself. When did that start?
+[2] If you die in the night, die quietly. I'm a light sleeper.
+# trample
+Ground floor, please. Everybody out.
+I'm not even wearing shoes. That's how much I like you.
+Hold this for me. It's my whole body.
+Step one: you. There's no step two.
+Let's flatten that attitude.
+Chin up. No, down. No, up. It doesn't matter.
+Do you know the feeling when you step on a snail? You're about to. From the other side.
+[1] You can shout. I've got quite thick skin down there.
+[1 broken] Something's already broken? Then there's no point in being careful.
+[1 lost] You lost. I've got to put my feet somewhere.
+[2] I'll go up on my toes at the end. All of it on one little spot. You're the spot.
+# all of my weight
+There's more. There's so much more of me.
+One foot, all of me. Balance is hard, sorry.
+Can you still see light at the edges? How about now?
+You're sinking in. My foot's got a little you-shaped place now.
+Now I'll just stand here and look out of the window.
+[1] That was your breath. I felt it go. All of it.
+[2] Your hand's sticking out. It's opening and closing. Like a little flower.
+# foot above you
+Do you want to guess my shoe size? You're about to get a very good look.
+Don't move, and I'll try not to sneeze.
+There's something stuck to it. Can you see what it is? Get closer. No, I'll get closer.
+It's raining feet today.
+I'm on one leg. I've had two glasses of wine. Good luck.
+That's what a bug sees. Say something a bug would say.
+[1] You're looking for the way out from under it. There's one. I'll close it when you've found it.
+[2] It isn't personal. My leg just wants to go home. And you're home.
+# in my way
+Who put that there? Oh. It's you.
+You've stopped moving. Then I'll move you.
+A tiny ball with a tiny scream in it.
+I could walk round you. I could. Isn't that funny?
+Toe number one would like a word.
+[1] Let's see how many kicks it is to the wall.
+# out of there, to the window
+I said window. I say it nicely one time.
+I can hear you behind the stove. The stove's made of plastic.
+Show me your face, or I'll show you mine. Through the ceiling.
+[1] I know you're not in the bathroom. The bathroom stinks less when you're not in there.
+[1 refused>1] You've said no <refused> times. Don't make me finish the row.
+[2] There are four rooms. I can empty them like pockets.
+# carried off
+Come up here where I can hear you cry.
+Say goodbye to walking.
+You feel like a warm little battery.
+Oh, your legs are dangling. That's so sweet.
+Two fingers, one thumb, no chance.
+I've got you by the coat. It's a good coat. Let's hope it's a good coat.
+[1] You're all elbows. Shall I do something about the elbows?
+[1 bell] Ding ding ding. Going up. Sorry, that's your foot.
+[2] I love how you go quiet at exactly my chin.
+[2 lost>1] Up you come, loser. That's your name now. It's easier.
+# on the way ~
+That's my ear up there. You could shout into it. I'd shout back.
+You're leaving wet marks on my fingers. Is that sweat? Please say it's sweat.
+If I trip, I'll throw you. It's a reflex.
+I love carrying things home. Groceries. Kittens. You.
+Did you ever go on a big wheel? It's like that. Only, it's got teeth.
+Your little hands are holding on to me. ME. Think about that.
+There's a draught up here, isn't there? You get used to it. I did. You won't have time.
+I walk past the neighbours' door now. Shout, if you like. ...Nothing? Good.
+Funny how you fit in my hand better than anything I ever bought.
+[1] I squeezed a bit just then. I wasn't even thinking about it. Imagine if I were.
+[1 passouts>1] You're not going to faint again, are you? It's so boring when you faint.
+[1 did_jar] The jar's still on the counter. I haven't rinsed it. I had a feeling.
+[2] They interviewed me. On the radio! I said you were like a sister to me.
+[2] There's your old jacket on my hook. It looks good there. It looks like it's mine.
+[2 escaped] You were four steps from the front door. My steps. I measured it. Four.
+[3] I used to look at you and think: she's got everything. And now look who's got everything.
+[3] When I close my hand, you stop existing for everyone but me. When I open it, that's still true.
+# disobeyed
+I'm sorry, was that a no? From something I could sneeze away?
+Let's try that again. With consequences.
+Aww. It's got a will. How inconvenient. For it.
+Mm-hm. Mm-hm. No.
+You're so brave when there's a wall between us. There's no wall. It's cardboard.
+[1] You'll wish you'd just done it. You always wish that. I like to watch you wish it.
+[1 broken] You've got so few good bones left. And you spend them on this?
+[2] I'll remember that when you beg. I'll say it back to you, word for word.
+# obeyed
+Snap, and it's done. I love that sound.
+Oh, that was quick. Are you scared of me? Good.
+Ten out of ten. Eleven, if you'd cried.
+Look at it! It understands me!
+I didn't even need my mean voice.
+[1] If I'd known it was this easy to own somebody, I'd have done it years ago.
+[1 refused] So you CAN do it. Then what was the last time about?
+[2] You did it without looking at me. As if I were weather.
+# very clean
+I could wear sandals. I could go to a wedding.
+You did my whole foot. With those hands. It must have felt like cleaning a church.
+All right, I'm impressed. I'm not going to do anything about it. But I am.
+[1] I'm going to walk straight through the kitchen now. Barefoot. Watch.
+# clean enough
+It's not perfect. Nothing about you is.
+Good enough for the sofa.
+I nearly fell asleep. That's a compliment.
+[1] I'll call you when they're filthy. So: tonight.
