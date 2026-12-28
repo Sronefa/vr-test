@@ -1302,7 +1302,7 @@ func _be_kept(dt: float) -> void:
 func _get_away() -> void:
 	var place := captivity.place
 	# Between the house and the edge of what it stands on.
-	var edge: float = {"kitchen": -18.0, "bedroom": 42.0, "living": 69.0}[Kitchen.house_at] * Kitchen.K
+	var edge := Kitchen.house_edge()
 	var outside := Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2)
 	outside.z = minf(outside.z, edge - 0.5)
 	_end_captivity()

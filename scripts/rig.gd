@@ -89,11 +89,15 @@ var neck := 0.4  # how much the neck goes along with the head
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 ## How each hand is turned, in this node's space, or null to let it follow the arm. See `hand_turn`.
 var hands: Array = [null, null]
+var beaked := 0.0  # how far her grip is the narrow one, see `beak`
 var flat: Array[float] = [0.0, 0.0]  # how far each hand lies flat, turned as in `floor_turns`
 var floor_turns: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 var firm: Array[float] = [1.0, 1.0]  # 1 for a hand that has to be exactly where it is sent
 var knee_ways: Array = [null, null]  # a Vector3 for a knee that bends its own way
 var grip := Grip.new()  # how her right hand holds something tiny
+var _round := Grip.new()
+var _beak := Grip.new()
+var left_grip := Grip.new()  # and her left one
 var _hand_long := 0.0
 var _finger := -2  # the first joint of her right first finger, once it was looked for
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
@@ -112,6 +116,10 @@ class Grip:
 	var pads: Array[Array] = []  # thumb, index and middle finger, see _pad
 	var ready := false
 
+
+## How far each joint of each finger bends when she holds you, and when she has little room.
+const BENDS := {"index": [0.62, 0.62, 0.3], "middle": [0.72, 0.62, 0.3], "ring": [0.95, 0.8, 0.5], "little": [1.1, 0.9, 0.5]}
+const NARROW := {"index": [0.95, 0.2, 0.1], "middle": [1.0, 0.2, 0.1], "ring": [1.35, 1.35, 1.0], "little": [1.35, 1.35, 1.0]}
 
 ## The models that come with the app, laid out like a models folder.
 const PACKED := "res://characters"
@@ -525,8 +533,8 @@ func _lay_hand(side: String, turn: Basis, share: float) -> void:
 
 ## The turn that brings a right hand to what it holds along `fingers`, with its thumb on the
 ## `thumb` side of it as far as possible.
-func hand_turn(thumb: Vector3, fingers: Vector3) -> Basis:
-	return _pair(fingers, thumb) * _pair(grip.at, grip.across).inverse()
+func hand_turn(thumb: Vector3, fingers: Vector3, how := grip) -> Basis:
+	return _pair(fingers, thumb) * _pair(how.at, how.across).inverse()
 
 
 static func _pair(first: Vector3, second: Vector3) -> Basis:
@@ -538,6 +546,26 @@ static func _pair(first: Vector3, second: Vector3) -> Basis:
 	return Basis(x, y, x.cross(y))
 
 
+## From the grip she has on you anywhere else to a narrow one, straight fingers that fit between
+## the walls of a room in the dollhouse, and back.
+func beak(amount: float) -> void:
+	if amount == beaked or not _beak.ready:
+		return
+	beaked = amount
+	if amount <= 0.0 or amount >= 1.0:
+		grip = _round if amount <= 0.0 else _beak
+		return
+	grip = Grip.new()
+	grip.at = _round.at.lerp(_beak.at, amount)
+	grip.across = _round.across.slerp(_beak.across, amount)
+	grip.ahead = _round.ahead
+	grip.thumb = _round.thumb
+	grip.pads = _round.pads
+	grip.ready = true
+	for b: int in _round.turns:
+		grip.turns[b] = [(_round.turns[b][0] as Quaternion).slerp(_beak.turns[b][0], amount), (_round.turns[b][1] as Quaternion).slerp(_beak.turns[b][1], amount)]
+
+
 ## 0 is an open hand, 1 is closed on something as thick as you are.
 func pinch(amount: float, thumb := 1.0) -> void:
 	for b: int in grip.turns:
@@ -546,12 +574,38 @@ func pinch(amount: float, thumb := 1.0) -> void:
 	_curled["rightHand"] = INF  # so that curling starts afresh
 
 
+## The same with her left hand.
+func pinch_left(amount: float) -> void:
+	for b: int in left_grip.turns:
+		skeleton.set_bone_pose_rotation(b, (left_grip.turns[b][0] as Quaternion).slerp(left_grip.turns[b][1], amount))
+	_curled["leftHand"] = INF
+
+
 ## Her right hand with only its first finger out, bent by `hook` radians per joint.
 func point(hook: float) -> void:
 	for c: Array in _curls.get("rightHand", []):
 		var first: bool = "index" in skeleton.get_bone_name(c[0]).to_lower()
 		skeleton.set_bone_pose_rotation(c[0], _bent(c, hook if first else 1.35))
+	# Her thumb lies over the others.
+	for b: int in _beak.thumb:
+		skeleton.set_bone_pose_rotation(b, _beak.turns[b][1])
 	_curled["rightHand"] = INF
+
+
+## Every bone in the fingers of a hand, 0 left or 1 right, and how it is turned.
+func fingers_now(i: int) -> Dictionary:
+	var how := left_grip if i == 0 else grip
+	var now := {}
+	for b: int in how.turns:
+		now[b] = skeleton.get_bone_pose_rotation(b)
+	for c: Array in _curls.get(["leftHand", "rightHand"][i], []):
+		now[c[0]] = skeleton.get_bone_pose_rotation(c[0])
+	return now
+
+
+func set_fingers(now: Dictionary, from := {}, share := 1.0) -> void:
+	for b: int in now:
+		skeleton.set_bone_pose_rotation(b, (from.get(b, now[b]) as Quaternion).slerp(now[b], share))
 
 
 ## The first joint of that finger.
@@ -644,20 +698,26 @@ func _find_closing() -> void:
 
 
 ## Lets the thumb go back after holding something.
-func relax_thumb() -> void:
-	for b: int in grip.turns:
+func relax_thumb(how := grip) -> void:
+	for b: int in how.turns:
 		skeleton.set_bone_pose_rotation(b, skeleton.get_bone_rest(b).basis.get_rotation_quaternion())
 
 
 ## Works out once how her thumb and fingertips meet. Every model has other hands, so the
 ## thumb feels its way to the fingertips. `gap` is the room left between them.
 func learn_grip(gap: float) -> void:
-	const BEND := {"index": [0.62, 0.62, 0.3], "middle": [0.72, 0.62, 0.3], "ring": [0.95, 0.8, 0.5], "little": [1.1, 0.9, 0.5]}
-	grip = Grip.new()
+	grip = _learn_grip("rightHand", gap)
+	_round = grip
+	_beak = _learn_grip("rightHand", gap, NARROW, 0.8)
+	left_grip = _learn_grip("leftHand", gap)
+
+
+func _learn_grip(hand: String, gap: float, bends := BENDS, opens := 0.35) -> Grip:
+	var how := Grip.new()
 	var chains := {}
 	for i in skeleton.get_bone_count():
 		var bone_name := skeleton.get_bone_name(i).to_lower()
-		if not _is_under(i, bones.rightHand) or "palm" in bone_name:
+		if not _is_under(i, bones[hand]) or "palm" in bone_name:
 			continue
 		for f: String in ["thumb", "index", "middle", "ring", "little", "pinky"]:
 			if f in bone_name:
@@ -667,23 +727,25 @@ func learn_grip(gap: float) -> void:
 				chains[key].append(i)
 	for f: String in ["thumb", "index", "middle"]:
 		if chains.get(f, []).size() < 2:
-			return
+			return how
 	for b: int in chains.values().reduce(func(a: Array, x: Array) -> Array: return a + x, []):
 		var rest := skeleton.get_bone_rest(b).basis.get_rotation_quaternion()
 		skeleton.set_bone_pose_rotation(b, rest)
-		grip.turns[b] = [rest, rest]
+		how.turns[b] = [rest, rest]
 	# Skin near the end of every finger, on the inside.
 	var owners := PackedInt32Array()
-	var skin := skin_of("rightHand", owners)
+	var skin := skin_of(hand, owners)
 	var pads := {}
 	for f: String in ["thumb", "index", "middle"]:
 		pads[f] = _pad(chains[f].back(), skin, owners)
-	for c: Array in _curls.get("rightHand", []):
-		for f: String in BEND:
+	for c: Array in _curls.get(hand, []):
+		for f: String in bends:
 			var n: int = chains.get(f, []).find(c[0])
 			if n >= 0 and n < 3:
-				grip.turns[c[0]] = [Quaternion(c[1], BEND[f][n] * 0.35) * (c[2] as Quaternion), Quaternion(c[1], BEND[f][n]) * (c[2] as Quaternion)]
-	pinch(1.0)
+				how.turns[c[0]] = [Quaternion(c[1], bends[f][n] * opens) * (c[2] as Quaternion), Quaternion(c[1], bends[f][n]) * (c[2] as Quaternion)]
+	for b: int in how.turns:
+		skeleton.set_bone_pose_rotation(b, how.turns[b][1])
+	_curled[hand] = INF
 	var tips := (_skin_at(pads.index) + _skin_at(pads.middle)) / 2.0
 	# The fingertips face back along the palm, and the thumb comes from there.
 	var out := _facing_of(pads.index).slerp(_facing_of(pads.middle), 0.5).normalized()
@@ -701,19 +763,22 @@ func learn_grip(gap: float) -> void:
 			by = Quaternion.IDENTITY.slerp(by, 0.35)
 			var parent := (_to_rig * skeleton.get_bone_global_pose(skeleton.get_bone_parent(b))).basis.get_rotation_quaternion()
 			var want := (parent.inverse() * by * parent) * skeleton.get_bone_pose_rotation(b)
-			var rest: Quaternion = grip.turns[b][0]
+			var rest: Quaternion = how.turns[b][0]
 			var bent := rest.angle_to(want)
 			skeleton.set_bone_pose_rotation(b, rest.slerp(want, minf(1.0, 0.95 / maxf(bent, 0.001))).normalized())
 	for b: int in thumb:
-		grip.turns[b][1] = skeleton.get_bone_pose_rotation(b)
-	grip.thumb = thumb
+		how.turns[b][1] = skeleton.get_bone_pose_rotation(b)
+		if opens > 0.5:
+			how.turns[b][0] = (how.turns[b][0] as Quaternion).slerp(how.turns[b][1], 0.5)
+	how.thumb = thumb
 	var met := _skin_at(pads.thumb)
-	grip.across = (met - tips).normalized()
-	grip.at = (met + tips) / 2.0 - joint("rightHand")
-	grip.ahead = ((_to_rig * skeleton.get_bone_global_rest(chains.middle[0])).origin - joint("rightHand")).normalized()
-	grip.pads.assign(pads.values())
-	grip.ready = true
-	relax_thumb()
+	how.across = (met - tips).normalized()
+	how.at = (met + tips) / 2.0 - joint(hand)
+	how.ahead = ((_to_rig * skeleton.get_bone_global_rest(chains.middle[0])).origin - joint(hand)).normalized()
+	how.pads.assign(pads.values())
+	how.ready = true
+	relax_thumb(how)
+	return how
 
 
 ## The pad of a fingertip: [bone, place in its space, way it faces in its space].

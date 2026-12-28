@@ -297,6 +297,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.look_at_point = look
 	body.reach_point = null
 	body.grasp = null
+	body.rest_on = [null, null]
 	body.lounge = 0.0
 	lean(Vector2.ZERO, 0.0, true)
 	body.angry = 0.0

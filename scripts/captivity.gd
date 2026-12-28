@@ -179,6 +179,7 @@ func rehearse(what: String, way := "") -> void:
 			_at_the_window()
 			var how := asked_for()
 			if how != "":
+				housing.above = float(how == "above")
 				housing.drawer = float(how == "drawer")
 			start("order")
 		_:
@@ -493,6 +494,8 @@ func tick(dt: float) -> void:
 		now.run(dt)
 	else:
 		perform(act, dt)
+	if _p.held or visit != null:
+		_p.skin_near(maxf(0.0, _f.body.eye_room(_p.eyes())))
 
 
 func perform(what: String, dt: float) -> void:
@@ -718,6 +721,16 @@ func start(what: String) -> void:
 func lines_for(what: String) -> Array:
 	var part := _part(what)
 	return WARNING[what] if part == null else part.lines(what)
+
+
+## She doesn't wait for you at the window: she comes in through the roof.
+func from_above(what: String, room: String) -> void:
+	if what == "":
+		what = "order"
+	act = "visit"
+	visit = Visit.new(self, _game)
+	visit.begin_above(what, room)
+	place = "hand"
 
 
 ## You are where she wants you, and it begins.

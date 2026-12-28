@@ -90,8 +90,8 @@ const SECTIONS := [
 		{id = "gift", name = "GIFT", changed = "0.37.0", note = "She brings you food and water."},
 		{id = "slop", name = "HER LEFTOVERS", changed = "0.36.0", note = "She serves you what she has left over. Eat it.", ways = [["leftover", "FROM HER TEETH"], ["solecrumb", "FROM HER SOLE"]]},
 		{id = "spit", name = "BATH", changed = "0.41.0", note = "You are filthy. She sends you to the bathroom\nof the dollhouse and washes you, with her spit."},
-		{id = "fetch", name = "OUT OF YOUR ROOM", changed = "0.41.0", note = "You left your room. She gets you back into it.", ways = [
-			["shake", "SHE SHAKES THE HOUSE"], ["drawer", "SHE PULLS THE ROOM OUT"]]},
+		{id = "fetch", name = "OUT OF YOUR ROOM", changed = "0.70.0", note = "You left your room. She gets you back into it.", ways = [
+			["shake", "SHE SHAKES THE HOUSE"], ["drawer", "SHE PULLS THE ROOM OUT"], ["above", "SHE TAKES THE ROOF OFF"]]},
 		{id = "housewarming", name = "HOUSEWARMING", changed = "0.41.0", note = "She puts her face to the window and welcomes you."},
 		{id = "move", name = "MOVING HOUSE", changed = "0.69.0", note = "She carries the whole dollhouse to another room,\nwith you inside.", ways = [["bedroom", "TO HER BEDROOM"], ["living", "TO THE LIVING ROOM"]]},
 	]},

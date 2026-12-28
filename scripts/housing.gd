@@ -44,6 +44,8 @@ var since_move := 0
 var _seen := 0.0  # seconds at the picture that changes
 var _unseen := 0.0
 var stared := 0.0  # seconds at the pictures
+var above := 0.7  # how often she takes the roof off and gets you out from above
+var lids: Lids
 var _house: Dollhouse
 var _in := 0.0  # seconds you have been where she wants you
 var _spat := -1.0
@@ -67,6 +69,7 @@ var _door := ""
 func _init(c: Captivity, game: Node3D) -> void:
 	super(c, game)
 	_house = game.kitchen.dollhouse
+	lids = Lids.new(game)
 
 
 func acts() -> Array:
@@ -149,6 +152,7 @@ func clear() -> void:
 ## You got away, or the run is over: the house stands in the kitchen again, empty.
 func leave() -> void:
 	clear()
+	lids.put_down()
 	_hold_doors(false)
 	_p.fx.set_layer("pictures", 0.0)
 	_p.fx.set_layer("attic", 0.0)
@@ -346,6 +350,9 @@ func _run_fetch(dt: float) -> void:
 			_go_on(0.0)
 		elif _pull >= 0.0:
 			_run_drawer(dt)
+		elif _c.time > COME and _where() in Visit.LEANS and randf() < above:
+			_c.from_above(pending, _where())
+			pending = ""
 		elif _c.time > COME and _house.wings.has(_where()) and randf() < drawer:
 			_room = _where()
 			_pull = 0.0
@@ -528,7 +535,7 @@ func _run_move(dt: float) -> void:
 				_f.say(THERE[_to], 4.0)
 				_c._finish(-0.3, -0.1)
 				return
-	_grip(_house.position + Vector3(0, Dollhouse.RIDGE + 0.05, 0), minf(1.0, _beat * 2.0) if _phase == 0 else 1.0)
+	_grip(_house.position + Vector3(0, Dollhouse.RIDGE + 0.2, 0), minf(1.0, _beat * 2.0) if _phase == 0 else 1.0)
 
 
 ## A roof between her fingertips. Her arm stays above the house and out of its rooms.

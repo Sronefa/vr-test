@@ -8,7 +8,11 @@ var _failed := 0
 
 
 func _initialize() -> void:
-	Rig.use_packed = false
+	# "above evelyn": with her own model.
+	var args := OS.get_cmdline_user_args()
+	Rig.use_packed = args.size() > 1
+	if args.size() > 1:
+		Character.chosen = args[1]
 	_run()
 
 
@@ -79,12 +83,49 @@ func _run() -> void:
 		await _housewarming()
 	if part in ["all", "acts"]:
 		await _acts()
+	if part == "above":
+		await _above()
 	if part in ["all", "recover"]:
 		await _recover()
 	if part in ["all", "move"]:
 		await _move()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed else 0)
+
+
+## Or she takes the roof off that room, and gets you out from above.
+func _above() -> void:
+	var c: Captivity
+	var pl: Player = game.player
+	var h: Dollhouse = game.kitchen.dollhouse
+	for room: String in ["kitchen", "bathroom", "living"]:
+		c = await capture()
+		c.housing.above = 1.0
+		game.stage_at_window()
+		pl.global_position = h.way_back(room)[0]
+		await wait(0.2)
+		c.start("order")
+		var body: FriendBody = game.friend.body
+		var open := false
+		var room_left := 9.0
+		var fast := 0.0
+		var hand := 0.0
+		var was := pl.global_position
+		var wrist: Vector3 = body.grip_point()
+		var t := 0.0
+		while t < 60.0 and not (c.act == "order" and h.room_at(pl.global_position) == "bedroom"):
+			await physics_frame
+			t += 1.0 / 72
+			open = open or h.is_open(room)
+			if c.visit != null:
+				room_left = minf(room_left, body.eye_room(pl.eyes()))
+				hand = maxf(hand, body.grip_point().distance_to(wrist) * 72.0)
+			wrist = body.grip_point()
+			fast = maxf(fast, pl.global_position.distance_to(was))
+			was = pl.global_position
+		check(open and t < 60.0, "%s: she takes the roof off it and has you out (%.0f s)" % [room, t])
+		check(not h.is_open(room) and h.lids[room].position == Vector3.ZERO, "%s: and puts it back" % room)
+		check(body.rig == null or room_left > 0.005 and fast < 0.5 and hand < 120.0, "%s: nothing in your eyes (%.2f m), no jumps (%.2f m, her hand %.0f m a second)" % [room, room_left, fast, hand])
 
 
 ## However she caught you, and whatever is left of you, you can get your mind back here.
@@ -679,13 +720,13 @@ func _fainting() -> void:
 		t += 1.0 / 72
 	check(game.phase == game.Phase.ENDING and t < 25.0, "with your mind gone you soon pass out up there (%.0f s)" % t)
 	t = 0.0
-	while not (pl.held and not h.roof.visible) and t < 12.0:
+	while not (pl.held and h.is_open("attic")) and t < 12.0:
 		await physics_frame
 		t += 1.0 / 72
-	check(pl.held and not h.roof.visible and c.visit != null, "she lifts the roof off and takes you (%.0f s)" % t)
+	check(pl.held and h.is_open("attic") and c.visit != null, "she lifts the roof off and takes you (%.0f s)" % t)
 	check(game.day == day and not game.friend.away, "right away, not the next morning")
 	await wait(4.0)
-	check(pl.fx.blackout < 0.05 and h.roof.visible == false or pl.global_position.y > h.position.y + 5.0, "you come to in her hand")
+	check(pl.fx.blackout < 0.05 and h.is_open("attic") or pl.global_position.y > h.position.y + 5.0, "you come to in her hand")
 	t = 0.0
 	while c.act != "" and t < 120.0 and not pl.health.dead:
 		await physics_frame
@@ -1032,12 +1073,14 @@ func _acts() -> void:
 	c.alone_for = 9999.0
 	pl.global_position = d + Vector3(0.4, 0.05, -3.6)
 	c.anger = 0.1
+	c.housing.above = 0.0
 	c.start("gift")
 	await wait(Housing.COME + 3.5)
 	check(h.room_at(pl.global_position) == "bedroom" and pl.active and c.anger > 0.05, "you don't, and she shakes you out")
 	# Or the whole room comes out with you in it.
 	for room: String in ["kitchen", "bathroom"]:
 		c = await capture()
+		c.housing.above = 0.0
 		c.housing.drawer = 1.0
 		game.stage_at_window()
 		pl.global_position = d + Vector3(-5.0 if room == "kitchen" else 4.5, 0.05, -0.9)
@@ -1059,6 +1102,7 @@ func _acts() -> void:
 		check(gone > 4.0 and inside and slip < 0.3, "she pulls the %s out like a drawer, with you in it (%.1f m, %.2f)" % [room, gone, slip])
 		check(c.act == "order" and h.room_at(pl.global_position) == "bedroom" and h.pulled == "" and pl.ground_layer == Layers.WORLD, "%s: and pushes it back, and has you" % room)
 		pl._set_prone(false, Vector3.FORWARD)
+	await _above()
 	# One finger in the doorway.
 	c = await capture()
 	game.stage_at_window()
@@ -1121,7 +1165,7 @@ func _acts() -> void:
 		t += 1.0 / 72
 		fast = maxf(fast, pl.global_position.distance_to(was) * 72.0 / Kitchen.K)
 		was = pl.global_position
-	check(c.place == "attic" and h.room_at(pl.global_position) == "attic" and pl.active and h.roof.visible, "she puts you in the attic (%.0f s, %.1f units a second)" % [t, fast])
+	check(c.place == "attic" and h.room_at(pl.global_position) == "attic" and pl.active and not h.is_open("attic"), "she puts you in the attic (%.0f s, %.1f units a second)" % [t, fast])
 	check(fast < 18.0, "without a jump")
 	c.start("order")
 	t = await _until(func() -> bool: return c.place == "dollhouse" and c.act == "order", 60.0)

@@ -34,6 +34,10 @@ var flat := true
 var active := false
 var prone := false
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
+const SKIN := 0.01  # metres between her skin and the nearest of your eyes: it may come this close
+const EYE := 0.032  # from the middle of your head to one eye
+const NEAR := 0.04
+var _skin_at := INF
 var is_pinned := false
 var trampled := false  # on your back with her foot on you, so that you see what it does
 const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
@@ -164,7 +168,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	neck.add_child(origin)
 	origin.add_child(camera)
 	origin.current = true
-	camera.near = 0.04
+	camera.near = NEAR
 	camera.far = 150.0 * Kitchen.K
 	camera.current = true
 	camera.add_child(fx)
@@ -266,6 +270,25 @@ func put(pos: Vector3, yaw: float) -> void:
 ## Your eyes seen from your body. The tilt turns around them, so it never moves them.
 func _eyes() -> Vector3:
 	return origin.transform * camera.position
+
+
+## Both your eyes, in the world. What is beside you is nearer to one of them than to the
+## middle of your head.
+func eyes() -> Array[Vector3]:
+	var half := camera.global_basis.x.normalized() * EYE
+	return [head() - half, head() + half]
+
+
+## Her skin is this near to one of your eyes, in metres. Call it every tick: what is nearer
+## than the camera's near plane would be cut open, so that comes nearer too.
+func skin_near(metres: float) -> void:
+	_skin_at = minf(_skin_at, metres)
+
+
+func _bring_near(dt: float) -> void:
+	var want := clampf(_skin_at / 3.0, 0.003, NEAR)
+	camera.near = minf(want, move_toward(camera.near, NEAR, dt * 0.05))
+	_skin_at = INF
 
 
 func head() -> Vector3:
@@ -461,6 +484,7 @@ func free_from_pin() -> void:
 
 func _physics_process(dt: float) -> void:
 	_read_flat_input(dt)
+	_bring_near(dt)
 	_tilt()
 	for h in hands:
 		h.track(dt)
