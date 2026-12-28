@@ -90,6 +90,7 @@ var hands: Array = [null, null]
 var firm: Array[float] = [1.0, 1.0]  # 1 for a hand that has to be exactly where it is sent
 var knee_ways: Array = [null, null]  # a Vector3 for a knee that bends its own way
 var grip := Grip.new()  # how her right hand holds something tiny
+var _hand_long := 0.0
 var _finger := -2  # the first joint of her right first finger, once it was looked for
 var shrug := 0.0  # radians both shoulders are lifted, for breathing
 var spine: Array[String] = []  # roles from the lowest back bone up to the neck
@@ -109,7 +110,6 @@ class Grip:
 
 
 ## The models that come with the app, laid out like a models folder.
-const FINGER_LONG := Vector3(1.2, 1.75, 1.2)
 const PACKED := "res://characters"
 static var use_packed := true  # the tests run without them
 
@@ -517,22 +517,12 @@ func pinch(amount: float, thumb := 1.0) -> void:
 	_curled["rightHand"] = INF  # so that curling starts afresh
 
 
-## Her right hand with only its first finger out, bent by `hook` radians per joint. That finger
-## is longer than it should be: it has a whole wall to get through.
+## Her right hand with only its first finger out, bent by `hook` radians per joint.
 func point(hook: float) -> void:
 	for c: Array in _curls.get("rightHand", []):
 		var first: bool = "index" in skeleton.get_bone_name(c[0]).to_lower()
 		skeleton.set_bone_pose_rotation(c[0], _bent(c, hook if first else 1.35))
-	var root := _finger_root()
-	if root >= 0:
-		skeleton.set_bone_pose_scale(root, FINGER_LONG)
 	_curled["rightHand"] = INF
-
-
-func unpoint() -> void:
-	if _finger_root() >= 0:
-		skeleton.set_bone_pose_scale(_finger_root(), Vector3.ONE)
-	curl("rightHand", 0.3)
 
 
 ## The first joint of that finger.
@@ -559,6 +549,20 @@ func finger_joint() -> Vector3:
 ## From her wrist to the end of it.
 func reach_of_finger() -> float:
 	return fingertip().distance_to(joint("rightHand"))
+
+
+## The turn of her right hand with its fingers along `way` and its palm facing `palm`.
+func flat_hand(way: Vector3, palm := Vector3.DOWN) -> Basis:
+	return _pair(way, way.cross(palm)) * _pair(grip.ahead, Vector3.FORWARD).inverse()
+
+
+## From her wrist to the tip of her middle finger, held straight.
+func hand_length() -> float:
+	if _hand_long <= 0.0:
+		var hand: Vector3 = _rest.rightHand.origin
+		for p in skin_of("rightHand"):
+			_hand_long = maxf(_hand_long, (p - hand).dot(grip.ahead))
+	return _hand_long
 
 
 ## The turn of her right hand that points that finger along `way`, with her thumb toward `thumb`.

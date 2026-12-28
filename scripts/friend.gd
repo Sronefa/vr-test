@@ -68,6 +68,7 @@ var suspicion := Suspicion.new()
 var wits := Wits.new()  # what she has learned about you
 var past := Past.new()  # and what there has been between you
 var tricks := Tricks.all()  # add yours, see trick.gd
+var sweep := Sweep.new()  # when a room keeps making noise
 var trick: Trick  # the one she is in, or null
 var ears := 1.0  # above 1 while she listens
 var pin: PinState
@@ -437,7 +438,14 @@ func hear(pos: Vector3, loudness: float) -> void:
 	var reach := 110.0 * loudness * float(traits.hearing) * ears
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
-		suspicion.hear(loudness * (1.0 - d / reach) + 0.05, pos)
+		var clear := loudness * (1.0 - d / reach)
+		suspicion.hear(clear + 0.05, pos)
+		if clear > 0.12 and suspicion.level < Suspicion.Level.HUNTING:
+			wits.heard(pos)
+			if trick == sweep:
+				sweep.heard(self, pos)
+			elif wits.fed_up(pos):
+				suspicion.value = maxf(suspicion.value, Suspicion.SEARCH_AT + 5.0)
 		wits.note(pos, 0.12 * loudness)
 
 
@@ -941,6 +949,10 @@ func _investigate(dt: float) -> void:
 		_path.clear()
 		_walk(dt, 0.0)
 		return
+	if wits.fed_up(spot) and sees_player <= 0.0 and body.sit < 0.1:
+		sweep.at = spot
+		if perform(sweep):
+			return
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 1.0
@@ -968,6 +980,10 @@ func _peek() -> void:
 			return
 		if _can_reach():
 			_start_reach()
+			return
+	if _time > 2.0 and sees_player <= 0.0 and wits.fed_up(suspicion.last_known):
+		sweep.at = suspicion.last_known
+		if perform(sweep):
 			return
 	if _time > 7.0 and _patience > 0.0:
 		_search_on()

@@ -24,6 +24,7 @@ const SECTIONS := [
 		{id = "free stomp", name = "STOMP", changed = "0.51.0", note = "She hunts you across the open floor and stamps.\nA late step to the side saves you."},
 		{id = "free grab", name = "GRAB", changed = "0.55.0", note = "You stand on her living room table.\nShe bows over it and takes you in her hand."},
 		{id = "free search", name = "SEARCH", changed = "0.48.0", note = "She walks up to where you are, kneels down\nand looks closely."},
+		{id = "free sweep", name = "THE WHOLE ROOM", changed = "0.70.0", note = "Too many noises from one room. She looks under every\npiece of furniture in it, one after the other."},
 		{id = "free ambush", name = "AMBUSH", changed = "0.48.0", note = "She tiptoes to a place you often use\nand waits there without a sound."},
 		{id = "free double", name = "DOUBLE BACK", changed = "0.48.0", note = "She says she is leaving, walks off loudly\nand creeps back."},
 		{id = "free bait", name = "BAIT", changed = "0.48.0", note = "She lays out food you like and watches it."},
