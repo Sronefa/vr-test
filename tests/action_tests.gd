@@ -72,7 +72,7 @@ func _check_list() -> void:
 	var acts := Captivity.WARNING.keys()
 	for mood: Array in Captivity.ACTS.values():
 		acts.append_array(mood)
-	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth]:
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole]:
 		acts.append_array(p.acts())
 	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
 	var missing := {}
