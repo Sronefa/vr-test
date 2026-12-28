@@ -219,9 +219,12 @@ func _test_repair() -> void:
 	check(c.extras.size() == 3, "all three upgrades")
 
 
-func _connect(w: Wires, from: int, to: int) -> void:
+func _connect(w: Wires, from: int, to: int, round_ := Vector3.ZERO) -> void:
 	pl.hands[0].forced_grip = true
 	await hold_at(0, w.to_global(w.tips[from]), 3)
+	if round_ != Vector3.ZERO:  # not past the other one
+		for i in 40:
+			await hold_at(0, w.to_global(w.tips[from].lerp(w.sockets[to] + round_, 0.15)))
 	for i in 30:
 		await hold_at(0, w.to_global(w.tips[from].lerp(w.sockets[to], 0.12)) if w._held[0] >= 0 else pl.hands[0].global_position)
 	pl.hands[0].forced_grip = false
@@ -277,17 +280,20 @@ func _test_garage() -> void:
 	await wait(0.3)
 	var drill := give(0, "hand_drill")
 	var n := 0
+	var tired := 0.0
 	pl.hands[1].forced_grip = true
-	while not g.ready_ and n < 72 * 240:
+	while not g.ready_ and n < 72 * 90:
 		n += 1
-		pl.hands[0].global_position = h + Vector3(1.6, 1.2, -1.93)
+		var left := pl.hands[0]
+		left.global_basis = Gadgets.aim(left).inverse() * left.global_basis  # it points at the wall
+		left.global_position = h + Vector3(1.6, 1.2, -1.93)
 		if n % 72 == 0:
-			pl.health.stamina = minf(100.0, pl.health.stamina + 5.0)
+			tired = maxf(tired, 100.0 - pl.health.stamina)
 		var turn := n * 0.16
 		pl.hands[1].global_position = drill.to_global(Vector3(0.1, 0.16 * sin(turn), 0.05 + 0.16 * cos(turn)))
 		await physics_frame
 	pl.hands[1].forced_grip = false
-	print("    drilled %.2f in %.0f s" % [g.drilled, n / 72.0])
+	print("    drilled %.2f in %.0f s, stamina down by %.0f" % [g.drilled, n / 72.0, tired])
 	check(g.ready_, "you drill through")
 	check(pl.hands[0].item == null, "and the drill is finished")
 	await wait(1.0)
@@ -304,8 +310,8 @@ func _test_garage() -> void:
 	check(pl.health.hp[BodyHealth.Part.L_ARM] < hp - 10.0, "the wrong one hurts")
 	pl.health.from_dict(BodyHealth.new().to_dict())
 	await wait(1.0)
-	await _connect(g.wires, 0, 0)
-	await _connect(g.wires, 1, 1)
+	await _connect(g.wires, 0, 0, Vector3(0, 0, -0.35))
+	await _connect(g.wires, 1, 1, Vector3(0, 0, -0.35))
 	check(g.mains and game.den.powered(), "the outlet powers the nest")
 	# Drive in from the kitchen, and turn round.
 	var c := ready_car("race", Vector3(h.x + 24.0, 0.03, h.z + GarageRoom.PLATE.z), PI / 2.0)

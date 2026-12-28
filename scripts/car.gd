@@ -206,6 +206,11 @@ func hip() -> Vector3:
 	return cockpit.p.hip
 
 
+## How high the mattress in the van is.
+func bed_top() -> float:
+	return (global_transform * Vector3(Cockpit.BED.x, cockpit.p.floor + 0.36, Cockpit.BED.z)).y
+
+
 ## The way you face: ahead, or across the van from its bench.
 func seat_yaw() -> float:
 	return {"front": 0.0, "bench": -PI / 2.0, "bed": 0.0}[place]

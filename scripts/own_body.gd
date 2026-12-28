@@ -372,7 +372,7 @@ func follow(player: Player, dt: float) -> void:
 	for k in 2:
 		_arm(player, k, dt)
 	if player.driving != null:
-		_drive(player.driving)
+		_drive(player.driving, player)
 	elif player.trampled:
 		_stretch_legs(player, floor_y)
 	elif pose != null and not pose.walks:
@@ -473,6 +473,9 @@ func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 
 ## In the seat of a toy car, or stretched out on the bed of the van.
 func _sit_in(car: Car, player: Player, head: Vector3, head_turn: Basis) -> void:
+	if car.place == "bed":
+		_lie_back(head, head_turn, car.bed_top())
+		return
 	var hip := car.global_transform * car.hip()
 	var to := head - hip
 	var ahead := to.dot(heading)
@@ -481,7 +484,10 @@ func _sit_in(car: Car, player: Player, head: Vector3, head_turn: Basis) -> void:
 	_bend_back(head, head_turn, lean, twist)
 
 
-func _drive(car: Car) -> void:
+func _drive(car: Car, player: Player) -> void:
+	if car.place == "bed":
+		_stretch_legs(player, car.bed_top())
+		return
 	var side := heading.cross(Vector3.UP)
 	var length: float = rig.leg[0] + rig.leg[1]
 	for k in 2:
@@ -495,8 +501,6 @@ func _drive(car: Car) -> void:
 			toes = toes * Basis(Vector3.RIGHT, 0.55 - 0.3 * (car.throttle if k == 1 else car.braking))
 		elif car.place == "bench":
 			to = hip + heading * length * 0.42 + Vector3.DOWN * length * 0.46
-		else:
-			toes = toes * Basis(Vector3.RIGHT, 1.1)
 		# A longer leg than the car was made for bends more.
 		if to.distance_to(hip) > length * 0.97:
 			to = hip + (to - hip).normalized() * length * 0.97

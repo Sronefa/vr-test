@@ -5,7 +5,7 @@ extends Node3D
 ## the battery and a mirror that shows what is behind you. In the space of the car.
 
 const PLACES := {
-	"race": {eye = Vector3(-0.34, 0.885, 0.04), hip = Vector3(-0.34, 0.27, 0.16), wheel = Vector3(-0.34, 0.62, -0.40), dash = Vector2(0.70, -0.98),
+	"race": {eye = Vector3(-0.34, 0.83, 0.05), hip = Vector3(-0.34, 0.225, 0.17), wheel = Vector3(-0.34, 0.62, -0.40), dash = Vector2(0.70, -0.98),
 		wide = 0.76, floor = 0.17, lean = 0.42, seat = "c8322e", dark = "191b22", trim = "ff7a2e", glow = "ff8a3c"},
 	"van": {eye = Vector3(-0.40, 1.62, -0.52), hip = Vector3(-0.40, 0.90, -0.44), wheel = Vector3(-0.40, 1.27, -0.94), dash = Vector2(1.33, -1.62),
 		wide = 0.82, floor = 0.30, lean = 0.12, seat = "8a7a66", dark = "3a3f3c", trim = "8fb79c", glow = "ffd9a0"},
@@ -137,6 +137,23 @@ func _build(root: Node3D) -> void:
 		if i == 0 and car.kind == "race":
 			continue
 		_put(root, Toon.box(Vector3(0.022, 0.004, 0.006), _m("f2f4f8" if i != 0 else "ff5a4c")), Vector3(0.042, tunnel + 0.009, spots.gear.z + 0.07 - 0.07 * i))
+	# A tub around your legs, or you would see the floor of the house go by.
+	var deep := minf(face - 0.22, w.z - 0.34)
+	var end: float = {"race": 0.62, "van": 2.45, "city": 1.55}[car.kind]
+	var broad := 0.87 if car.kind == "race" else 0.92
+	_put(root, Toon.box(Vector3(broad * 2.0, 0.03, end - deep), dark), Vector3(0, floor_y - 0.01, (end + deep) / 2.0))
+	_put(root, Toon.box(Vector3(broad * 2.0, top - 0.24 - floor_y, 0.03), dark), Vector3(0, (top - 0.24 + floor_y) / 2.0, deep))
+	for s: float in [-1.0, 1.0]:
+		_put(root, Toon.box(Vector3(0.03, 0.2, end - deep), dark), Vector3(s * broad, floor_y + 0.09, (end + deep) / 2.0))
+	if car.kind == "race":
+		_put(root, Toon.box(Vector3(broad * 2.0, 0.62, 0.03), dark), Vector3(0, floor_y + 0.30, end))
+	else:
+		if car.kind == "city":
+			_put(root, Toon.box(Vector3(broad * 2.0, 0.80, 0.03), dark), Vector3(0, floor_y + 0.39, end - 0.04))
+		for i: int in [2, 3]:
+			var at := CarModel.v(CarModel.facts[car.kind].wheels[i])
+			var r: float = car.model.radius(i)
+			_put(root, Toon.bevel(Vector3(0.36, at.y + r + 0.12 - floor_y, r * 2.0 + 0.2), dark, 0.04), Vector3(signf(at.x) * (absf(at.x) - 0.03), (at.y + r + 0.12 + floor_y) / 2.0, at.z))
 	# Pedals.
 	for i in 2:
 		_put(root, Toon.bevel(Vector3(0.07, 0.10, 0.02), grey, 0.008), Vector3(w.x - 0.07 + 0.14 * i, floor_y + 0.12, minf(face - 0.12, w.z - 0.24)), Vector3(-0.6, 0, 0))
@@ -161,12 +178,13 @@ func _build(root: Node3D) -> void:
 		_put(root, Toon.cord(PackedVector3Array([Vector3(-0.6, 0.35, 0.51), Vector3(0.49, 0.97, 0.41)]), 0.014, bar), Vector3.ZERO)
 	# The mirror's shell.
 	spots.mirror = _mirror_at()
-	_put(root, Toon.bevel(Vector3(0.26, 0.085, 0.022), black, 0.01), spots.mirror, Vector3(0.0, _mirror_turn(), 0))
+	var small := 0.78 if car.kind == "race" else 1.0
+	_put(root, Toon.bevel(Vector3(0.26 * small, 0.085 * small, 0.022), black, 0.01), spots.mirror, Vector3(0.0, _mirror_turn(), 0))
 
 
 func _mirror_at() -> Vector3:
 	var e: Vector3 = p.eye
-	return Vector3(0.0, e.y + {"race": 0.045, "van": 0.16, "city": 0.075}[car.kind], e.z - {"race": 0.46, "van": 0.62, "city": 0.40}[car.kind])
+	return Vector3(0.0, e.y + {"race": 0.105, "van": 0.16, "city": 0.075}[car.kind], e.z - {"race": 0.46, "van": 0.62, "city": 0.40}[car.kind])
 
 
 func _mirror_turn() -> float:
@@ -235,7 +253,7 @@ func _moving() -> void:
 	_back_eye.far = 120.0 * Kitchen.K
 	_back_eye.cull_mask = Layers.BLURRED
 	var pane := QuadMesh.new()
-	pane.size = Vector2(0.235, 0.072)
+	pane.size = Vector2(0.235, 0.072) * (0.78 if car.kind == "race" else 1.0)
 	var shine := StandardMaterial3D.new()
 	shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shine.albedo_texture = mirror.get_texture()

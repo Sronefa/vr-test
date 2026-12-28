@@ -7,7 +7,7 @@ extends Node3D
 ## Its origin is Kitchen.HOME.
 
 const DRILLS := TAU * 48.0  # radians of cranking until you are through
-const TIRES := 0.105  # stamina for each radian
+const TIRES := 1.1  # stamina for each radian
 const SPOT := Vector3(1.6, 1.2, -2.6)
 const CHARGES := 90.0  # seconds for an empty battery
 const NEARS := 9.0  # metres from the door: a car you drive opens it
@@ -173,7 +173,7 @@ func _build() -> void:
 	# The lid.
 	_plate.position = GarageRoom.PLATE
 	add_child(_plate)
-	var disc := Toon.lathe(PackedVector2Array([Vector2(0.01, 0.035), Vector2(GarageRoom.PLATE_WIDE - 0.12, 0.035), Vector2(GarageRoom.PLATE_WIDE, 0.0)]), Toon.mat(Color("b9b4c6"), 0.004), 48)
+	var disc := Toon.lathe(PackedVector2Array([Vector2(GarageRoom.PLATE_WIDE, 0.0), Vector2(GarageRoom.PLATE_WIDE - 0.12, 0.035), Vector2(0.01, 0.035)]), Toon.mat(Color("b9b4c6"), 0.004), 48)
 	_plate.add_child(disc)
 	for i in 24:
 		var rib := Toon.box(Vector3(0.05, 0.012, 0.3), Toon.mat(Color("8b8f9c")))
@@ -499,12 +499,12 @@ func _drill(dt: float) -> void:
 			_said = 3.0
 			game.hint("Your arms give up. Catch your breath.\nThe hole stays as deep as it is.", 3.0)
 		return
+	_p.health.use_stamina(turned * TIRES + 15.0 * dt)  # nobody recovers while drilling
 	drill(turned, by)
 
 
 ## `turned` radians of the crank further.
 func drill(turned: float, by: Hand = null) -> void:
-	_p.health.use_stamina(turned * TIRES)
 	var before := drilled
 	drilled = minf(1.0, drilled + turned / DRILLS)
 	if by != null:
