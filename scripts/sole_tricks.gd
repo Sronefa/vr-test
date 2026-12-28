@@ -572,7 +572,7 @@ class PhoneCall extends OnYou:
 		body.ground = _ground + _right() * lerpf(0.0, 1.2, smoothstep(0.0, 1.0, t)) * _k
 		_tilt(0.06 * bounce * (1.0 - t))
 		press.sag(_p.head() + Vector3.UP * 0.4, 0.2 + 0.25 * t + 0.1 * (1.0 - bounce), Vector3.UP, 2.6)
-		press.spare_you(Vector3.UP, 0.9, lerpf(SolePress.EYES, 0.1, t))
+		press.spare_you(Vector3.UP, 0.9)
 		body.look_at_point = body.ground + (_f._forward() * 18.0 + Vector3(0, 16 + 5.0 * smoothstep(0.0, 1.0, since), 0)) * _k
 		if since < 0.0:
 			return false
@@ -602,6 +602,7 @@ class Weighing extends OnYou:
 	const EMPTY: Array[float] = [2.3, 1.9, 1.35, 1.0, 0.85]
 	const ON := 6.2  # seconds on it
 	const OFF := 3.6  # and next to it
+	const OFF_GLASS := 0.05  # from your eyes to its underside once it is on your face
 	const HEAD := 1.95  # you can't stand under it any lower than this
 	const CAUSE := "the bathroom scale, under her feet"
 
@@ -674,7 +675,7 @@ class Weighing extends OnYou:
 			_p.knock_down()
 			_game.sfx.play("crack", _p.head(), 0.0, 0.8)
 			_hurt(BodyHealth.Part.HEAD, 6.0, CAUSE)
-		_p.squashed = maxf(Player.PRONE_RANGE.x, room - 0.16) if room < HEAD else INF
+		_p.squashed = maxf(Player.PRONE_RANGE.x, room - OFF_GLASS) if room < HEAD else INF
 		if room < 0.55 and not _holds:
 			_hold_you(-_p.facing())
 		elif room > 0.7 and _holds:
@@ -829,7 +830,7 @@ class Weighing extends OnYou:
 				_game.sfx.play("bone", _p.head(), 1.0, randf_range(0.8, 1.0))
 		if _was_under and _holds and not _p.health.dead:
 			_crush(t, CAUSE)
-			_p.squashed = maxf(Player.PRONE_RANGE.x, _scale().under * _k - 0.12)
+			_p.squashed = maxf(Player.PRONE_RANGE.x, _scale().under * _k - OFF_GLASS)
 			if _p.health.dead:
 				_say("scale crunch")
 		if _t < TAKES + 2.0:
@@ -944,7 +945,7 @@ class Arch extends OnYou:
 		var deep := lerpf(0.15, 0.75, hard) * down + 0.1 * hard
 		_p.squashed = lerpf(0.34, 0.2, clampf(deep / 0.7, 0.0, 1.0))
 		press.sag(_p.head() + Vector3.UP * 0.5, deep, Vector3.UP, 3.0)
-		press.spare_you(Vector3.UP, 0.9, lerpf(SolePress.EYES, 0.11, hard * down))
+		press.spare_you(Vector3.UP, 0.9)
 		_p.fx.set_layer("sole", 0.4 * down * hard, Color(0.3, 0.0, 0.03))
 		if part * EACH < dt:
 			if n == 0 or n == 3 or n == 5:
@@ -1002,7 +1003,7 @@ class Arch extends OnYou:
 
 	func after(_dt2: float) -> bool:
 		press.put(1, _foot)
-		press.spare_you(Vector3.UP, 0.9, 0.1)
+		press.spare_you(Vector3.UP, 0.9)
 		return _t > 4.0
 
 	func leaves(_dt2: float) -> bool:

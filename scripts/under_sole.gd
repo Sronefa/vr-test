@@ -345,7 +345,7 @@ func _give_way(dt: float) -> void:
 	var at := SolePress.over(1, lay, _on, head + Vector3.UP * lerpf(lid, -0.42, sinks), 0.0)
 	at.y = maxf(at.y, 0.03)
 	_put_foot(1, Transform3D(lay, at))
-	press.spare_you(Vector3.UP, 0.9, lerpf(SolePress.EYES, 0.1, sinks), false)
+	press.spare_you(Vector3.UP, 0.9, SolePress.EYES, false)
 	_p.fx.set_layer("sole", 0.7 * sinks, Color(0.35, 0.0, 0.03))
 	_buzz(0.4 + 0.6 * sinks, 0.05)
 	var parts := Trample.ONE_BY_ONE
@@ -487,7 +487,7 @@ func _guard_page(far: float) -> void:
 	if far > 0.6:
 		return
 	var parts := _p.body_points()
-	var there := [[_p.camera.global_position, SolePress.EYES], [(parts[BodyHealth.Part.THORAX] as PackedVector3Array)[1], SolePress.BODY],
+	var there := [[(parts[BodyHealth.Part.THORAX] as PackedVector3Array)[1], SolePress.BODY],
 		[(parts[BodyHealth.Part.STOMACH] as PackedVector3Array)[-1], SolePress.BODY]]
 	for spot: Array in there:
 		for to: Vector3 in [Vector3.BACK, Vector3.FORWARD]:
@@ -496,6 +496,8 @@ func _guard_page(far: float) -> void:
 		var off := (h.global_position - _middle).dot(Vector3.BACK)
 		var to := Vector3.BACK * (1.0 if off >= 0.0 else -1.0)
 		press.spare(h.global_position, SolePress.HAND, to, absf(off))
+	for to: Vector3 in [Vector3.BACK, Vector3.FORWARD]:
+		press.spare_eyes(to, (_p.camera.global_position - _middle).dot(to))
 
 
 # --- Between her toes -----------------------------------------------------
@@ -556,8 +558,8 @@ func _run_toes(dt: float) -> void:
 		var eyes := _p.camera.global_position
 		press.pinch(eyes, much, across, 1.5)
 		for to: float in [1.0, -1.0]:
-			press.spare(eyes, lerpf(0.17, 0.12, bite * hard), across * to, 0.0)
 			press.spare(eyes + Vector3(0, -0.12, 0) - Footprint.heel_way(yaw) * 0.3, SolePress.BODY, across * to, 0.0)
+			press.spare_eyes(across * to, 0.0, lerpf(0.03, SolePress.EYES, bite * hard))
 	var closed := smoothstep(SLIDES.y - 0.8, SLIDES.y + 0.4, _t) * t
 	_p.fx.set_layer("sides", closed * lerpf(0.12, 0.45, bite * hard), DARK)
 	_p.fx.set_layer("shadow", 0.3 * closed)
@@ -651,10 +653,10 @@ func _run_nail(dt: float) -> void:
 	var goal := Transform3D(turned, there - turned * _tip)
 	var away := -ahead  # not up, or her toe would be bent off you again
 	if _t > UP + 1.0:
-		press.spare(_p.camera.global_position, SolePress.EYES, away, 0.9)
 		for h in _p.hands:
 			if h.trapped == null:
 				press.spare(h.global_position, SolePress.HAND, away, 0.4)
+		press.spare_eyes(away, 0.9)
 	if _over >= 0.0:
 		if _t - dt <= _over:
 			_from[1] = _now(1)

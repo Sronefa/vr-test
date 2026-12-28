@@ -3,8 +3,10 @@ extends SceneTree
 ## those that can kill and in no others, and there is a way out where there should be one.
 ## godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- MODEL [IDS]
 
-const CLEAR := 0.1  # metres from your eyes to her skin
-const CRUSHED := 0.06  # and in the last moment of your life
+const CLEAR := 0.005  # metres from either eye to her skin
+const ON_YOU := 0.03  # and this is how close it gets where she is right on your face
+const EYE := 0.032  # from the middle of your head to each of them
+const CRUSHED := 0.005
 const JUMP := 0.45  # metres your view may move in a tick, as you are thrown on your back
 ## [action, way, what you do, seconds at most, whether it kills you]
 const SCENES := [
@@ -104,14 +106,17 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 		var gap := INF
 		for i in 2:
 			if SolePress.foot_of(fr.body, i).origin.distance_to(pl.head()) < 9.0:
-				gap = minf(gap, _press().nearest(i, pl.camera.global_position))
+				for side: float in [-EYE, EYE]:
+					gap = minf(gap, _press().nearest(i, pl.camera.global_transform * Vector3(side, 0, 0)))
 		last = gap
 		# The last few seconds of a scene that kills are not for the eyes any more.
 		near = minf(near, gap if gap > CLEAR or not kills else gap + CLEAR - CRUSHED)
 	check(t > 3.0, "%s begins" % name_)
 	check(pl.health.dead == kills, "%s %s (%.0f s, %s)" % [name_, "kills you" if kills else "leaves you alive", t, pl.health.cause if pl.health.dead else "alive"])
 	check(kills or not _on(), "%s comes to an end" % name_)
-	check(near > CLEAR, "%s: never in your eyes (%.2f m, %.2f at the end)" % [name_, near, last])
+	check(near > CLEAR, "%s: never in your eyes (%.3f m, %.3f at the end)" % [name_, near, last])
+	if (id in ["book", "toes", "free phone", "free arch", "free asleep", "free ticklish"] or id == "ceiling" and kills or way == "neck") and how in ["", "shake"]:
+		check(near < ON_YOU, "%s: but right in front of them" % name_)
 	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])
 	if how in ["crawl", "dodge"]:
 		check(pl.health.hp[BodyHealth.Part.THORAX] > 80.0, "%s: you get away unharmed" % name_)

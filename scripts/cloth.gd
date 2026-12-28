@@ -15,6 +15,8 @@ const FACE := 0.4  # cloth stays this far from your eyes
 ## In a sock it lies on your face: from your eyes to the wool, and how far it opens ahead of them.
 ## Only when you stand in it there is more, because its points lie wide apart up there.
 const SNUG := 0.24
+const ON_FACE := 0.008  # metres from your nearer eye to the wool above it
+const FACE_WAY := Vector2(0.99, 0.14)  # up and a little ahead: over your face, but not through your arms
 const AHEAD := [Vector2(0.2, 0.21), Vector2(0.38, 0.17)]  # metres, and the radius there
 const LAG := 14  # how many slower copies there are
 ## Stiffness and damping of the cloth as it sinks back: a little too soft, so that it flops.
@@ -96,6 +98,8 @@ func _process(dt: float) -> void:
 			p.material.set_shader_parameter("balls", pushing)
 			if p.has("sock"):
 				p.material.set_shader_parameter("hug", hug(p.sock))
+				p.material.set_shader_parameter("face", face(p.sock))
+				p.material.set_shader_parameter("face_way", face_way(p.sock))
 		if on or p.felt:
 			p.material.set_shader_parameter("count", pushing.size() if on else 0)
 		p.felt = on
@@ -108,6 +112,25 @@ func hug(sock: Sock) -> Vector2:
 		return Vector2.ZERO
 	var tall := smoothstep(0.6, 1.3, player.head().y - player.global_position.y)
 	return Vector2((sock.global_transform.affine_inverse() * player.head()).x, _hug * (1.0 - tall))
+
+
+## Your eyes in there, and how far its wool stays from them.
+func face(sock: Sock) -> Vector4:
+	var much := hug(sock).y
+	if much <= 0.0:
+		return Vector4.ZERO
+	var eyes := sock.global_transform.affine_inverse() * player.camera.global_position
+	var tilt := absf(player.camera.global_basis.x.normalized().dot(_to_face()))
+	return Vector4(eyes.x, eyes.y, eyes.z, ON_FACE + SolePress.APART * tilt)
+
+
+func face_way(sock: Sock) -> Vector4:
+	var to := sock.global_basis.inverse() * _to_face()
+	return Vector4(to.x, to.y, to.z, hug(sock).y)
+
+
+func _to_face() -> Vector3:
+	return (Vector3.UP * FACE_WAY.x + player.facing() * FACE_WAY.y).normalized()
 
 
 ## What pushes at a sock, in its own space.

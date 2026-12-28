@@ -4,7 +4,8 @@ extends RefCounted
 ## something soft does, and closes around them: shaders/sole_give.gdshaderinc bends it. A scene
 ## moves the foot, tells this every tick which way her skin has to go, and calls send().
 
-const EYES := 0.15  # metres from your eyes to her skin
+const EYES := 0.008  # metres from your eyes to her skin, from the one that is nearer to it
+const APART := 0.034  # half the way from one eye to the other, at most
 const HAND := 0.12
 const BODY := 0.2
 const DEEP := 0.75  # how far her sole may be past you before it is bent
@@ -14,6 +15,11 @@ const FLAT := 0.22
 const SLOPE := 1.5
 const ROUND := 0.12
 const SOFT := 0.1
+const AS_EYES := 0.08
+const EYES_FLAT := 0.46
+const EYES_SOFT := 0.008
+const CLOSE := 1.0
+const REACH := Vector2(0.25, 0.6)
 
 var at := PackedVector4Array()
 var way := PackedVector4Array()
@@ -46,9 +52,14 @@ func spare(there: Vector3, far: float, to: Vector3, deep := DEEP) -> void:
 		way.append(Vector4(to.x, to.y, to.z, deep))
 
 
-## All of you: your eyes first, then your hands, and your trunk and knees if you lie under it.
+## Both your eyes, after everything else. With your head tilted one of them is closer to her skin than its middle.
+func spare_eyes(to: Vector3, deep := DEEP, far := EYES) -> void:
+	spare(_p.camera.global_position, far + APART * absf(_p.camera.global_basis.x.normalized().dot(to)), to, deep)
+
+
+## All of you: your hands, and your trunk and knees if you lie under it. Your eyes come
+## last, so that nothing else moves her skin once it keeps off them.
 func spare_you(to: Vector3, deep := DEEP, eyes := EYES, body := true) -> void:
-	spare(_p.camera.global_position, eyes, to, deep)
 	for h in _p.hands:
 		spare(h.global_position, HAND, to, deep)
 	if body:
@@ -57,6 +68,7 @@ func spare_you(to: Vector3, deep := DEEP, eyes := EYES, body := true) -> void:
 		spare((parts[BodyHealth.Part.STOMACH] as PackedVector3Array)[-1], BODY, to, deep)
 		var knees := ((parts[BodyHealth.Part.L_LEG] as PackedVector3Array)[1] + (parts[BodyHealth.Part.R_LEG] as PackedVector3Array)[1]) / 2.0
 		spare(knees, BODY, to, deep)
+	spare_eyes(to, deep, eyes)
 
 
 ## Her sole bulges out against `to` there: that is her weight, or a hollow that goes flat.
@@ -111,10 +123,17 @@ func bent(p: Vector3) -> Vector3:
 		var a := d.dot(to)
 		if a < -way[i].w:
 			continue
-		var s := maxf(0.0, (d - a * to).length() - FLAT)
+		var eyes := at[i].w < AS_EYES
+		var aside := (d - a * to).length()
+		var s := maxf(0.0, aside - (EYES_FLAT if eyes else FLAT))
 		var h := at[i].w - SLOPE * (sqrt(s * s + ROUND * ROUND) - ROUND)
-		var x := maxf(0.0, SOFT - absf(a - h)) / SOFT
-		p += to * (maxf(a, h) + x * x * SOFT * 0.25 - a)
+		if eyes and a > h:
+			var close := (1.0 - smoothstep(EYES_FLAT, CLOSE, aside)) * (1.0 - smoothstep(REACH.x, REACH.y, a - h))
+			p -= to * (a - h) * close
+			a -= (a - h) * close
+		var soft := EYES_SOFT if eyes else SOFT
+		var x := maxf(0.0, soft - absf(a - h)) / soft
+		p += to * (maxf(a, h) + x * x * soft * 0.25 - a)
 	return p
 
 

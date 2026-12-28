@@ -15,8 +15,20 @@ const float GIVE_FLAT = 0.22;  // metres, as wide as the triangles are, or their
 const float GIVE_SLOPE = 1.5;
 const float GIVE_ROUND = 0.12;
 const float GIVE_SOFT = 0.1;
+// Whatever keeps less than this from her skin is your eyes. There the dent is flat as far as her
+// longest triangles reach, and sharp, or its rim would hold the rest of it off.
+const float GIVE_EYES = 0.08;
+const float GIVE_SKULL = 0.15;  // and seen from outside there is a head around them
+const float GIVE_EYES_FLAT = 0.46;
+const float GIVE_EYES_SOFT = 0.008;
+// Her flesh closes over your face, whatever else of you holds it off: how far around your eyes,
+// and from which distance it begins to and has done so.
+const float GIVE_CLOSE = 1.0;
+const vec2 GIVE_REACH = vec2(0.25, 0.6);
 
-vec3 k_give(vec3 p) {
+// `eye` is the camera as it is drawn right now: your head has moved on since the script looked,
+// and at one centimetre that matters.
+vec3 k_give(vec3 p, vec3 eye) {
 	if (pinch_at.w != 0.0) {
 		vec3 d = p - pinch_at.xyz;
 		float u = dot(d, pinch_way.xyz);
@@ -31,27 +43,36 @@ vec3 k_give(vec3 p) {
 		if (give_at[i].w <= 0.0) {
 			continue;
 		}
-		vec3 d = p - give_at[i].xyz;
+		bool eyes = give_at[i].w < GIVE_EYES;
+		bool yours = eyes && distance(eye, give_at[i].xyz) < 0.3;
+		vec3 d = p - (yours ? eye : give_at[i].xyz);
 		float a = dot(d, give_way[i].xyz);
 		if (a < -give_way[i].w) {
 			continue;
 		}
-		float s = max(0.0, length(d - a * give_way[i].xyz) - GIVE_FLAT);
-		float h = give_at[i].w - GIVE_SLOPE * (sqrt(s * s + GIVE_ROUND * GIVE_ROUND) - GIVE_ROUND);
-		float x = max(0.0, GIVE_SOFT - abs(a - h)) / GIVE_SOFT;
-		p += give_way[i].xyz * (max(a, h) + x * x * GIVE_SOFT * 0.25 - a);
+		float aside = length(d - a * give_way[i].xyz);
+		float s = max(0.0, aside - (eyes ? GIVE_EYES_FLAT : GIVE_FLAT));
+		float h = (eyes && !yours ? GIVE_SKULL : give_at[i].w) - GIVE_SLOPE * (sqrt(s * s + GIVE_ROUND * GIVE_ROUND) - GIVE_ROUND);
+		if (yours && a > h) {
+			float close = (1.0 - smoothstep(GIVE_EYES_FLAT, GIVE_CLOSE, aside)) * (1.0 - smoothstep(GIVE_REACH.x, GIVE_REACH.y, a - h));
+			p -= give_way[i].xyz * (a - h) * close;
+			a -= (a - h) * close;
+		}
+		float soft = eyes ? GIVE_EYES_SOFT : GIVE_SOFT;
+		float x = max(0.0, soft - abs(a - h)) / soft;
+		p += give_way[i].xyz * (max(a, h) + x * x * soft * 0.25 - a);
 	}
 	return p;
 }
 
 // Moves a point of her skin, and turns its normal along with the dent. Both in the world.
-void k_give_vertex(inout vec3 p, inout vec3 n) {
+void k_give_vertex(inout vec3 p, inout vec3 n, vec3 eye) {
 	const float FINE = 0.03;
 	vec3 u = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
 	vec3 v = cross(n, u);
-	vec3 to = k_give(p);
+	vec3 to = k_give(p, eye);
 	if (distance(to, p) > 0.001) {
-		vec3 turned = cross(k_give(p + u * FINE) - to, k_give(p + v * FINE) - to);
+		vec3 turned = cross(k_give(p + u * FINE, eye) - to, k_give(p + v * FINE, eye) - to);
 		if (dot(turned, turned) > 1e-9) {
 			n = normalize(turned);
 		}

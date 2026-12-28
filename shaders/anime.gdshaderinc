@@ -56,7 +56,7 @@ void vertex() {
 	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (give_on) {
 		vec3 from = world_pos;
-		k_give_vertex(world_pos, world_n);
+		k_give_vertex(world_pos, world_n, CAMERA_POSITION_WORLD);
 		mat3 back = transpose(mat3(MODEL_MATRIX)) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		VERTEX += back * (world_pos - from);
 		NORMAL = normalize(back * world_n);
