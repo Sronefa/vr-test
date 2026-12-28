@@ -238,6 +238,7 @@ func _ready() -> void:
 		if rig.bones.has("rightToes"):
 			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
+		rig.learn_prints()
 		rig.learn_grip(THICK / K)
 	_measure_skin()
 

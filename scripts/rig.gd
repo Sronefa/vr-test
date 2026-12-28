@@ -287,6 +287,74 @@ func barefoot(on: bool) -> void:
 	fit(_height)
 
 
+## Tells every point of her feet where it lies over the floor as she stands, so that the maps of
+## her soles stay on her skin however her toes bend. Comes after `fit`.
+func learn_prints() -> void:
+	if _who.prints.size() < 2:
+		return
+	for m in _bare_meshes:
+		if m.skin == null:
+			continue
+		var side := {}  # bind: -1 left foot, 1 right foot
+		var turn: Array[Transform3D] = []
+		for i in m.skin.get_bind_count():
+			var b := m.skin.get_bind_bone(i)
+			if b < 0:
+				b = skeleton.find_bone(m.skin.get_bind_name(i))
+			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+			if b >= 0 and _is_under(b, bones.leftFoot):
+				side[i] = -1.0
+			elif b >= 0 and _is_under(b, bones.rightFoot):
+				side[i] = 1.0
+		var skin_on := range(m.mesh.get_surface_count()).filter(func(s: int) -> bool:
+			var mat := m.get_active_material(s) as ShaderMaterial
+			return mat != null and mat.get_shader_parameter("ridges") != null)
+		if skin_on.is_empty() or m.mesh.get_blend_shape_count() > 0:
+			continue
+		var made := ArrayMesh.new()
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			var mat := m.get_active_material(s)
+			var format := 0
+			if a[Mesh.ARRAY_BONES] != null and a[Mesh.ARRAY_BONES].size() == a[Mesh.ARRAY_VERTEX].size() * 8:
+				format = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+			if s in skin_on:
+				a[Mesh.ARRAY_CUSTOM0] = _over_floor(a, side, turn)
+				format |= Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+				mat.set_shader_parameter("printed", true)
+			made.add_surface_from_arrays(m.mesh.surface_get_primitive_type(s), a, [], {}, format)
+			made.surface_set_material(s, mat)
+			made.surface_set_name(s, m.mesh.surface_get_name(s))
+		made.custom_aabb = m.mesh.custom_aabb
+		m.mesh = made
+
+
+## For each point: where on the maps of her soles, and 1 if it belongs to a foot. The left foot
+## is the right one in a mirror.
+func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> PackedFloat32Array:
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var each := on.size() / points.size()
+	var area := _who.print_area
+	var out := PackedFloat32Array()
+	out.resize(points.size() * 3)
+	for i in points.size():
+		var which := 0.0
+		for n in range(i * each, (i + 1) * each):
+			which += weights[n] * side.get(on[n], 0.0)
+		if which == 0.0:
+			continue
+		var p := Vector3.ZERO
+		for n in range(i * each, (i + 1) * each):
+			if weights[n] > 0.0:
+				p += turn[on[n]] * points[i] * weights[n]
+		out[i * 3] = (p.x * signf(which) - area.position.x) / area.size.x
+		out[i * 3 + 1] = (p.z - area.position.y) / area.size.y
+		out[i * 3 + 2] = 1.0
+	return out
+
+
 ## The visible skin that hangs on a bone or on any bone below it, three points for every
 ## triangle, as the model stands at rest, in this node's space.
 ## `owners` is filled with the bone that each point follows most, `shares` with how much it

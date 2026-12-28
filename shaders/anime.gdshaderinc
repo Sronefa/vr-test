@@ -28,6 +28,7 @@ uniform bool bloody = false;
 uniform vec4 blood[8];  // four spots on each sole: across, along, how wide, how much
 uniform mat4 left_sole;  // from the world to that foot, in layout units
 uniform mat4 right_sole;
+#include "sole_print.gdshaderinc"
 #endif
 // In world space, set every frame by AnimeLook.
 uniform vec3 head_centre;
@@ -41,6 +42,9 @@ varying vec4 l_rim_;
 #define l_open l_rim_.w  // how much window there is from here
 
 void vertex() {
+#ifdef K_SOLE
+	on_print = CUSTOM0.xyz;
+#endif
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (parted.w > 0.0) {
 		vec3 aside = k_part_hair(world_pos);
@@ -179,31 +183,48 @@ void fragment() {
 		}
 #ifdef K_SOLE
 		if (kind == 1 && detail_strength > 0.0) {
+			float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			bool flat_on = printed && on_print.z > 0.99 && sole > 0.0;
 			vec3 dp1 = dFdx(VERTEX);
 			vec3 dp2 = dFdy(VERTEX);
-			vec2 du1 = dFdx(UV2);
-			vec2 du2 = dFdy(UV2);
+			vec2 du1 = dFdx(flat_on ? on_print.xy : UV2);
+			vec2 du2 = dFdy(flat_on ? on_print.xy : UV2);
 			vec3 a = cross(dp2, n);
 			vec3 b = cross(n, dp1);
 			vec3 t = a * du1.x + b * du2.x;
 			vec3 s = a * du1.y + b * du2.y;
 			float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
 			vec3 m = texture(detail, UV2).xyz * 2.0 - 1.0;
-			float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
-			float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
-			m.xy *= detail_strength * foot;
-			n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
-			c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
-			vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
-			float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
-			float seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
-			float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
-			c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+			float groove = 0.0;
+			float seen = 0.0;
+			float fold = 0.0;
+			if (flat_on) {
+				Print p = k_print(on_print.xy);
+				m = vec3(p.slope * sole, 1.0);
+				groove = p.groove;
+				seen = p.seen * sole;
+				fold = p.depth * sole;
+				c *= mix(vec3(1.0), mix(vec3(1.07, 1.07, 1.04), vec3(1.0, 0.82, 0.78), p.red), sole);
+				c *= 1.0 - vec3(0.10, 0.17, 0.16) * groove * seen;
+				c *= mix(vec3(1.0), vec3(0.70, 0.46, 0.43), fold * 0.85);
+				n = normalize(n - (t * size * m.x + s * size * m.y) * 0.9);
+			} else {
+				m.xy *= detail_strength * foot;
+				n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
+				c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
+				vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
+				float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
+				seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
+				groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
+				c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+			}
 			if (dust > 0.0) {
 				// The dirt map says how soon each spot gets dirty. Grime sits deepest in the grooves.
 				float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
 				float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
 				cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
+				cover = clamp(cover + fold * min(1.0, dust * 3.0) * 0.6, 0.0, 1.0);
 				for (int i = 0; i < washed_count; i++) {
 					if (washed[i].w > 0.0) {
 						cover *= smoothstep(washed[i].w * 0.7, washed[i].w, distance(world_pos, washed[i].xyz));
@@ -213,7 +234,7 @@ void fragment() {
 			}
 			if (bloody && foot > 0.01) {
 				// It fills the grooves between the ridges and leaves their tops paler.
-				float red = blood_here(world_pos) * foot * (0.8 + 0.35 * groove * seen);
+				float red = blood_here(world_pos) * foot * (0.8 + 0.35 * groove * seen + 0.6 * fold);
 				c = mix(c, vec3(0.30, 0.03, 0.03), clamp(red, 0.0, 0.85));
 			}
 		}
