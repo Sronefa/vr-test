@@ -16,6 +16,8 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 
 ## The first word that is part of the cause decides what she talks about.
 const KINDS := [
+	["inside a toy car", "car"], ["roof of a car", "car"], ["step after step", "car"], ["scraped over", "car"], ["about in a car", "shaken"], ["out of a van", "shaken"], ["a kick", "car"],
+	["car crash", "crash"], ["windscreen", "crash"], ["steering wheel", "crash"], ["her finger", "hand"],
 	["one step after the other", "walkies"], ["after rolling you", "rolled"],
 	["never left", "mind"],
 	["musical feet", "game"], ["red light", "game"], ["Simon", "game"], ["ice tray", "game"], ["shaker", "game"], ["flypaper", "game"], ["peeled", "game"],
@@ -35,6 +37,9 @@ const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"car": ["No airbags, huh?", "You can hardly tell which part was the car.", "That parking space was taken. By my foot.", "I kept a wheel. As a souvenir."],
+	"shaken": ["I just wanted to see what was rattling in there.", "Like the last mint in the box."],
+	"crash": ["Eyes on the ROAD, silly.", "I wasn't even chasing you yet!", "And that's why I don't let you drive."],
 	"walkies": ["I told you I wouldn't walk differently for you.", "You were flat by the time I got to the sink.", "The thread held. You didn't.", "I got all my steps in today. All of them on you."],
 	"rolled": ["You make a terrible rolling pin.", "Round and round, and then just flat."],
 	"sock": ["You chose the sock. I only wore it.", "I could feel you wriggle. And then I couldn't.", "That one goes in the wash now. Thanks."],
@@ -61,6 +66,9 @@ const KNOWING := {
 }
 ## If you were never more to her than a noise, or a bug.
 const CLUELESS := {
+	"car": ["Ow! Who leaves toy cars lying around?", "Oh no. I liked that little car."],
+	"crash": ["Did that toy just drive into the wall by itself?"],
+	"shaken": ["Something was rattling in there. It stopped."],
 	"rolled": ["Something was rolling around under my foot. It stopped.", "There's a pencil under there somewhere. Was."],
 	"sock": ["There's something stuck in my sock. Ew.", "Why is my sock wet on the inside?"],
 	"foot": ["Eww. What did I just step in?", "Something went crunch. Please let it be cereal.", "Ugh, is that a raisin?"],

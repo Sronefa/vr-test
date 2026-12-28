@@ -78,6 +78,17 @@ const SECTIONS := [
 		{id = "free ticklish", name = "TICKLISH", changed = "0.72.0", note = "Her foot rests on you.\nEvery move you make ends in a kick.", ways = [["plain", "SHE STANDS THERE"], ["roll", "SHE ROLLS YOU"]]},
 		{id = "leash", name = "WALKIES", changed = "0.72.0", note = "You are tied to her foot while she goes about her day.\nUnder her toe, every step is on you.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
 	]},
+	{name = "TOY CARS", note = "You drive, or you sleep in the back", color = Color("ffd35c"), actions = [
+		{id = "free carchase", name = "CAR CHASE", changed = "0.73.0", note = "You sit in the race car, the engine runs, and she has seen you. Her foot stops you like a wall.\nMiss it three times and she gets down and uses her hands."},
+		{id = "free carpick", name = "WHO IS DRIVING?", changed = "0.73.0", note = "She picks up the car and looks in through your window.\nThen she shakes you out into her hand."},
+		{id = "free cartipped", name = "UPSIDE DOWN", changed = "0.73.0", note = "Your car lies on its roof. Crawl out and she takes you.\nStay inside and she opens the door."},
+		{id = "free carplay", name = "VROOM", changed = "0.73.0", note = "She plays with your car, over the floor and up her arm.\nIt ends in a crash."},
+		{id = "free cartread", name = "FLAT AS A COIN", changed = "0.73.0", note = "Her bare foot comes down on your car. You lie under the roof\nand push the metal away, or stick to her sole."},
+		{id = "free carkick", name = "OUT OF THE WAY", changed = "0.73.0", note = "A toy in her way. She kicks it across the floor."},
+		{id = "free van", name = "SOMEBODY IN THE VAN", changed = "0.73.0", note = "You lie in the van with the curtains closed. It tilts,\nthe curtain slides aside, and there is her eye.", ways = [
+			["finger", "HER FINGER"], ["swallowed", "INTO HER MOUTH, DOWN"], ["finished", "INTO HER MOUTH, UNDER HER FOOT"], ["spat", "INTO HER MOUTH, KEPT"], ["toilet", "THE TOILET"], ["away", "TIDIED AWAY"]]},
+		{id = "free lurk", name = "SHE WAITS OUTSIDE", changed = "0.73.0", note = "You are in the garage, and she stands at your mouse hole without a sound.\nIt begins when you go home."},
+	]},
 	{name = "GAMES", note = "Losing one costs you", color = Color("6fa8ff"), actions = [
 		{id = "music", name = "MUSICAL FEET", changed = "0.70.0", note = "When the music stops, find your square\nbefore her foot comes down."},
 		{id = "redlight", name = "RED LIGHT", changed = "0.70.0", note = "Reach her toes, and stand still when she looks."},

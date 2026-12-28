@@ -130,6 +130,17 @@ const SECTIONS := [
 		{kind = "pho_roller", name = "ROLLER", since = "0.66.0"},
 		{kind = "pho_ink", name = "INK", since = "0.66.0"},
 	]},
+	{name = "CARS AND GARAGE", note = "Market and printer make them", color = Color("ffd35c"), items = [
+		{kind = "hand_drill", name = "HAND DRILL", since = "0.73.0"},
+		{kind = "car_wheel", name = "CAR WHEEL", since = "0.73.0"},
+		{kind = "car_motor", name = "CAR MOTOR", since = "0.73.0"},
+		{kind = "car_panel", name = "SHEET METAL", since = "0.73.0"},
+		{kind = "car_glass", name = "WINDSCREEN", since = "0.73.0"},
+		{kind = "car_paint", name = "SPRAY CAN", since = "0.73.0"},
+		{kind = "car_quiet", name = "FELT FOR TYRES", since = "0.73.0"},
+		{kind = "car_boost", name = "GAS BOTTLE", since = "0.73.0"},
+		{kind = "car_glow", name = "LIGHT UNDERNEATH", since = "0.73.0"},
+	]},
 ]
 
 

@@ -13,6 +13,8 @@ func wait(seconds: float) -> void:
 func _run() -> void:
 	load("res://scripts/game.gd").SETTINGS = "user://her_shots.cfg"
 	Character.chosen = "kafka" if "kafka" in OS.get_cmdline_user_args() else "evelyn"
+	if "block" in OS.get_cmdline_user_args() or "crawl" in OS.get_cmdline_user_args():
+		load("res://scripts/game.gd").made_up_headset = true  # the triggers are the pedals
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.3)
@@ -30,6 +32,8 @@ func _run() -> void:
 func _scene(plan: String, kind := "city", every := 1.2, most := 26.0, place := "front", fate := "") -> void:
 	var f: Friend = game.friend
 	var c := whole(kind, Vector3(-30, 0.03, -4), 0.6)
+	if plan == "wait":
+		c.global_transform = Transform3D(Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 2.9), c.global_position + Vector3(0, 1.7, 0))
 	c.enter(place)
 	c.cockpit.curtains = 1.0
 	f.stage(Vector3(-30, 0, 22), c.global_position, 0.0)
@@ -44,7 +48,7 @@ func _scene(plan: String, kind := "city", every := 1.2, most := 26.0, place := "
 	var n := 0
 	var spent := 0.0
 	# "skip" leaves out what is the same in all of them.
-	while "skip" in OS.get_cmdline_user_args() and not (t.steps.size() > 0 and (t.steps[0] in ["put", "lips", "carry", "shake", "over", "kick"])):
+	while "skip" in OS.get_cmdline_user_args() and not (t.steps.size() > 0 and (t.steps[0] in ["away", "put", "lips", "carry", "shake", "over", "kick"])):
 		await wait(0.1)
 	while spent < most and (not t.steps.is_empty() or place == "bed") and not game.player.health.dead:
 		await wait(every if game.captivity != null or t.steps.is_empty() or t.steps[0] not in ["reach", "go", "lift"] else 2.4)
@@ -80,6 +84,26 @@ func _pick() -> void:
 	await _scene("pick")
 
 
+## On its roof, and she only has to wait.
+func _tipped() -> void:
+	await _scene("wait", "city", 1.5, 24.0)
+
+
+## She stands at the mouse hole while you are in the garage.
+func _lurk() -> void:
+	game.rehearse("free lurk", "")
+	var f: Friend = game.friend
+	await wait(14.0)
+	var hole := Kitchen.HOME
+	var spot := AtNest.SPOT * Kitchen.K
+	await close("lurk_out", spot + Vector3(26, 7, 30), spot + Vector3(0, 14, 0), 65.0)
+	await close("lurk_low", spot + Vector3(16, 1.5, 14), spot + Vector3(0, 5, 0), 80.0)
+	game.player.camera.current = true
+	game.player.camera.look_at(hole + Vector3(0, 1.5, 0))
+	await mine_now("lurk_you")
+	print("SAY %s %s" % [f.trick, f._path.size()])
+
+
 func _play() -> void:
 	await _scene("play")
 
@@ -107,7 +131,6 @@ func _toilet() -> void:
 ## You come down the kitchen as fast as it goes. `after`: how often she has missed you by then.
 func _chase_scene(name: String, kind: String, after: int, her: Vector3) -> void:
 	var pl: Player = game.player
-	pl.made_up_headset = true
 	pl.reset(Kitchen.HOME, 0.0)
 	var f: Friend = game.friend
 	var c := whole(kind, Vector3(-95, 0.03, 0), -PI / 2.0)

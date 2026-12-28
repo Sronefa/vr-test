@@ -52,6 +52,7 @@ func close(file: String, from: Vector3, at: Vector3, fov: float) -> void:
 	game.add_child(cam)
 	cam.look_at_from_position(from, at)
 	cam.near = 0.02
+	cam.cull_mask &= ~FaceGoo.HIDDEN
 	cam.far = 160.0 * Kitchen.K
 	cam.fov = fov
 	cam.current = true

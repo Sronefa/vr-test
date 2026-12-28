@@ -3,7 +3,7 @@ extends SceneTree
 ## drill and its outlet, saving, and what she does when she sees one. Parts can run alone.
 ## godot --headless --path . --fixed-fps 72 -s tests/car_tests.gd -- [MODEL] [parts]
 
-const PARTS := ["drive", "crash", "repair", "tow", "garage", "save"]
+const PARTS := ["drive", "crash", "repair", "tow", "garage", "save", "chase", "her", "tread", "van", "poured", "night", "lurk"]
 
 var game: Node3D
 var pl: Player
@@ -360,3 +360,155 @@ func _test_save() -> void:
 	check(c.crushed == 2 and absf(c.charge - 0.4) < 0.01 and c.motor and c.missing() == 0 and c.extras.glow, "its state comes back")
 	check(c.global_position.length() < 0.2 and c.model.dents.size() > 0, "where it was, with its dents")
 	check(absf(cars.garage.drilled - 0.6) < 0.01, "and how far you had drilled")
+
+
+# --- Evelyn and the cars --------------------------------------------------
+
+## Starts a scene of the action list and writes down what she does, until `done` or time is up.
+func _watch(id: String, way: String, most: float, done: Callable) -> Dictionary:
+	game.rehearse(id, way)
+	var t: VanTrick = game.van_trick
+	var seen: Array[String] = []
+	var near := INF
+	var when := ""
+	var spent := 0.0
+	while spent < most and not done.call():
+		await physics_frame
+		spent += 1.0 / 72.0
+		if fr.trick == t and not t.steps.is_empty() and (seen.is_empty() or seen[-1] != t.steps[0]):
+			seen.append(t.steps[0])
+		if not pl.health.dead and fr.trick == t and pl._blink < 0.9:
+			var room: float = fr.body.eye_room(pl.eyes())
+			if room < near:
+				near = room
+				when = "%s at %.1f s" % [t.steps[0] if not t.steps.is_empty() else "the end", t.time]
+	print("    %s %s: %s, %.0f s, eye room %.3f (%s), hp %s" % [id, way, seen, spent, near, when, pl.health.hp.map(func(h: float) -> int: return int(h))])
+	return {seen = seen, near = near, spent = spent}
+
+
+func _over() -> bool:
+	return pl.health.dead or game.captivity != null or fr.trick != game.van_trick
+
+
+func _test_chase() -> void:
+	var t: VanTrick = game.van_trick
+	var stopped := {"foot": 0, "arm": 0}
+	for round_ in 6:
+		_fresh()
+		var low := round_ >= 3
+		var c := ready_car(["race", "van", "race"][round_ % 3], Vector3(-95, 0.03, 0), -PI / 2.0)
+		c.enter("front")
+		c.turn_key()
+		c.cockpit.brake = 0.0
+		c.cockpit.gear = 2
+		fr.stage(Vector3(-20, 0, 16) if low else Vector3(0, 0, 14), Vector3(-60, 0, 0), 0.0)
+		fr.enabled = true
+		fr.knows = true
+		fr._set_state(Friend.State.ROUTINE)
+		await wait(0.3)
+		t.sure = true
+		t.come(c, ["chase"])
+		t.dodges = CarTrick.PATIENCE if low else 0
+		t._blocked = false
+		var hp: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+		pl.hands[1].forced_trigger = 1.0
+		var spent := 0.0
+		while spent < 9.0 and not t._blocked and c.global_position.x < 85.0:
+			await physics_frame
+			spent += 1.0 / 72.0
+		pl.hands[1].forced_trigger = 0.0
+		await wait(0.1)
+		var now: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
+		print("    %s, %s: at %s after %.1f s, hurt %.0f" % [c.kind, "arm" if low else "foot", c.global_position.round(), spent, hp - now])
+		if t._blocked and now < hp:
+			stopped["arm" if low else "foot"] += 1
+		pl.hands[1].forced_trigger = -1.0
+	check(stopped.foot >= 2, "her foot stops a fast car, and it hurts (%d of 3)" % stopped.foot)
+	check(stopped.arm >= 2, "so does her arm on the floor (%d of 3)" % stopped.arm)
+
+
+func _test_her() -> void:
+	var t: VanTrick = game.van_trick
+	var w := await _watch("free carpick", "", 60.0, _over)
+	check("look" in w.seen and "shake" in w.seen and game.captivity != null, "she picks the car up, looks in, shakes you out, keeps you")
+	check(w.near > 0.0, "nothing of her goes through your eyes")
+	w = await _watch("free carplay", "", 90.0, _over)
+	check("roll" in w.seen and "smash" in w.seen, "she plays, and it ends in a crash")
+	check(w.near > 0.0, "nothing of her goes through your eyes")
+	w = await _watch("free cartipped", "", 60.0, _over)
+	check("wait" in w.seen and game.captivity != null, "on the roof: she waits, then takes you")
+	check(w.near > 0.0, "nothing of her goes through your eyes")
+	game.rehearse("free carkick", "")
+	var c: Car = cars.one("race")
+	var from := c.global_position
+	await wait(14.0)
+	check(c.global_position.distance_to(from) > 6.0, "a kicked car flies (%.0f m)" % c.global_position.distance_to(from))
+
+
+func _test_tread() -> void:
+	var c: Car = cars.one("city")
+	await _watch("free cartread", "", 30.0, func() -> bool: return c.crushed > 0)
+	check(c.crushed == 1 and not pl.health.dead, "her foot crushes the car, and you live")
+	check(c.model.crush > 0.0, "the roof comes down")
+	c.crushed = Car.LIVES - 1
+	c.tread(Vector2.ZERO)
+	check(c.crushed == Car.LIVES, "three times")
+	cars.scrap(c)
+	check(c.gone, "and then it is gone for good")
+
+
+func _test_van() -> void:
+	var w := await _watch("free van", "finger", 60.0, _over)
+	check("peek" in w.seen and "poke" in w.seen and game.captivity != null, "her finger fetches you out")
+	check(w.near > 0.0, "nothing of her goes through your eyes")
+	w = await _watch("free van", "toilet", 90.0, func() -> bool: return pl.health.dead)
+	check("bowl" in w.seen and pl.health.dead, "the toilet is the end")
+	check(w.near > 0.0, "nothing of her goes through your eyes")
+	game.rehearse("free van", "away")
+	check(cars.one("van").global_position.distance_to(Vector3(-10.5, 0, -1.4)) > 20.0 and pl.driving != null and not pl.health.dead, "tidied away, with you in it")
+
+
+func _test_poured() -> void:
+	for way: String in ["swallowed", "finished", "spat"]:
+		var w := await _watch("free van", way, 60.0, func() -> bool: return pl.health.dead or fr.trick != game.van_trick)
+		check("lips" in w.seen and "pour" in w.seen, "she pours you into her mouth")
+		check(w.near > 0.0, "nothing of her goes through your eyes")
+		var spent := 0.0
+		while spent < 120.0 and not pl.health.dead and not (way == "spat" and game.captivity != null and game.captivity.trip == null):
+			await physics_frame
+			spent += 1.0 / 72.0
+		check(pl.health.dead == (way != "spat"), "%s: %s" % [way, "dead" if pl.health.dead else "kept"])
+
+
+func _test_night() -> void:
+	var t: VanTrick = game.van_trick
+	var c := ready_car("van", Vector3(-10.5, 0.03, -1.4), 0.6)
+	c.enter("bed")
+	check(game.in_van(), "you lie in the van")
+	var got := {"": 0, "found": 0, "away": 0}
+	for i in 400:
+		got[t.night(c)] += 1
+	print("    in the open: %s" % got)
+	check(got[""] > 100 and got.found > got.away and got.away > 0, "a night in the open is a gamble")
+	fr.enabled = true
+	t.wake(c)
+	check(fr.trick == t and not t.steps.is_empty(), "found: she wakes you")
+
+
+func _test_lurk() -> void:
+	game.rehearse("free lurk", "")
+	var her: Trick
+	var spent := 0.0
+	while spent < 40.0 and not (fr.trick is Lurk and fr._path.is_empty() and spent > 3.0):
+		await physics_frame
+		spent += 1.0 / 72.0
+	her = fr.trick
+	check(her is Lurk, "she stands at the mouse hole (after %.0f s)" % spent)
+	check(cars.garage.holds(pl.global_position), "while you are in the garage")
+	check(her is Lurk and her.mute(), "without a sound")
+	await wait(4.0)
+	check(fr.trick is Lurk, "and waits")
+	pl.put(Kitchen.HOME + Vector3(0, 0.05, 0), 0.0)
+	await wait(4.0)
+	check(not fr.trick is Lurk, "until you come home (%s)" % fr.trick)
+	check(cars.garage.locked, "the door to the garage is locked")

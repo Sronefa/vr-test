@@ -8,8 +8,8 @@ extends Trick
 ## when it is done, as in sock_trick.gd. While she has the car, you go where it goes.
 
 const PLANS := {  # what she can decide on once she stands over it
-	"pick": ["reach", "lift", "look", "shake", "palm", "take"],
-	"wait": ["wait", "reach", "lift", "look", "shake", "palm", "take"],  # it lies on its side
+	"pick": ["reach", "lift", "look", "away", "shake", "palm", "take"],
+	"wait": ["wait", "reach", "lift", "look", "away", "shake", "palm", "take"],  # it lies on its side
 	"play": ["reach", "roll", "over", "smash", "go"],
 	"set": ["reach", "roll", "over", "set"],  # she means no harm
 	"trample": ["trample"],
@@ -83,6 +83,8 @@ var _way := Vector3.ZERO
 var _count := 0
 var _on_sole := Transform3D.IDENTITY
 var _turn := 0.0
+var _near := 0.0  # metres from her eye to your window
+var _fastest := 0.0
 var _crashes := 0
 var _new := 0.0
 var _decoys := 0
@@ -103,7 +105,7 @@ func _init(game: Node3D) -> void:
 	_wall.collision_mask = 0
 	var s := CollisionShape3D.new()
 	s.shape = BoxShape3D.new()
-	(s.shape as BoxShape3D).size = Vector3(3.0, 1.0, 1.2) * Kitchen.K
+	(s.shape as BoxShape3D).size = Vector3(1.3, 1.0, 5.6) * Kitchen.K
 	s.position.y = 0.5 * Kitchen.K
 	_wall.add_child(s)
 	_cars.add_child(_wall)
@@ -450,6 +452,7 @@ func _start(step: String) -> void:
 		"chase":
 			_still = 0.0
 			_unseen = 0.0
+			_blocked = false
 			_cool = 0.0
 			_repath = 0.0
 		"reach":
@@ -598,6 +601,7 @@ func _start_foot(kind: String, to: Vector3) -> void:
 	_foot_to = to * Vector3(1, 0, 1)
 	_foot_way = _her.body.foot_yaw[_foot]
 	_blocked = false
+	_fastest = 0.0
 	_her._path.clear()
 	_her._speed = 0.0
 	if kind == "block":
@@ -644,6 +648,8 @@ func _use_foot(dt: float) -> void:
 			_foot_from = foot
 			_crush(foot)
 			return
+	if not tread and _foot_time > up:
+		_stopped_at(foot)
 	if _foot_time < up + down + rest:
 		return
 	_foot = -1
@@ -655,6 +661,17 @@ func _use_foot(dt: float) -> void:
 	dodges += 1
 	if _her.quiet(0.2):
 		_say(MISSED)
+
+
+## Your car against her foot or her arm. It doesn't give way.
+func _stopped_at(place: Vector3) -> void:
+	_fastest = maxf(_fastest, car.speed())
+	var lost := _fastest - car.speed()
+	if _blocked or lost < 9.0 or car.global_position.distance_to(place) > 5.0 * Kitchen.K:
+		return
+	_blocked = true
+	car.last_hit = 1.0
+	car._struck({at = Vector3(0, 0.6, -2.1), way = Vector3(0, 0, 1), hard = clampf(lost * 0.8, 9.5, 22.0), foot = true})
 
 
 ## Down on her hands and knees: her left hand is a wall, the right one grabs.
@@ -673,18 +690,31 @@ func _on_the_floor(dt: float, at: Vector3, v: Vector3) -> void:
 		return
 	var right := _her._forward().cross(Vector3.UP)
 	# Her left hand: into the way you are going, as far as she gets with it.
-	var to := at + v * 0.5
+	var coming: float = b._lay_t[0] if b.plant[0] != null else 0.0
+	var to := at + v * (0.2 + 1.2 * (1.0 - coming))  # it takes a moment to get there
 	var off := _her._flat(to)
 	var ahead := off.dot(_her._forward()) / Kitchen.K
 	var aside := off.dot(right) / Kitchen.K
-	if _count <= 0 and ahead > 3.0 and ahead < 14.0 and aside > -10.0 and aside < 4.0 and v.length() > 5.0:
-		b.plant[0] = b.ground + (_her._forward() * clampf(ahead, 5.0, 11.0) + right * clampf(aside, -7.5, 1.0)) * Kitchen.K
-		_count = 50
+	var within := ahead > 3.0 and ahead < 14.0 and aside > -10.0 and aside < 4.0 and v.length() > 5.0
+	var spot := b.ground + (_her._forward() * clampf(ahead, 5.0, 11.0) + right * clampf(aside, -7.5, 1.0)) * Kitchen.K
+	if _count <= 0 and within:
+		b.plant[0] = spot
+		_count = 100
+		_blocked = false
+		_fastest = 0.0
+	elif within and coming > 0.0 and coming < 0.65:
+		# She sees you steer.
+		b.plant[0] = (b.plant[0] as Vector3).move_toward(spot, dt * 12.0 * Kitchen.K)
+		b._lay_to[0] = (b.plant[0] as Vector3) / Kitchen.K + Vector3(0, 0.82, 0)
 	_count -= 1
-	var lies: bool = b.plant[0] != null and b._lay_t[0] >= 1.0
+	var lies: bool = b.plant[0] != null and coming > 0.85
 	_wall.collision_layer = Layers.FOOT if lies else 0
 	if lies:
-		_wall.global_transform = Transform3D(Basis(Vector3.UP, b.yaw), (b.plant[0] as Vector3) + _her._forward() * 0.8 * Kitchen.K)
+		# From her fingertips to the middle of her forearm.
+		var wrist := b.rig.joint("leftHand") * Kitchen.K
+		var arm := (wrist - b.rig.joint("leftLowerArm") * Kitchen.K) * Vector3(1, 0, 1)
+		_wall.global_transform = Transform3D(Basis.looking_at(arm.normalized()), wrist * Vector3(1, 0, 1))
+		_stopped_at(wrist)
 	# And the right one, for a car that has become slow.
 	if v.length() < 9.0 and b.right_shoulder().distance_to(at) < b.arm_length() + 1.0 * Kitchen.K:
 		if _hand == Vector3.INF:
@@ -702,7 +732,7 @@ func _on_the_floor(dt: float, at: Vector3, v: Vector3) -> void:
 			_game.sfx.play("car_bump", at, 3.0, 0.8)
 			_shake_you(0.9)
 			_say(["GOTCHA!", "Mine~"])
-			_follow(["roll", "smash", "go"] if _her.rng.randf() < 0.3 and _her.knows else ["lift", "look", "shake", "palm", "take"])
+			_follow(["roll", "smash", "go"] if _her.rng.randf() < 0.3 and _her.knows else ["lift", "look", "away", "shake", "palm", "take"])
 	elif _hand != Vector3.INF:
 		_hand = Vector3.INF
 		b.grasp = null
@@ -779,7 +809,7 @@ func _crush(foot: Vector3) -> void:
 		_follow(["stuck", "scrape", "go"] if _her.knows else ["stuck", "scrape"])
 	elif _her.knows:
 		_her.say("Still in there? Let me see.", 3.0)
-		_follow(["back", "reach", "lift", "look", "shake", "palm", "take"])
+		_follow(["back", "reach", "lift", "look", "away", "shake", "palm", "take"])
 	else:
 		_her.say("That should do it.", 3.0)
 		_follow(["back"])
@@ -995,7 +1025,7 @@ func _look_step(dt: float) -> bool:
 	if not car.driven():
 		if time > 2.0:
 			_say(EMPTY)
-			_follow(["set"])
+			_follow(["away", "set"])
 		return false
 	_p.mind.hurt(1.2 * dt)
 	if not _said and time > 1.6:
@@ -1005,10 +1035,22 @@ func _look_step(dt: float) -> bool:
 	if time < LONG:
 		return false
 	if not _her.hostile:
-		_follow(["set"])
+		_follow(["away", "set"])
 		return false
 	_her.knows = true
 	return true
+
+
+## Straight away from her face, before she turns it any way at all.
+func _away_step(dt: float) -> bool:
+	const LONG := 1.1
+	_her._walk(dt, 0.0)
+	_eye_at = _eye_at.lerp(_her_eye(), minf(1.0, dt * 2.5))
+	if time - dt <= 0.0:
+		_near = maxf(1.5, (car.global_position - _eye_at).dot(_her._forward()) - (_at_her_eye(0.0).origin - _eye_at).dot(_her._forward()))
+	_carry(_at_her_eye(lerpf(_near, 3.4 * Kitchen.K, smoothstep(0.0, 1.0, time / LONG))))
+	_hold_car()
+	return time > LONG
 
 
 ## On its side over her open hand, with the door hanging down, until you fall out.
@@ -1196,9 +1238,11 @@ func _road(t: float) -> Transform3D:
 	var hand := b.rig.joint("leftHand") * Kitchen.K if b.rig != null else b.ground
 	var elbow := b.rig.joint("leftLowerArm") * Kitchen.K if b.rig != null else b.ground
 	var out := (hand - elbow).normalized() * Vector3(1, 0, 1)
-	points.append(hand + out * 5.0 * Kitchen.K * Vector3(1, 0, 1))
+	# From the side of her other hand: it has to get there too.
+	var over := _her._forward().cross(Vector3.UP)
+	points.append(hand + (out * 3.2 + over * 3.4) * Kitchen.K)
 	points[0].y = 0.05
-	points.append(hand + out * 2.4 * Kitchen.K)
+	points.append(hand + (out * 2.6 + over * 0.3) * Kitchen.K)
 	points[1].y = 0.05
 	points.append(hand + Vector3(0, ROAD.x * Kitchen.K, 0))
 	points.append(hand.lerp(elbow, 0.85) + Vector3(0, ROAD.y * Kitchen.K, 0))

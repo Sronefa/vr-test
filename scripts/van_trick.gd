@@ -6,10 +6,10 @@ extends CarTrick
 ## At night she does it too, see `night`. Everything about cars in general is in CarTrick.
 
 const FOUND := {  # after the look through the window
-	"fingers": ["put", "poke", "hook", "keep"],
-	"mouth": ["lips", "pour"],
+	"fingers": ["away", "put", "poke", "hook", "keep"],
+	"mouth": ["away", "lips", "pour"],
 	"toilet": ["carry", "bowl", "tip"],
-	"set": ["set"],
+	"set": ["away", "set"],
 }
 const LOOKS := ["reach", "tilt", "lift", "peek"]
 const LIKELY := {"fingers": 3.0, "mouth": 3.0, "toilet": 2.0}
@@ -175,7 +175,7 @@ func _peek_step(dt: float) -> bool:
 	if not car.driven():
 		if time > 3.8:
 			_say(EMPTY if sure else LEAVES)
-			_follow(["set"])
+			_follow(["away", "set"])
 		return false
 	_p.mind.hurt((1.5 if time > 2.2 else 0.5) * dt)
 	if not _said and time > 3.0:
@@ -185,7 +185,7 @@ func _peek_step(dt: float) -> bool:
 	if time < LONG:
 		return false
 	if not _her.hostile:
-		_follow(["set"])
+		_follow(["away", "set"])
 		return false
 	_her.knows = true
 	if _end == "":
@@ -199,6 +199,7 @@ func _peek_step(dt: float) -> bool:
 ## Down on the floor again, with its back to her.
 func _put_step(dt: float) -> bool:
 	const LONG := 4.2
+	const AWAY := 1.5
 	var b := _her.body
 	_her._walk(dt, 0.0)
 	var to := b.ground + _her._forward() * 8.6 * Kitchen.K
@@ -207,7 +208,12 @@ func _put_step(dt: float) -> bool:
 	_glide(Transform3D(Basis(Vector3.UP, b.yaw), to), time / LONG)
 	_hold_car(HOLD * (1.0 - smoothstep(LONG, LONG + 0.4, time)))
 	b.look_at_point = car.global_position
-	if time < LONG + 0.5:
+	if time > LONG + 0.3:
+		# Up from the roof first, then over it to the doors.
+		var up := smoothstep(0.0, 0.55, (time - LONG - 0.3) / AWAY)
+		var back := smoothstep(0.4, 1.0, (time - LONG - 0.3) / AWAY)
+		b.grasp = car.to_global(_hold_at().lerp(REAR + Vector3(0, 0, 3.0), back) + Vector3(0, 5.5 * up, 0))
+	if time < LONG + 0.3 + AWAY:
 		return false
 	b.grasp = null
 	b.grasp_yaw = 0.0
@@ -298,7 +304,7 @@ func _grab_you() -> void:
 	var head := _p.head()
 	car.vacate()
 	_p.get_out(head - Vector3(0, 1.5, 0), _p_yaw())
-	_p._blink = 0.0
+	_p._blink = 2.2  # her fist closes around you, and it is dark in there
 	_hands.take_hold()
 	_hands.put_head(head)
 	_drag = head

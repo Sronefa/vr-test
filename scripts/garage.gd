@@ -87,6 +87,15 @@ func from_dict(d: Dictionary) -> void:
 	_wire(2 if mains else d.get("wires", 0))
 
 
+## For the cheats.
+func give() -> void:
+	drilled = 1.0
+	mains = true
+	_open_up(true)
+	_wire(2)
+	_den._light()
+
+
 ## Whether this place is in here. She can't reach it.
 func holds(p: Vector3) -> bool:
 	if not ready_:

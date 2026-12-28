@@ -32,6 +32,14 @@ const SCENES := {
 	"arch": {you = Vector3(-12, 0, -3), her = Vector3(2, 0, -14), calm = true},
 	"asleep": {you = Vector3(70.4, 0, 76.3), her = Vector3(64, 0, 52), calm = true},
 	"ticklish": {you = Vector3(71.2, 0, 76.0), her = Vector3(64, 0, 52), calm = true},
+	"carchase": {you = Vector3(-33, 0, 0), her = Vector3(4, 0, 8)},
+	"carpick": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"cartipped": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"carplay": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"cartread": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"carkick": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"van": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
+	"lurk": {you = Vector3(-4, 0, 8), her = Vector3(-14, 0, 4)},
 	"snack": {you = Vector3(20, 0, -8), her = Vector3(10, 0, 4), calm = true},
 }
 
@@ -246,3 +254,69 @@ func _asleep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 
 func _ticklish(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
 	_tread_on(her, "ticklish", way)
+
+
+# --- Toy cars --------------------------------------------------------------
+
+## You sit in a car that works, and she has seen it.
+func _car(game: Node3D, her: Friend, you: Player, kind: String, plan: String, place := "front", yaw := 0.6) -> Car:
+	var c: Car = game.cars.one(kind)
+	c.whole()
+	c.freeze = true
+	c.global_transform = Transform3D(Basis(Vector3.UP, yaw), you.global_position + Vector3(0, 0.03, 0))
+	c.enter(place)
+	var t: VanTrick = game.van_trick
+	t.asked = plan
+	t.sure = true
+	t.come(c, ["chase"] if plan == "" else ["go"])
+	return c
+
+
+func _carchase(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var c := _car(game, her, you, "race", "", "front", -PI / 2.0)
+	c.turn_key()
+
+
+func _carpick(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_car(game, her, you, "city", "pick")
+
+
+func _cartipped(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var c := _car(game, her, you, "city", "wait")
+	c.global_transform = Transform3D(Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 2.9), c.global_position + Vector3(0, 1.7, 0))
+
+
+func _carplay(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_car(game, her, you, "race", "play")
+
+
+func _cartread(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_car(game, her, you, "city", "trample")
+
+
+func _carkick(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_car(game, her, you, "race", "kick")
+
+
+## You were asleep in the back.
+func _van(game: Node3D, her: Friend, you: Player, way: String) -> void:
+	if way == "away":
+		var c := _car(game, her, you, "van", "", "bed")
+		her._end_trick()
+		her._set_state(Friend.State.ROUTINE)
+		game.van_trick.tidy(c)
+		game.hint("She has tidied the van away, with you in it.", 5.0)
+		return
+	var plan := {"": "", "finger": "fingers", "toilet": "toilet"}.get(way, "mouth") as String
+	_car(game, her, you, "van", plan if plan != "" else ["fingers", "mouth", "toilet"].pick_random(), "bed")
+	game.van_trick.doom = way if plan == "mouth" else ""
+
+
+## You are in the garage, and she wants something at the mouse hole.
+func _lurk(game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	game.cars.garage.drilled = 1.0
+	game.cars.garage._open_up(true)
+	game.cars.garage.door_want = 1.0
+	game.nest.found = true
+	game.nest.next = 0.0
+	_put(you, Kitchen.HOME + Vector3(1.6, 0, -5.0), Kitchen.HOME)

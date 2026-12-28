@@ -179,6 +179,25 @@ func missing() -> int:
 	return bolted.filter(func(b: float) -> bool: return b <= 0.0).size()
 
 
+## As good as new: for the cheats and the action list.
+func whole() -> void:
+	gone = false
+	visible = true
+	collision_layer = Layers.WORLD
+	crushed = 0
+	bolted.assign([1.0, 1.0, 1.0, 1.0])
+	motor = true
+	wires = 3
+	charge = 1.0
+	model.crush = 0.0
+	model.dents.clear()
+	for part: String in model.hangs:
+		model.hang(part, 0)
+	model.show_all()
+	fixed_glass()
+	show_state()
+
+
 func runs() -> bool:
 	return not gone and motor and wires >= 3 and charge > 0.0 and missing() == 0 and model.crush < 0.3
 
