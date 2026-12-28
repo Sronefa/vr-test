@@ -37,6 +37,8 @@ var _off := 0.0  # radians you still have to turn
 var _off_all := 0.0
 var _off_time := 0.0
 var _chest := Vector3(0, -0.45, 0)  # from your eyes to where her fingers are
+var aside := 0.0  # radians she turns you away from her, to face something else of hers
+var _aside_was := 0.0
 var apart := 0.0  # layout units her hand is away from you, while something else of hers has you
 
 
@@ -100,6 +102,9 @@ func hold(dt: float, close := 1.0) -> void:
 		var head := _p.global_position + _above()
 		var turn := angle_difference(_her_yaw, _f.body.yaw)
 		_her_yaw = _f.body.yaw
+		turn += aside - _aside_was
+		_aside_was = aside
+		_f.body.grasp_yaw = aside
 		if _off != 0.0:
 			_off_time += dt
 			var left := _off_all * (1.0 - smoothstep(0.0, 1.0, _off_time / TURN_YOU))
@@ -111,7 +116,7 @@ func hold(dt: float, close := 1.0) -> void:
 			put_head(head)
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
 		# Without her thumb, her fingertips have to come right up to your back.
-		_hand = _p.head() + _chest - _forward() * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
+		_hand = _p.head() + _chest - _forward().rotated(Vector3.UP, aside) * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
 		_hand += (_forward() - Vector3.UP * 0.5) * apart * Kitchen.K
 	_f.body.grasp = _hand
 	_f.body.grasp_close = move_toward(_f.body.grasp_close, close, dt * 3.0)
@@ -129,6 +134,10 @@ func let_go() -> void:
 	_f.body.grasp_thumb = 1.0
 	_f.body.grasp_above = false
 	_f.body.grasp_turn = Vector3.ZERO
+	_f.body.grasp_yaw = 0.0
+	_f.body.grasp_low = false
+	aside = 0.0
+	_aside_was = 0.0
 	_f.body.probe = null
 	_f.body.probe_one = false
 	_f.body.probe_pads = false

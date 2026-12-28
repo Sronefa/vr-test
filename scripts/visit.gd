@@ -6,6 +6,8 @@ extends InHand
 
 const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare"]
 const SITTING := ["scrub", "lick", "tease", "book"]
+var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
+var _bow := 0.0
 const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
 const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail"]
 const BOXES := ["ice", "shaker"]
@@ -216,6 +218,8 @@ func clear() -> void:
 	_f.body.bow = 0.0
 	_f.body.lounge = 0.0
 	_f.body.foot_lay = [null, null]
+	_f.body.crossed = [0.0, 0.0]
+	_f.body.lean_on = null
 	_f._path.clear()
 	_p.fx.set_layer("carried", 0.0)
 	set_bars(1.0)
@@ -258,6 +262,8 @@ func _mouth(where: String) -> Vector3:
 func _next() -> void:
 	_open = _game.kitchen.way_out(_p.global_position)
 	_fresh()
+	_turned = aside
+	_bow = _f.body.bow
 	for i in 2:
 		_feet[i] = _f.body.feet[i]
 		_lays[i] = (_f.body.foot_lay[i] as Basis).get_rotation_quaternion() if _f.body.foot_lay[i] != null \
@@ -750,7 +756,11 @@ func _show_foot(dt: float, back: bool) -> bool:
 		var turned := Basis(_lays[i].slerp((goal.basis as Basis).get_rotation_quaternion(), smoothstep(0.3, 1.0, t) if back else smoothstep(0.0, 0.7, t)))
 		_f.body.foot_lay[i] = turned
 		var at := _feet[i].lerp(goal.origin, t)
-		at.y = _f.body.lying_height(i, turned) + 0.02 + sin(t * PI) * 0.5 * Kitchen.K
+		if what in WITH_FEET:
+			at.y += sin(t * PI) * (2.0 if i == 1 else 0.4) * Kitchen.K  # over her other leg
+			_f.body.crossed[i] = float(i == 1) * (1.0 - t if back else t)
+		else:
+			at.y = _f.body.lying_height(i, turned) + 0.02 + sin(t * PI) * 0.5 * Kitchen.K
 		_f.body.feet[i] = at
 	if _p.held:
 		bring(_before_face(), dt)
@@ -762,7 +772,9 @@ func _show_foot(dt: float, back: bool) -> bool:
 func _back_up(dt: float) -> bool:
 	const UP_AGAIN := 2.4
 	var t := smoothstep(0.0, 1.0, time / UP_AGAIN)
-	_f.body.bow = 1.0 - t
+	aside = lerpf(_turned, 0.0, t)
+	_f.body.bow = lerpf(_bow, 0.0, t)
+	_f.body.lean_on = null
 	_f.body.grasp_thumb = maxf(_f.body.grasp_thumb, smoothstep(0.1, 0.8, t))
 	put_head((_from + _above()).lerp(_before_face(), t) + Vector3(0, sin(t * PI) * 0.8 * Kitchen.K, 0))
 	hold(dt)

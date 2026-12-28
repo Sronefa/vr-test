@@ -5,7 +5,8 @@ extends SceneTree
 const CLEAR := 0.005  # metres from either eye to her skin
 const ON_YOU := 0.03
 ## [action, way, seconds at most, how near it has to get]
-const SCENES := [["nudge", "", 45.0, ON_YOU], ["hover", "", 40.0, 0.2], ["hover", "run", 40.0, ON_YOU], ["wipe", "", 60.0, ON_YOU], ["underfoot", "", 45.0, ON_YOU]]
+const SCENES := [["nudge", "", 45.0, ON_YOU], ["hover", "", 40.0, 0.2], ["hover", "run", 40.0, ON_YOU], ["wipe", "", 60.0, ON_YOU], ["underfoot", "", 45.0, ON_YOU],
+	["rag", "calm", 60.0, 0.15], ["rag", "harsh", 160.0, 0.1]]
 
 var game: Node3D
 var pl: Player
@@ -48,9 +49,9 @@ func _there(id: String) -> bool:
 
 
 func _play(id: String, way: String, most: float, close: float) -> void:
-	var name_ := ActionList.title(id, "") + (", and you run" if way == "run" else "")
+	var name_ := ActionList.title(id, "") + (", and you run" if way == "run" else " " + way)
 	Trample.only = "flat"
-	game.rehearse(id, "")
+	game.rehearse(id, way if id == "rag" else "")
 	var wait := 0.0
 	while wait < 60.0 and not _there(id):
 		await physics_frame
@@ -64,7 +65,11 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 	var touched := INF
 	var over := Vector2(INF, -INF)
 	var n := 0
-	while t < most and _there(id) and not pl.health.dead:
+	var feet := {}
+	var fastest := 0.0
+	var was := pl.head()
+	var blackouts := pl.mind.blackouts
+	while t < most and _there(id) and not pl.health.dead and game.phase == game.Phase.KEPT:
 		await physics_frame
 		t += 1.0 / 72
 		n += 1
@@ -74,6 +79,10 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 			touched = minf(touched, c.teasing.near)
 		if c.owning.doormat != null:
 			over = Vector2(minf(over.x, c.owning.doormat.covered.x), maxf(over.y, c.owning.doormat.covered.y))
+		if id == "rag":
+			feet[c.teasing.rag] = true
+			fastest = maxf(fastest, was.distance_to(pl.head()))
+			was = pl.head()
 		if n % 6 != 0:
 			continue
 		for i in 2:
@@ -94,5 +103,24 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 		check(touched < 0.05, "%s: her toes really touch you when they push (%.3f m)" % [name_, touched])
 	if id == "wipe":
 		check(over.x < 0.1 and over.y >= 1.0, "%s: all of her sole goes over your face, from %.2f to %.2f" % [name_, over.x, over.y])
+	if id == "rag":
+		check(fastest < 0.6, "%s: without a jump (%.2f m in a frame)" % [name_, fastest])
+		check(feet.size() == (2 if way == "harsh" else 1), "%s: she wipes %d of her feet" % [name_, feet.size()])
+	if way == "harsh":
+		check(t > 90.0 and game.phase == game.Phase.ENDING, "%s: it goes on until you pass out" % name_)
+		while t < 180.0 and game.phase == game.Phase.ENDING:
+			await physics_frame
+			t += 1.0 / 72
+		check(pl.mind.blackouts == blackouts + 1 and game.phase == game.Phase.KEPT and not pl.held, "%s: which counts, and you wake in her dollhouse" % name_)
+		await _last_one()
 	game.leave()
 	pl.flat = true
+
+
+## The third time you pass out like that, it is over.
+func _last_one() -> void:
+	pl.mind.blackouts = Mind.LAST_BLACKOUT - 1
+	game.faint("")
+	for i in 72 * 5:
+		await physics_frame
+	check(game.phase == game.Phase.ENDING and game._ending_kind == "enthralled", "the last blackout leaves you with her for good")

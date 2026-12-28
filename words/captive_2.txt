@@ -577,6 +577,25 @@ Think about that while you spit it out.
 In. Further. FURTHER.
 Head first, mop.
 Right in the middle. Where it's black.
+# rag other
+That's one. I've got two.
+Don't go limp yet. That was the clean one.
+Other foot. Same rag.
+There's still a dry spot on you. Good.
+One down. You look worse than it did.
+Up you come. And straight back down.
+[1] I walked on both of them today. It's only fair.
+[1] You thought that was it? How sweet.
+[2] I saved the bad one for when you're tired.
+[3] I'll stop when there's nothing left to wipe with.
+# rag fading
+You've stopped wriggling. That's better. Rags don't wriggle.
+Are you still breathing down there? Don't answer. Keep wiping.
+Your head's gone all floppy. That makes it easier.
+Hey. Not yet. I'm nearly done.
+[1] You're getting heavier. No. You're just hanging.
+[2] Go on, pass out. I don't need you awake for this.
+[3] You don't have to be awake. You only have to be wet.
 # trample
 = You need to remember where you belong.
 = Down. Under. That's your place.

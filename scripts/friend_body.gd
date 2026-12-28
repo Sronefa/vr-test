@@ -39,6 +39,8 @@ var reach_point = null  # Vector3 while her right hand is reaching
 var grasp = null
 var grasp_close := 0.0  # 0 fingers open, 1 on you
 var grasp_thumb := 1.0  # 0 keeps her thumb off you: only her fingertips press you against something
+var grasp_low := false  # she keeps holding you from the side, also up at her face
+var grasp_yaw := 0.0  # radians her hand is turned round you, off from facing her
 var grasp_turn := Vector3.ZERO  # how that hand is turned to fit in somewhere, from above, as Euler angles
 var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
 var lid = null  # Vector3 in metres: the ridge of a roof between the fingers of her left hand, from above
@@ -83,6 +85,7 @@ var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
 var _strain := 0.0  # and how much further than that, sliding forward, for an arm that is too short
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
+var crossed: Array[float] = [0.0, 0.0]  # 1 for a foot that lies across her other leg as she sits there, its knee out to the side
 var knees_out := 0.0  # 1 when they fall open to both sides as she sits on the floor
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
@@ -550,7 +553,7 @@ func pose(dt: float, moving: bool) -> void:
 			target = target.lerp(_reached, smoothstep(0.0, 1.0, _reaching))
 		target = _hold_out(i, _rest(i, target, dt), dt)
 		if i == 0:
-			_lean = move_toward(_lean, _over() if lean_on != null else 0.0, dt * 2.0)
+			_lean = move_toward(_lean, maxf(_over(), lounge) if lean_on != null else 0.0, dt * 2.0)
 			if lean_on != null:
 				_lean_at = lean_on / K
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
@@ -1078,10 +1081,11 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
 	# like a flower: her hand below you on her right, her fingers behind you and only the tip
 	# of her thumb in front, so that you see her. In between her hand goes round your side.
-	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above) * (1.0 - _over())
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above and not grasp_low) * (1.0 - _over())
 	var pitch := -1.35 if grasp_above else lerpf(lerpf(-1.0, -1.2, _over()), 1.05, high)
 	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
 	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
+	want = Quaternion(Vector3.UP, grasp_yaw) * want
 	if grasp_above:
 		want = Quaternion.from_euler(grasp_turn) * want
 	if _holds < 0.05 or dt >= 1.0:
@@ -1406,6 +1410,9 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		if knees_out > 0.0:
 			var out := _side() * (1.0 if i == 1 else -1.0) + Vector3.UP * 0.25
 			rig.knee_ways[i] = (rig.knee_ways[i] as Vector3).lerp(out, knees_out * lounge).normalized()
+		if crossed[i] > 0.0:
+			var aside := _side() * (1.0 if i == 1 else -1.0)
+			rig.knee_ways[i] = (rig.knee_ways[i] as Vector3).lerp(aside, crossed[i] * lounge).normalized()
 	hip = _bridge(hip, hands, dt)
 	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes, balls,
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), _elbows)

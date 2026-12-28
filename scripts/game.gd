@@ -893,6 +893,14 @@ func _live_with_scars(dt: float) -> void:
 		_phantom = randf_range(40.0, 120.0)
 
 
+## You pass out in her hands: there was no air left in whatever she did to you. It counts like
+## any other blackout. `inside` is the thing of hers you were in.
+func faint(inside: String) -> void:
+	_lost_in = inside
+	_begin_ending("mind gave out")
+	_ending = 2.0  # your sight has been going for a while
+
+
 func _check_sleep() -> void:
 	if player.mind.passing_out() and not player.is_pinned:
 		player.active = false
