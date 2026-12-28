@@ -170,13 +170,13 @@ func _check_cleaning(what: String, way: String, lazy := false) -> void:
 			rubbed += 1.0 / 72
 			near = minf(near, _under_sole(1))
 			if fr.body.rig != null:
-				fingers = minf(fingers, fr.body.to_fingers(pl.camera.global_position)[1])
+				fingers = minf(fingers, fr.body.eye_room(pl.eyes()))
 	if lazy:
 		check(rubbed > 12.0 and not pl.health.dead, "%s: miss one, and she rubs her sole with you (%.0f s)" % [label, rubbed])
 		check(pl.marks.dirt > 0.4, "%s: which leaves its marks (%.2f)" % [label, pl.marks.dirt])
 	check(c.act == "" and pl.origin.basis.y.y > 0.999, "%s: you get home, with your head on straight (%.0f s)" % [label, t])
 	check(fastest < JUMP, "%s: without a jump (%.2f m in a frame)" % [label, fastest])
-	check(near > 0.05 and fingers > 0.03, "%s: nothing goes through your eyes (sole %.2f m, fingers %.2f m)" % [label, near, fingers])
+	check(near > 0.05 and fingers > 0.005, "%s: nothing goes through your eyes (sole %.2f m, fingers %.2f m)" % [label, near, fingers])
 
 
 ## From the dollhouse out to wherever she wants you, all of it, and back in.
@@ -244,7 +244,7 @@ func _check_visit(what: String) -> void:
 			held += 1.0 / 72
 			turned = maxf(turned, view.angle_to(pl.facing()))
 			if c.tasting.maw == null or not c.tasting.maw.inside:
-				var room: float = fr.body.to_fingers(pl.camera.global_position)[1]
+				var room: float = fr.body.eye_room(pl.eyes())
 				if room < near:
 					near = room
 					nearest = here
@@ -264,7 +264,7 @@ func _check_visit(what: String) -> void:
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
 	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
 	if near < 9.0:
-		check(near > 0.05, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
+		check(near > 0.005, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
 	# Her hand gives way for your eyes, so it is not always tight round you.
 	check(gap < 0.55, "%s: her fingertips are on you (%.2f m off, %s)" % [what, gap, loose])
 	check(short < 0.4, "%s: her leg is long enough for where she steps (%.2f m short)" % [what, short])

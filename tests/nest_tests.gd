@@ -1,5 +1,5 @@
 extends SceneTree
-## Run: godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd [-- clues | wall | scenes | sock | out | finger | breath | tape | siege | guard | night | save | eyes]
+## Run: godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd [-- clues | wall | scenes | sock | out | finger | breath | tape | siege | guard | night | save | eyes MODEL | solid MODEL]
 ## Evelyn finds the mouse hole: what gives you away, what she does there, how you get
 ## through it, and that nothing of her ever goes through your eyes.
 
@@ -13,7 +13,8 @@ var caught := 0
 
 
 func _initialize() -> void:
-	Rig.use_packed = "eyes" in OS.get_cmdline_user_args()
+	var asked := OS.get_cmdline_user_args()
+	Rig.use_packed = "eyes" in asked or "solid" in asked
 	_run()
 
 
@@ -31,7 +32,7 @@ func wait(seconds: float) -> void:
 func _run() -> void:
 	var asked := OS.get_cmdline_user_args()
 	load("res://scripts/game.gd").SETTINGS = "user://test_nest_settings.cfg"
-	if "eyes" in asked:
+	if "eyes" in asked or "solid" in asked:
 		Character.chosen = asked[1] if asked.size() > 1 else "evelyn"
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -48,6 +49,8 @@ func _run() -> void:
 			await call("_" + part)
 	if "eyes" in asked:
 		await _eyes()
+	if "solid" in asked:
+		await _solid()
 	game._erase_run()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -126,6 +129,10 @@ func _clues() -> void:
 	check(nest.clues.light == 0.0, "by day nobody sees it")
 	for i in 6:
 		game._add_item("crumb", Kitchen.HOME + Vector3(9.0 + i, 0.3, 2.0))
+	await wait(2.0)
+	check(nest.clues.trail == 0.0, "what always lay on the doorstep is no trail")
+	for i: Item in get_nodes_in_group("items"):
+		i.touched = i.touched or i.global_position.distance_to(Kitchen.HOME + Vector3(12, 0, 2)) < 6.0
 	await wait(4.0)
 	check(nest.clues.trail > 0.01, "rubbish on the doorstep is a trail (%.3f)" % nest.clues.trail)
 	# Running home before her eyes.
@@ -203,7 +210,7 @@ func _scenes() -> void:
 		begin(plan)
 		var over := await until("", 130.0)
 		check(over and fr.state == Friend.State.ROUTINE, "%s: it ends, and she leaves" % plan)
-		check(fr.body.bed == 0.0 and not fr.body.floored and fr.body.poke == null, "%s: she is on her feet again" % plan)
+		check(fr.body.lie == 0.0 and fr.body.probe == null, "%s: she is on her feet again" % plan)
 		check(caught == 0 and not pl.health.dead and pl.active, "%s: you got through it" % plan)
 		check(nest.scene.blows == Vector3.ZERO and not nest.plug.cork, "%s: nothing holds you any more" % plan)
 		check(plan in ["talk", "empty"] or nest.found, "%s: now she knows" % plan)
@@ -295,7 +302,7 @@ func _out() -> void:
 	nest.scene._until = 1000.0
 	await _tear(nest.plug.threads - NestPlug.LOOSE)
 	check(not nest.blocked(), "with enough of them gone it sags")
-	pl.put(Kitchen.HOME + Vector3(2.0, 0.05, -0.4), 0.0)
+	pl.put(Kitchen.HOME + Vector3(2.0, 0.05, -1.4), 0.0)
 	var t := 0.0
 	while pl.global_position.x < Kitchen.HOME.x + 6.5 and t < 5.0:
 		nest.scene.blows = Vector3(5, 0, 0)
@@ -367,7 +374,7 @@ func _tape() -> void:
 	await fresh()
 	begin("tape")
 	check(await until("", 90.0) and nest.plug.tape == 1.0 and nest.blocked(), "she tapes it shut and goes away")
-	pl.put(Kitchen.HOME + Vector3(2.7, 0.05, 0), -PI / 2.0)
+	pl.put(Kitchen.HOME + Vector3(3.7, 0.05, 0), -PI / 2.0)
 	var h: Hand = pl.hands[1]
 	var i: Item = game._add_item("match", h.global_position, 1)
 	i.grab(h)
@@ -375,7 +382,7 @@ func _tape() -> void:
 	h.forced_grip = true
 	var t := 0.0
 	while nest.plug.tape > 0.0 and t < 30.0:
-		to(h, Vector3(3.3, 1.0 + 0.5 * sin(t * 4.0), 0.0))
+		to(h, Vector3(4.25, 1.0 + 0.5 * sin(t * 4.0), 0.0))
 		await physics_frame
 		t += 1.0 / 72.0
 	check(nest.plug.tape == 0.0 and not nest.blocked(), "a splinter cuts it (%.0f s)" % t)
@@ -383,7 +390,7 @@ func _tape() -> void:
 	h.drop(Vector3.ZERO)
 	var bare := 0.0
 	while nest.plug.tape > 0.0 and bare < 90.0:
-		to(h, Vector3(3.5, 1.0 + 0.5 * sin(bare * 4.0), 0.0))
+		to(h, Vector3(4.45, 1.0 + 0.5 * sin(bare * 4.0), 0.0))
 		await physics_frame
 		bare += 1.0 / 72.0
 	check(nest.plug.tape == 0.0 and bare > t * 2.0, "fingers do it too, slowly (%.0f s)" % bare)
@@ -486,7 +493,7 @@ func _guard() -> void:
 func _night() -> void:
 	await fresh()
 	var had := {"sock": 0, "tape": 0}
-	for i in 60:
+	for i in 400:
 		nest.reset()
 		nest.slept()
 		check(false, "she comes at night without knowing") if nest.plug.shut() else null
@@ -494,7 +501,7 @@ func _night() -> void:
 		nest.slept()
 		had.sock += int(nest.plug.has_sock())
 		had.tape += int(nest.plug.tape > 0.0)
-	check(had.sock > 2 and had.tape > 2 and had.sock + had.tape < 35, "some nights she was here (sock %d, tape %d of 60)" % [had.sock, had.tape])
+	check(had.sock > 14 and had.tape > 14 and had.sock + had.tape < 233, "some nights she was here (sock %d, tape %d of 400)" % [had.sock, had.tape])
 	var any := false
 	for i in 60:
 		nest.reset()
@@ -530,23 +537,40 @@ func _save() -> void:
 
 # --- With a real model: her skin and your eyes ----------------------------
 
-## Points on her finger, as the model has them now.
-func _finger_points() -> Array:
+## Points on part of her, as the model has them now. `most` of them at the most.
+func _points(bone: String, most := 100000) -> Array:
 	var rig: Rig = fr.body.rig
 	var owners := PackedInt32Array()
-	var skin := rig.skin_of("rightHand", owners)
+	var skin := rig.skin_of(bone, owners)
 	var out := []
-	for i in skin.size():
-		if "index" in rig.skeleton.get_bone_name(owners[i]).to_lower():
+	for i in range(0, skin.size(), maxi(1, skin.size() / most)):
+		if not rig._is_loose(owners[i]) and not ["Sleeve", "Belt"].any(func(w: String) -> bool: return w in rig.skeleton.get_bone_name(owners[i])):
 			out.append([owners[i], (rig._to_rig * rig.skeleton.get_bone_global_rest(owners[i])).affine_inverse() * skin[i]])
 	return out
+
+
+func _where(p: Array) -> Vector3:
+	var rig: Rig = fr.body.rig
+	return rig.global_transform * (rig._to_rig * rig.skeleton.get_bone_global_pose(p[0]) * (p[1] as Vector3))
+
+
+## How deep a place is inside the kitchen wall, the skirting board or the floor, in metres.
+func _inside(at: Vector3) -> float:
+	var h := at - Kitchen.HOME
+	var deep := -at.y
+	if h.x > DenRoom.EAST and h.x < DenRoom.EAST + 1.0 and (absf(h.z) > DenRoom.HOLE.x or h.y > DenRoom.HOLE.y):
+		deep = maxf(deep, minf(DenRoom.EAST + 1.0 - h.x, maxf(absf(h.z) - DenRoom.HOLE.x, h.y - DenRoom.HOLE.y)))
+	var along := h.z / Kitchen.K
+	if (along < DenRoom.BARE.x or along > DenRoom.BARE.y) and at.y > Kitchen.GAP and at.y < Kitchen.GAP + 4.6 * Kitchen.K:
+		deep = maxf(deep, -40.0 * Kitchen.K + 1.4 * Kitchen.K - at.x)
+	return deep
 
 
 func _eyes() -> void:
 	var rig: Rig = fr.body.rig
 	check(rig != null, "%s is here" % Character.chosen)
-	var points := _finger_points()
-	check(points.size() > 30, "her finger has skin (%d)" % points.size())
+	var points := _points("rightHand")
+	check(points.size() > 100, "her hand has skin (%d)" % points.size())
 	for at: Array in [[Vector3(0.4, 0.05, 0.3), false], [Vector3(1.5, 0.05, -0.8), false], [Vector3(0.0, 0.05, 0.0), true], [Vector3(-0.6, 0.05, 1.2), true], [Vector3(2.0, 0.05, 0.4), true]]:
 		await fresh(at[0])
 		begin("finger")
@@ -555,19 +579,31 @@ func _eyes() -> void:
 			pl._set_prone(true, Vector3.LEFT)
 		var least := INF
 		var when := ""
+		var far := 0.0
+		var deep := 0.0
+		var hit := ""
+		var tick := 0
 		while nest.scene.on and caught == 0:
 			await physics_frame
-			if fr.body.poke == null or pl.fx.blackout > 0.95:
+			tick += 1
+			if fr.body.probe == null or pl.fx.blackout > 0.95 or tick % 3 != 0:
 				continue
 			for p: Array in points:
-				var here: Vector3 = rig.global_transform * (rig._to_rig * rig.skeleton.get_bone_global_pose(p[0]) * (p[1] as Vector3))
+				var here := _where(p)
+				far = maxf(far, Kitchen.HOME.x + DenRoom.EAST - here.x)
+				if here.y > 0.5 and _inside(here) > deep:
+					deep = _inside(here)
+					hit = "%s %.1f s, %s at %s" % [nest.scene.steps[0], nest.scene.time, rig_name(p[0]), here - Kitchen.HOME]
 				var d := here.distance_to(pl.head())
 				if d < least:
 					least = d
 					when = "%s %.1f s" % [nest.scene.steps, nest.scene.time]
-		check(least > 0.1, "finger: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(least > 0.16, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(deep < 0.1, "and %.2f m into the wall at the most (%s)" % [deep, hit])
+		check(far > 1.0, "and it comes %.1f m into the room" % far)
 		check((caught == 0) if at[1] else true, "lying flat: %s" % ("safe" if caught == 0 else "caught"))
 	# Up against the hole, with her face in it.
+	var face := _points("head", 1500)
 	for plan: String in ["eye", "breath"]:
 		await fresh(Vector3(2.4, 0.05, 0.0))
 		to(pl.hands[0], Vector3(2.4, 1.2, 2.5))
@@ -576,7 +612,48 @@ func _eyes() -> void:
 		var near := INF
 		var t := 0.0
 		while t < 9.0 and nest.scene.on and pl.active:
-			await physics_frame
-			t += 1.0 / 72.0
-			near = minf(near, fr.body.gap_wall - pl.head().x)
+			for i in 6:
+				await physics_frame
+			t += 6.0 / 72.0
+			for p: Array in face:
+				var here := _where(p)
+				here.x = maxf(here.x, fr.body.gap_wall)  # the shader does this
+				near = minf(near, here.distance_to(pl.head()))
 		check(near > 0.16, "%s: her face stays %.2f m off your eyes" % [plan, near])
+
+
+
+## Nothing of her is inside the floor, the wall or the skirting board.
+## Her cheek and her hair may be pressed flat: the shader spreads them out on the floor.
+func _solid() -> void:
+	var parts := {}
+	for bone: String in ["head", "rightUpperArm", "leftUpperArm", "hips"]:
+		parts[bone] = _points(bone, 700)
+	for plan: String in ["finger", "breath", "tape", "sock"]:
+		await fresh(Vector3(-6.8, 0.05, 1.2))
+		if plan == "breath":
+			to(pl.hands[0], Vector3(-7.9, 1.0, 1.2))
+			pl.hands[0].forced_grip = true
+		nest.found = true
+		begin(plan)
+		await until("kneel", 60.0)
+		var worst := {}
+		while nest.scene.on and nest.scene.steps[0] != "guard":
+			for i in 9:
+				await physics_frame
+			if not nest.scene.on or nest.scene.steps.is_empty():
+				break
+			for bone: String in parts:
+				for p: Array in parts[bone]:
+					var here := _where(p)
+					if bone == "head":
+						here.x = maxf(here.x, fr.body.gap_wall)  # the shader does this
+					var deep := _inside(here)
+					if deep > float(worst.get(bone, [0.0])[0]):
+						worst[bone] = [deep, nest.scene.steps[0], nest.scene.time, rig_name(p[0]), _where(p) - Kitchen.HOME]
+		for bone: String in worst:
+			check(worst[bone][0] < (3.5 if bone in ["head", "hips"] else 2.2), "%s: her %s goes at most %.2f m into something solid (%s %.1f s, %s at %s)" % ([plan, bone] + worst[bone]))
+
+
+func rig_name(bone: int) -> String:
+	return fr.body.rig.skeleton.get_bone_name(bone)

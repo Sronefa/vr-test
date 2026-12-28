@@ -117,6 +117,7 @@ static func _evelyn(game: Node3D) -> Dictionary:
 		_row("HOSTILE", "If not, she means no harm", func() -> float: return float(her.hostile), func(v: float) -> void: her.hostile = v > 0.0, 1.0, 0.0, 1.0, "hostile", _yes),
 		_row("SHE KNOWS YOU", "Or takes you for an insect", func() -> float: return float(her.knows), func(v: float) -> void: her.knows = v > 0.0, 1.0, 0.0, 1.0, "knows you", _yes),
 		_of("ALERTNESS", "How sharp her senses are. It grows every day", func() -> Object: return her, "alertness", 0.1, 0.1, 5.0, "", func(v: float) -> String: return "x %.2f" % v),
+		_row("HOW CRUEL SHE TALKS", "It grows with every day she keeps you. Never while she's clueless", func() -> float: return float(Talk.cruelty if Talk.cruelty >= 0 else her.past.cruelty()), func(v: float) -> void: Talk.cruelty = int(v), 1.0, 0.0, 3.0, "cruel"),
 		_of("DIRT ON HER FEET", "It makes the smell stronger", func() -> Object: return her, "dirt", 0.1, 0.0, 1.0, "foot dirt", _share),
 	]
 	for want: Array in [["hungry", "HUNGRY", "Then she eats at the kitchen table"], ["sleepy", "SLEEPY", "Then she goes to bed"], ["dusty", "WANTS TO CLEAN", "Then she vacuums"], ["film", "HER SHOW IS ON", "Then she sits down on the sofa"]]:

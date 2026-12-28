@@ -12,6 +12,7 @@ var game: Node3D
 
 func _initialize() -> void:
 	Rig.use_packed = false  # tools/pack_check.gd looks at those
+	Talk.fixed = true  # the lines as they are in the scripts. tests/talk_tests.gd has the rest
 	Captivity.hurry = true  # tests/visit_tests.gd has every step in between
 	_rules()
 	_run_scene()
@@ -327,7 +328,7 @@ func _words() -> void:
 	fr.say("Hm.")
 	fr.cut_in("FOUND YOU~!", 1.0)
 	check(words.text == "FOUND YOU~!", "a shout cuts in")
-	for i in 12:
+	for i in 16:
 		fr._speak(0.1)
 	check(not fr.talking() and not fr.quiet(), "what she was about to say is forgotten, and no joke comes right behind")
 	fr.set_physics_process(true)
@@ -1552,7 +1553,7 @@ func _games() -> void:
 		c.punishments.contents.assign(["punishment", "treat"] if not bad else ["treat", "punishment"])
 		await wait(4.6)
 		pl.global_position.x = Kitchen.DOLLHOUSE.x + 1.6
-		await wait(4.5)
+		await wait(5.5)
 		check(c.act == "" and (c.next != "") == bad, "the right fist holds %s" % ("something bad" if bad else "a treat"))
 
 

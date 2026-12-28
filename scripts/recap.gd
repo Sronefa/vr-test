@@ -186,13 +186,13 @@ static func kind_of(killer: String) -> String:
 static func remark(killer: String, whole_days: int, aware: bool) -> String:
 	var kind := kind_of(killer)
 	if not aware:
-		return _pick(CLUELESS.get(kind, CLUELESS[OTHER]))
-	var line := _pick(KNOWING[kind])
+		return Talk.instead(_pick(CLUELESS.get(kind, CLUELESS[OTHER])))
+	var line := Talk.instead(_pick(KNOWING[kind]))
 	if kind == "mind":
 		return line
 	for l: Array in LASTING:
 		if whole_days <= l[0]:
-			return line + "\n" + l[1].pick_random()
+			return line + "\n" + Talk.instead(l[1].pick_random())
 	return line
 
 

@@ -49,7 +49,7 @@ const DIRT_PER_STEP := 0.000065  # about 1500 steps a day
 const DIRT_PER_NIGHT := 0.05
 const WASH_CHANCE := 0.35
 const LOW := 6.0  # units: she kneels for anything below this
-const REACH_FOR_IT := 14.0  # units from her shoulder when she kneels
+const REACH_FOR_IT := 16.0  # units from her shoulder when she kneels
 const TEASE := 9.0  # seconds she waits for you to come nearer
 const TOUCH := 0.2  # her hand counts as touching you from here, a third of a centimetre
 const MEAL_TIME := 80.0
@@ -66,7 +66,10 @@ var hostile := true
 var state := State.ROUTINE
 var suspicion := Suspicion.new()
 var wits := Wits.new()  # what she has learned about you
+var past := Past.new()  # and what there has been between you
 var tricks := Tricks.all()  # add yours, see trick.gd
+var startle := Startle.new()  # when she sees you with your eyes closed
+var sweep := Sweep.new()  # when a room keeps making noise
 var trick: Trick  # the one she is in, or null
 var ears := 1.0  # above 1 while she listens
 var pin: PinState
@@ -185,6 +188,7 @@ var _waits: Array = []  # the lines that come after it: words and seconds
 func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 	kitchen = k
 	k.her = self
+	Talk.her = self
 	player = p
 	sfx = s
 	add_child(body)
@@ -293,6 +297,9 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.look_at_point = look
 	body.reach_point = null
 	body.grasp = null
+	body.rest_on = [null, null]
+	body.fist_at = [null, null]
+	body.fist_open = [0.0, 0.0]
 	body.lounge = 0.0
 	lean(Vector2.ZERO, 0.0, true)
 	body.angry = 0.0
@@ -367,6 +374,9 @@ func rise() -> void:
 
 ## Her next line. If you have not had time to read the last one, it waits for that.
 func say(text: String, time := 3.0) -> void:
+	text = Talk.instead(text)
+	if text == "":
+		return  # she only looks at you
 	if not _waits.is_empty() or _bubble_time > 0.0 and _shown < _reading():
 		_waits.append([text, time])
 		if _waits.size() > 2:
@@ -377,12 +387,16 @@ func say(text: String, time := 3.0) -> void:
 
 ## Something she can't hold back: a shout, a sneeze, an order in a game.
 func cut_in(text: String, time := 3.0) -> void:
+	text = Talk.instead(text)
+	if text == "":
+		return
 	_waits.clear()
 	_begin(text, time)
 
 
 func _begin(text: String, time: float) -> void:
 	_bubble.write(text, _bubble_time <= 0.0)
+	time = maxf(time, _reading())
 	_bubble_time = time
 	_shown = 0.0
 	_silent = 0.0
@@ -406,7 +420,7 @@ func hush() -> void:
 
 ## Seconds it takes to read the line she is on.
 func _reading() -> float:
-	return minf(3.6, 0.9 + _bubble.text.length() * 0.05)
+	return minf(8.0, 0.9 + _bubble.text.length() * 0.05)
 
 
 func _speak(dt: float) -> void:
@@ -428,7 +442,14 @@ func hear(pos: Vector3, loudness: float) -> void:
 	var reach := 110.0 * loudness * float(traits.hearing) * ears
 	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
 	if d < reach:
-		suspicion.hear(loudness * (1.0 - d / reach) + 0.05, pos)
+		var clear := loudness * (1.0 - d / reach)
+		suspicion.hear(clear + 0.05, pos)
+		if clear > 0.12 and suspicion.level < Suspicion.Level.HUNTING:
+			wits.heard(pos)
+			if trick == sweep:
+				sweep.heard(self, pos)
+			elif wits.fed_up(pos):
+				suspicion.value = maxf(suspicion.value, Suspicion.SEARCH_AT + 5.0)
 		wits.note(pos, 0.12 * loudness)
 
 
@@ -523,6 +544,9 @@ func visibility() -> float:
 	if seen <= 0.0:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
+	if Kitchen.in_hole(player.global_position):
+		# It's dark in there. She has to come close to make you out.
+		near *= smoothstep(16.0 * K, 7.0 * K, eye.distance_to(player.head()))
 	var stance := 0.5 if player.prone else player.rest.shows()
 	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright() * player.lit)
 
@@ -648,6 +672,8 @@ func _think(dt: float) -> void:
 		suspicion.tick(dt)
 		_react(before)
 	wits.tick(self, dt)
+	if trick == null and state not in BUSY:
+		startle.watch(self, dt)
 	if trick == null and state not in BUSY:
 		for t in tricks:
 			t.watch(self, dt)
@@ -932,6 +958,10 @@ func _investigate(dt: float) -> void:
 		_path.clear()
 		_walk(dt, 0.0)
 		return
+	if wits.fed_up(spot) and sees_player <= 0.0 and body.sit < 0.1:
+		sweep.at = spot
+		if perform(sweep):
+			return
 	_repath -= dt
 	if _repath <= 0.0:
 		_repath = 1.0
@@ -959,6 +989,10 @@ func _peek() -> void:
 			return
 		if _can_reach():
 			_start_reach()
+			return
+	if _time > 2.0 and sees_player <= 0.0 and wits.fed_up(suspicion.last_known):
+		sweep.at = suspicion.last_known
+		if perform(sweep):
 			return
 	if _time > 7.0 and _patience > 0.0:
 		_search_on()
@@ -1233,7 +1267,7 @@ func _reach(dt: float) -> void:
 	if player.active and (left < 0.25 * K or left < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH):
 		player.active = false
 		_set_state(State.GRAB)
-	elif _time > 7.0:
+	elif _time > (7.0 if shoulder.distance_to(target) < body.arm_length() else 4.0):
 		cut_in("Tch. Slippery.")
 		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
@@ -1296,6 +1330,7 @@ func _caught() -> void:
 	player.active = false
 	enabled = false
 	captured_count += 1
+	past.caught()
 	captured.emit()
 
 

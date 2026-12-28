@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
+#include "parted.gdshaderinc"
 
 // Ink lines tinted by the surface they surround. They get thinner up close, so a
 // foot next to your face doesn't grow a thick black border.
@@ -9,16 +10,20 @@ uniform sampler2D albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 ink : source_color = vec3(0.32, 0.2, 0.26);
 uniform float width = 0.0016;
 uniform float full_at = 60.0;
-uniform float gap_wall = -1e6;  // see anime.gdshaderinc
-uniform vec3 gap_way = vec3(0.0);
 
 varying vec3 dim;
 
 void vertex() {
 	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	if (place.x < gap_wall && (gap_way.z == 0.0 || (place.x > gap_wall - 1.6 && distance(place.yz, gap_way.xy) > gap_way.z))) {
-		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - place.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
-		place.x = gap_wall;
+	if (parted.w > 0.0) {
+		vec3 aside = k_part_hair(place);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (aside - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		place = aside;
+	}
+	if (gap_wall > -1e5 || gap_floor > -1e5 || view_from.w > 0.0) {
+		vec3 kept = k_at_gap(place);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		place = kept;
 	}
 	place /= house_unit;
 	dim = vec3(1.0);

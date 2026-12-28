@@ -305,6 +305,7 @@ class Calm extends Pose:
 	var _away := 0.0
 	var _beat := 0.0
 	var _good := 0.0  # seconds of this breath that you were with it
+	var feet: MindFeet  # what waits in there when little of your mind is left
 
 	func _init() -> void:
 		tip = "Rest your hands on your knees\nSqueeze as the ring grows, let go as it shrinks"
@@ -357,6 +358,8 @@ class Calm extends Pose:
 		show(_lights)
 
 	func end() -> void:
+		if feet != null:
+			feet.queue_free()
 		_ring.queue_free()
 		_lights.queue_free()
 		p.fx.slit = 0.0
@@ -416,8 +419,9 @@ class Calm extends Pose:
 		_follow = lerpf(_follow, squeeze, minf(1.0, dt * 6.0))
 		var with := _in_time(dt) and rests
 		harmony = clampf(harmony + (dt / DEEP if with else -dt / LOST), 0.0, 1.0)
-		if harmony > 0.15:
-			r.clear_up(harmony * GIVES * dt)
+		if harmony > 0.15 and not haunted():
+			# The way out of the deepest hole is a slow one, and you aren't alone on it.
+			r.clear_up(harmony * GIVES * dt * (1.0 if p.mind.share() > MindFeet.LOW else 0.5))
 		_help(dt, rests)
 		_good += dt * float(with)
 		if _growing() and not grew:
@@ -426,6 +430,31 @@ class Calm extends Pose:
 		_hear_yourself(dt, grew)
 		_draw_in(want)
 		_place(want)
+		_haunt(dt)
+
+	## Nothing gets better while they are there.
+	func haunted() -> bool:
+		return feet != null and feet.there()
+
+	## Her feet, in the dark behind your eyelids.
+	func _haunt(dt: float) -> void:
+		if feet == null:
+			if p.mind.share() >= MindFeet.LOW or Talk.her == null or Talk.her.body.rig == null:
+				return
+			feet = MindFeet.new(p)
+			show(feet)
+			feet.prepare(Talk.her.body.rig)
+		if MindFeet.at_once or feet.dared and feet.there():
+			harmony = 0.9
+			if MindFeet.at_once and _time < 2.0:
+				return  # you are still sitting down
+		if feet.tick(dt, harmony, p.mind.share()):
+			harmony = 0.0
+			_away = 0.0
+			p.mind.hurt(MindFeet.HURTS)
+			p.sfx.play("squelch", p.head(), 0.0, 0.7)
+			for h in p.hands:
+				h.buzz(0.7, 0.3)
 
 	## Tells you what is missing.
 	func _help(dt: float, rests: bool) -> void:

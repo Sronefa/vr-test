@@ -1,4 +1,5 @@
 #include "house_light.gdshaderinc"
+#include "parted.gdshaderinc"
 
 // The look of recent anime games in one cheap pass: three flat tones with coloured
 // shadows, a clean face, a ring of light on the hair, painted metal and a bright rim.
@@ -27,17 +28,13 @@ uniform bool bloody = false;
 uniform vec4 blood[8];  // four spots on each sole: across, along, how wide, how much
 uniform mat4 left_sole;  // from the world to that foot, in layout units
 uniform mat4 right_sole;
+#include "sole_print.gdshaderinc"
 #endif
 // In world space, set every frame by AnimeLook.
 uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_up = vec3(0.0, 1.0, 0.0);
 uniform float head_size = 1.0;
-// While she looks into the mouse hole: nothing of her comes further through the wall than this,
-// in metres, and it is the lamp in there that lights her face.
-uniform float gap_wall = -1e6;
-uniform vec3 gap_way = vec3(0.0);  // how high and where along the wall a finger comes through, and how much room it has
-
 varying vec3 world_pos;
 varying vec3 ball;
 varying vec4 l_rim_;
@@ -45,10 +42,19 @@ varying vec4 l_rim_;
 #define l_open l_rim_.w  // how much window there is from here
 
 void vertex() {
+#ifdef K_SOLE
+	on_print = CUSTOM0.xyz;
+#endif
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	if (world_pos.x < gap_wall && (gap_way.z == 0.0 || (world_pos.x > gap_wall - 1.6 && distance(world_pos.yz, gap_way.xy) > gap_way.z))) {
-		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - world_pos.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
-		world_pos.x = gap_wall;
+	if (parted.w > 0.0) {
+		vec3 aside = k_part_hair(world_pos);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (aside - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		world_pos = aside;
+	}
+	if (gap_wall > -1e5 || gap_floor > -1e5 || view_from.w > 0.0) {
+		vec3 kept = k_at_gap(world_pos);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		world_pos = kept;
 	}
 	ball = (world_pos - head_centre) / head_size;
 	vec3 place = world_pos / house_unit;
@@ -114,7 +120,8 @@ vec3 k_band(float turned) {
 }
 
 // The same tones as in k_band(), turned toward whatever lights this spot.
-vec3 house_tones(vec3 p, vec3 n, vec3 to_eye) {
+// `even` lets the tones run into each other, for skin that is painted softly.
+vec3 house_tones(vec3 p, vec3 n, vec3 to_eye, float even) {
 	if (l_doll > 0.5) {
 		return k_loose(p, n) * 1.1;
 	}
@@ -128,10 +135,10 @@ vec3 house_tones(vec3 p, vec3 n, vec3 to_eye) {
 	vec3 to_window = normalize(k_along() * r_pane.x + vec3(0.0, r_pane.y, 0.0) - r_inward.xyz * r_inward.w - p);
 	vec3 key = normalize(to_lamp * house_lamp_level * 1.5 + to_window * (1.0 - 0.8 * house_lamp_level) + vec3(0.0, 0.35, 0.0));
 	float wrap = dot(n, key) * 0.5 + 0.5;
-	float width = kind == 2 ? 0.012 : 0.02;
+	float width = mix(kind == 2 ? 0.012 : 0.02, 0.16, even);
 	float lit = smoothstep(0.52 - width, 0.52 + width, wrap);
 	float mid = smoothstep(0.34 - width, 0.34 + width, wrap);
-	vec3 l = soft * (mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit) + edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit));
+	vec3 l = soft * (mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit) + edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit) * (1.0 - even));
 	l += r_lamp_light * lamp_here * lit * 0.75;
 	float slope = -dot(n, r_way);
 	if (slope > 0.06) {
@@ -152,6 +159,7 @@ void fragment() {
 	if (CAMERA_VISIBLE_LAYERS == 4u) {
 		ALBEDO = vec3(0.0);
 	} else {
+		float even = 0.0;
 		vec4 tex = texture(albedo, UV);
 		vec3 c = tex.rgb * tint * COLOR.rgb;
 		vec3 n = normalize(NORMAL);
@@ -177,31 +185,52 @@ void fragment() {
 		}
 #ifdef K_SOLE
 		if (kind == 1 && detail_strength > 0.0) {
+			float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
+			bool flat_on = printed && on_print.z > 0.99 && sole > 0.0;
 			vec3 dp1 = dFdx(VERTEX);
 			vec3 dp2 = dFdy(VERTEX);
-			vec2 du1 = dFdx(UV2);
-			vec2 du2 = dFdy(UV2);
+			vec2 du1 = dFdx(flat_on ? on_print.xy : UV2);
+			vec2 du2 = dFdy(flat_on ? on_print.xy : UV2);
 			vec3 a = cross(dp2, n);
 			vec3 b = cross(n, dp1);
 			vec3 t = a * du1.x + b * du2.x;
 			vec3 s = a * du1.y + b * du2.y;
 			float size = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
 			vec3 m = texture(detail, UV2).xyz * 2.0 - 1.0;
-			float foot = clamp(2.0 - 2.0 * COLOR.a, 0.0, 1.0);
-			float sole = clamp(1.0 - 2.0 * COLOR.a, 0.0, 1.0);
-			m.xy *= detail_strength * foot;
-			n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
-			c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
-			vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
-			float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
-			float seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
-			float groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
-			c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+			float groove = 0.0;
+			float seen = 0.0;
+			float fold = 0.0;
+			if (flat_on) {
+				Print p = k_print(on_print.xy);
+				m = vec3(p.slope * sole, 1.0);
+				groove = p.groove;
+				seen = p.seen * sole;
+				fold = p.depth * sole;
+				even = sole;
+				// A faint wet shine on the round of the toes, the ball and the heel.
+				float shine = smoothstep(0.90, 1.0, dot(n, normalize(VIEW + up_view * 0.9)));
+				c += vec3(0.16, 0.15, 0.13) * shine * p.red * sole;
+				c *= mix(vec3(1.0), mix(vec3(1.13, 1.17, 1.09), vec3(1.11, 1.0, 0.92), p.red), sole);
+				c *= 1.0 - vec3(0.025, 0.05, 0.05) * groove * seen;
+				c *= mix(vec3(1.0), vec3(0.82, 0.60, 0.57), fold);
+				n = normalize(n - (t * size * m.x + s * size * m.y) * 0.9);
+			} else {
+				m.xy *= detail_strength * foot;
+				n = normalize(t * size * m.x + s * size * m.y + n * max(m.z, 0.3));
+				c *= 1.0 - 0.35 * clamp(length(m.xy), 0.0, 1.0);
+				vec2 bend = vec2(sin(UV2.y * 31.0) + 0.5 * sin(UV2.x * 57.0 + 1.0), sin(UV2.x * 27.0) + 0.5 * sin(UV2.y * 49.0));
+				float phase = (UV2.y + 0.012 * bend.x + 0.35 * UV2.x + 0.008 * bend.y) * ridge_count;
+				seen = sole * smoothstep(0.45, 0.15, fwidth(phase));  // fades before it can shimmer
+				groove = smoothstep(0.25, 0.4, abs(fract(phase) - 0.5));
+				c *= 1.0 - vec3(0.1, 0.19, 0.18) * groove * seen;
+			}
 			if (dust > 0.0) {
 				// The dirt map says how soon each spot gets dirty. Grime sits deepest in the grooves.
 				float soon = texture(dirt, (UV2 - dirt_area.xy) / dirt_area.zw).r * foot;
 				float cover = smoothstep(0.0, 0.85, soon - 0.6 * (1.0 - dust)) * min(1.0, dust * 2.5);
 				cover *= 0.9 + 0.2 * (groove - 0.5) * seen;
+				cover = clamp(cover + fold * min(1.0, dust * 3.0) * 0.6, 0.0, 1.0);
 				for (int i = 0; i < washed_count; i++) {
 					if (washed[i].w > 0.0) {
 						cover *= smoothstep(washed[i].w * 0.7, washed[i].w, distance(world_pos, washed[i].xyz));
@@ -211,7 +240,7 @@ void fragment() {
 			}
 			if (bloody && foot > 0.01) {
 				// It fills the grooves between the ridges and leaves their tops paler.
-				float red = blood_here(world_pos) * foot * (0.8 + 0.35 * groove * seen);
+				float red = blood_here(world_pos) * foot * (0.8 + 0.35 * groove * seen + 0.6 * fold);
 				c = mix(c, vec3(0.30, 0.03, 0.03), clamp(red, 0.0, 0.85));
 			}
 		}
@@ -219,7 +248,7 @@ void fragment() {
 		vec3 place = world_pos / house_unit;
 		vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (r_room >= 0.0) {
-			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos)));
+			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos), even));
 		} else {
 			float edge = kind == 5 ? 0.0 : rim * smoothstep(0.68, 0.74, 1.0 - max(0.0, dot(n, VIEW))) * smoothstep(0.45, 0.65, dot(world_n, house_old_way) * 0.5 + 0.5);
 			ALBEDO = c * (K_OLD(place, world_n) + sqrt(house_old_sun) * edge * 0.5);

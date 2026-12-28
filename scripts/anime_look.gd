@@ -16,6 +16,9 @@ const WORDS := {
 }
 
 var _head_materials: Array[ShaderMaterial] = []
+var _parted := false
+var _low := false
+var _clear := false
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
 var _all: Array[ShaderMaterial] = []
@@ -24,6 +27,7 @@ var _way := Vector3.ZERO
 var _size := 0.0
 var _own_words := {}
 var _ridges := 0.0
+var _prints: Array[Texture2D] = []
 var _dirt_area := Vector4.ZERO  # a model with one carries its dirt map as the occlusion texture
 
 
@@ -32,6 +36,7 @@ func suit(who: Character) -> void:
 	_own_words = who.materials
 	_ridges = who.ridges
 	_dirt_area = who.dirt_area
+	_prints = who.prints
 
 
 func _kind(material_name: String) -> Kind:
@@ -73,6 +78,9 @@ func convert(from: BaseMaterial3D) -> Material:
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
 				m.set_shader_parameter("ridge_count", _ridges)
+				if _prints.size() == 2:
+					m.set_shader_parameter("ridges", _prints[0])
+					m.set_shader_parameter("creases", _prints[1])
 				if from.ao_texture != null and _dirt_area != Vector4.ZERO:
 					m.set_shader_parameter("dirt", from.ao_texture)
 					m.set_shader_parameter("dirt_area", _dirt_area)
@@ -107,15 +115,51 @@ func absorb(other: AnimeLook) -> void:
 
 ## With her face at a hole in the wall, no strand of hair or tip of her nose comes through
 ## further than `wall`, in metres along x. NAN once she is gone from there.
-## `way` lets a finger through: how high, where along the wall and how wide.
-func at_gap(wall: float, way := Vector3.ZERO) -> void:
-	if (wall == _wall or is_nan(wall) and is_nan(_wall)) and way == _way:
+## `hole` lets a hand through: where along the wall, half its width and its height.
+## `low` spreads her cheek and hair on the floor.
+func at_gap(wall: float, hole := Vector3.ZERO, low := false) -> void:
+	if (wall == _wall or is_nan(wall) and is_nan(_wall)) and hole == _way and low == _low:
 		return
 	_wall = wall
-	_way = way
+	_way = hole
+	_low = low
 	for m: ShaderMaterial in _all + _outlines:
 		m.set_shader_parameter("gap_wall", -1e6 if is_nan(wall) else wall)
-		m.set_shader_parameter("gap_way", way)
+		m.set_shader_parameter("gap_floor", 0.03 if low else -1e6)
+		m.set_shader_parameter("gap_hole", hole)
+
+
+## Hair and cloth keep this many metres away from the line between your eyes and hers.
+func clear_view(yours: Vector3, hers: Vector3, room: float) -> void:
+	if room <= 0.0 and not _clear:
+		return
+	_clear = room > 0.0
+	for m: ShaderMaterial in _all:
+		if m.get_shader_parameter("kind") in [Kind.SKIN, Kind.FACE, Kind.EYES]:
+			continue
+		for one: ShaderMaterial in [m, m.next_pass]:
+			if one != null:
+				one.set_shader_parameter("view_from", Vector4(yours.x, yours.y, yours.z, room))
+				one.set_shader_parameter("view_to", hers)
+
+
+## Brushes the hair away from one eye. `amount` goes from 0 to 1, and `out` points from her
+## nose to that side of her face.
+func part_hair(eye: Vector3, amount: float, turn: Basis, out: Vector3, unit: float) -> void:
+	if amount <= 0.0 and not _parted:
+		return
+	_parted = amount > 0.0
+	for m in _head_materials:
+		if m.get_shader_parameter("kind") != Kind.HAIR:
+			continue
+		for one: ShaderMaterial in [m, m.next_pass]:
+			if one == null:
+				continue
+			one.set_shader_parameter("parted", Vector4(eye.x, eye.y, eye.z, amount))
+			one.set_shader_parameter("parted_up", turn.y.normalized())
+			one.set_shader_parameter("parted_front", -turn.z.normalized())
+			one.set_shader_parameter("parted_out", out.normalized())
+			one.set_shader_parameter("parted_unit", unit)
 
 
 ## From 0, just washed, to 1, filthy.

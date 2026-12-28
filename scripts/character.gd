@@ -26,6 +26,8 @@ var materials := {}  # AnimeLook.Kind: words in material names
 var arms_out: Array[float] = [1.0, 1.0]  # how far to the side her hands hang, left and right, clear of what she wears there
 var colours := {}  # "skin", "hair", "top", "arms" and "legs", for when you only see her blurred
 var ridges := 0.0  # skin ridges across the second UV map of the feet
+var prints: Array[Texture2D] = []  # the ridges and the folds under her feet
+var print_area := Rect2()  # the part of the floor under her right foot that they show, in layout units
 var dirt_area := Vector4.ZERO  # part of that map covered by the dirt map; zero for none
 var smell := 1.0  # how strong her feet smell, next to the usual
 
@@ -122,7 +124,7 @@ static func read(folder: String) -> Character:
 		return null
 	var f := ConfigFile.new()
 	if f.load(folder.path_join("character.cfg")) == OK:
-		c._apply(f)
+		c._apply(f, folder)
 	return c
 
 
@@ -143,7 +145,7 @@ static func _file(folder: String, base: String) -> String:
 	return ""
 
 
-func _apply(f: ConfigFile) -> void:
+func _apply(f: ConfigFile, folder: String) -> void:
 	title = str(f.get_value("character", "name", title))
 	hidden = _words(f.get_value("character", "hide", []))
 	loose = _words(f.get_value("character", "loose", []))
@@ -166,6 +168,13 @@ func _apply(f: ConfigFile) -> void:
 			colours[part] = Color.from_string(str(f.get_value("colours", part)), Color.GRAY)
 	ridges = _number(f.get_value("feet", "ridges", 0.0), 0.0)
 	smell = clampf(_number(f.get_value("feet", "smell", 1.0), 1.0), 0.0, 2.0)
+	var under = f.get_value("feet", "print_area", [])
+	if under is Array and under.size() == 4:
+		print_area = Rect2(_number(under[0], 0.0), _number(under[1], 0.0), _number(under[2], 1.0), _number(under[3], 1.0))
+		for map: String in ["sole_ridges.png", "sole_creases.png"]:
+			var at: String = folder.path_join(map)
+			if ResourceLoader.exists(at):
+				prints.append(load(at))
 	var area = f.get_value("feet", "dirt_area", [])
 	if area is Array and area.size() == 4:
 		dirt_area = Vector4(_number(area[0], 0.0), _number(area[1], 0.0), _number(area[2], 0.0), _number(area[3], 0.0))

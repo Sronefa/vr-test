@@ -11,6 +11,7 @@ const CUT := 2.4  # metres of cutting until the tape hangs open
 const EDGES := {"match": 1.0, "shard": 1.4, "nest_ruler": 1.0, "nest_figure": 0.6}  # how well these cut
 const FINGERS := 0.22
 const FACE := DenRoom.EAST + 0.1  # where the outside begins to fill the hole
+const TAPE := DenRoom.EAST + 1.04  # it sticks to the other side of the wall
 const ACROSS := 18
 const UP := 14
 
@@ -20,6 +21,7 @@ signal opened
 var game: Node3D
 var threads := 0  # left in the sock, 0 for no sock
 var tape := 0.0  # 1 when it is fresh, 0 for none
+var laid := 3.0  # how many of its strips are there, while she puts them on
 var cork := false  # she herself is in the way
 var full := 0.0  # how far the sock is in already
 var _p: Player
@@ -55,7 +57,9 @@ func setup(g: Node3D) -> void:
 	add_child(_tape)
 	_wall.collision_layer = Layers.WORLD
 	_wall.collision_mask = 0
-	for s: Array in [[_wide, Vector3(0.7, 2.6, 2.8), Vector3(FACE + 0.4, 1.3, 0)], [_narrow, Vector3(0.7, 2.6, 1.0), Vector3(FACE + 0.4, 1.3, 0.9)]]:
+	const HIGH := DenRoom.HOLE.y + 0.2
+	const HALF := DenRoom.HOLE.x + 0.1
+	for s: Array in [[_wide, Vector3(0.7, HIGH, HALF * 2.0), Vector3(FACE + 0.4, HIGH / 2.0, 0)], [_narrow, Vector3(0.7, HIGH, HALF * 1.3), Vector3(FACE + 0.4, HIGH / 2.0, HALF * 0.35)]]:
 		var box := BoxShape3D.new()
 		box.size = s[1]
 		s[0].shape = box
@@ -66,7 +70,7 @@ func setup(g: Node3D) -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 8
 	for i in THREADS:
-		var z := -0.95 + 1.9 * ((i * 5) % THREADS) / (THREADS - 1.0)
+		var z := -1.85 + 3.7 * ((i * 5) % THREADS) / (THREADS - 1.0)
 		var y := 0.35 + 1.5 * ((i * 3) % THREADS) / (THREADS - 1.0)
 		var loop := PackedVector3Array()
 		var way := luck.randf_range(-0.8, 0.8)
@@ -103,6 +107,7 @@ func from_dict(d: Dictionary) -> void:
 		while threads > d.threads:
 			_lose(_loops.find_custom(func(l: Dictionary) -> bool: return l.there))
 	tape = d.get("tape", 0.0)
+	laid = 3.0
 	_show_all()
 
 
@@ -135,6 +140,11 @@ func mend(count: int) -> void:
 	_show_all()
 
 
+func lay(strips: float) -> void:
+	laid = strips
+	_draw_tape()
+
+
 func stick() -> void:
 	tape = 1.0
 	_show_all()
@@ -160,6 +170,7 @@ func _show_all() -> void:
 # --- Your hands -----------------------------------------------------------
 
 func tick(dt: float) -> void:
+	_wide.position.x = (TAPE if tape > 0.0 and not cork and not has_sock() else FACE) + 0.4
 	_wide.disabled = not shut()
 	_narrow.disabled = shut() or not has_sock()
 	for h in _p.hands:
@@ -225,7 +236,7 @@ func _lose(i: int) -> void:
 
 
 func _root(l: Dictionary) -> Vector3:
-	return Vector3(FACE - _bulge(l.z / 1.3, l.y / 2.4) + 0.02, l.y, l.z)
+	return Vector3(FACE - _bulge(l.z / DenRoom.HOLE.x, l.y / DenRoom.HOLE.y) + 0.02, l.y, l.z)
 
 
 func _cut(h: Hand, dt: float) -> void:
@@ -236,7 +247,7 @@ func _cut(h: Hand, dt: float) -> void:
 	var tip := to_local(h.global_position + ahead * (0.35 if kind != "" else 0.08))
 	var last: Vector3 = _tips.get(h.index, tip)
 	_tips[h.index] = tip
-	if absf(tip.x - FACE) > 0.45 or absf(tip.z) > 1.5 or tip.y > 2.5 or kind == "" and not h.gripping:
+	if absf(tip.x - TAPE) > 0.45 or absf(tip.z) > DenRoom.HOLE.x + 0.2 or tip.y > DenRoom.HOLE.y + 0.1 or kind == "" and not h.gripping:
 		return
 	var moved := minf(tip.distance_to(last), 4.0 * dt)
 	if _p.flat and Input.is_key_pressed(KEY_E):
@@ -285,9 +296,9 @@ func _shape() -> void:
 		for i in ACROSS + 1:
 			var u := i / float(ACROSS) * 2.0 - 1.0
 			var v := j / float(UP)
-			var p := Vector3(FACE - _bulge(u, v), v * 2.42, u * 1.32)
+			var p := Vector3(FACE - _bulge(u, v), v * (DenRoom.HOLE.y + 0.02), u * (DenRoom.HOLE.x + 0.02))
 			if sags:
-				p.z = lerpf(0.55, 1.32, (u + 1.0) / 2.0)
+				p.z = lerpf(-0.65, DenRoom.HOLE.x + 0.02, (u + 1.0) / 2.0)
 				# A heap: lower at its ends, and falling back toward the top.
 				p.y *= 0.6 * (1.0 - 0.5 * u * u) + 0.03 * sin(u * 7.0)
 				p.x = FACE - (0.2 + 0.5 * sqrt(maxf(0.0, 1.0 - u * u)) * sqrt(maxf(0.0, 1.0 - v * v)) + 0.05 * sin(u * 9.0 + v * 8.0) * (1.0 - v)) + 0.55 * v * v
@@ -316,8 +327,11 @@ func _shape() -> void:
 		l.node.position = _root(l)
 
 
-## Two sheets that part along a slit, from the floor up.
+## Three strips across, over each other. They part along a slit, from the floor up.
 func _draw_tape() -> void:
+	const ROWS := 12
+	const HALF := DenRoom.HOLE.x + 0.55
+	const HIGH := DenRoom.HOLE.y + 0.4
 	_tape.visible = tape > 0.0
 	if tape <= 0.0:
 		return
@@ -325,16 +339,19 @@ func _draw_tape() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var gone := 1.0 - tape
 	for s: float in [-1.0, 1.0]:
-		for n in 12:
-			var low := n / 12.0
-			var high := (n + 1) / 12.0
+		for n in ROWS:
+			var low := n / float(ROWS)
+			# She lays them from the south end, the lowest one first.
+			var end := lerpf(-HALF, HALF, clampf(laid - int(low * 3.0), 0.0, 1.0))
+			if end <= -HALF:
+				continue
 			var row := []
-			for v: float in [low, high]:
-				var part := 0.3 * maxf(0.0, gone * 1.1 - v)
-				row.append(Vector3(FACE - part * 0.8, v * 2.45, s * part))
-				row.append(Vector3(FACE + 0.02 * sin(v * 9.0), v * 2.45, s * 1.35))
+			for v: float in [low, (n + 1) / float(ROWS)]:
+				var part := 0.45 * maxf(0.0, gone * 1.1 - v)
+				row.append(Vector3(TAPE + part * 0.6, v * HIGH, minf(s * part, end)))
+				row.append(Vector3(TAPE + 0.02 * sin(v * 9.0), v * HIGH, minf(s * HALF, end)))
 			for k: int in [0, 1, 2, 2, 1, 3]:
-				# Three strips over each other, and light on their creases.
+				# Light on their creases.
 				var strip := fposmod(low * 3.0, 1.0)
 				st.set_color(Color(0.93, 0.88, 0.72, 0.62 if strip < 0.12 else 0.34 + 0.12 * absf(sin(n * 2.3))))
 				st.add_vertex(row[k])

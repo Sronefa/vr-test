@@ -130,6 +130,7 @@ func _end(won: bool) -> void:
 		return
 	if won:
 		streak += 1
+		_f.past.note("won")
 		_f.say(WON[randi() % WON.size()], 4.0)
 		_c.peace = 1.8
 		_c._finish(-0.5, -0.1)
@@ -139,6 +140,7 @@ func _end(won: bool) -> void:
 		_game.hint("You won. Food, and some peace.", 4.0)
 	else:
 		streak = 0
+		_f.past.note("lost")
 		_f.say(LOST[randi() % LOST.size()], 4.0)
 		var price: String = FORFEITS.pick_random() if owed == "" else owed
 		if _c.visit != null and not Captivity.hurry:

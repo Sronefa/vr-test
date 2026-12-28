@@ -59,12 +59,13 @@ var _scrape := AudioStreamPlayer3D.new()
 var _roll := AudioStreamPlayer3D.new()
 var _seen_empty := {}
 var _slow := 0
+var _old_boot := OldBoot.new(self)
 
 
 func setup(g: Node3D) -> void:
 	_g = g
 	_p = g.player
-	g.friend.tricks.append(OldBoot.new(self))
+	g.friend.tricks.append(_old_boot)
 	add_child(tow)
 	tow.setup(self, g)
 	var old: Smells = g.kitchen.old_boot
@@ -93,6 +94,7 @@ func reset() -> void:
 	_noise = 0.0
 	_plug = 0.0
 	tow.clear()
+	_old_boot.looked = false
 	for kind: String in ORIGINS:
 		loose[kind] = false
 		if kind != "den_console":
@@ -727,18 +729,18 @@ static func build_boot(k: Kitchen) -> Smells:
 class OldBoot extends Trick:
 	var _h: Heists
 	var _t := -1.0
-	var _done := false
+	var looked := false  # once a run is enough
 
 	func _init(h: Heists) -> void:
 		id = "old boot"
 		_h = h
 
 	func appeal(her: Friend) -> float:
-		return 0.0 if _done or her.kitchen == null or _h.loose.get("den_printer", true) else 0.35
+		return 0.0 if looked or her.kitchen == null or _h.loose.get("den_printer", true) else 0.35
 
 	func begin(her: Friend) -> void:
 		_t = -1.0
-		_done = true
+		looked = true
 		var at := _h._line[0]
 		her._path = her.kitchen.path(her.body.ground, her.kitchen.lookout(at))
 

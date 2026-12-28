@@ -4,9 +4,10 @@ extends Node3D
 ## against the smell, and beads on a thread that rattle when she comes. In metres from
 ## Kitchen.HOME.
 
-const HINGE := Vector3(DenRoom.EAST - 0.16, 0, 1.42)
+const HINGE := Vector3(DenRoom.EAST - 0.16, 0, DenRoom.HOLE.x + 0.08)
 const WIDE := 1.34  # half the door
 const AJAR := 1.75  # you are this near and it opens
+const LINE := DenRoom.HOLE.x * 2.0 + 0.6  # how long the string of beads is
 const WARNS := 17.0  # layout units between her feet and your hole
 const QUIET := 25.0  # seconds until the beads say it again
 const MINT := 0.45  # what is left of a smell
@@ -18,6 +19,8 @@ var _p: Player
 var _leaf := Node3D.new()
 var _open := 0.0
 var _shake := 0.0
+var _boards := Node3D.new()  # what closes the rest of the hole beside it
+var _stop := CollisionShape3D.new()
 var _string := Node3D.new()
 var _swing := 0.0
 var _next := 0.0
@@ -40,11 +43,12 @@ func setup(g: Node3D) -> void:
 		_leaf.add_child(Toon.cord(PackedVector3Array([Vector3(0.1, y, 0.12), Vector3(-0.08, y, -0.1), Vector3(0.0, y - 0.04, -0.3)]), 0.03, Toon.mat(Color("f1e6dc"), 0.006), 5))
 	_leaf.position = HINGE
 	add_child(_leaf)
-	_string.position = Vector3(DenRoom.EAST + 1.9, 0.62, 0)
+	_board_up()
+	_string.position = Vector3(DenRoom.EAST + 1.6, 0.62, 0)
 	var line := PackedVector3Array()
 	for n in 13:
-		var z := (n / 12.0 - 0.5) * 3.6
-		line.append(Vector3(0, -0.14 * (1.0 - pow(z / 1.8, 2.0)), z))
+		var z := (n / 12.0 - 0.5) * LINE
+		line.append(Vector3(0, -0.14 * (1.0 - pow(z / LINE * 2.0, 2.0)), z))
 	_string.add_child(Toon.cord(line, 0.014, Toon.mat(Color("f1e6dc"), 0.004), 4))
 	for n in 5:
 		var at := line[2 + 2 * n]
@@ -54,6 +58,37 @@ func setup(g: Node3D) -> void:
 	add_child(_string)
 	Toon.by_lamp(self)
 	clear()
+
+
+## The hole is wider than any bottle cap: ice cream sticks and a match across, tied to
+## another one that stands up.
+func _board_up() -> void:
+	var from := -DenRoom.HOLE.x - 0.12
+	var to := HINGE.z - WIDE * 2.0 - 0.02
+	var long := to - from
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 3
+	for i in 5:
+		var tint: Color = [Color("e3bd84"), Color("d9ae72"), Color("ecca98")][i % 3]
+		var plank := Toon.box(Vector3(0.07, 0.5, long + luck.randf_range(0.0, 0.14)), Toon.mat(tint, 0.008))
+		plank.position = Vector3(DenRoom.EAST - 0.1 - 0.03 * (i % 2), 0.27 + 0.53 * i, (from + to) / 2.0)
+		plank.rotation.x = luck.randf_range(-0.035, 0.035)
+		_boards.add_child(plank)
+	for z: float in [to - 0.1, from + 0.25]:
+		var post := Toon.box(Vector3(0.12, 2.62, 0.13), Toon.mat(Color("c99a5e"), 0.008))
+		post.position = Vector3(DenRoom.EAST - 0.24, 1.31, z)
+		_boards.add_child(post)
+	Toon.paint(_boards)
+	add_child(_boards)
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.25, DenRoom.HOLE.y, long)
+	_stop.shape = box
+	_stop.position = Vector3(DenRoom.EAST - 0.15, DenRoom.HOLE.y / 2.0, (from + to) / 2.0)
+	body.add_child(_stop)
+	add_child(body)
 
 
 func clear() -> void:
@@ -77,6 +112,8 @@ func from_dict(d: Dictionary) -> void:
 
 func _show() -> void:
 	_leaf.visible = door
+	_boards.visible = door
+	_stop.set_deferred("disabled", not door)
 	_string.visible = beads
 
 
@@ -109,7 +146,7 @@ func _hang_door(dt: float) -> void:
 		if i.kind != "nest_lid" or i.holder != null or i.is_queued_for_deletion():
 			continue
 		var at := to_local(i.global_position)
-		if absf(at.x - DenRoom.EAST) > 1.7 or absf(at.z) > 1.6 or i.linear_velocity.length() > 0.6 and not i.freeze:
+		if absf(at.x - DenRoom.EAST) > 1.7 or absf(at.z) > DenRoom.HOLE.x + 0.3 or i.linear_velocity.length() > 0.6 and not i.freeze:
 			continue
 		_rest += dt
 		if _rest < 0.4:

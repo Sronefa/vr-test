@@ -1,0 +1,421 @@
+// Around the kitchen. Most of these she says to herself, whether she knows about you or not.
+# fridge ~
+= Hmm, what do I feel like...
+Cheese. The answer is always cheese.
+Who drank the last of the milk? Oh. Me.
+There's nothing in here. There are forty things in here, and nothing.
+Is this yoghurt supposed to move?
+Best before last Tuesday. That's basically today.
+Leftovers, leftovers... who are you?
+I'll just have one bite. Of everything.
+Why do I keep buying salad? Who am I fooling?
+Somebody has to eat this cake. It might as well be me.
+Ooh, I forgot I had this!
+It smells funny in here. Not haha funny.
+Cold feet, cold fridge. Hurry up, me.
+Jam. Why do I own nine kinds of jam?
+I should eat something green. This one's green. It didn't use to be.
+Half an onion. My whole life in one shelf.
+Nope. Nope. Maybe. Nope.
+If I stand here long enough, something new will appear.
+I swear this was full yesterday.
+Eggs. Two. Fine, two eggs it is.
+The light goes on when I open it. It's the only thing here that's pleased to see me.
+Butter. Hello, butter.
+I'm not hungry. I'm just looking. I'm looking with a spoon.
+Who puts an empty box back? I live alone. It's me.
+Dinner or dessert? Dessert is quicker.
+Mm. Cold pizza. My hero.
+What was this? No, really. What WAS this?
+I went shopping yesterday. Where did it all go?
+Pickles. For breakfast. Nobody can stop me.
+There's a bite out of this. A really, really small bite.
+Something's been at the cheese. Again.
+[knows] Are you hungry too, little thing? Smell that. That's all you get.
+[knows] I'd offer you some. But I'd rather not.
+[knows] One grape. That would last you a week, wouldn't it? What a pity it's mine.
+[knows hungry] I can almost hear your stomach from here.
+[knows did_ice] There's still a dent in the ice tray. In your shape.
+[1 knows] Would you fit in the egg tray? Just wondering.
+[1 knows] I could keep you in the butter dish. With the lid on.
+[2 knows] Meat, meat... no. I know where there's fresher.
+[2 knows] Everything in here was alive once. Think about that tonight.
+# stove ~
+= Is this burning?
+That's not burnt. That's flavour.
+A pinch of salt. Or a handful. Same thing.
+How long has this been on?
+Stir, stir, stir. My arm's falling off.
+Ow! Hot! Why is it hot?
+It said ten minutes. It's been an hour.
+Smells good. Mostly.
+Is it supposed to be that colour?
+More pepper. More. A bit more. Oh no.
+I'm basically a chef.
+Come on, boil. I'm watching you.
+Did I already put salt in? Better do it again.
+It's stuck. It's stuck to the pan. Great.
+Nobody tell the smoke alarm.
+One for the pot, one for me. Two for me.
+The recipe says rest it. I don't have time for its feelings.
+Hm. Needs something. Needs a restaurant.
+There. Dinner. If you squint.
+Don't you dare boil over.
+I only turned round for one second!
+Why do onions hate me?
+Low heat. This is low, isn't it?
+Smells like when my toaster died.
+It's soup now. It was going to be pasta, but it's soup now.
+I'll scrape off the black bits.
+Spitting at me? In my own kitchen?
+Ooh. Bubbles.
+Next time I'm ordering in.
+[knows] Something's missing. Something small, with bones in it.
+[knows] The steam goes all the way up. Can you smell it down there?
+[knows] It's lovely and warm by the stove. You could come out and see.
+[1 knows] A ladle would hold you. A ladle would hold you nicely.
+[1 knows] Do you know how fast a pea cooks? Count to ten.
+[2 knows] Careful near the edge. I never check what falls in.
+[2 knows] Rolling boil. That's what it's called when the little things can't hold still.
+[2 did_taste knows] I know what you taste like raw. That's all I'm saying.
+# dishes ~
+= Ugh, dishes.
+They were clean yesterday. Why don't they stay clean?
+If I leave them, they'll soak. That's called a plan.
+One plate. One plate and I'm done. For today.
+How do I have eleven dirty cups? I have one mouth.
+This sponge has seen things.
+I'll do them tomorrow. Tomorrow me is so hard-working.
+Is that mould or pesto?
+The water's gone cold. Lovely.
+Something just touched my hand in there. Please be a noodle.
+I could just buy new plates.
+Scrub, scrub, scrub. Who invented lasagne?
+There's a whole world growing in this pan.
+My fingers look a hundred years old.
+Rinse. Stack. Hope.
+I'm sure this fork was a spoon.
+Where does all this water go, anyway?
+Glasses first. Then nothing.
+Bubbles! All right, that part's fun.
+It's not dirty. It's seasoned.
+Drip, drip, drip. All night long.
+The knives can wait. The knives scare me.
+I washed this one last week. It's still wet.
+Nobody warned me being an adult was mostly dishes.
+Let them dry by themselves. They're old enough.
+Ugh, the plughole. No. Not today.
+If a plate breaks, that's one less.
+[knows] You could do these for me. With your whole body, but still.
+[knows] Small hands would be useful for the corners.
+[knows] The sink is deep. You know that, don't you?
+[1 knows] I ought to use you as the sponge. You're the right size.
+[1 knows] Everything that goes down there gets shredded by the pipes. Everything.
+[2 knows] I once lost a ring down there. It screamed less than you would.
+# phone lost ~
+= Where did I leave my phone?
+It was in my hand. It was JUST in my hand.
+Phone? Phooone? It never answers.
+Not in this pocket. Not in that pocket. I don't have more pockets.
+I bet I'm sitting on it. No, I'm standing.
+Think. You were scrolling. You were chewing. Where were you?
+If it's in the fridge again, I'm moving out.
+I need my phone to find my phone.
+Maybe under the... no. Behind the... no.
+It'll turn up. It's probably down to one per cent.
+Four messages, I bet. Or none. Probably none.
+I had it when I burnt the toast.
+I'll retrace my steps. Bed. Fridge. Fridge. Fridge.
+Where are you, you stupid thing?
+Somebody's moved it. Nobody's here, but somebody's moved it.
+I left it somewhere clever. So I'd remember.
+It buzzed! Where did it buzz?
+If I were a phone, where would I hide from me?
+Not under the magazine. Not under the other magazine.
+I'm lost without it. I don't even know what time it is.
+Do I even need it? Yes. Desperately.
+Third time today. I should tie it to my wrist.
+[knows] You haven't seen my phone, have you? It's the thing that's twice your size.
+[knows] If you've touched my phone, I'll know. Tiny fingerprints.
+[knows] Thinking of calling someone, little thing? Who would believe you?
+[1 knows] Go on, use my phone. Tell them you're three centimetres tall. I want to hear it.
+[2 knows] I wanted to take a picture of you today. Before and after.
+# just moved
+= Did something just move?
+Huh. Shadow. Just a shadow.
+I saw that. Did I see that?
+Something small went that way. I'm almost sure.
+It's only the curtain. It's always the curtain.
+My eyes are doing that thing again.
+Dust bunny. Big one.
+Hello? ...Why am I saying hello to a floor?
+Was that a mouse? Please don't be a mouse.
+In the corner of my eye. Every single time.
+There was something there. There isn't now.
+I need more sleep.
+That crumb was somewhere else before.
+Nope. I'm not looking under there.
+Everything's still. TOO still.
+It went behind the leg of the table. Or it didn't.
+I'm not scared. It's my kitchen.
+Must've been a fly.
+The light plays tricks down there.
+Something ran. Things on my floor shouldn't run.
+One of these days I'll get a cat. No. I won't.
+Hm. Probably nothing. It's always nothing.
+[knows] I saw a shadow with legs.
+[knows] That was you. Don't pretend it was the wind.
+[knows] You're quick. Not quick enough, but quick.
+[knows] Left or right? You went left. You always go left.
+[1 knows] I could stamp on every shadow until one of them pops.
+[1 knows] Run about while you can. It's good for the meat.
+[2 knows] One day you'll be too slow, and I won't even be trying.
+# humming words ~
+= La la la~
+Hm hm hmm~
+Da da dum, what's next, what's next...
+Mm-hm, mm-hm, yes indeed~
+I'm in a good mood. Why am I in a good mood?
+Dum di dum. Bread. Dum di dum.
+How does the rest of it go? La la something~
+Nobody can hear me sing. Thank goodness.
+I should have been a singer. Or quiet.
+Tra la, I hate Mondays, tra la~
+One, two, hop~ My socks slip so nicely.
+It's been stuck in my head since the supermarket.
+La la, who's hungry, I'm hungry~
+Boom, boom, boom. The floor likes it too.
+If I had an audience, I'd bow.
+Hey ho, off to nowhere we go~
+Shoop shoop, sweep the floor, shoop~
+That's the chorus. That's all I know.
+Louder! No. The neighbours.
+Lalala, not doing any work, lalala~
+And a spin~ Ow. Table.
+[knows] This one's for you, down there. You can clap.
+[knows] La la, I know you're there~ La la, I don't care where~
+[knows] Little feet, little feet, what will happen when we meet~
+[knows] Hide and hum, hide and hum, sooner or later out you come~
+[1 knows] Crunch goes the beetle, crunch goes the snail, crunch goes the...~ I'm still working on it.
+[1 knows] Ten little fingers, let's see what they do. I bend back one of them, now there are two~
+[2 knows] Hush, little speck, don't make a sound. I've put things like you in the ground~
+# bathroom mirror ~
+= Do I look tired?
+I've got crumbs on my face. How long have I had crumbs on my face?
+Good morning, gorgeous. Or evening.
+Is that a pimple? No. Yes. No.
+Teeth. Teeth, teeth, teeth. Done.
+I look exactly how I feel. That's the problem.
+Smile. No, the other one.
+My hair has its own plans today.
+Who are you, and what did you do to my face?
+Two minutes, they say. I do twenty seconds.
+I should drink more water. And less of the rest.
+One day I'll use all these creams.
+Left side's better. It's always been better.
+Hm. I do have nice eyes.
+Something's stuck between my teeth. Come out. Come OUT.
+Spit. Rinse. Missed the sink.
+Bags under my eyes. I could go shopping with those.
+It's the lamp. This lamp makes everybody look dead.
+Mirror's all splashed. I'll pretend that's art.
+I'm wasted on this flat.
+Do other people pull faces at themselves?
+There. Presentable. From far away.
+[knows] Do I look like someone who'd hurt you? Be honest.
+[knows] You must think I look enormous. I think I look slim.
+[knows] Did you use my toothbrush to climb? I'll smell it if you did.
+[1 knows] What do my teeth look like from down there? Like a row of doors?
+[1 knows] I practised my surprised face, for when somebody asks about you.
+[2 knows] I practised being sad in the mirror. For the police. I'm really good.
+# drain ~
+= That drain is full of hair again. Gross.
+How do I still have hair left on my head?
+It's got a face. The hairball's got a face.
+Pull it out, or leave it for tomorrow? Tomorrow.
+Smells like a swamp down there.
+There's a whole wig in this drain.
+I'm not touching that. I've got standards. Low ones.
+The water just stands there. Rude.
+If anything reaches out of there, I'm leaving.
+Someone should clean this. Someone who isn't me.
+I ought to be proud. That's months of work.
+It gurgled at me.
+Shampoo, conditioner, regret.
+Maybe it'll dissolve. Things dissolve.
+Ew, it's slimy. Ew, why did I check?
+It goes blub. That can't be good.
+[knows] It would take someone small to go in there and clean it.
+[knows] You could climb down there. You wouldn't climb back up.
+[1 knows] I could post you through the little holes. In several goes.
+[1 knows] Nobody ever looks inside a drain. Remember that.
+[2 knows] Things that go down there turn soft first. Then they turn into the smell.
+# make the bed ~
+= I should really make this bed.
+Why make it? I'm only going to ruin it again.
+Pillow there. Blanket there. Finished.
+It's not messy. It's welcoming.
+There are crumbs in here. Breakfast in bed was a mistake.
+I could lie down. Only for a second.
+These sheets have been on since... let's not count.
+It looks as if someone fought in here.
+Nobody's coming over. Leave it.
+My bed misses me. I can tell.
+Where's the other sock? The bed ate the other sock.
+Fluff, fluff. Hotel quality.
+If I pull the blanket up, nobody sees the rest.
+Five minutes. Then I'll be productive.
+It's still warm. That's so unfair.
+I found a biscuit! Good thing I looked.
+Changing the sheets counts as sport.
+Tuck in the corners? Who has time for corners?
+Hm. That stain wasn't there. Or was it?
+Soft. Soft, soft, soft.
+[knows] Did you sleep under here last night? There's a tiny warm patch.
+[knows] If you're between the sheets when I lie down, that's your problem.
+[1 knows] I turn over a lot at night. Just so you know.
+[2 knows] Imagine lying here all night with me on top of you. I wouldn't even wake up.
+# perfume ~
+= A little perfume~
+One spray. Two. Six.
+Now I smell expensive.
+Mmh. Vanilla and lies.
+Achoo! Too much. Way too much.
+Who needs a shower when there's this?
+On the wrists. On the neck. On the socks, just in case.
+Nobody's going to smell it. I'm going to smell it.
+It was a present. From me, to me.
+Nearly empty. No! Not my favourite!
+It covers up nearly everything.
+This one says "mysterious". This one says "supermarket".
+Ooh, that's strong. That could kill a fly.
+Flowers. If flowers were angry.
+A cloud of it, and walk through. Like in the films.
+Now I'm too nice to stay in. But I'm staying in.
+[knows] Cough if you like. Then I'll know where you are.
+[knows] One drop would knock you flat.
+[1 knows] I could spray you. You'd sting for a week, but you'd smell of something.
+[1 dirt knows] You could do with some of this. You stink of my feet.
+[2 knows] There's a label on it: "Harmful if swallowed or inhaled." How small does it have to be, I wonder?
+# wardrobe ~
+= I have NOTHING to wear.
+All of this, and nothing. Nothing!
+Blue. Or the other blue.
+This shrank. The wardrobe shrinks things.
+I bought this for a party. There was no party.
+Does this go with that? Does anything go with that?
+Black. Black is always right.
+It's not dirty. It's been worn once. This week.
+Who bought this? With my money?
+I look like a curtain in this one.
+Something comfy. Something with room for dinner.
+I'll save it for a special day. It's been two years.
+There's a hole in it. When did you get a hole?
+These trousers and I aren't speaking.
+Cute top. Terrible for soup.
+One sleeve's longer. Or one arm is.
+Tidy the wardrobe? I'd need a map.
+Hanger, hanger, why are you all tangled?
+Pyjamas. All day. Decided.
+If I wear it inside out, it's clean.
+[knows] You've got one outfit, and you're already ruining it.
+[knows] If I find you in my pockets, you're going in the wash.
+[1 knows] I could sew you into a hem. Nobody checks a hem.
+[2 knows] Moths, that's what I'll say. Moths made the red spots.
+# hall mirror ~
+= Looking good, me.
+Hello, stranger~
+Keys, bag, face. All here.
+Chin up. There. A winner.
+A solid seven. Eight with the light off.
+I'd be friends with me.
+One last look. All right, two.
+Collar's crooked. Everything's crooked. It's a style.
+Finger guns. Nobody saw that.
+I could go out like this. I won't, but I could.
+Turn around... yes. Good from there, too.
+Who's that beauty? Oh, stop it.
+That's as good as it gets today.
+I'm taller than I remember.
+[knows] I look even bigger from down there, don't I?
+[knows] I used to think I was short. Then I met you.
+[1 knows] Smile at them, chat a little, come home, and hurt something small. That's my day.
+[2 knows] You'd never guess it, would you? Such a nice face. Everybody says so.
+# shoes smell ~
+= Phew. I need new shoes.
+Did something die in there?
+They were white once. I've got photos.
+The left one's worse. How is the left one worse?
+I'll put them outside. Poor outside.
+Wow. That hits you in the eyes.
+Baking soda, they say. A priest, I say.
+I can smell them with my mouth.
+Barefoot in shoes. Never again. Until tomorrow.
+They're only broken in. Very, very broken in.
+That's not a smell. That's a warning.
+The insole's gone black. Is that normal?
+I should throw them out. But they're so comfy.
+Two summers without socks. You can tell.
+Even the flies stay away.
+[knows] Don't hide in those. Or do. It would teach you something.
+[knows] I can hardly stand it from up here. Imagine it from inside.
+[1 knows] I'm going to need a volunteer to test these.
+[1 did_shoe knows] You know that smell, don't you? You lived in it.
+[2 knows] When I'm bored of you, I'll lace you in there and forget which cupboard.
+# record ~
+= Ooh, this song.
+Turn it up~ No, neighbours. Turn it up a bit.
+They don't make them like this any more.
+I know all the words. I know most of the words.
+Crackle, crackle. That's the best part.
+Scratched. Who scratched it? Me. In March.
+This one always makes me want to dance.
+Side two is better. Side two is always better.
+Whoever wrote this was so, so sad.
+Mm. That bass goes right into the floor.
+I used to dance to this in my socks.
+One more time. Then I'll do something useful.
+Who needs people when you've got records?
+Hm hm hmm~ Oh, here comes the good bit.
+Careful with the needle. Careful... there.
+[knows] Do you like it? Too bad if you don't.
+[knows] It's loud, so I won't hear you. Cry all you like.
+[1 knows] Do you want to come up and ride on the record? Round and round until you're sick?
+[2 knows] I like this one while I'm squeezing something.
+# flytrap ~
+= Drink up, my hungry darlings~
+Who's a good plant? You are. Yes, you are.
+You ate! You really ate! I'm so proud.
+There's still a leg sticking out. Elegant.
+Open wide~ No fly today. Maybe tomorrow.
+Not too much water. You hate too much water.
+You're the only one here who understands me.
+A new leaf! With tiny teeth!
+You take ten days for one fly. I respect that.
+Snap. Ha! Got my finger.
+You're looking a bit pale. Do you need a snack?
+Good evening, my pretties.
+The book says no hamburger. The book's no fun.
+Grow, grow. Bigger. Much bigger.
+[knows] They'd love you, you know. They've never had anything with shoes.
+[knows] They dissolve things slowly. From the outside. While it's still kicking.
+[1 knows] I promised them something special this week. Guess.
+[2 knows] They leave the shell. With you I suppose it'd be the shoes and the buttons.
+# old chair ~
+= Grandma's chair. Creepy old thing.
+It creaks when nobody sits in it.
+Nobody's sat in it since. You know. Since.
+Don't look at me like that. You're a chair.
+It smells of mothballs and disappointment.
+I should give it away. It would come back.
+Grandma always said it bites.
+That stain's older than I am.
+I swear it was facing the window yesterday.
+One day I'll sit in it. Not today.
+She was a hard woman. Good knitting, though.
+The springs moan. Just like she did.
+Dust it? I'm not touching it.
+[knows] Something lives in there. Or it did. Was that you?
+[knows] Grandma used to catch mice with her bare hands. It runs in the family.
+[1 knows] She'd have known what to do with you. She drowned the kittens.
+[2 knows] She taught me never to leave anything half dead. I never listened.

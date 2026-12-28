@@ -78,16 +78,19 @@ var peeled: Array[String] = []  # doors you opened yourself since she last looke
 var far := DollhouseFar.new()  # what you see of it from across the room
 var out_there := StaticBody3D.new()  # what stops you outside while she doesn't keep you
 var bars := Node3D.new()  # in the window of the bedroom
-var roof := Node3D.new()  # off while she puts you into the attic
+## What she can take off, by room, with "roof" on top of the attic. The one over your bedroom
+## is the whole attic with all that is in it. Each has a ridge for her fingers.
+var lids := {"roof": Node3D.new(), "bedroom": Node3D.new(), "kitchen": Node3D.new(), "bathroom": Node3D.new(), "living": Node3D.new()}
+var lifted := {}  # by how much each of these is out of its place
 var loft := Loft.new()  # the heap, the honey and the hatch up there
 var workshop := Workshop.new()  # the printer and what it is made of
 var puddle := Node3D.new()  # what she left in the tub
 var bed := Node3D.new()
 var sock := Node3D.new()  # what you get instead of it when she is in a mood
+var _into: Node3D  # what is being built goes in there
 var wings := {"kitchen": Node3D.new(), "bathroom": Node3D.new()}  # the two rooms she can pull out like a drawer
 var pulled := ""  # the one that is out now
 var pulled_by := Vector3.ZERO
-var finger := Node3D.new()  # in through the window, with its tip against a door
 var no_bed := false
 var pans: Array[Node3D] = []
 var screen := ShaderMaterial.new()  # of the television
@@ -104,7 +107,7 @@ var caption := Label3D.new()
 var coat: Array[Node3D] = []  # one for each of COATED
 var changed := 0  # how often the changing picture has changed
 var _glass: MeshInstance3D
-var _pointing := ""
+var _blocked := ""
 var _changing: Array[Node3D] = []
 var _part := ""  # what the thing being built belongs to
 var _bodies := {}
@@ -117,12 +120,14 @@ var _door_bodies := {}
 
 
 func _ready() -> void:
-	for part: Node3D in [bed, sock, finger] + wings.values():
+	for part: Node3D in [bed, sock] + wings.values() + [lids.bedroom, lids.living]:
 		add_child(part)
+	lids.bedroom.add_child(lids.roof)
+	for r: String in wings:
+		wings[r].add_child(lids[r])
 	_build_shell()
 	_build_bedroom()
 	_build_sock()
-	_build_finger()
 	_part = "kitchen"
 	_build_kitchen()
 	_part = "bathroom"
@@ -142,10 +147,10 @@ func _ready() -> void:
 	apart.append_array(_changing)
 	apart.append_array(coat)
 	apart.append_array([knob, bell, _glass, console_box, stuck_pad, computer_box])
-	apart.append_array([bars, roof, puddle, bed, sock, finger, wings.kitchen, wings.bathroom])
+	apart.append_array([bars, puddle, bed, sock, wings.kitchen, wings.bathroom] + lids.values())
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
-	var unseen: Array[Node] = [knob, bell, console_box, stuck_pad, computer_box, puddle, sock, finger]
+	var unseen: Array[Node] = [knob, bell, console_box, stuck_pad, computer_box, puddle, sock]
 	unseen.append_array(coat)
 	unseen.append_array(_leaves.values() + _tapes.values())
 	far.take(self, unseen)
@@ -158,14 +163,20 @@ func _ready() -> void:
 	apart.assign(pans + _changing + [stuck_pad])
 	apart.append(workshop.lid)
 	Toon.fuse(workshop.lid)
-	for part: Node3D in [bars, roof, puddle, bed, finger, wings.kitchen, wings.bathroom]:
+	apart.append_array(lids.values())
+	for part: Node3D in [bars, puddle, bed, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
+	for part: String in lids:
+		var on_top: Array[Node] = []
+		if part == "bedroom":
+			on_top.append(lids.roof)
+		Toon.fuse(lids[part], on_top)
 	for pan in pans:
 		Toon.fuse(pan)
 	for d: String in DOORS:
 		Toon.fuse(_tapes[d])
 		Toon.fuse(_leaves[d])
-	add_child(loft)
+	lids.bedroom.add_child(loft)
 	add_child(workshop)
 	Toon.in_doll(self)
 	_build_outside()
@@ -188,7 +199,7 @@ func _process(_dt: float) -> void:
 func seen_from(eye: Vector3, shown: bool) -> void:
 	var off := eye - position
 	var beside := Vector3(maxf(maxf(-6.9 - off.x, off.x - 6.3), 0.0), maxf(off.y - RIDGE, 0.0), maxf(maxf(-5.0 - off.z, off.z - 2.5), 0.0))
-	var close := beside.length() < (CLOSE + 1.0 if visible else CLOSE) or not roof.visible or pulled != ""
+	var close := beside.length() < (CLOSE + 1.0 if visible else CLOSE) or not lifted.is_empty() or pulled != ""
 	visible = shown and close
 	far.visible = shown and not close
 	far.position = position
@@ -239,9 +250,10 @@ func settle() -> void:
 	peeled.clear()
 	change_picture(0)
 	puddle.visible = false
-	roof.visible = true
+	for part: String in lids:
+		lift(part, Vector3.ZERO)
 	pull("", Vector3.ZERO)
-	point_at("")
+	block("")
 	take_bed(false)
 	for blob in coat:
 		blob.visible = false
@@ -297,19 +309,43 @@ func take_bed(gone: bool) -> void:
 				b.collision_layer = Layers.WORLD | Layers.HOUSE if (part == "sock") == gone else 0
 
 
-## Her fingertip against a door, or "" to take it away. `t` is how far in it is.
-func point_at(door: String, t := 1.0) -> void:
-	if _pointing != door and _pointing != "":
-		_shut(_pointing, taped[_pointing])
-	_pointing = door
-	finger.visible = door != ""
-	if door == "":
+## Her fingers stand in front of that door, or "" to take them away.
+func block(door: String) -> void:
+	if _blocked == door:
 		return
-	_shut(door, taped[door] or t > 0.7)
-	var from := Vector3(0, 1.75, 3.4)
-	var at: Vector3 = DOORS[door][0] - (DOORS[door][1] as Vector3) * 0.12 + Vector3(0, 1.1, 0)
-	finger.basis = Basis.looking_at(at - from)
-	finger.position = from.lerp(at, t)
+	if _blocked != "":
+		_shut(_blocked, taped[_blocked])
+	_blocked = door
+	if door != "":
+		_shut(door, true)
+
+
+## The ridge she takes a lid by: its middle, from the middle of the bedroom floor.
+static func ridge(part: String) -> Vector3:
+	match part:
+		"kitchen": return Vector3(-5.05, 4.52, 0)
+		"bathroom": return Vector3(4.75, 4.52, 0)
+		"living": return Vector3(0, 3.7, -3.65)
+	return Vector3(0, RIDGE + 0.2, 0)
+
+
+## And which way that ridge runs.
+static func along(part: String) -> Vector3:
+	return Vector3.BACK if part in ["kitchen", "bathroom"] else Vector3.RIGHT
+
+
+## A lid is off, by that much, or back in its place.
+func lift(part: String, by: Vector3) -> void:
+	(lids[part] as Node3D).position = by
+	if by == Vector3.ZERO:
+		lifted.erase(part)
+	else:
+		lifted[part] = by
+
+
+## Somebody looks in from above: nothing is over that room.
+func is_open(room: String) -> bool:
+	return lifted.has(room if room != "attic" else "roof")
 
 
 ## A room comes out of the house, with its door shut and everything in it. Returns how far
@@ -439,6 +475,8 @@ func show_page(material: Material) -> void:
 
 
 func _home() -> Node3D:
+	if _into != null:
+		return _into
 	return bed if _part == "bed" else wings.get(_part, self)
 
 
@@ -528,6 +566,7 @@ func _build_shell() -> void:
 		var area: Rect2 = ROOMS[r]
 		var mid := area.get_center()
 		_part = r if wings.has(r) else ""
+		_into = lids[r]
 		var whole := area.grow(0.1)
 		var boards: Array[Rect2] = [whole]
 		if whole.encloses(Loft.HATCH):
@@ -537,6 +576,7 @@ func _build_shell() -> void:
 			if r != "bedroom":
 				# With the right gloves you get up here, and over the wall you'd be out.
 				_solid.append([Vector3(b.get_center().x, 3.3, b.get_center().y), Vector3(b.size.x, 0.2, b.size.y), _part])
+	_into = null
 	_part = ""
 	for z: float in [-2.15, 2.15]:
 		for x: float in [-3.15, 3.15]:
@@ -567,13 +607,17 @@ func _build_shell() -> void:
 		_box(Vector3(-0.84 + 0.56 * i, 1.6, 2.22), Vector3(0.05, 1.7, 0.05), _paint("5a6272"), false, bars)
 	# Low roofs on both wings and over the living room.
 	var tiles := _paint("b8506a")
+	var comb := _paint("9a3f58")
 	for wing: Array in [[-5.05, 3.7], [4.75, 3.1]]:
-		_part = "kitchen" if wing[0] < 0.0 else "bathroom"
+		_into = lids["kitchen" if wing[0] < 0.0 else "bathroom"]
 		var prism := PrismMesh.new()
 		prism.size = Vector3(wing[1], 1.1, 4.9)
 		_put(Toon.mesh(prism, tiles), Vector3(wing[0], 3.85, 0))
-	_part = ""
+		_box(Vector3(wing[0], 4.5, 0), Vector3(0.24, 0.34, 4.9), comb)
+	_into = lids.living
 	_box(Vector3(0, 3.42, -3.65), Vector3(6.9, 0.16, 2.9), tiles).rotation.x = -0.06
+	_box(Vector3(0, 3.66, -3.65), Vector3(2.6, 0.4, 0.24), comb)
+	_into = null
 
 
 func _build_bedroom() -> void:
@@ -717,22 +761,6 @@ static func _ring(radius: float, thick: float) -> Mesh:
 	return ring
 
 
-## Her index finger in its glove, tip at the origin, coming from +Z.
-func _build_finger() -> void:
-	var glove := Toon.mat(Color("2b2f42"), 0.02)
-	_put(Toon.mesh(_loft([[Vector3.ZERO, 0.02, 0.02], [Vector3(0, 0, 0.06), 0.2, 0.18], [Vector3(0, 0, 0.25), 0.34, 0.31], [Vector3(0, 0, 0.7), 0.42, 0.38],
-		[Vector3(0, 0, 1.4), 0.38, 0.35], [Vector3(0, 0.03, 1.95), 0.47, 0.45], [Vector3(0, 0, 2.6), 0.42, 0.4], [Vector3(0, 0, 3.3), 0.44, 0.42],
-		[Vector3(0, 0.05, 3.95), 0.57, 0.55], [Vector3(0, 0, 4.6), 0.52, 0.5], [Vector3(0, 0, 8.0), 0.6, 0.6]]), glove), Vector3.ZERO, finger)
-	# Creases on the back of the joints, and the plate she wears on the first one.
-	for i in 6:
-		var crease := Toon.ball(1.0, _paint("141622"))
-		crease.scale = Vector3(0.24, 0.02, 0.025)
-		_put(crease, Vector3(0, 0.46 if i < 3 else 0.555, (1.95 if i < 3 else 3.95) + 0.13 * (i % 3 - 1)), finger)
-	var plate := Toon.ball(1.0, _paint("c9b28e", 0.012))
-	plate.scale = Vector3(0.3, 0.12, 0.5)
-	_put(plate, Vector3(0, 0.4, 2.95), finger)
-
-
 ## Too close to a doorway or a window of the bedroom for wallpaper.
 static func _near_hole(p: Vector3) -> bool:
 	if p.z > 2.0:
@@ -749,7 +777,7 @@ func _doll(at: Vector3, turn: float, dress: String) -> void:
 	var d := Node3D.new()
 	d.position = at
 	d.rotation.y = turn
-	add_child(d)
+	_home().add_child(d)
 	var skin := _paint("f3d9bd")
 	_put(Toon.cylinder(0.17, 0.32, _paint(dress), 0.07), Vector3(0, 0.16, 0), d)
 	_put(Toon.ball(0.13, skin), Vector3(0, 0.44, 0), d)
@@ -998,14 +1026,16 @@ func _build_lamps() -> void:
 		m.albedo_color = Color(color)
 		return m
 	var cord := _paint("5a4a50")
+	_into = lids.bedroom
 	_put(Toon.ball(0.2, shine.call("ffd9d2")), Vector3(0, 2.85, 0))
 	_put(Toon.cylinder(0.008, 0.2, cord), Vector3(0, 3.12, 0))
 	for y: float in [-0.12, 0.0, 0.12]:
 		_put(Toon.mesh(_ring(sqrt(0.043 - y * y), 0.004), _paint("e58aa6")), Vector3(0, 2.85 + y, 0))
-	_part = "kitchen"
+	_into = lids.kitchen
 	_put(Toon.cylinder(0.26, 0.18, _paint("e0584a"), 0.07), Vector3(-4.7, 2.5, 0.9))
 	_put(Toon.ball(0.075, shine.call("fff0c0")), Vector3(-4.7, 2.4, 0.9))
 	_put(Toon.cylinder(0.008, 0.65, cord), Vector3(-4.7, 2.9, 0.9))
+	_into = null
 	_part = "bathroom"
 	_box(Vector3(6.06, 2.35, -1.0), Vector3(0.05, 0.12, 0.95), _paint("c9d3e0"))
 	var tube := Toon.cylinder(0.03, 0.85, shine.call("dcfffb"))
@@ -1148,7 +1178,9 @@ func _build_attic() -> void:
 	var beam := _paint("3d2f2e")
 	var tiles := _paint("b8506a")
 	var pink := _paint("ffc2d1")
-	add_child(roof)
+	var roof: Node3D = lids.roof
+	_into = lids.bedroom
+	_box(Vector3(0, RIDGE + 0.17, 0), Vector3(7.0, 0.34, 0.24), _paint("9a3f58"), false, roof)
 	for part in Loft.around_hatch(Rect2(-3.2, -2.25, 6.4, 4.5)):
 		_box(Vector3(part.get_center().x, ATTIC - 0.04, part.get_center().y), Vector3(part.size.x, 0.07, part.size.y), board)
 		for i in 7:
@@ -1188,7 +1220,7 @@ func _build_attic() -> void:
 	for roll: Array in [[Vector3(-2.35, ATTIC + 0.52, 0.1), 0.5]]:
 		var node := Node3D.new()
 		node.position = roll[0]
-		add_child(node)
+		_home().add_child(node)
 		var wide := 2.5 if roll[1] > 0.4 else 1.6
 		for ring in 4:
 			var r: float = roll[1] * (1.0 - 0.22 * ring)
@@ -1205,6 +1237,7 @@ func _build_attic() -> void:
 	_box(Vector3(2.75, ATTIC + 0.25, -1.0), Vector3(0.8, 0.5, 0.6), _paint("4d3b30"), false)
 	_box(Vector3(2.75, ATTIC + 0.51, -1.0), Vector3(0.84, 0.04, 0.12), _paint("6a5342"), false)
 	_doll(Vector3(2.8, ATTIC + 0.53, -1.05), 0.0, "4a4458")
+	_into = null
 	_attic_solid = [
 		[Vector3(0, ATTIC + 2.75, 0), Vector3(6.8, 0.2, 3.1)],
 		[Vector3(0, ATTIC + 1.3, 1.45), Vector3(6.8, 2.6, 0.2)], [Vector3(0, ATTIC + 1.3, -1.45), Vector3(6.8, 2.6, 0.2)],

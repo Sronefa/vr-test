@@ -164,7 +164,7 @@ func _check_at_home(id: String) -> void:
 func _check_free(id: String, way: String) -> void:
 	const STATES := {"stomp": [Friend.State.STOMP], "grab": [Friend.State.GRAB], "stare": [Friend.State.HUNT, Friend.State.PRETEND], "meal": [Friend.State.MEAL], "vacuum": [Friend.State.VACUUM],
 		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
-	const TRICKS := {"search": "check", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console"}
+	const TRICKS := {"search": "check", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console", "sweep": "sweep", "startle": "startle"}
 	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
 	var what := id.trim_prefix("free ")
 	game.rehearse(id, way)
@@ -177,6 +177,8 @@ func _check_free(id: String, way: String) -> void:
 		t += 1.0 / 72
 		if STATES.has(what):
 			ok = fr.state in STATES[what] and (way == "" or what != "stare" or (fr.state == Friend.State.PRETEND) == (way == "pretend"))
+		elif what == "feet":
+			ok = pl.rest.now is Pose.Calm and pl.rest.now.haunted()
 		elif fr.trick != null and fr.trick.id == TRICKS[what]:
 			seen[fr.trick.steps[0] if what in ["sock", "shoes"] and not fr.trick.steps.is_empty() else ""] = true
 			match what:
@@ -185,7 +187,8 @@ func _check_free(id: String, way: String) -> void:
 				"ambush": ok = fr.trick.waiting()
 				"bait": ok = fr.trick._laid
 				"double": ok = fr.trick._step == 2
-				"search": ok = fr.trick._down > 0.0
+				"startle": ok = fr.trick._step == "boo"
+				"search", "sweep": ok = fr.trick._down > 0.0
 				_: ok = fr.trick.get("_time") != null and fr.trick._time > 0.0 or fr.trick.get("_t") != null and fr.trick._t > 0.0 or what == "listen"
 	check(ok, "%s: she does it (%.0f s, %s)" % [ActionList.title(id, way), t, CheatList.doing(game)])
 	game.leave()
@@ -211,11 +214,15 @@ func _check_action(id: String, way: String) -> void:
 	var t := 0.0
 	var began := -1.0
 	var seen := {}
-	while t < PATIENCE and (began < 0.0 or t < began + RUNS) and not pl.health.dead and is_instance_valid(c):
+	while t < PATIENCE and (began < 0.0 or t < began + (30.0 if id == "fetch" else RUNS)) and not pl.health.dead and is_instance_valid(c):
 		await physics_frame
 		t += 1.0 / 72
 		seen[c.act] = true
 		seen[c.place] = true
+		if c.housing.lids.part != "":
+			seen["lid"] = true
+		if c.housing._pull >= 0.0:
+			seen["drawer"] = true
 		if c._fate != "":
 			seen["fate " + c._fate] = true
 		if pl.head().distance_to(was) > worst:
@@ -256,6 +263,6 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"slop": return c.owning._meal == way
 		"order": return true if c.act != "order" else c._order == way
 		"fists": return ("treat" in c.punishments.contents) == (way == "treat")
-		"fetch": return c.housing.drawer == float(way == "drawer")
+		"fetch": return c.housing.drawer == float(way == "drawer") and seen.has("drawer") == (way == "drawer") and seen.has("lid") == (way == "above")
 		"move": return c.housing._to == way
 	return false

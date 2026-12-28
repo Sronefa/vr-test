@@ -14,8 +14,8 @@ const SHIN := 8.2
 const ANKLE := 1.4
 const ARM := 6.2
 const BOW := 1.35  # radians at a full bend
-const CLEAR := 0.16  # metres of air between your eyes and her fingers
-const TIGHT := 0.1  # with less than this her hand tries another way
+const CLEAR := 0.035  # metres of air between the nearest of your eyes and her fingers
+const TIGHT := 0.02  # with less than this her hand tries another way
 const ASIDE := 0.7  # how far her hand gives way for that
 const THICK := 0.24  # metres between her fingertips and her thumb while she holds you
 
@@ -39,7 +39,14 @@ var reach_point = null  # Vector3 while her right hand is reaching
 var grasp = null
 var grasp_close := 0.0  # 0 fingers open, 1 on you
 var grasp_thumb := 1.0  # 0 keeps her thumb off you: only her fingertips press you against something
+var grasp_turn := Vector3.ZERO  # how that hand is turned to fit in somewhere, from above, as Euler angles
 var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
+var lid = null  # Vector3 in metres: the ridge of a roof between the fingers of her left hand, from above
+var lid_along := Vector3.RIGHT  # which way that ridge runs
+var lid_close := 0.0
+var _lids := 0.0  # how far that hand has gone there
+var _lid_at := Vector3.ZERO
+var _lid_turn := Quaternion.IDENTITY
 var sit := 0.0  # 1 when she is on the chair
 var angry := 0.0
 var stare := 0.0  # wide eyes on a blank face
@@ -57,6 +64,16 @@ var squat := 0.0
 ## Where her left hand rests while she bows, or null: a point on the table top.
 var lean_on: Variant = null
 var _lean := 0.0
+var fist_at: Array = [null, null]  # where the middle of her closed left and right hand is, in metres
+var fist_open := [0.0, 0.0]  # 0 closed with her palm down, 1 open with her palm up
+var _steadied := [0.0, 0.0]
+var _fists := [0.0, 0.0]
+var _opens := [0.0, 0.0]
+var _fist_to := [Vector3.ZERO, Vector3.ZERO]
+var rest_on: Array = [null, null]  # where her left and right hand lie on a table, in metres
+var _rests: Array[float] = [0.0, 0.0]
+var _rest_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+const PALM_UP := 0.42  # from the table to her wrist, in her units
 var _lean_at := Vector3.ZERO
 var lunge := 0.0  # 0 to 1, leaning in as far as a model with shorter arms needs
 var chewing := false
@@ -75,16 +92,37 @@ var bed := 0.0
 var bed_x := -23.5
 var bed_turn := PI / 2.0
 var slap = null  # Vector3 while her left hand goes for the alarm
-## Lying on the kitchen floor instead, on her left side, along the west wall and facing it.
-## `bed` says how far down she is here too.
-var floored := false
-var gap := Vector3.ZERO  # in metres: what `gap_part` comes up to
-var gap_part := "eye"  # or "mouth", or "chest" to keep her face out of the way of her hand
-var gap_wall := NAN  # how far her face may come through the wall, along x
-var poke = null  # Vector3 in metres: the tip of her finger, through the hole at `gap`
-var poke_hook := 0.0  # how far that finger is bent
+## From all fours (`crouch` 1, `by_knees`) further down, until her face is on the floor: 1 is all
+## the way. Her knees stay where they are, and her hips follow wherever her head goes.
+const SWEPT := 3.2  # metres
+var lie := 0.0
+var gap := Vector3.ZERO  # in metres: what `gap_part` of her face comes up to
+var gap_part := "eye"  # her lower one; or "mouth", "chin", or "away" to look past her own arm
+var gap_way := Vector3.LEFT  # where her face points down there
+var cheek := 1.0  # 1 with her left cheek on the floor, 0 with her head upright
+var gap_haste := 1.0  # how fast her face gets there
+var clear_of = null  # your eyes, when her hair and coat mustn't swing through them
+var gap_wall := NAN  # how far her hair may come through the wall, along x
+var gap_hole := Vector3.ZERO  # where a hand comes through it: along the wall, half its width, its height
+var plant: Array = [null, null]  # where each palm lies flat on the floor, in metres, or null
+var probe = null  # Vector3 in metres: the tips of her right fingers, flat, on their way through a hole
+var probe_one := false  # only her first finger, the others folded
+var probe_way := Vector3.LEFT  # which way they point
+var probe_palm := Vector3.DOWN  # and which way her palm faces
+var probe_pads := false  # the pads of her fingers are exactly there, however far they bend
+var probe_hook := 0.0  # how far they are bent
+var restless := 1.0  # how much she shifts about down there
 var _gap_by := Vector3.ZERO  # what brings that part of this model exactly there
-var _poke_by := Vector3.ZERO
+var _head_low := Quaternion.IDENTITY
+var _neck_low := Vector3.ZERO  # her neck gathers speed and slows down on its way
+var _neck_speed := Vector3.ZERO
+var _probe_at := Vector3.ZERO
+var _probes := 0.0  # how far that hand has gone from the floor to the hole
+var _probe_by := Vector3.ZERO
+var _lay: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # each hand on the floor
+var _lay_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _lay_to: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _lay_t: Array[float] = [1.0, 1.0]
 var edge_feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # in metres, on the floor beside it
 var lumps: Array[Array] = []  # her body as capsules: from, to, radius. Torso, head, legs.
 
@@ -127,10 +165,14 @@ var _weight := 0.0  # -1 all on her left foot, 1 on her right
 var _sway := 0.0  # sideways from the middle, from walking and from standing about
 var _dip := 0.0
 var _palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _probe_turn := Quaternion.IDENTITY
+var _probe_tip := Vector3.ZERO  # from her wrist to the end of her finger
 var _hand_turn := Quaternion.IDENTITY  # of the hand that holds you
 var _held_at := Vector3.ZERO
 var _holds := 0.0  # how far that hand is from hanging to holding
 var _elbows: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
+var _arm_to: Array = [null, null]  # where each hand really was last, after all that moves it
+var _elbow_goals: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
 var _twist := 0.0  # turning a shoulder toward what she reaches for
 var _head_turn := 0.0
 var _hang: Array[Vector3] = [Vector3(0, -11, 0), Vector3(0, -11, 0)]  # hands, from the shoulders
@@ -197,6 +239,7 @@ func _ready() -> void:
 		if rig.bones.has("rightToes"):
 			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
+		rig.learn_prints()
 		rig.learn_grip(THICK / K)
 	_measure_skin()
 
@@ -306,10 +349,22 @@ func to_fingers(at: Vector3, most := 0.6) -> Array:
 		if to.length() < absf(room):
 			room = to.length()
 			way = to / maxf(room, 0.001)
-			if (skin[n] - here).dot(f[4][n]) > 0.0:
+			var inside := (skin[n] - here).dot(f[4][n]) > 0.0
+			if inside:
 				room = -room
 				way = -way
+			# Close by, the skin between those points counts, not the points.
+			var flat: Vector3 = pose.basis.orthonormalized() * (f[4][n] as Vector3).normalized()
+			var plane := -to.dot(flat)
+			if sqrt(maxf(0.0, to.length_squared() - plane * plane)) < 0.1:
+				room = plane
+				way = -flat
 	return [way, room]
+
+
+## The room between her fingers and the nearest of your eyes, in metres.
+func eye_room(eyes: Array[Vector3]) -> float:
+	return minf(to_fingers(eyes[0])[1], to_fingers(eyes[1])[1])
 
 
 ## Between her thumb and her fingertips, wherever that hand is now, in the world.
@@ -416,7 +471,9 @@ func hand_rest() -> Vector3:
 func pose(dt: float, moving: bool) -> void:
 	if rig != null:
 		rig.lie_down(bed > 0.2)
-		rig.at_gap(gap_wall if floored and bed > 0.0 else NAN, Vector3.ZERO if poke == null else Vector3(gap.y, gap.z, 1.1))
+		rig.droop(smoothstep(0.45, 0.9, crouch) if by_knees else 0.0)
+		# Only her face stops at the wall. A hand that comes in is let through.
+		rig.at_gap(gap_wall if lie > 0.0 or by_knees and _probes > 0.0 else NAN, gap_hole if _probes > 0.0 else Vector3.ZERO, lie > 0.0)
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
@@ -466,17 +523,36 @@ func pose(dt: float, moving: bool) -> void:
 		target = target.lerp(Vector3(shoulder.x, 0.82 + 0.6 * (1.0 - smoothstep(0.75, 0.97, crouch)), shoulder.z) + fwd * 1.5, smoothstep(0.4, 0.75, crouch))
 		if rig != null and _by_knees > 0.0:
 			target = target.lerp(_hand_down(i, shoulder, shoulder + _hang[i], fwd), smoothstep(0.0, 1.0, _by_knees))
+			target = _laid(i, target, dt)
+			# Her palm is turned to the floor before it gets there, with her fingers ahead.
+			rig.flat[i] = smoothstep(0.55, 0.68, crouch) * smoothstep(0.0, 1.0, _by_knees)
+			var spread := 0.35 if i == 0 else -0.35
+			rig.floor_turns[i] = rig.flat_hand(fwd.rotated(Vector3.UP, spread), Vector3.DOWN, i)
+		elif rig != null:
+			rig.flat[i] = 0.0
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1:
 			target = target.lerp(_reached, smoothstep(0.0, 1.0, _reaching))
+		target = _hold_out(i, _rest(i, target, dt), dt)
 		if i == 0:
 			_lean = move_toward(_lean, _over() if lean_on != null else 0.0, dt * 2.0)
 			if lean_on != null:
 				_lean_at = lean_on / K
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
-		_elbows[i] = _elbows[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
+			target = _hold_lid(target, dt)
+		_elbow_goals[i] = _elbow_goals[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
+		if lie > 0.0 or _over() >= 0.1:
+			_steadied[i] = 1.0
+		elif _steadied[i] > 0.0:
+			_steadied[i] = maxf(0.0, _steadied[i] - dt * 0.8)
+		var steady := _steady_elbow(i, (target if _arm_to[i] == null or dt >= 1.0 else _arm_to[i]) - shoulder, dt) if _steadied[i] > 0.0 else _elbow_goals[i]
+		_elbows[i] = _elbow_goals[i].lerp(steady, smoothstep(0.0, 0.6, _steadied[i]))
 		if i == 1:
 			target = _hold_you(dt, shoulder, target)
+			target = _reach_in(target, dt)
+		if lie > 0.0 and rig != null and i == 1:
+			_elbows[i] = _off_floor(shoulder, target, _elbows[i], dt)
+		_arm_to[i] = target
 		var elbow := Rig.bend(shoulder, target, ARM, ARM, _elbows[i])
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
@@ -488,6 +564,13 @@ func pose(dt: float, moving: bool) -> void:
 		_show_face(dt)
 	else:
 		_pose_rig(hip, neck, fwd, hands, ankles, dt)
+		if lie > 0.0:
+			_settle_low(dt)
+		else:
+			_gap_by = Vector3.ZERO
+		_parting = move_toward(_parting, float(lie > 0.5 / gap_haste and gap_part in ["eye", "mouth"]), dt * 0.8 * gap_haste * gap_haste)
+		rig.part_hair(smoothstep(0.0, 1.0, _parting), Basis(_head.quaternion), K)
+		rig.clear_view(clear_of if clear_of != null else Vector3.ZERO, SWEPT if clear_of != null else 0.0, K)
 		_show_face(dt)
 		_move_digits(dt)
 		# Her eyes are where the model has them.
@@ -500,29 +583,19 @@ const BED_HIP := 71.4  # along the bed; her head is at the far end
 
 
 func lying_front() -> Vector3:
-	if floored:
-		return Vector3.LEFT
 	return Vector3(sin(bed_turn), cos(bed_turn), 0)
 
 
 func lying_up() -> Vector3:
-	if floored:
-		return Vector3.BACK
 	return Vector3(0, 0.07, 1).normalized()
 
 
 ## 0 on her back, 1 on her side.
 func _on_side() -> float:
-	return 1.0 if floored else absf(sin(bed_turn))
-
-
-func _bed_top() -> float:
-	return 0.0 if floored else Bed.TOP
+	return absf(sin(bed_turn))
 
 
 func _bed_hip() -> Vector3:
-	if floored:
-		return gap / K + _gap_by + Vector3(4.0, 0, -TORSO - 5.0)
 	return Vector3(bed_x, Bed.TOP + lerpf(2.1, 3.3, _on_side()), BED_HIP)
 
 
@@ -537,9 +610,9 @@ func _bed_ankle(i: int) -> Vector3:
 	var s := _on_side()
 	var over := maxf(0.0, _uppermost(i)) * s
 	var flat := _bed_hip() + side * 2.2 - Vector3(0, 0, 15.2)
-	flat.y = _bed_top() + 1.4
+	flat.y = Bed.TOP + 1.4
 	var curled := _bed_hip() + side * 1.4 - Vector3(0, 0, 15.0 - 1.6 * over) + front * (0.2 + 1.8 * over)
-	curled.y = _bed_top() + 1.3 + 1.7 * over
+	curled.y = Bed.TOP + 1.3 + 1.7 * over
 	return flat.lerp(curled, s)
 
 
@@ -549,13 +622,11 @@ func sleeping_hand(i: int) -> Vector3:
 	var up := lying_up()
 	var side := front.cross(up) * (1.0 if i == 1 else -1.0)
 	var neck := _bed_hip() + up * (TORSO + 0.8)
-	if floored:  # out of the way of whoever looks at her through a gap
-		return Vector3(neck.x + 1.5 + 2.0 * i, 0.9 + 2.5 * i, neck.z - 8.5)
 	var flat := _bed_hip() + up * 4.5 + front * 2.4 - side * 0.6 if i == 0 else neck + side * 6.0 + up * 2.6
 	if i == 1:
-		flat.y = _bed_top() + 1.6
+		flat.y = Bed.TOP + 1.6
 	var curled := neck - up * (0.6 + 2.0 * maxf(0.0, _uppermost(i))) + front * 5.4
-	curled.y = _bed_top() + 1.3 + 1.2 * maxf(0.0, _uppermost(i))
+	curled.y = Bed.TOP + 1.3 + 1.2 * maxf(0.0, _uppermost(i))
 	return flat.lerp(curled, _on_side())
 
 
@@ -570,7 +641,7 @@ func _pose_in_bed(dt: float) -> void:
 	var t := bed
 	var front := lying_front()
 	var up := lying_up()
-	var seat := _g + (Vector3(0, rig.leg[0] + 0.7 if rig != null else THIGH, 0) - _forward() * 3.5 if floored else Vector3(0, 10.8, 0))
+	var seat := _g + Vector3(0, 10.8, 0)
 	var hip := seat.lerp(_bed_hip(), t)
 	var spine := Vector3.UP.slerp(up, t).normalized()
 	var chest := _forward().slerp(front, t) if _forward().angle_to(front) < 3.0 else front
@@ -598,8 +669,6 @@ func _pose_in_bed(dt: float) -> void:
 		var target: Vector3 = (shoulder + Vector3(0, -7.5, 0) + chest * 5.0).lerp(sleeping_hand(i), t)
 		if i == 0 and slap != null:
 			target = slap
-		if i == 1 and poke != null:
-			target = _poke_from()
 		var elbow := Rig.bend(shoulder, target, ARM, ARM, -chest)
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
@@ -609,7 +678,7 @@ func _pose_in_bed(dt: float) -> void:
 		toes.append(sole)
 		knees.append(knee)
 	# Her cheek sinks into the pillow.
-	var nod := Basis(across, spine, -chest) * Basis(Vector3.RIGHT, 0.0 if floored else -0.18 * t)
+	var nod := Basis(across, spine, -chest) * Basis(Vector3.RIGHT, -0.18 * t)
 	_head.quaternion = _head.quaternion.slerp(nod.get_rotation_quaternion(), minf(1.0, dt * 6.0))
 	_head.position = neck + spine * 3.0 + chest * 0.5
 	if rig != null:
@@ -621,29 +690,21 @@ func _pose_in_bed(dt: float) -> void:
 			rig.press(i, 0.0)
 			rig.curl(["leftFoot", "rightFoot"][i], 0.1)
 		rig.curl("leftHand", 0.05 if slap != null else 0.35)
-		if poke == null:
-			rig.curl("rightHand", 0.35)
+		rig.curl("rightHand", 0.35)
 		rig.palms = [Vector3.ZERO, Vector3.ZERO]
 		rig.hands = [null, null]
-		if poke != null:
-			rig.point(poke_hook)
-			rig.hands[1] = Basis(_hand_turn)
 		hip = _bridge(hip, hands, dt)
 		rig.knee_ways = [null, null]  # or they still bend the way they did on her last long step
 		rig.pose(hip, spine, chest, Basis(_head.quaternion), hands, ankles, toes, toes, chest.lerp(front, t).normalized(), [-chest, -chest] as Array[Vector3])
 		_head.position = rig.joint("head") + _head.quaternion * Vector3(0, 1.3, -1.6)
-		if floored:
-			_settle_at_gap(dt)
-			_show_face(dt)
-		else:
-			drowsy = t
-			_show_face(dt)
-			rig.face("blink", smoothstep(0.7, 1.0, t))
+		drowsy = t
+		_show_face(dt)
+		rig.face("blink", smoothstep(0.7, 1.0, t))
 	var full := chest * 0.9  # she is thicker in front
 	lumps = [[hip + full * 0.3, neck - spine * 1.5 + full, 3.3], [neck + spine * 2.6, neck + spine * 3.6, 2.5],
 		[hip + across * 1.7, knees[1], 1.8], [hip - across * 1.7, knees[0], 1.8],
 		[knees[1], ankles[1], 1.4], [knees[0], ankles[0], 1.4]]
-	if rig != null and not floored:
+	if rig != null:
 		_lump_the_rest(across)
 
 
@@ -664,38 +725,6 @@ func _lump_the_rest(across: Vector3) -> void:
 		var hand := rig.joint(side + "Hand")
 		if minf(elbow.z, hand.z) < Bed.CORNER.z + Bed.SPREAD.y + 1.0:
 			lumps.append([elbow, hand + (hand - elbow).normalized() * 1.6, 1.7])
-
-
-## Every model has its eyes and lips elsewhere, so she shifts until they are where they should
-## be. The side of her face that is on the floor goes a little way into it, which nobody sees:
-## the only one who is this close looks out through a gap.
-func _settle_at_gap(dt: float) -> void:
-	if bed < 0.6:
-		return
-	var part := rig.joint("head")
-	match gap_part:
-		"eye":
-			if rig.has_eyes():
-				part = rig.eye(0)
-		"mouth":
-			part = rig.mouth().origin
-	var to := gap / K + (Vector3(6.0, 1.5, 4.5) if gap_part == "chest" else Vector3.ZERO)
-	_gap_by += (to - part).limit_length(6.0) * minf(1.0, dt * 3.0)
-	if poke != null:
-		# Only the last bit. While her arm is still on its way there is nothing to correct, and
-		# what adds up until then would throw her finger far into the hole when it gets there.
-		var miss := (poke as Vector3) / K - rig.fingertip()
-		_poke_by = (_poke_by + miss * minf(1.0, dt * 5.0)).limit_length(3.0) if miss.length() < 1.0 else _poke_by.lerp(Vector3.ZERO, minf(1.0, dt * 5.0))
-
-
-## Where her wrist has to be for her finger to go through the hole to `poke`.
-func _poke_from() -> Vector3:
-	if rig == null:
-		return gap / K + Vector3(2.5, 0, 0)  # without a model she has no fingers to show
-	var tip := (poke as Vector3) / K
-	var way := (tip - gap / K).normalized()
-	_hand_turn = rig.point_turn(way, Vector3.BACK).get_rotation_quaternion()
-	return tip + _poke_by - way * rig.reach_of_finger()
 
 
 ## Where a foot is and how it is tilted, before scaling. It rolls over the ball or the heel.
@@ -798,7 +827,7 @@ func settle() -> void:
 
 func _show_face(dt: float) -> void:
 	_clock += dt
-	var asleep := bed > 0.0 and not floored
+	var asleep := bed > 0.0
 	var target := _look if watching == null else (watching as Vector3) / K
 	var aims: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 	if not asleep:
@@ -861,18 +890,57 @@ func _shape_mouth() -> void:
 	rig.face("grin", smoothstep(0.4, 1.0, grin))
 
 
+const SHIFTS := 0.45  # seconds
+var _digits: Array[Dictionary] = [{doing = "", since = 9.0, from = {}, goal = {}, last = {}}, {doing = "", since = 9.0, from = {}, goal = {}, last = {}}]
+
+
 ## Relaxed fingers that close around what she reaches for, and toes that are never quite still.
 func _move_digits(dt: float) -> void:
 	for i in 2:
 		var side: String = ["left", "right"][i]
 		var grip := 0.55 if i == 1 and reach_point != null else 0.28
-		if i == 1 and _holds > 0.0 and rig.grip.ready:
+		# From one thing to the next her fingers take a moment, they don't jump.
+		var doing := "loose"
+		if i == 0 and _lids > 0.0:
+			doing = "lid"
+		elif i == 1 and _holds > 0.0 and rig.grip.ready:
+			doing = "pinch"
+		elif i == 1 and _probes > 0.0:
+			doing = "one" if probe_one else "flat"
+		elif _fists[i] > 0.0:
+			doing = "fist"
+		if doing != _digits[i].doing:
+			_digits[i] = {doing = doing, since = 0.0, from = _digits[i].last, goal = {}, last = _digits[i].last}
+		_digits[i].since += dt
+		if _digits[i].since < SHIFTS + dt:
+			rig.set_fingers(_digits[i].goal)
+		if i == 0 and _lids > 0.0:
+			rig.pinch_left(lid_close)
+		elif i == 1 and _holds > 0.0 and rig.grip.ready:
 			rig.pinch(grasp_close, grasp_thumb)
+		elif i == 1 and _probes > 0.0:
+			if probe_one:
+				rig.point(probe_hook)
+			else:
+				if is_inf(rig.curled("rightHand")):
+					rig.relax_thumb()
+					rig.curl("rightHand", 0.3)
+				rig.curl("rightHand", lerpf(rig.curled("rightHand"), 0.06 + probe_hook + 0.05 * sin(_clock * 2.3) * restless, minf(1.0, dt * 5.0)))
+				rig.close_fingers(smoothstep(0.0, 0.8, _probes))
+		elif _fists[i] > 0.0:
+			rig.fist(i, 1.0 - smoothstep(0.35, 1.0, _opens[i]))
 		else:
+			if i == 0 and is_inf(rig.curled("leftHand")):
+				rig.relax_thumb(rig.left_grip)
+				rig.curl("leftHand", 0.3)
 			if i == 1 and is_inf(rig.curled("rightHand")):
 				rig.relax_thumb()
 				rig.curl("rightHand", 0.3)
 			rig.curl(side + "Hand", lerpf(rig.curled(side + "Hand"), grip * (1.0 - crouch * 0.8), minf(1.0, dt * 4.0)))
+		if _digits[i].since < SHIFTS and _holds < 1.0:
+			_digits[i].goal = rig.fingers_now(i)
+			rig.set_fingers(_digits[i].goal, _digits[i].from, smoothstep(0.0, SHIFTS, _digits[i].since))
+		_digits[i].last = rig.fingers_now(i)
 		var idle := 0.07 * sin(_clock * 1.7 + i * 2.0) * maxf(0.0, sin(_clock * 0.43 + i * 1.3)) \
 			* float(foot_lay[i] == null)  # not with somebody under them
 		# On the floor there is little room to curl them, least of all with you in between.
@@ -889,8 +957,19 @@ func _over() -> float:
 ## her. Behind her, the arm would have to go through her chest to get there.
 func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vector3:
 	var out := _side() * (1.0 if i == 1 else -1.0)
+	if lie > 0.0:
+		var bent := out * 0.7 + Vector3.UP * (1.3 if i == 1 else 1.5) - fwd * 0.5
+		if i == 1 and _probes > 0.0:
+			bent = bent.lerp(Vector3.UP * 1.3 - probe_way.normalized() * 0.7, _probes)
+		return (-fwd).lerp(bent, smoothstep(0.0, 1.0, lie)).normalized()
+	if i == 0 and _lids > 0.0:
+		return (-fwd).lerp(out + Vector3.UP * 0.35 - fwd * 0.4, smoothstep(0.0, 1.0, _lids)).normalized()
+	if _fists[i] > 0.0:
+		return (-fwd).lerp(out + Vector3.UP * 0.45 - fwd * 0.2, smoothstep(0.0, 1.0, _fists[i])).normalized()
 	if i == 0:
 		return (-fwd).lerp(out + Vector3.UP * 0.4 - fwd * 0.3, _lean).normalized()
+	if _probes > 0.0:
+		return (-fwd).lerp(out + Vector3.UP * 0.5 - fwd * 0.3, _probes).normalized()
 	if _busy <= 0.0:
 		return -fwd
 	var to: Vector3 = target if grasp == null else grasp / K
@@ -899,17 +978,62 @@ func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vec
 	return (-fwd).lerp(way, smoothstep(0.0, 1.0, _busy)).normalized()
 
 
+## Which way an elbow points while she lies on the floor or bows over a table. Her arm may come
+## to lie along the way the elbow should go, and then every breath would throw it to the other
+## side. So it swings round her arm at its own pace, and slower the less that way says.
+func _steady_elbow(i: int, arm: Vector3, dt: float) -> Vector3:
+	const PACE := 3.0  # radians per second
+	var along := arm.normalized()
+	var goal := _elbow_goals[i].slide(along)
+	var now := _elbows[i].slide(along)
+	if dt >= 1.0 or now.length() < 0.01 or goal.length() < 0.01:
+		return _elbow_goals[i] if goal.length() >= 0.01 else _elbows[i]
+	var off := now.signed_angle_to(goal, along)
+	if lie > 0.0:
+		# Over her arm, never through the floor under it.
+		var under := now.signed_angle_to(Vector3.DOWN.slide(along), along)
+		if under * off > 0.0 and absf(under) < absf(off):
+			off -= TAU * signf(off)
+	var pace := PACE * dt * smoothstep(0.05, 0.4, goal.length())
+	return now.normalized().rotated(along, clampf(off * minf(1.0, dt * 12.0), -pace, pace))
+
+
+## An arm that is stretched out low over the floor keeps its elbow up.
+func _off_floor(shoulder: Vector3, hand: Vector3, way: Vector3, dt: float) -> Vector3:
+	const THICK := 1.0
+	const PACE := 0.6  # radians per second
+	var along := (hand - shoulder).normalized()
+	var up := Vector3.UP.slide(along)
+	var now := way.slide(along).normalized()
+	if up.length() < 0.2 or now == Vector3.ZERO:
+		return way
+	var straight := Rig.bend(shoulder, hand, rig.arm[0], rig.arm[1], up)
+	var middle := shoulder + along * (straight - shoulder).dot(along)
+	var out := middle.distance_to(straight)
+	if out < 0.05 or middle.y + now.y * out >= THICK:
+		return way
+	var side := up.normalized().cross(along)
+	var rise := clampf((THICK - middle.y) / (out * up.length()), -1.0, 1.0)
+	var goal := up.normalized() * rise + side * sqrt(1.0 - rise * rise) * (1.0 if now.dot(side) >= 0.0 else -1.0)
+	# An arm that is nearly straight has no say in it, and none of it goes at once.
+	var off := now.signed_angle_to(goal, along) * smoothstep(0.1, 0.8, out) * smoothstep(0.2, 0.4, up.length())
+	return now.rotated(along, off if dt >= 1.0 else clampf(off, -PACE * dt, PACE * dt))
+
+
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
 func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
-	_holds = 1.0 if dt >= 1.0 and grasp != null else move_toward(_holds, 1.0 if grasp != null else 0.0, dt * 1.8)
+	_holds = 1.0 if dt >= 1.0 and grasp != null else move_toward(_holds, 1.0 if grasp != null else 0.0, dt * (1.1 if grasp_above else 1.8))
 	if rig == null:
 		return grasp / K if grasp != null else free
 	rig.firm[1] = smoothstep(0.0, 1.0, _holds)
+	rig.beak(1.0 if grasp_above and _over() > 0.5 and _holds < 0.1 else move_toward(rig.beaked, float(grasp_above and _over() > 0.5), dt * 0.6))
 	if _holds <= 0.0 or not rig.grip.ready:
 		rig.hands[1] = null
 		return grasp / K - palm() / K if grasp != null else free
 	if grasp != null:
 		_held_at = grasp / K
+		if grasp_above and _probes > 0.0:
+			_holds = 1.0  # it was up there already, see _reach_in
 	var at := _held_at
 	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
 	# like a flower: her hand below you on her right, her fingers behind you and only the tip
@@ -918,6 +1042,8 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	var pitch := -1.35 if grasp_above else lerpf(lerpf(-1.0, -1.2, _over()), 1.05, high)
 	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
 	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
+	if grasp_above:
+		want = Quaternion.from_euler(grasp_turn) * want
 	if _holds < 0.05 or dt >= 1.0:
 		_hand_turn = want
 	_hand_turn = _hand_turn.slerp(want, minf(1.0, dt * 7.0)).normalized()
@@ -927,7 +1053,58 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 		_strain = clampf(_strain + clampf(missing * 1.5, -0.4, 2.0) * dt, 0.0, 1.0)
 	else:
 		_strain = move_toward(_strain, 0.0, dt * 0.4)
-	return _spare_eyes(dt, free.lerp(at - _hand_turn * rig.grip.at, smoothstep(0.0, 1.0, _holds)))
+	var wrist: Vector3 = at - _hand_turn * rig.grip.at
+	var t := smoothstep(0.0, 1.0, _holds)
+	return _spare_eyes(dt, _over_edge(free, wrist, t) if grasp_above else free.lerp(wrist, t))
+
+
+## Bowed over a table, a hand that has nothing to do lies flat on it.
+func _rest(i: int, target: Vector3, dt: float) -> Vector3:
+	# Not before she is up there: an arm doesn't fold that small.
+	var ready: bool = rest_on[i] != null and (_rests[i] > 0.0 or _shoulder(i).y > rest_on[i].y / K + 2.5)
+	_rests[i] = move_toward(_rests[i], float(ready), dt * 0.9)
+	if rig == null or _rests[i] <= 0.0:
+		return target
+	if rest_on[i] != null:
+		_rest_at[i] = rest_on[i] / K
+	var t := smoothstep(0.0, 1.0, _rests[i])
+	rig.flat[i] = maxf(rig.flat[i], smoothstep(0.3, 0.9, t))
+	rig.floor_turns[i] = rig.flat_hand(_forward().rotated(Vector3.UP, 0.25 if i == 0 else -0.25), Vector3.DOWN, i)
+	return _over_edge(target, _rest_at[i] + Vector3(0, PALM_UP, 0), t, 0.5)
+
+
+## A closed hand held out to you, that turns over and opens.
+func _hold_out(i: int, target: Vector3, dt: float) -> Vector3:
+	if fist_at[i] != null:
+		_opens[i] = move_toward(_opens[i], fist_open[i], dt * 1.4)
+	elif _fists[i] <= 0.0:
+		_opens[i] = 0.0  # it goes away the way it is
+	_fists[i] = move_toward(_fists[i], float(fist_at[i] != null), dt * 0.7)
+	if rig == null or _fists[i] <= 0.0:
+		return target
+	if fist_at[i] != null:
+		_fist_to[i] = fist_at[i] / K
+	var t := smoothstep(0.0, 1.0, _fists[i])
+	var out := _side() * (1.0 if i == 1 else -1.0)
+	var way := (_forward() - out * 0.25).normalized()
+	# Over her thumb: palm down, then in, then up.
+	var palm_way := Vector3.DOWN.slerp(-out, minf(1.0, _opens[i] * 2.0)) if _opens[i] < 0.5 else (-out).slerp(Vector3.UP, _opens[i] * 2.0 - 1.0)
+	rig.flat[i] = maxf(rig.flat[i], smoothstep(0.3, 0.9, t))
+	rig.floor_turns[i] = rig.flat_hand(way, palm_way, i)
+	# How far from her wrist that is, as a share of her hand. An open one is longer, and needs the room.
+	var middle := lerpf(0.3, 0.72, smoothstep(0.1, 0.8, _opens[i]))
+	return _over_edge(target, _fist_to[i] - way * middle * rig.hand_length(), t, 0.5)
+
+
+## From beside her to a table: her hand goes up in front of its edge and only then over it, so
+## that it doesn't come through the wood.
+func _over_edge(from: Vector3, to: Vector3, t: float, high := 1.6) -> Vector3:
+	var straight := from.lerp(to, t)
+	var at := from.lerp(to, smoothstep(0.45, 1.0, t))
+	at.y = lerpf(from.y, to.y, smoothstep(0.0, 0.6, t)) + high * sin(PI * t)
+	# Back a little on the way up, clear of the edge.
+	at -= _forward() * 0.6 * sin(PI * minf(1.0, t * 2.0))
+	return straight.lerp(at, smoothstep(1.5, 5.0, to.y - from.y))
 
 
 ## Her fingers are as thick as you are. Where one of them would go through your eyes, her hand
@@ -936,7 +1113,7 @@ func _spare_eyes(dt: float, wrist: Vector3) -> Vector3:
 	if spares == null:
 		_aside = Vector3.ZERO
 		return wrist
-	_aside = _aside.move_toward(Vector3.ZERO, dt * lerpf(0.15, 0.5, smoothstep(CLEAR, CLEAR * 2.0, _room)))
+	_aside = _aside.move_toward(Vector3.ZERO, dt * lerpf(0.15, 0.5, smoothstep(CLEAR, CLEAR + 0.12, _room)))
 	# Her fingers are still where they were a tick ago, so this looks from where your eyes would
 	# have been then. And her arm may not have got as far as it should.
 	var hand := rig.joint("rightHand")
@@ -958,14 +1135,22 @@ func _spare_eyes(dt: float, wrist: Vector3) -> Vector3:
 	return _sent_to
 
 
+## The nearest of both eyes to her fingers, see `to_fingers`.
+func _to_eyes(middle: Vector3) -> Array:
+	var half: Vector3 = _turned * _hand_turn.inverse() * spares.global_basis.x.normalized() * Player.EYE
+	var one := to_fingers(middle - half)
+	var other := to_fingers(middle + half)
+	return one if one[1] < other[1] else other
+
+
 ## From `aside` to where your eyes are clear of her fingers: [how far her hand moves, the room there].
 func _way_out(eyes: Vector3, back: Quaternion, aside: Vector3) -> Array:
-	var to := to_fingers(eyes - back * aside)
+	var to := _to_eyes(eyes - back * aside)
 	for i in 5:
 		if to[1] >= CLEAR:
 			break
 		aside = (aside + back.inverse() * (to[0] as Vector3) * (CLEAR - to[1]) * 0.7).limit_length(ASIDE)
-		to = to_fingers(eyes - back * aside)
+		to = _to_eyes(eyes - back * aside)
 	return [aside, to[1]]
 
 
@@ -1170,6 +1355,10 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		rig.pelvis = swing * rig.pelvis
 	hip += lean * lerpf(0.4, 1.0, kneel)
 	hip.y -= _leg_room(hip, ankles) * (1.0 - smoothstep(0.0, 0.5, crouch)) * (1.0 - sit) * (1.0 - lounge)
+	if lie > 0.0 and knees > 0.0:
+		var down := _go_down(dt, hip, up, low_knees(), fwd)
+		hip = down[0]
+		up = down[1]
 	for i in 2:
 		# Each knee bends forward from the line between her hip and her ankle.
 		var line: Vector3 = ankles[i] - hip - _side() * (1.7 if i == 1 else -1.7)
@@ -1177,6 +1366,197 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 	hip = _bridge(hip, hands, dt)
 	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes, balls,
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), _elbows)
+
+
+# --- With her face on the floor -------------------------------------------
+
+## Between her knees when she is on all fours, in layout units.
+func low_knees() -> Vector3:
+	return ground / K - _forward() * 3.5 + Vector3(0, 0.7, 0)
+
+
+## From her neck to a part of her face, as her head is turned at rest.
+func _of_face(part: String) -> Vector3:
+	var back := Basis(_head.quaternion).inverse()
+	match part:
+		"eye":
+			return back * (rig.eye(1) - rig.joint("head")) if rig.has_eyes() else Vector3(-0.7, 1.5, -1.3)
+		"mouth", "chin":
+			return back * (rig.mouth().origin - rig.joint("head"))
+	return Vector3(0, 1.0, -1.0)
+
+
+## Hips and back for wherever her head has to be: [hips, up]. Her thighs and her back are two
+## bones between her knees and her neck. Nothing here is ever quite still: she breathes, puts
+## her weight on the other knee and settles her head.
+func _go_down(dt: float, hip: Vector3, up: Vector3, knees: Vector3, fwd: Vector3) -> Array:
+	var t := smoothstep(0.0, 1.0, lie)
+	var rel: Vector3 = rig._rest.head.origin - (rig._rest.leftUpperLeg.origin + rig._rest.rightUpperLeg.origin) / 2.0
+	var long := rel.length()
+	var high := hip + up * rel.y - _flat_forward(up) * rel.z
+	var stir := restless * t
+	var breath := sin(_clock * 1.5)
+	var way := gap_way.normalized()
+	# Left cheek down: the top of her head goes to her left.
+	var roll := -cheek * (1.42 + 0.03 * stir * sin(_clock * 0.61))
+	var pitch := 0.03 * stir * sin(_clock * 0.83 + 1.0)
+	var face := Basis(way, roll) * Basis.looking_at(way) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.UP, 0.04 * stir * sin(_clock * 0.47))
+	_face_low = face.get_rotation_quaternion()
+	_head_low = face.get_rotation_quaternion() if dt >= 1.0 or lie < 0.02 else _head_low.slerp(face.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0 * gap_haste))
+	var seen := _head.quaternion
+	_head.quaternion = _head.quaternion.slerp(_head_low, t)
+	var goal := gap / K
+	var neck_at := goal - Basis(_head_low) * _of_face_at(gap_part, seen) + _gap_by
+	neck_at += Vector3(0, 0.05 * breath * (1.0 - cheek * 0.7), 0) * stir
+	if dt >= 1.0 or lie < 0.02:
+		_neck_low = neck_at
+		_neck_speed = Vector3.ZERO
+	for n in 3:
+		var was := _neck_low[n]
+		_neck_low[n] = _spring(was, _neck_speed[n], neck_at[n], 4.2 * gap_haste, dt)
+		_neck_speed[n] = (_neck_low[n] - was) / dt if dt < 1.0 else 0.0
+	var at := high.lerp(_neck_low, t)
+	at.y += 0.35 * sin(PI * t) * float(lie < 1.0)
+	var side := _side() * (0.35 * sin(_clock * 0.37) + 0.15 * sin(_clock * 0.91)) * stir
+	hip = Rig.bend(knees + side * 0.4, at, rig.leg[0], long, Vector3.UP - fwd * 0.6) + side
+	var line := (at - hip).normalized()
+	up = (line * rel.y + _flat_forward(line) * rel.z).normalized()
+	# Her shoulders turn a part of the way her face has to, so that it isn't all in her neck.
+	var turn := fwd.signed_angle_to(way * Vector3(1, 0, 1), Vector3.UP)
+	rig.chest = rig.chest * Quaternion(Vector3.UP, clampf(turn * 0.28, -0.45, 0.45) * t) * Quaternion(Vector3.RIGHT, 0.02 * breath * stir)
+	rig.neck = lerpf(rig.neck, 0.45, t)
+	return [hip, up]
+
+
+func _of_face_at(part: String, _turn: Quaternion) -> Vector3:
+	if not _face_parts.has(part):
+		_face_parts[part] = _of_face(part)
+	return _face_parts[part]
+
+
+var _face_parts := {}
+var _face_low := Quaternion.IDENTITY
+var _probe_dir := Vector3.LEFT
+var _parting := 0.0  # her hair, brushed away from that eye
+
+
+## Once she is there: what is left between that part of her face and where it should be.
+func _settle_low(dt: float) -> void:
+	if lie < 0.6:
+		_gap_by = _gap_by.lerp(Vector3.ZERO, minf(1.0, dt * 2.0))
+		return
+	var is_at := rig.joint("head") + Basis(_head.quaternion) * _of_face_at(gap_part, _head.quaternion)
+	# Only what is left once she has arrived. Added up on the way it would send her through the floor.
+	if _neck_speed.length() > 1.0 or _head.quaternion.angle_to(_head_low) > 0.1 or _head_low.angle_to(_face_low) > 0.1:
+		return
+	_gap_by = (_gap_by + (gap / K - is_at).limit_length(1.0) * minf(1.0, dt * 1.1) * smoothstep(0.6, 1.0, lie)).limit_length(0.9)
+
+
+## A palm on the floor. It only moves by being lifted and put down somewhere else.
+func _laid(i: int, target: Vector3, dt: float) -> Vector3:
+	if lie <= 0.0 and plant[i] == null and _lay_t[i] >= 1.0 or crouch < 0.9:
+		_lay[i] = target
+		_lay_to[i] = target
+		_lay_t[i] = 1.0
+		return target
+	var goal: Vector3 = target if plant[i] == null else (plant[i] as Vector3) / K + Vector3(0, 0.82, 0)
+	if goal.distance_to(_lay_to[i]) > 0.25 and _lay_t[i] >= 1.0:
+		_lay_from[i] = _lay[i]
+		_lay_to[i] = goal
+		_lay_t[i] = 0.0
+	if _lay_t[i] < 1.0:
+		_lay_t[i] = minf(1.0, _lay_t[i] + dt / clampf(_lay_from[i].distance_to(_lay_to[i]) * 0.16 + 0.35, 0.4, 1.3))
+		var t := smoothstep(0.0, 1.0, _lay_t[i])
+		_lay[i] = _lay_from[i].lerp(_lay_to[i], t) + Vector3(0, 0.9 * sin(PI * t), 0)
+	return _lay[i]
+
+
+## Her left hand on the ridge of a roof, from above.
+func _hold_lid(target: Vector3, dt: float) -> Vector3:
+	_lids = 1.0 if dt >= 1.0 and lid != null else move_toward(_lids, float(lid != null), dt * 1.0)
+	if rig == null or _lids <= 0.0 or not rig.left_grip.ready:
+		if rig != null and rig.hands[0] != null:
+			rig.hands[0] = null
+			rig.firm[0] = 0.0
+		return target
+	if lid != null:
+		_lid_at = lid / K
+	var t := smoothstep(0.0, 1.0, _lids)
+	# Her thumb on the side that is nearer to her.
+	var thumb := lid_along.cross(Vector3.UP).normalized()
+	if thumb.dot(-_forward() + _side() * 0.8) < 0.0:
+		thumb = -thumb
+	var turn := rig.hand_turn(thumb, Vector3.DOWN + _forward() * 0.35 + _side() * 0.25, rig.left_grip).get_rotation_quaternion()
+	_lid_turn = turn if _lids < 0.05 or dt >= 1.0 else _lid_turn.slerp(turn, minf(1.0, dt * 6.0))
+	rig.hands[0] = Basis(Quaternion.IDENTITY.slerp(_lid_turn, t))
+	rig.firm[0] = t
+	return _over_edge(target, _lid_at - _lid_turn * rig.left_grip.at, t)
+
+
+## Where the fingers of her left hand meet, in the world.
+func lid_point() -> Vector3:
+	if rig == null or not rig.left_grip.ready:
+		return _hands[0].global_position
+	var turn := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones.leftHand)).basis.orthonormalized() \
+		* (rig._rest.leftHand.basis as Basis).orthonormalized().inverse()
+	return (rig.joint("leftHand") + turn * rig.left_grip.at) * K
+
+
+## What lies on her open hand, 0 left or 1 right, lies here, in metres.
+func open_palm(i: int) -> Vector3:
+	var side: String = ["left", "right"][i]
+	if rig == null:
+		return fist_at[i] if fist_at[i] != null else _hands[i].global_position
+	return (rig.joint(side + "Hand") + rig.floor_turns[i] * rig.flat_hand(Vector3.FORWARD, Vector3.UP, i).inverse() * Vector3(0, 0.52, -0.55 * rig.hand_length())) * K
+
+
+## Her right hand from the floor to the hole and flat through it, fingers first.
+func _reach_in(target: Vector3, dt: float) -> Vector3:
+	_probes = move_toward(_probes, float(probe != null), dt * 0.9)
+	if rig == null or _probes <= 0.0:
+		_probe_by = Vector3.ZERO
+		_probe_dir = probe_way.normalized()
+		return target
+	if probe != null:
+		_probe_at = probe / K
+		_probe_dir = _probe_dir.slerp(probe_way.normalized(), minf(1.0, dt * 5.0)).normalized()
+	var way := _probe_dir
+	var t := smoothstep(0.0, 1.0, _probes)
+	var turn := rig.flat_hand(way, probe_palm)
+	var long := rig.hand_length()
+	var tip := way * long
+	if probe_one:
+		# Its tip isn't quite straight ahead of her wrist.
+		var hand := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones.rightHand)).basis.orthonormalized() * (rig._rest.rightHand.basis as Basis).orthonormalized().inverse()
+		if probe != null:
+			_probe_tip = hand.inverse() * (rig.fingertip() - rig.joint("rightHand"))
+		tip = turn * _probe_tip
+	elif probe_pads:
+		# Bent at rest, her fingers end well in front of her palm.
+		var hand := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones.rightHand)).basis.orthonormalized() * (rig._rest.rightHand.basis as Basis).orthonormalized().inverse()
+		if probe != null:
+			_probe_tip = _probe_tip.lerp(hand.inverse() * (rig.finger_pads() - rig.joint("rightHand")), minf(1.0, dt * 6.0) if _probe_tip != Vector3.ZERO else 1.0)
+		var face := probe_palm.normalized()
+		tip += face * (turn * _probe_tip).dot(face)
+	var wrist := _probe_at + _probe_by - tip
+	if _probes >= 1.0 and probe != null:
+		var miss: Vector3 = _probe_at - (rig.joint("rightHand") + tip)
+		_probe_by = (_probe_by + miss * minf(1.0, dt * 4.0)).limit_length(1.5)
+	_probe_turn = turn.get_rotation_quaternion() if _probes < 0.05 else _probe_turn.slerp(turn.get_rotation_quaternion(), minf(1.0, dt * 8.0))
+	# Straight on to holding you, or back to where it lay.
+	var other: Basis = rig.hands[1] if _holds > 0.0 and rig.hands[1] != null else rig.floor_turns[1]
+	rig.hands[1] = Basis(other.get_rotation_quaternion().slerp(_probe_turn, t))
+	rig.firm[1] = maxf(t, rig.firm[1] if _holds > 0.0 else 0.0)
+	if lie <= 0.0:
+		return _over_edge(target, wrist, t)
+	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t), 0)
+
+
+## The end of her right hand with its fingers straight, in the world.
+func fingertips_flat() -> Vector3:
+	if rig == null:
+		return _hands[1].global_position
+	return (rig.joint("rightHand") + Basis(_probe_turn) * rig.flat_hand(Vector3.LEFT).inverse() * Vector3.LEFT * rig.hand_length()) * K
 
 
 ## How far you have to come nearer for her fingers to meet at `at`. Her back is up before

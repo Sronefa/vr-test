@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
 
@@ -46,35 +46,41 @@ jobs:
         run: |
           godot --headless --import
           timeout 120 godot --headless --path . -s tools/pack_check.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/headset_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/pause_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/menu_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/detail_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/printer_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/object_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/shoe_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/things_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/den_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes evelyn
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes kafka
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/slide_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/face_tests.gd
-          timeout 300 godot --headless --path . --fixed-fps 72 -s tests/pose_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/sock_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/reach_tests.gd
-          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/smooth_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/headset_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/pause_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/menu_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/detail_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/talk_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/calm_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd -- above evelyn
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd -- above kafka
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/printer_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/object_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/shoe_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/things_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/den_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes evelyn
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes kafka
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- solid evelyn
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- solid kafka
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/slide_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/face_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/pose_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/sock_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/reach_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/smooth_tests.gd
 
       - name: Install the OpenXR vendors plugin
         run: |

@@ -175,10 +175,12 @@ func rehearse(what: String, way := "") -> void:
 		"fetch":
 			go_to("dollhouse")
 			_let_go()
-			_p.put(_game.kitchen.dollhouse.way_back("living")[0], PI)
-			_at_the_window()
 			var how := asked_for()
+			# Only the kitchen and the bathroom come out like a drawer.
+			_p.put(_game.kitchen.dollhouse.way_back("kitchen" if how == "drawer" else "living")[0], PI)
+			_at_the_window()
 			if how != "":
+				housing.above = float(how == "above")
 				housing.drawer = float(how == "drawer")
 			start("order")
 		_:
@@ -491,8 +493,13 @@ func tick(dt: float) -> void:
 	elif visit != null:
 		var now := visit  # it can end while it runs
 		now.run(dt)
+	elif housing.fence != null:
+		time -= dt  # what she was doing waits
+		housing.fence.run(dt)
 	else:
 		perform(act, dt)
+	if _p.held or visit != null or housing.fence != null:
+		_p.skin_near(maxf(0.0, _f.body.eye_room(_p.eyes())))
 
 
 func perform(what: String, dt: float) -> void:
@@ -686,6 +693,8 @@ func start(what: String) -> void:
 			_f.say(housing.lines("fetch").pick_random(), 4.0)
 			begin_act("fetch")
 			return
+	_f.past.note("visits")
+	_f.past.note("did_" + what.replace(" ", "_"))
 	var called := rung and place == "dollhouse"
 	rung = false
 	if called:
@@ -698,8 +707,8 @@ func start(what: String) -> void:
 		_since.tease += 1
 	_since.food = 0 if what in ["gift", "slop"] else _since.food + 1
 	_coming = false
-	var greeting: String = CALLED.pick_random() + "\n" if called else ""
-	_f.say(greeting + (QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random(), 5.0 if called else 4.0)
+	var greeting: String = Talk.instead(CALLED.pick_random()) + "\n" if called else ""
+	_f.say(greeting + Talk.instead((QUIET if quiet else UP_THERE if up_there else lines_for(what)).pick_random()), 5.0 if called else 4.0)
 	if trip != null:
 		begin_act(what)  # she has you in her hand already
 	elif hurry:
@@ -716,6 +725,16 @@ func start(what: String) -> void:
 func lines_for(what: String) -> Array:
 	var part := _part(what)
 	return WARNING[what] if part == null else part.lines(what)
+
+
+## She doesn't wait for you at the window: she comes in through the roof.
+func from_above(what: String, room: String) -> void:
+	if what == "":
+		what = "order"
+	act = "visit"
+	visit = Visit.new(self, _game)
+	visit.begin_above(what, room)
+	place = "hand"
 
 
 ## You are where she wants you, and it begins.
@@ -840,6 +859,7 @@ func visit_over() -> void:
 func _leave() -> void:
 	time = 0.0
 	_coming = false
+	Talk.keep()
 	alone_for = randf_range(ALONE.x, ALONE.y) * peace * (EXPLORE if place == "dollhouse" else 1.0)
 	rung = false
 	peace = 1.0
@@ -918,9 +938,11 @@ func _run_order(dt: float) -> void:
 	if obeyed:
 		_done += dt
 	if _done > 3.0:
+		_f.past.note("obeyed")
 		_f.say(["Good little thing.", "You learn fast. Pity.", "See? Easy."][randi() % 3], 3.0)
 		_finish(0.22, -0.2)
 	elif time > 13.0:
+		_f.past.note("refused")
 		_f.say(["No? We'll see about that.", "Cute. You think you have a choice."][randi() % 2], 3.0)
 		_finish(-0.15, 0.3)
 
