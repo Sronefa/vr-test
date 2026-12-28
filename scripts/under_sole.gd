@@ -202,7 +202,7 @@ func _buzz(hard: float, seconds: float) -> void:
 
 ## Something of you gives a little.
 func _creak(hard: float) -> void:
-	_game.sfx.play("skull", _p.head(), lerpf(-10.0, 0.0, hard), randf_range(0.85, 1.1))
+	_game.sfx.play("strain", _p.head(), lerpf(-8.0, 2.0, hard), randf_range(0.85, 1.1))
 	_buzz(0.3 + 0.7 * hard, 0.3)
 
 
@@ -466,7 +466,7 @@ func _run_book(dt: float) -> void:
 	if since - dt < 0.0:
 		_game.sfx.play("rustle", _book.global_position, 3.0, 0.8)
 	if since >= 0.75 and since - dt < 0.75:
-		_game.sfx.play("squelch", _p.head(), -8.0, 0.7)
+		_game.sfx.play("press", _p.head(), -8.0, 0.7)
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.12 * _f.dirt))
 	if int(since / 0.7) != int((since - dt) / 0.7) and shut > 0.9:
 		_creak(0.25 + 0.75 * hard)
@@ -569,7 +569,7 @@ func _run_toes(dt: float) -> void:
 		return
 	if _t >= SLIDES.y and _t - dt < SLIDES.y:
 		_f.say(Talk.pick("toes in"), 4.0)
-		_game.sfx.play("squelch", _p.head(), -4.0, 0.8)
+		_game.sfx.play("press", _p.head(), -4.0, 0.8)
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.2 * _f.dirt))
 	if bite > 0.6 and int(_t / 0.8) != int((_t - dt) / 0.8):
 		_creak(hard)

@@ -303,7 +303,7 @@ class OnYou extends Trick:
 		_p.collision_mask = _p.ground_layer
 		_p.squashed = 0.3
 		_f._grace = 4.0
-		_game.sfx.play("squelch", _p.head(), -2.0, 0.7)
+		_game.sfx.play("press", _p.head(), -2.0, 0.7)
 
 	func _let_you() -> void:
 		if not _holds:
@@ -327,7 +327,7 @@ class OnYou extends Trick:
 		_p.health.damage(part, minf(amount, _p.health.hp[part] - 6.0), source)
 
 	func _creak(hard: float) -> void:
-		_game.sfx.play("skull", _p.head(), lerpf(-10.0, 0.0, hard), randf_range(0.85, 1.1))
+		_game.sfx.play("strain", _p.head(), lerpf(-8.0, 2.0, hard), randf_range(0.85, 1.1))
 		_buzz(0.3 + 0.7 * hard, 0.3)
 
 	func _snap(part: int, source: String) -> void:
@@ -535,7 +535,7 @@ class PhoneCall extends OnYou:
 			_chat("phone on you" if randf() < 0.3 else "phone chat", dt, Vector2(1.0, 3.0))
 		if since >= 0.0 and since - dt < 0.0:
 			body.jolt(1, 0.5)
-			_game.sfx.play("squelch", _p.head(), -4.0, 0.6)
+			_game.sfx.play("press", _p.head(), -4.0, 0.6)
 			var part: int = BREAKS[_count % BREAKS.size()]
 			if part == BodyHealth.Part.THORAX:
 				_creak(1.0)
@@ -583,7 +583,7 @@ class PhoneCall extends OnYou:
 		if not _p.health.dead:
 			if int(since * 7.0 / PI) != int((since - dt) * 7.0 / PI):
 				body.jolt(1, 0.45)
-				_game.sfx.play("bone" if randf() < 0.6 else "skull", _p.head(), 0.0, randf_range(0.8, 1.05))
+				_game.sfx.play("bone" if randf() < 0.6 else "strain", _p.head(), 0.0, randf_range(0.8, 1.05))
 				_hurt([BodyHealth.Part.THORAX, BodyHealth.Part.STOMACH, BodyHealth.Part.HEAD].pick_random(), 5.0, CAUSE)
 			_crush(t, CAUSE)
 		return since > TAKES + 4.0
@@ -749,7 +749,7 @@ class Weighing extends OnYou:
 		return false
 
 	func _creaks(hard: float) -> void:
-		_game.sfx.play("creak", BathScale.AT * _k, lerpf(-4.0, 4.0, hard), randf_range(0.6, 0.75))
+		_game.sfx.play("springs", BathScale.AT * _k, lerpf(-4.0, 4.0, hard), randf_range(0.85, 1.0))
 		if _was_under:
 			_buzz(0.4 + 0.6 * hard, 0.4)
 
@@ -1233,7 +1233,7 @@ class Nap extends OnSofa:
 
 	func _on_your_face(dt: float) -> void:
 		if _touching == 0.0:
-			_game.sfx.play("squelch", _p.head(), -4.0, 0.6)
+			_game.sfx.play("press", _p.head(), -4.0, 0.6)
 			_dirty()
 		_touching += dt
 		press.sag(_p.head() + Vector3.UP * 0.3, 0.12, Vector3.UP, 1.6)
