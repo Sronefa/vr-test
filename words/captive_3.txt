@@ -313,7 +313,6 @@ Perfect. You go so well with the lamp.
 And if I get bored of the film, there's you.
 # blocks a door
 = Ah ah. Not that way.
-= One finger. That's all it takes.
 = Where do you think you're going?
 Closed.
 Nope. That's my finger there now.

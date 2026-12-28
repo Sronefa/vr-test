@@ -1,0 +1,379 @@
+// Lines for the dollhouse from above, her hands, her punishments, and moments that had only a few.
+# blocks a door
+= Four fingers. That's all it takes.
+Four fingers. Count them. Now sit down.
+Doors only work if I say so.
+Oh, the door? That was only ever a decoration.
+That's a fence. I grew it myself.
+You were so fast! And it was so useless!
+Try between the middle one and the ring one. Go on. Try.
+I saw your shoulders turn. You always turn your shoulders first.
+Fence is closed for the day.
+And who said you could get up?
+You run like you've got somewhere to be.
+Whoops, now there's a hand in your bedroom.
+Did the floor jump? That was me.
+[1] You could hit them. I'd like to know if I'd feel it.
+[1] My little finger's stronger than your whole body. That's not an insult. That's just measuring.
+[1 kept>2] <kept> days, and you still think doors are for you.
+[1 did_lick] Go on, lick my finger. You know how that goes.
+[1 broken] You're running? On that?
+[2] I let you get this close every time. You make such a hopeful little sound.
+[2] I could close this hand with you in it. I'm deciding.
+[2] Do you know what's behind that door? A smaller room. That's all there is for you. Smaller rooms.
+[3] There is no way out that doesn't end in my hand. I've checked. I looked for one, for you, and there wasn't any.
+[3] Every door you'll ever see is one I haven't bothered to close.
+# takes the roof off
+Knock knock. No? Then I'll come in through the ceiling.
+And here we have the kitchen. Fully furnished. With a rat.
+It clicks off like a lunchbox.
+Let me have a look at my leftovers.
+You heard it creak, didn't you? That's me, being careful.
+Good afternoon. This is the weather speaking.
+There. More light for you. You're welcome.
+I do like a house you can open.
+Don't look so shocked. You've only lost a ceiling.
+A bird's got more roof than you.
+I'm not hunting you. I'm tidying up. You're what's lying about.
+Room by room, like an advent calendar.
+[1] You stopped breathing. I can see that from up here, you know.
+[1] Did you think I'd bend down and look through the window like a guest?
+[1 did_above] The roof again. You never learn to look up.
+[1 hungry] Mm, no smell of cooking. Poor little kitchen. Poor little stomach.
+[1 night] It's late. Good little dolls lie in bed.
+[2] I like the moment when the light comes in and your face goes empty.
+[2] Every wall you've got, I could take off with two fingers. I just haven't yet.
+[3] You're not living here. You're being stored here.
+# reaches in from above
+Mind your head. Mind all of you.
+Arms up! Like on the roller coaster.
+Eeny, meeny... well. There's only you.
+Going up. Next stop, me.
+I've done this with crisps at the bottom of the tube.
+Stand still and it's quick. Run and it's funny.
+Careful, my nails are fresh.
+Two fingers will do. You're not a two-hand job.
+Ooh, you ducked. So close. So very close.
+Shh, shh. It's only a hand.
+Behind the table? I can see you behind the table.
+Out you come. Like a splinter.
+[1] Your little legs keep running after I've picked you up. Did you know that?
+[1] Scream all you want, there's no roof to keep it in. I hear every bit.
+[1 did_above>2] By now you could hold up your arms by yourself.
+[1 arm] Which arm was it that's broken? Never mind. I'll find out.
+[2] There's nothing under a table that isn't also under my hand.
+[2] I could be gentler. I tried it once. You didn't notice the difference.
+[3] Someday I'll reach in and you won't even run. I'm looking forward to that day so much.
+# pushes you to the middle
+Off the wall, please. I need room for my thumb.
+Shoo. Shoo. A little further.
+You're like the last pea on the plate.
+On your back? That's fine. You slide better that way.
+Slide~
+I'm only moving you. You move so badly by yourself.
+Nose up. There we go.
+It's one finger. Don't make that face.
+Stay where I put you.
+Isn't this easier than walking?
+[1] I can feel your heart through my fingertip. It's like holding a phone that won't stop ringing.
+[1] Don't push back. It's sweet, but it's a finger, and you're you.
+[1 leg] You needn't stand up. I know you can't. That's why I'm doing it.
+[1 did_above] Into the middle. You know where it is by now.
+[2] If I leaned on this finger, just leaned, that would be it. Isn't that strange?
+[2] Do you feel that? That isn't even pushing. That's resting.
+[3] I could write my name with you on this floor.
+# two fists
+Left or right? One's nice. One isn't.
+Behind one of these is something good. Behind the other is something for me.
+I shuffled. Honestly.
+Look at my knuckles. Do they look guilty?
+Pick a hand. They're both mine, so you can't be wrong.
+Tick tock. My arms are getting tired.
+It's a present. One of them's a present.
+[1] Think carefully. You think so slowly, it's lovely.
+[1] You're trying to read my face. My face does what I tell it to.
+[1 did_fists] You picked badly last time. No pressure.
+[2] I know which one you'll take. I've known since breakfast.
+# the good fist
+Oh! Look at that. Dinner.
+Lucky thing. Catch!
+Well, well. It has a nose after all.
+Take it before I change my mind.
+It's only been on the floor once.
+[1] That was a one-off.
+[1 hungry] Look at you stare at it. When did I last feed you?
+# the bad fist
+Ohh. Empty. Well, not quite empty. There's a punishment in it.
+No treat for you. Something else for you.
+You looked right at the good one, and then you took this.
+Bad luck. That's a real thing, you know. You've got it.
+[1] I'd tell you it's just a game. It's not.
+[1] That's the face! I waited all morning for that face.
+[2] I'd have shown you the other one, but why should you sleep well?
+# both fists bad
+There was no good one. Did I say there was?
+Surprise. I lied with both hands.
+[1] You really thought about it. That's my favourite part.
+[1] Fair? You're the size of a peg.
+[2] There's never going to be a good one. You'll still pick. You'll pick every time.
+# picks for you
+Fine. I'll choose. I'm good at choosing.
+You can't decide? Then you don't get to.
+Oh, just give me your face, I'll read it off that. This one.
+[1] You had one thing to do. One.
+[1] Not choosing is choosing. You chose me.
+# no bed
+The bed's gone. I needed it for... no, I just took it.
+Floors are good for your back.
+You sleep too much anyway.
+I put it on the shelf. You can see it from here. Isn't that nice?
+[1] Beds are for people who behave.
+[1 tired] You look tired. What a shame there's nothing to lie down on.
+[2] I'm going to take one thing every day. Guess what's last.
+# bed back
+There. A bed. Say thank you.
+I found this lying around. Yours, I think.
+Sleep. I'd like you rested tomorrow.
+Don't make it dirty. You make everything dirty.
+[1] See how happy you are about an old matchbox with a sock on it?
+[1] Now you've got something to lose again.
+# doors taped
+Tape. The most honest lock there is.
+Nice and tight. Pull if you like.
+I used the good tape. You're worth it.
+Now it's a one-room flat. Very modern.
+[1] You'll hear me walk past out there. That's all you'll get.
+[1] I taped it from the outside. There's something rather final about that, isn't there?
+[2] I might forget where I put the scissors.
+# rooms back
+All right, you can have your rooms back.
+Rrrip. Every door open. Go mad.
+Run about, go on. Wear yourself out.
+You were good. Well. You were quiet.
+[1] Enjoy it. I like taking it away again.
+# one room back
+One room. We'll see about the rest.
+You get a second room. Don't let it go to your head.
+There's a door for you. Just the one.
+[1] That's what you get for a day without whining.
+[1] You see? I'm not a monster. I give things back in pieces.
+# takes the room
+I'm taking this room. You've got others.
+This one's mine now. For what? I don't know yet.
+Say goodbye to the wallpaper.
+You weren't using it properly.
+[1] Smaller, smaller, smaller. One day it'll fit you exactly.
+[1] Do you know what a house with one room is called? A box.
+# housewarming
+I didn't bring flowers. I brought pollen. Ah... ah...
+It's so dusty in your new place. It tickles. Ah...
+Every new house needs a christening. Hold on... it's coming...
+[1] Don't bother closing the window. Ah... ah...
+# all over your room
+Bless me. And bless your curtains.
+That's what you get for not dusting.
+It's nice and warm in here now, isn't it?
+[1] You'll find bits of that for days.
+[1] I'd help you clean, but it's yours now.
+[1 snot] Again! You really should stand further back.
+# her own words on shaking it
+Just checking the foundations.
+Is anyone home? Of course you are.
+[1] I like to look at you before I decide.
+# shakes the house
+Earthquake!
+Rattle rattle. That's furniture. That thud was you.
+Did something break? Did you?
+Snow globe~
+[1] I can tell the chair from the table by now. And you from both.
+[1] Hold on to something. It won't help, everything's moving.
+[2] I could do this until there's only one sound left.
+# pulled out a room
+It slides out like a drawer. Clever, isn't it?
+Found you, bottom drawer.
+Socks, pants, prisoner.
+Housekeeping~
+[1] There's no such thing as another room. There's only another drawer.
+[1] You can hide in any of them. They've all got handles.
+# moved to the kitchen
+You're coming with me to the kitchen. I get bored cooking.
+Next to the stove. You'll be warm, for once.
+Watch the oil, it spits. I don't, today.
+[1] So that you can smell what you're not getting.
+[1] It's handy to have you near the bin.
+# moved to the bedroom
+You sleep where I sleep now.
+By my bed. If you cry at night, cry quietly.
+Then I can see you before I've even got up.
+[1] I'll hang my arm over the edge. You'll be able to see my hand all night.
+[1] You'll hear me breathe. You'll get used to it. You'll miss it when it stops.
+# moved to the living room
+The living room. You can be the entertainment.
+Next to the sofa, so I needn't get up.
+There's a carpet here. Fancy.
+[1] I put my feet up here. Right here, in fact. In front of your window.
+# there, the kitchen
+There we are. Kitchen view.
+Put down. All walls still on.
+Look, there's the sink. You remember the sink.
+[1] From here you can watch me eat.
+# there, the bedroom
+Good night view. That's my bed.
+Set down, straight, perfect.
+From here you can see under my bed. Don't.
+[1] Wave to me if you wake up. I'll be awake.
+# there, the living room
+All set. Sofa, table, you.
+There. You've got a window to the television.
+Mind the dust, it's as big as you.
+[1] My feet go there. Sorry about the air.
+# ice tray
+Ice cubes, peas, you. I should write a label.
+A bit of cold's good for the skin. Yours, not mine.
+Your teeth will play along by themselves in a minute.
+Breathe on your hands. Isn't that what people do?
+I'll set a timer. If I remember.
+[1] You've been so heated lately.
+[1] Quiet, dark, cold. Practise.
+[1 did_ice>1] You must know every bit of that tray by now.
+[2] I once forgot a bottle in there. It burst. Just saying.
+[2] If you fall asleep, I'll use you for my knee.
+# thawed
+Drip, drip, drip. That's you.
+Well hello, little fish finger.
+Still in there? Knock once for yes.
+Your hair snapped. Don't move your head so much.
+You're a lovely colour. I'd paint a room that colour.
+I hung you up to dry. You're welcome.
+[1] The peas did better.
+[2] I bit the ice cube next to yours. Just to give you an idea.
+# the shaker
+In with you, and lid on.
+Hold on tight! To what? No idea.
+I need the practice. My wrists are out of shape.
+Hello, little dice.
+Left, right, up, down. That's the whole programme.
+[1] There's no soft side in there. I looked.
+[1] You do a sort of click on the turn. That's your elbow, I think.
+[2] When you stop screaming, it sounds nearly like rice.
+# stopped rattling
+Are you asleep in there? How rude.
+Shall I shake harder or stop? Harder.
+That was a very short concert.
+I think it's stuck together.
+[1] Don't sulk. You were good.
+# flypaper
+One careful step and you're home.
+Hung up nicely. In good company.
+It's fresh. I only unrolled it this morning.
+Don't use your hands. Oh. You used your hands.
+You can chat to the flies. They were here first.
+[1] The more you pull, the more it likes you.
+[1] It takes a little skin. Just the top. You've got plenty.
+[2] They usually manage two days. The flies, I mean.
+# peeled off, bits missing
+Rrrip. Like a plaster.
+Oh, you left something on there.
+Most of you came off. Well done, most of you.
+[1] There's a very good print of your face on it.
+[1] That'll grow back. Won't it?
+[2] I'll keep the strip. It's got more of you than some photos.
+# still on the flypaper
+Still hanging about?
+You've turned. You were looking the other way this morning.
+Company! There's a wasp now.
+[1] Don't chew at your sleeve. It doesn't help. They all do that.
+[1] I nearly put the light out and forgot you.
+# musical feet
+Feet left, feet right. And where are you?
+When I stop, you'd better be somewhere else.
+It's musical chairs, only the chairs come to you.
+Round and round my feet you go.
+[1] There's one winner and it's got ten toes.
+[1] Keep up! I'm not even stepping high.
+# red light
+Red means stop. It really does mean stop.
+I'm turning round... now!
+I saw your hair move.
+Green! Go go go!
+[1] You wobbled. Wobbling counts.
+[1] I can stand like this for hours. You can't.
+# simon says
+Simon says. Simon's me. Simon's always me.
+Listen properly. I only say it once.
+I didn't say Simon says~
+Concentrate, dolly.
+[1] It's not hard. A dog can do it.
+[1] You looked at my hands instead of listening. Everyone does.
+# staring contest
+Don't blink. I'm so good at this.
+Look at me. No, at both of them.
+You're watering. Are you watering?
+First one to blink loses a day.
+[1] You can see yourself in there, can't you? Tiny.
+[1] I've got eyelashes longer than you.
+# lost the staring contest
+You blinked! You blinked, I saw it!
+Ha! Mine are still dry.
+Your eyes are so small, how do you even manage?
+[1] Looking away already? We've only just started.
+# her eyes hurt
+Ow. All right. You win that one.
+I had something in my eye. It doesn't count.
+Stop staring now, that's creepy.
+# clever
+Oh, you're clever! That's annoying.
+You worked it out. I'll have to make it harder.
+Smart little thing. I'll remember that.
+Look at you with your big thoughts.
+[1] Don't be too clever. I like you better simple.
+# slippery
+Whoops. Slippery little fish.
+You're soaking. I can hardly hold you.
+Stay in there! Stay!
+Like soap. Like very frightened soap.
+[1] If you slip out, that's quite a fall. So don't wriggle.
+# bored of waiting
+Hello? I'm waiting.
+I could have painted my nails by now.
+Are you thinking or have you stopped?
+[1] You're not interesting enough to be this slow.
+[1] I'm counting to three. I'm at two.
+# out of there, to the window
+Come where I can see you.
+To the window, come on, chop chop.
+I didn't build you a window so you could sit behind the bath.
+Step into the light, please.
+[1] If I have to fetch you, I'll come from above. You know that.
+[1] You've got until I finish this sentence. There. Finished.
+# get into the bathroom
+Bathroom. Now. You smell like me.
+There's a tub in there. Use it.
+Off to the bath with you, you're sticky.
+[1] I'm not touching you like that.
+# no water
+No water today. The pipes are sulking.
+Oh, it's dry? So it is.
+Water's for good dolls.
+[1] Lick the tap. There might be a drop.
+[1] I turned it off. I wanted to see how long you'd look at it.
+# stay dirty
+Leave it on. It suits you.
+Then stay like that. I don't mind.
+You've grown into it. It's nearly a pattern.
+[1] I'll like you less, but you'll stay in my hand less too. Fair's fair.
+# clean of a sort
+That's... better. A bit.
+I can nearly see your face.
+Clean on one side.
+[1] I've seen cleaner things in the drain.
+# missed a spot
+There. No, there. Left. My left.
+You've got something behind your ear.
+Did you wash in the dark?
+[1] You missed all of it, really.
+# didnt want help
+I only wanted to help! Fine. Stay sticky.
+Suit yourself, little hedgehog.
+See if I ever wash you again.
+[1] You'd rather have it on you than my fingers? Noted.

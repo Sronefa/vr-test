@@ -414,6 +414,8 @@ func _stand_up() -> void:
 
 
 func _take_lid(which: String, dt: float) -> bool:
+	if time <= dt and what != "fence" and which != "roof":
+		_f.say(["Coming to look at you~", "Off with the lid~"].pick_random(), 2.5)
 	_stand_over(dt)
 	_keep_aside(dt)
 	if _c.housing.lids.part == "" and _f.body.right_shoulder().y < Kitchen.DOLLHOUSE.y + 2.5 * Kitchen.K:
@@ -457,6 +459,7 @@ func _push(dt: float) -> bool:
 	b.probe_palm = Vector3(0, -0.12, 1)
 	b.probe_hook = 0.12
 	if time <= dt:
+		_f.say("Out of the corner. Go on.", 2.5)
 		_speed = 0.0
 		_spare = 0.0
 		_back = -_p.facing()
@@ -579,6 +582,8 @@ func _grab_above(dt: float) -> bool:
 	var b := _f.body
 	b.grasp_above = true
 	b.grasp_turn = _spot_in(_room)[1]
+	if time <= dt:
+		_f.say("Here comes the crane~", 2.5)
 	if not _p.held:
 		_stand_over(dt)
 		var room: Rect2 = Dollhouse.ROOMS[_room]
