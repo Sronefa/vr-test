@@ -227,7 +227,7 @@ void fragment() {
 		vec3 place = world_pos / house_unit;
 		vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (r_room >= 0.0) {
-			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos)));
+			ALBEDO = k_calm(c * (house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos)) + k_give_glow(world_pos, world_n)));
 		} else {
 			float edge = kind == 5 ? 0.0 : rim * smoothstep(0.68, 0.74, 1.0 - max(0.0, dot(n, VIEW))) * smoothstep(0.45, 0.65, dot(world_n, house_old_way) * 0.5 + 0.5);
 			ALBEDO = c * (K_OLD(place, world_n) + sqrt(house_old_sun) * edge * 0.5);

@@ -12,6 +12,10 @@ const NEAR := 5.0  # metres from the cloth at which bodies begin to count
 ## How much room each body part needs, in BodyHealth.Part order.
 const ROOM := [0.3, 0.3, 0.3, 0.17, 0.17, 0.2, 0.2]
 const FACE := 0.4  # cloth stays this far from your eyes
+## In a sock it lies on your face: from your eyes to the wool, and how far it opens ahead of them.
+## Only when you stand in it there is more, because its points lie wide apart up there.
+const SNUG := 0.24
+const AHEAD := [Vector2(0.2, 0.21), Vector2(0.38, 0.17)]  # metres, and the radius there
 const LAG := 14  # how many slower copies there are
 ## Stiffness and damping of the cloth as it sinks back: a little too soft, so that it flops.
 const SPRING := Vector2(26.0, 5.5)
@@ -26,6 +30,7 @@ var sfx: Sfx
 var balls := PackedVector4Array()
 var _slow: Array[Vector3] = []
 var _speed: Array[Vector3] = []
+var _hug := 0.0
 var _rustle := 0.0
 var _quiet := true
 
@@ -83,15 +88,26 @@ func _process(dt: float) -> void:
 		return
 	_quiet = false
 	_feel(minf(dt, 0.05))
+	_hug = move_toward(_hug, float(smells.sock_open and not smells.sock.carried), minf(dt, 0.05) * 1.2)
 	for p in pieces:
 		var on := p in near
 		var pushing := balls_in(p.sock) if on and p.has("sock") else balls
 		if on:
 			p.material.set_shader_parameter("balls", pushing)
+			if p.has("sock"):
+				p.material.set_shader_parameter("hug", hug(p.sock))
 		if on or p.felt:
 			p.material.set_shader_parameter("count", pushing.size() if on else 0)
 		p.felt = on
 	_sound(dt)
+
+
+## Where along a sock you lie in it, and how closely it has closed around you.
+func hug(sock: Sock) -> Vector2:
+	if smells.sock != sock:
+		return Vector2.ZERO
+	var tall := smoothstep(0.6, 1.3, player.head().y - player.global_position.y)
+	return Vector2((sock.global_transform.affine_inverse() * player.head()).x, _hug * (1.0 - tall))
 
 
 ## What pushes at a sock, in its own space.
@@ -100,12 +116,37 @@ func balls_in(sock: Sock) -> PackedVector4Array:
 	if sock.carried and not sock.rider:
 		return out
 	var into := sock.global_transform.affine_inverse()
-	for b in balls:
+	for i in balls.size():
 		if out.size() >= MOST:
 			break
+		var b := _snug(i)
 		var p := into * Vector3(b.x, b.y, b.z)
 		out.append(Vector4(p.x, p.y, p.z, b.w))
 	return out
+
+
+## A ball as wool feels it: around your head there is hardly any room, also where your head
+## just was.
+func _snug(i: int) -> Vector4:
+	var b := balls[i]
+	var n := i
+	if not _slow.is_empty() and i >= balls.size() - LAG:
+		n = _of(i - (balls.size() - LAG))
+	if n > AHEAD.size():
+		return b
+	var tall := smoothstep(0.6, 1.3, player.head().y - player.global_position.y)
+	var w := b.w
+	if n == 0:
+		b.w = SNUG
+	else:
+		b.w = AHEAD[n - 1].y
+		if n == i:
+			var at := player.head() - player.camera.global_basis.z * (AHEAD[n - 1].x as float)
+			b = _ball(at.lerp(Vector3(balls[i].x, balls[i].y, balls[i].z), tall), b.w)
+	b.w = lerpf(b.w, w, tall)
+	if n != i:
+		b.w *= lerpf(0.8, 1.0, tall)
+	return b
 
 
 ## Where you are, where you just were, and her foot if it is in there with you.

@@ -15,6 +15,11 @@ var under := REST:  # the underside of the glass now, in layout units
 		_show()
 var _plate := StaticBody3D.new()
 var _springs: Array[MeshInstance3D] = []
+var lit := 0.0:  # the display comes on when she stands on it
+	set(to):
+		lit = to
+		_glass.albedo_color = Color(0.62, 0.8, 0.95, 0.16).lerp(Color(1.0, 0.9, 0.85, 0.12), to)
+var _glass := StandardMaterial3D.new()
 var _needle := Node3D.new()
 
 
@@ -29,7 +34,7 @@ func _init() -> void:
 	box.size = Vector3(SIDE, GLASS, SIDE) * k
 	shape.shape = box
 	_plate.add_child(shape)
-	var glass := StandardMaterial3D.new()
+	var glass := _glass
 	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color = Color(0.62, 0.8, 0.95, 0.16)

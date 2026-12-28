@@ -8,6 +8,8 @@ uniform vec4 sag_at = vec4(0.0);  // where her sole bulges out toward you, and h
 uniform vec4 sag_way = vec4(0.0, 1.0, 0.0, 1.0);  // into her foot, and how wide the bulge is
 uniform vec4 pinch_at = vec4(0.0);  // between two toes that close: where, and how far each of them comes, or goes if it is negative
 uniform vec4 pinch_way = vec4(1.0, 0.0, 0.0, 1.0);  // from one to the other, and how far it reaches
+uniform vec4 give_glow = vec4(0.0);  // a light right under her sole, such as the display of a scale, and how far it reaches
+uniform vec3 give_glow_light = vec3(0.62, 0.5, 0.45);
 
 const float GIVE_FLAT = 0.22;  // metres, as wide as the triangles are, or their middles would cut the corner
 const float GIVE_SLOPE = 1.5;
@@ -55,4 +57,13 @@ void k_give_vertex(inout vec3 p, inout vec3 n) {
 		}
 	}
 	p = to;
+}
+
+// What that light adds to a place on her skin.
+vec3 k_give_glow(vec3 p, vec3 n) {
+	if (!give_on || give_glow.w <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 to = give_glow.xyz - p;
+	return give_glow_light * smoothstep(-0.1, 0.55, dot(n, normalize(to))) * (1.0 - smoothstep(0.25, 1.0, length(to) / give_glow.w));
 }

@@ -7,6 +7,7 @@ const COS := 0.819
 
 var game: Node3D
 var failed := 0
+var near := Vector2.ZERO  # least and most metres from your eyes to the lining
 var mesh: Array  # of the sock at rest
 
 
@@ -55,6 +56,7 @@ func _run() -> void:
 		pl._set_prone(true, Vector3.RIGHT)
 		await wait(0.2)
 		var worst := 0
+		near = Vector2(INF, 0.0)
 		var tested := 0
 		for x: float in [-7.0, -5.5, -4.0, -2.5, -1.0, 0.3]:
 			var goal := Vector3(x * k, 0, sock.position.z + Sock.slice_at(x).z + lane)
@@ -69,10 +71,12 @@ func _run() -> void:
 			tested += 1
 			worst += _through(cloth, smells)
 		check(smells.sock_open and tested == 6, "you crawl in, %.1f m off the middle" % lane)
+		check(near.x > 0.1 and near.y < 0.45, "the wool is right on your face, and never in your eyes (%.2f to %.2f m)" % [near.x, near.y])
 		check(worst == 0, "nothing of you pokes through the cloth (%d of your points)" % worst)
 	pl._set_prone(false, Vector3.RIGHT)
 	await wait(1.0)
-	check(_through(cloth, smells) == 0, "not when you stand up in it either (eyes at %.2f m)" % pl.head().y)
+	near = Vector2(INF, 0.0)
+	check(_through(cloth, smells) == 0 and near.x > 0.1, "not when you stand up in it either (eyes at %.2f m, wool %.2f m from them)" % [pl.head().y, near.x])
 	for h in pl.hands:
 		h.position = Vector3(0.6 * (h.index * 2 - 1), 1.9, -0.3)
 	await wait(0.2)
@@ -138,8 +142,13 @@ func _through(cloth: Cloth, smells: Smells) -> int:
 		for c in 3:
 			var i := index[t + c]
 			if not moved.has(i):
-				moved[i] = sock.home * _give(points[i], extra[i], balls)
+				moved[i] = sock.home * _give(points[i], extra[i], balls, cloth.hug(sock))
 			faces.append(moved[i])
+	var eyes: Vector3 = game.player.camera.global_position
+	var gap := INF
+	for t in range(0, faces.size(), 3):
+		gap = minf(gap, eyes.distance_to(SolePress._closest(eyes, faces[t], faces[t + 1], faces[t + 2])))
+	near = Vector2(minf(near.x, gap), maxf(near.y, gap if smells.sock_open else 0.0))
 	var lining := TriangleMesh.new()
 	lining.create_from_faces(faces)
 	var out := 0
@@ -177,7 +186,7 @@ static func _over(a: float, b: float, by: float) -> float:
 
 
 ## The same sums as give() in shaders/cloth.gdshader, for the lining of a tube you are in.
-func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array) -> Vector3:
+func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array, hug: Vector2) -> Vector3:
 	var from := Vector3(p.x, extra.y, _middle(Vector3(p.x, 0, extra.x), balls))
 	var r := from.distance_to(p)
 	var along := (p - from) / r
@@ -188,7 +197,8 @@ func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array) -> Vector3:
 		var away := sqrt(maxf(0.0, to.length_squared() - t * t))
 		var tent := sqrt(b.w * b.w - away * away) if away < b.w * SIN else (b.w - away * SIN) / COS
 		most = _over(most, t + tent, 0.08)
-	var now := _over(r, most, 0.12)
+	var close := hug.y * (1.0 - smoothstep(1.4, 4.2, absf(p.x - hug.x)))
+	var now := _over(lerpf(r, minf(r, maxf(most, 0.2)), close), most, 0.12)
 	var q := from + along * now
 	var ground := minf(p.y, 0.03)
 	if q.y < ground and along.y < 0.0:

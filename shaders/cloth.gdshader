@@ -18,6 +18,7 @@ uniform vec4 balls[MOST];  // in the world, with the radius in w
 uniform int count = 0;
 uniform bool inside = false;  // else you press it down
 uniform bool steep = false;
+uniform vec2 hug = vec2(0.0);  // where along a tube somebody lies in it, and how much it closes around them there
 uniform float thick = 0.06;
 uniform float level = 0.0;  // of the floor below a sheet
 // How each part of a sheet has been dragged: x, z, how thick it still lies, and what it lies on.
@@ -46,6 +47,11 @@ uniform vec3 deep_shadow : source_color = vec3(0.68, 0.6, 0.82);
 // A ball leaves the cloth at an angle of 35 degrees.
 const float SLOPE_SIN = 0.574;
 const float SLOPE_COS = 0.819;
+
+// Metres along a tube where it is as narrow as you, and where it is not any more, and what stays open.
+const float HUG_NEAR = 1.4;
+const float HUG_FAR = 4.2;
+const float HUG_GAP = 0.2;
 
 varying vec3 place;
 varying float lift;
@@ -125,7 +131,10 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 			float reach = balls[i].w + outer + (mode == 1 ? extra.x : 0.0);
 			most = over(most, t + tent(away, reach), 0.08);
 		}
-		now = over(r, most, 0.12);
+		// Wool is elastic: around you it is no wider than you are, and ahead of you there is only a gap.
+		float close = hug.y * (1.0 - smoothstep(HUG_NEAR, HUG_FAR, abs(p.x - hug.x)));
+		float wide = mix(r, min(r, max(most, HUG_GAP + outer)), close);
+		now = over(wide, most, 0.12);
 	} else {
 		for (int i = 0; i < count; i++) {
 			vec3 to = balls[i].xyz - from;

@@ -21,6 +21,7 @@ var sag_at := Vector4.ZERO
 var sag_way := Vector4(0, 1, 0, 1)
 var pinch_at := Vector4.ZERO
 var pinch_way := Vector4(1, 0, 0, 1)
+var glow := Vector4.ZERO  # a light under her sole, in metres, and how far it reaches
 var _p: Player
 var _f: Friend
 
@@ -78,11 +79,12 @@ func send() -> void:
 	var ways := way.duplicate()
 	there.resize(MOST)
 	ways.resize(MOST)
-	_f.body.rig._look.give({give_at = there, give_way = ways, sag_at = sag_at, sag_way = sag_way, pinch_at = pinch_at, pinch_way = pinch_way})
+	_f.body.rig._look.give({give_at = there, give_way = ways, sag_at = sag_at, sag_way = sag_way, pinch_at = pinch_at, pinch_way = pinch_way, give_glow = glow})
 
 
 func clear() -> void:
 	fresh()
+	glow = Vector4.ZERO
 	if _f.body.rig != null:
 		_f.body.rig._look.give({})
 

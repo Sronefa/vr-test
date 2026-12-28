@@ -21,8 +21,8 @@ static func all(game: Node3D) -> Array[Trick]:
 
 class OnYou extends Trick:
 	const AWAY := 6.5  # layout units she stands from you before the last step
-	const LOCKS := 0.5  # seconds before it lands her foot no longer follows you
-	const NEAR := 1.1  # metres from that place, and it gets you
+	const LOCKS := 1.5  # seconds before it lands her foot no longer follows you
+	const BRUSH := 0.9  # metres from the edge of her foot where it still throws you over
 	const FOLLOWS := 3.0  # m/s
 
 	var press: SolePress
@@ -144,6 +144,8 @@ class OnYou extends Trick:
 			_f.body.jolt(i, 0.25)
 			_f.sfx.step(to.origin, false, false)
 			_f.stepped.emit(to.origin, 0.5)
+			if to.origin.y < 0.3:
+				_brush(to, i)
 			_from[i] = to
 		return t >= 1.0
 
@@ -215,15 +217,38 @@ class OnYou extends Trick:
 			press.put(1, Transform3D(tilted, there))
 		else:
 			press.put(1, _foot)
-		var d := (_p.head() - _at) * Vector3(1, 0, 1)
-		if not _holds and t > 0.5 and d.length() < NEAR and _p.global_position.y < 0.5:
+		if not _holds and t > 0.5 and _p.global_position.y < 0.5 and not _p.held and _under_it(_p.head()):
 			var skin := _f.body.feet[1].y - (_p.head().y - _p.global_position.y)
 			if skin < 0.7:
 				_hold_you(Footprint.heel_way(yaw) * _lies)
 		if _holds:
 			press.spare_you(Vector3.UP)
+		elif _t >= takes and _t - _dt < takes:
+			_brush()
 		_f.body.ground = _ground.lerp(_over(_foot.origin), 0.55 * smoothstep(0.1, 1.0, t))
 		return t >= 1.0
+
+	func _under_it(p: Vector3, foot := _foot, i := 1) -> bool:
+		return Footprint.contains(p * Vector3(1, 0, 1), foot.origin * Vector3(1, 0, 1), foot.basis.get_euler().y, i)
+
+	## A foot that comes down on you or right next to you, without staying there: it knocks you
+	## off your feet and out of its way.
+	func _brush(foot := _foot, i := 1) -> void:
+		if _holds or _p.global_position.y > 0.5 or _p.held or not _p.active or _p.health.dead:
+			return
+		var hit := _under_it(_p.head(), foot, i)
+		var near := hit
+		for n in 8:
+			near = near or _under_it(_p.head() + Vector3(BRUSH, 0, 0).rotated(Vector3.UP, n * TAU / 8.0), foot, i)
+		if not near:
+			return
+		var out := Footprint.way_out(_p.global_position, foot.origin * Vector3(1, 0, 1), foot.basis.get_euler().y, i)
+		_p.knock_down()
+		_p.move_and_collide(out.normalized() * (minf(out.length(), 3.2) + BRUSH))
+		_buzz(1.0, 0.4)
+		if hit:
+			_game.sfx.play("crack", _p.head(), 0.0)
+			_hurt([BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG].pick_random(), 12.0, "her bare foot")
 
 	## Her other foot comes up next to it, and all of her weight with it.
 	func _settle(takes := 1.0) -> bool:
@@ -334,7 +359,7 @@ class OnYou extends Trick:
 class PhoneCall extends OnYou:
 	const STANDS := Vector2(5.0, 8.0)  # seconds in one place
 	const LEGS := 5  # places before she hangs up, if you keep out of her way
-	const TREADS := 1.7
+	const TREADS := 2.2
 	const SHIFTS := 6
 	const EACH := Vector2(15.0, 10.0)  # seconds from one to the next, at first and at last
 	const CAUSE := "her foot, during a phone call"
@@ -612,6 +637,7 @@ class Weighing extends OnYou:
 	func stop(her: Friend) -> void:
 		super(her)
 		_scale().under = BathScale.REST
+		_scale().lit = 0.0
 		_scale()._plate.collision_layer = Layers.WORLD
 		_free_you()
 
@@ -626,6 +652,9 @@ class Weighing extends OnYou:
 	func _spring(dt: float) -> void:
 		var now := _scale().under * _k
 		_low += ((_goal - now) * 150.0 - _low * 13.0) * dt
+		var on := phase in ["reads", "bounces"] or phase == "steps_on" and _t > 0.95 or phase == "steps_off" and _t < 1.2
+		_scale().lit = move_toward(_scale().lit, float(on), dt * 3.0)
+		press.glow = Vector4(BathScale.AT.x * _k, -4.0, BathScale.AT.z * _k, 24.0 * _scale().lit)
 		_scale().under = clampf((now + _low * dt) / _k, 0.07, BathScale.REST)
 
 	## What it does to you.
@@ -824,7 +853,7 @@ class Weighing extends OnYou:
 
 ## You fit exactly into the hollow of her foot. Nothing happens to you while she stands still.
 class Arch extends OnYou:
-	const TREADS := 2.1
+	const TREADS := 2.4
 	const STILL := 13.0
 	const ROCKS := 8
 	const EACH := 5.2  # seconds for one rock from her heel to her toes and back
@@ -1296,7 +1325,7 @@ class Nap extends OnSofa:
 
 ## Her foot rests on you while she watches something. Hold still.
 class Ticklish extends OnSofa:
-	const COMES := 1.7
+	const COMES := 2.2
 	const LASTS := 55.0
 	const CALM := 0.28  # m/s she doesn't feel
 	const FEELS := 0.75
