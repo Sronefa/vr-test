@@ -11,6 +11,7 @@ const SCENES := {
 	"grab": {you = Vector3(74, 7, 65), her = Vector3(74, 0, 48)},
 	"stare": {you = Vector3(-4, 0, 8), her = Vector3(-22, 0, -8)},
 	"search": {you = UNDER, her = Vector3(-14, 0, -8)},
+	"sweep": {you = UNDER, her = Vector3(-24, 0, 24)},
 	"ambush": {you = UNDER, her = Vector3(20, 0, 22)},
 	"double": {you = UNDER, her = Vector3(-20, 0, 2)},
 	"bait": {you = UNDER, her = Vector3(20, 0, 22)},
@@ -118,6 +119,12 @@ func _search(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 	var look := Tricks.Check.new()
 	look.at = you.global_position
 	her.perform(look)
+
+
+## You were heard at the other end of the kitchen, so there is time before she gets to you.
+func _sweep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.sweep.at = Vector3(-36, 0.5, -24) * Kitchen.K
+	her.perform(her.sweep)
 
 
 func _ambush(_game: Node3D, her: Friend, you: Player, _way: String) -> void:

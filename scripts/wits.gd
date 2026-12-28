@@ -5,7 +5,7 @@ extends RefCounted
 ## learns from what she could see, hear or find.
 ##
 ## Nothing in here knows the rooms, hiding places or things by name. Anything built with
-## Kitchen._cover() is searched, every place in Kitchen.SPOTS is visited, and every item you
+## Kitchen._cover() is searched, like the places in Kitchen.NOOKS, every place in Kitchen.SPOTS is visited, and every item you
 ## move can give you away, so whatever is added later is part of it by itself.
 
 const SAME := 7.0  # layout units within which it is the same place to her
@@ -16,6 +16,9 @@ const TRACES := 14
 const PARTS := 4  # of the day, for her idea of when you are where
 const RECENT := 240.0  # seconds before she looks at the same place again
 const FAR := 14.0  # units over which a hiding place gets less likely
+const ENOUGH := 2  # noises from one room before she turns it inside out
+const LONG_AGO := 300.0  # seconds after which she no longer counts one
+const APART := 5.0  # seconds of silence between two noises, or it is still the same one
 const SIGHT := 24.0  # units from which she notices a trace
 const LINES := {  # before and after she knows it is you
 	"food": [["Crumbs? We don't have mice, do we?", "Something's been nibbling here."], ["You've been eating here~", "Crumbs. Messy little thing."]],
@@ -39,6 +42,7 @@ var _searched: Array[Vector3] = []  # since she lost you, in units
 var _from := Vector3.ZERO  # where that was
 var _lost := INF  # seconds ago
 var _rooms := {}  # seconds since she was in each
+var _noises := {}  # room: how many seconds ago she heard something there, for each time
 var _next_look := 0.0
 var _looked_under := {}  # covers she has been to, by their place
 
@@ -113,7 +117,26 @@ func favourite(rng: RandomNumberGenerator) -> String:
 	return kinds[draw(weights, rng)]
 
 
+## A noise that made her prick up her ears.
+func heard(pos: Vector3) -> void:
+	var there: Array = _noises.get_or_add(Kitchen._between_walls(pos), [])
+	if there.is_empty() or there[-1] > APART:
+		there.append(0.0)
+	else:
+		there[-1] = 0.0
+
+
+## The same room, again and again.
+func fed_up(pos: Vector3) -> bool:
+	return not Kitchen.in_hole(pos) and (_noises.get(Kitchen._between_walls(pos), []) as Array).size() >= ENOUGH
+
+
+func calm_about(room: int) -> void:
+	_noises.erase(room)
+
+
 func sleep() -> void:
+	_noises.clear()
 	for h in habits:
 		h.sure *= FADE
 		for i in PARTS:
@@ -138,6 +161,8 @@ func tick(her: Friend, dt: float) -> void:
 	for room: int in _rooms:
 		_rooms[room] += dt
 	_rooms[Kitchen._between_walls(her.body.ground)] = 0.0
+	for room: int in _noises:
+		_noises[room] = _noises[room].map(func(t: float) -> float: return t + dt).filter(func(t: float) -> bool: return t < LONG_AGO)
 	if not her.hostile:
 		return
 	var p := her.player.global_position
@@ -183,6 +208,8 @@ func guess(her: Friend) -> Vector3:
 		# A little inside, where you would be.
 		near = near.move_toward(r.get_center(), minf(2.0 * k, minf(r.size.x, r.size.y) / 2.0))
 		places.append(Vector3(near.x, 0.5, near.y))
+	for n: Vector3 in Kitchen.NOOKS:
+		places.append(n * k)
 	for h in habits:
 		if h.sure > 0.5:
 			places.append(h.pos * k)

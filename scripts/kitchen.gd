@@ -69,6 +69,18 @@ const SPOTS := [
 
 const AT_SINK := 2  # in SPOTS
 
+## Where you could be on or behind something, in layout units: she looks there too, see Wits.
+const NOOKS := [
+	Vector3(12, 18, -29), Vector3(-10, 18, -29.3), Vector3(-26, 14, -24), Vector3(21, 0.5, -26), Vector3(6, 15, 10),
+	Vector3(20, 15, 10), Vector3(18, 9.2, 20), Vector3(-37, 0.5, 24), Vector3(-31, 13, 24),  # kitchen
+	Vector3(51, 17, -11), Vector3(63.5, 0.5, -12.5), Vector3(76, 0.5, -4), Vector3(78, 9, 23), Vector3(51, 0.5, 12),  # bathroom
+	Vector3(-44, 11, 62), Vector3(-44, 11, 84), Vector3(-24, 11, 86), Vector3(-11, 10, 83), Vector3(8, 15, 40),
+	Vector3(8, 15, 52), Vector3(-42, 12, 38), Vector3(-55, 0.5, 58),  # bedroom
+	Vector3(19, 15, 66), Vector3(19, 15, 74), Vector3(19, 14, 52), Vector3(35, 0.5, 86), Vector3(27.5, 1, 87),  # hallway
+	Vector3(69, 7, 64), Vector3(80, 7, 64), Vector3(67, 9, 85), Vector3(84, 9, 85), Vector3(65, 7, 36), Vector3(82, 7, 36),
+	Vector3(45, 13, 80), Vector3(103, 8, 53), Vector3(103, 3, 71), Vector3(75, 0.5, 91),  # living room
+]
+
 ## Things to hide under: floor rectangle, clearance, and how she reaches in.
 var covers: Array[Dictionary] = []
 var dollhouse := Dollhouse.new()
@@ -187,7 +199,7 @@ func supply_spawns() -> Array:
 		["thread", h + Vector3(-1.2, 0.4, 1.8)],
 		["match", Vector3(-12, 0, -20) * K + Vector3(0, 0.4, 0)],
 		["match", Vector3(-39.5, 0, 24) * K + Vector3(0, 0.4, 0)],
-		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
+		["thread", Vector3(-21, 0, -7.5) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 		["hair", Vector3(-6, 0, -19) * K + Vector3(0, 0.4, 0)],
 	] + Bathroom.supplies() + Bedroom.supplies() + Hall.supplies() + Living.supplies()
@@ -196,7 +208,7 @@ func supply_spawns() -> Array:
 ## Places where old crumbs turn up. The last two are fresh food, high up.
 func food_spots() -> Array:
 	var out := []
-	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-22, 0, -3),
+	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-21, 0, -7.5),
 			Vector3(-30, 0, -20), Vector3(-15, 0, 12), Vector3(-10, 0, -20), Vector3(-14, 0, 3), Vector3(4, 0, 8),
 			Vector3(12, 0, 12), Vector3(31, 0, -22), Vector3(2, 0, -8)]:
 		out.append(p * K + Vector3(0, 0.4, 0))
@@ -642,11 +654,12 @@ func _build_room() -> void:
 	big(Vector3(41, 40, 21.5), Vector3(2, WALL - 40.0, 13), wall)
 	# The west wall is thin, with the mouse hole in it.
 	var x := -HALF_X - 0.5
-	var north := HOME.z - 1.3 + HALF_Z
-	var south := HALF_Z - HOME.z - 1.3
+	var hole := DenRoom.HOLE
+	var north := HOME.z - hole.x + HALF_Z
+	var south := HALF_Z - HOME.z - hole.x
 	block(Vector3(x, 0, -HALF_Z + north / 2.0), Vector3(1, WALL * K, north), wall)
 	block(Vector3(x, 0, HALF_Z - south / 2.0), Vector3(1, WALL * K, south), wall)
-	block(Vector3(x, 2.4, HOME.z), Vector3(1, WALL * K - 2.4, 2.6), wall)
+	block(Vector3(x, hole.y, HOME.z), Vector3(1, WALL * K - hole.y, hole.x * 2.0), wall)
 	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.room(Toon.Kind.PAINT, Color("fff6e6")))
 	var frame := Toon.room(Toon.Kind.WOOD, WOOD, Color("a9683a"))
 	for side: float in [17.4, 31.6]:
@@ -665,14 +678,53 @@ func _build_skirting() -> void:
 	var depth := 1.4 * K
 	var tall := 4.6 * K
 	var board := Toon.room(Toon.Kind.PAINT, Color("fff8ee"))
-	block(Vector3(-HALF_X + depth / 2.0, GAP, 6.0 * K), Vector3(depth, tall, 48.0 * K), board)
-	_cover(Rect2(-HALF_X, -18.0 * K, depth, 48.0 * K), GAP, Vector3(1, 0, 0))
+	# A length of it has come off around the mouse hole.
+	var bare := Vector2(HOME.z, HOME.z) + DenRoom.BARE * K
+	for run: Vector2 in [Vector2(-18.0 * K, bare.x), Vector2(bare.y, HALF_Z)]:
+		var long := run.y - run.x
+		block(Vector3(-HALF_X + depth / 2.0, GAP, (run.x + run.y) / 2.0), Vector3(depth, tall, long), board)
+		_cover(Rect2(-HALF_X, run.x, depth, long), GAP, Vector3(1, 0, 0))
+	_bare_wall(bare, tall + GAP)
 	for run: Vector2 in [Vector2(-34, -28), Vector2(-13, 14)]:
 		var long := (run.y - run.x) * K
 		block(Vector3((run.x + run.y) / 2.0 * K, GAP, HALF_Z - depth / 2.0), Vector3(long, tall, depth), board)
 		_cover(Rect2(run.x * K, HALF_Z - depth, long, depth), GAP, Vector3(0, 0, -1))
 	block(Vector3(HALF_X - depth / 2.0, GAP, -1.5 * K), Vector3(depth, tall, 31.0 * K), board)
 	_cover(Rect2(HALF_X - depth, -17.0 * K, depth, 31.0 * K), GAP, Vector3(-1, 0, 0))
+
+
+## Raw plaster where the board used to be, with the line of old paint above it, dried glue,
+## and splinters where it broke off.
+func _bare_wall(bare: Vector2, high: float) -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 11
+	var plaster := Toon.mat(Color("cdb393"), 0.0)
+	var glue := Toon.mat(Color("e9dcb8"), 0.0)
+	var wood := Toon.mat(Color("d8b684"), 0.0)
+	var over := HOME.z - DenRoom.HOLE.x
+	var under := HOME.z + DenRoom.HOLE.x
+	for part: Array in [[bare.x, over, 0.0], [under, bare.y, 0.0], [over, under, DenRoom.HOLE.y]]:
+		var tall: float = high - part[2]
+		_stick(Toon.box(Vector3(0.02, tall, part[1] - part[0]), plaster), Vector3(-HALF_X + 0.012, part[2] + tall / 2.0, (part[0] + part[1]) / 2.0))
+	_stick(Toon.box(Vector3(0.05, 0.12, bare.y - bare.x), Toon.mat(Color("fff8ee"), 0.0)), Vector3(-HALF_X + 0.02, high, (bare.x + bare.y) / 2.0))
+	for i in 9:
+		var z := luck.randf_range(bare.x + 0.6, bare.y - 0.6)
+		var y := luck.randf_range(4.0, high - 1.2)
+		var blob := Toon.ball(luck.randf_range(0.35, 0.8), glue)
+		blob.scale = Vector3(0.08, luck.randf_range(0.8, 1.8), 1.0)
+		_stick(blob, Vector3(-HALF_X + 0.02, y, z))
+	for edge: float in [bare.x, bare.y]:
+		var way := 1.0 if edge == bare.x else -1.0
+		for i in 7:
+			var long := luck.randf_range(0.3, 1.3)
+			var spike := Toon.cylinder(luck.randf_range(0.1, 0.22), long, wood, 0.01)
+			spike.rotation.x = PI / 2.0 * way
+			_stick(spike, Vector3(-HALF_X + luck.randf_range(0.3, 1.3 * K), GAP + luck.randf_range(0.4, high - GAP - 0.4), edge + way * long / 2.0))
+
+
+func _stick(m: MeshInstance3D, at: Vector3) -> void:
+	m.position = at
+	add_child(m)
 
 
 func _build_counter() -> void:
@@ -751,8 +803,8 @@ func _build_clutter() -> void:
 	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.room(Toon.Kind.METAL, Color("8d9bb5")))
 	_keep_off(-34.5, 20.5, 7, 7)
 	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
-	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true, "cereal")
-	_tunnel(Vector3(-28, 0, 14), Vector2(8, 12), Color("8fd3ff"), false, "card")
+	_tunnel(Vector3(-21, 0, -7.5), Vector2(22, 12), Color("ffb347"), true, "cereal")
+	_tunnel(Vector3(-19.5, 0, 9), Vector2(8, 12), Color("8fd3ff"), false, "card")
 	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true, "crisps")
 	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false, "tea")
 	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true, "chocolate")

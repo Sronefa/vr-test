@@ -13,7 +13,7 @@ const TRY_AT := [0.4, 1.5, 3.0, 5.0, 8.0, 12.0]
 ## two, which way around her (degrees) and how close, if the usual won't do.
 const SHOTS := {
 	"free stare": [1.5, "her"], "free stare hunt": [4.0, "you"], "free stare pretend": [6.0, "her"], "free stomp": [0.8, "low"],
-	"free grab": [1.5, "out"], "free search": [3.0, "out"], "free ambush": [1.5, "out"], "free double": [4.0, "her"],
+	"free grab": [1.5, "out"], "free search": [3.0, "out"], "free sweep": [9.0, "out"], "free ambush": [1.5, "out"], "free double": [4.0, "her"],
 	"free bait": [1.5, "out"], "free listen": [1.5, "her"], "free sock": [2.0, "out"], "free sock look": [3.0, "you"],
 	"free sock trample": [5.0, "low"], "free sock knot": [1.5, "out"], "free sock wear": [3.0, "out"], "free shoes": [1.5, "out"],
 	"free meal": [5.0, "her"], "free vacuum": [1.5, "her"], "free laundry": [3.0, "her"], "free film": [12.0, "her"],
@@ -207,7 +207,7 @@ func _begun(id: String) -> bool:
 		"free stomp": return fr.state == Friend.State.STOMP
 		"free grab": return fr.state in [Friend.State.REACH, Friend.State.GRAB]
 		"free search": return trick is Tricks.Check and trick._down > 0.0
-		"free ambush": return trick is Tricks.Ambush and trick.waiting()
+		"free sweep": [9.0, "out"], "free ambush": return trick is Tricks.Ambush and trick.waiting()
 		"free double": return trick is Tricks.DoubleBack and trick._step == 2
 		"free bait": return trick is Tricks.Bait and trick._down > 0.8
 		"free listen": return trick is Tricks.Listen
