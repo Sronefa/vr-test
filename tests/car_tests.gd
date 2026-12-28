@@ -54,6 +54,7 @@ func _fresh() -> void:
 	for h in pl.hands:
 		h.forced_grip = false
 		h.forced_trigger = 0.0
+	game._end_captivity()
 	pl.reset(Kitchen.HOME, 0.0)
 	game.start(Friend.Mode.HUNTER)
 	fr.enabled = false

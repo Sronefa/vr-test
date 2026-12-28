@@ -87,6 +87,7 @@ func reset() -> void:
 		c.on = false
 		c.lights = false
 		c.wiping = false
+		c.braking = 0.0
 		c.cockpit.brake = 1.0
 		c.cockpit.gear = 1
 		c.cockpit.turned = 0.0

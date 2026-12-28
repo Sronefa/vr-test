@@ -299,6 +299,7 @@ func leave(throw := Vector3.ZERO) -> void:
 	_p.velocity = throw
 	cockpit.held = ["", ""]
 	throttle = 0.0
+	braking = 0.0  # nobody's foot is on the pedal now
 	if jammed == null:
 		cockpit.brake = 1.0 if speed() < 3.0 else 0.0
 	say_sound("car_door", global_position, -4.0, 0.9)
@@ -349,6 +350,7 @@ func vacate() -> void:
 	shifted = null
 	cockpit.held = ["", ""]
 	throttle = 0.0
+	braking = 0.0
 
 
 func way_out() -> Vector3:
