@@ -19,8 +19,7 @@ const SOFT := 0.1
 const AS_EYES := 0.08
 const EYES_FLAT := 0.46
 const EYES_SOFT := 0.008
-const CLOSE := 1.0
-const REACH := Vector2(0.45, 0.95)
+const CLOSE := Vector3(1.0, 0.45, 0.95)  # how far around them her flesh closes over your face, and from which distance
 
 var at := PackedVector4Array()
 var way := PackedVector4Array()
@@ -28,6 +27,7 @@ var sag_at := Vector4.ZERO
 var sag_way := Vector4(0, 1, 0, 1)
 var pinch_at := Vector4.ZERO
 var pinch_way := Vector4(1, 0, 0, 1)
+var close := CLOSE
 var glow := Vector4.ZERO  # a light under her sole, in metres, and how far it reaches
 var _p: Player
 var _f: Friend
@@ -96,11 +96,12 @@ func send() -> void:
 	var ways := way.duplicate()
 	there.resize(MOST)
 	ways.resize(MOST)
-	_f.body.rig._look.give({give_at = there, give_way = ways, sag_at = sag_at, sag_way = sag_way, pinch_at = pinch_at, pinch_way = pinch_way, give_glow = glow})
+	_f.body.rig._look.give({give_at = there, give_way = ways, sag_at = sag_at, sag_way = sag_way, pinch_at = pinch_at, pinch_way = pinch_way, give_glow = glow, give_close = close})
 
 
 func clear() -> void:
 	fresh()
+	close = CLOSE
 	glow = Vector4.ZERO
 	if _f.body.rig != null:
 		_f.body.rig._look.give({})
@@ -133,9 +134,9 @@ func bent(p: Vector3) -> Vector3:
 		var s := maxf(0.0, aside - (EYES_FLAT if eyes else FLAT))
 		var h := at[i].w - SLOPE * (sqrt(s * s + ROUND * ROUND) - ROUND)
 		if eyes and a > h:
-			var close := (1.0 - smoothstep(EYES_FLAT, CLOSE, aside)) * (1.0 - smoothstep(REACH.x, REACH.y, a - h))
-			p -= to * (a - h) * close
-			a -= (a - h) * close
+			var shut := (1.0 - smoothstep(EYES_FLAT, close.x, aside)) * (1.0 - smoothstep(close.y, close.z, a - h))
+			p -= to * (a - h) * shut
+			a -= (a - h) * shut
 		var soft := EYES_SOFT if eyes else SOFT
 		var x := maxf(0.0, soft - absf(a - h)) / soft
 		p += to * (maxf(a, h) + x * x * soft * 0.25 - a)

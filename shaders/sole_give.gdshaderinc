@@ -23,8 +23,7 @@ const float GIVE_EYES_FLAT = 0.46;
 const float GIVE_EYES_SOFT = 0.008;
 // Her flesh closes over your face, whatever else of you holds it off: how far around your eyes,
 // and from which distance it begins to and has done so.
-const float GIVE_CLOSE = 1.0;
-const vec2 GIVE_REACH = vec2(0.45, 0.95);
+uniform vec3 give_close = vec3(1.0, 0.45, 0.95);
 
 // `eye` is the camera as it is drawn right now: your head has moved on since the script looked,
 // and at one centimetre that matters.
@@ -54,7 +53,7 @@ vec3 k_give(vec3 p, vec3 eye) {
 		float s = max(0.0, aside - (eyes ? GIVE_EYES_FLAT : GIVE_FLAT));
 		float h = (eyes && !yours ? GIVE_SKULL : give_at[i].w) - GIVE_SLOPE * (sqrt(s * s + GIVE_ROUND * GIVE_ROUND) - GIVE_ROUND);
 		if (yours && a > h) {
-			float close = (1.0 - smoothstep(GIVE_EYES_FLAT, GIVE_CLOSE, aside)) * (1.0 - smoothstep(GIVE_REACH.x, GIVE_REACH.y, a - h));
+			float close = (1.0 - smoothstep(GIVE_EYES_FLAT, give_close.x, aside)) * (1.0 - smoothstep(give_close.y, give_close.z, a - h));
 			p -= give_way[i].xyz * (a - h) * close;
 			a -= (a - h) * close;
 		}

@@ -556,6 +556,7 @@ func _run_toes(dt: float) -> void:
 		much = lerpf(0.05, -WIDE, smoothstep(0.0, 0.6, _t - _over))
 	if t > 0.4:
 		var eyes := _p.camera.global_position
+		press.close = Vector3(0.6, 0.2, 0.5)  # a toe is thin: more would pull its other side along
 		press.pinch(eyes, much, across, 1.5)
 		for to: float in [1.0, -1.0]:
 			press.spare(eyes + Vector3(0, -0.12, 0) - Footprint.heel_way(yaw) * 0.3, SolePress.BODY, across * to, 0.0)
