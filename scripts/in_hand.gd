@@ -127,6 +127,10 @@ func let_go() -> void:
 	_f.body.grasp = null
 	_f.body.grasp_close = 0.0
 	_f.body.grasp_thumb = 1.0
+	_f.body.grasp_above = false
+	_f.body.grasp_turn = Vector3.ZERO
+	_f.body.probe = null
+	_f.body.probe_one = false
 	_p.held = false
 	apart = 0.0
 	_p.legs_up = 0.0

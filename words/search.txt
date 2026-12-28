@@ -902,3 +902,28 @@ Let's peel you off. This'll take some skin.
 I wondered why the floor was squeaking.
 [1] How many steps was that? Two hundred? And you're still blinking.
 [1] I could leave you there. You'd be worn away by Friday.
+
+# boo
+BOO!
+Found you~
+HELLO.
+Good MORNING!
+Peekaboo!
+Eyes open. EYES OPEN!
+Were you far away? I'M NOT.
+Guess who!
+Did I disturb you?
+And breathe OUT!
+[1] You closed your eyes. In MY house.
+[1] I've been watching you breathe for ages.
+[1] Nobody is calm in my house. NOBODY.
+[2] You looked so peaceful. I hated it.
+[2] Wake up. The bad dream is out HERE.
+[2] That was your last nice thought!
+[2] Think of something happy? Think of ME!
+[2] Deep breath. You'll need it to SCREAM.
+[3] I could have stepped on you. I wanted to see your FACE first.
+[3] You didn't even hear me kneel down. Useless little ears.
+[3] Next time I won't say a word. Next time it's just my foot.
+[caught>1] You KNOW I'm here, and you shut your eyes?
+[caught>2] After all those times, you sit down and close your eyes. Unbelievable.

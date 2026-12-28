@@ -68,6 +68,7 @@ var suspicion := Suspicion.new()
 var wits := Wits.new()  # what she has learned about you
 var past := Past.new()  # and what there has been between you
 var tricks := Tricks.all()  # add yours, see trick.gd
+var startle := Startle.new()  # when she sees you with your eyes closed
 var sweep := Sweep.new()  # when a room keeps making noise
 var trick: Trick  # the one she is in, or null
 var ears := 1.0  # above 1 while she listens
@@ -296,6 +297,7 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.look_at_point = look
 	body.reach_point = null
 	body.grasp = null
+	body.rest_on = [null, null]
 	body.lounge = 0.0
 	lean(Vector2.ZERO, 0.0, true)
 	body.angry = 0.0
@@ -667,6 +669,8 @@ func _think(dt: float) -> void:
 		suspicion.tick(dt)
 		_react(before)
 	wits.tick(self, dt)
+	if trick == null and state not in BUSY:
+		startle.watch(self, dt)
 	if trick == null and state not in BUSY:
 		for t in tricks:
 			t.watch(self, dt)

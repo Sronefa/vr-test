@@ -119,6 +119,7 @@ func face(sock: Sock) -> Vector4:
 	var much := hug(sock).y
 	if much <= 0.0:
 		return Vector4.ZERO
+	player.skin_near(ON_FACE)
 	var eyes := sock.global_transform.affine_inverse() * player.camera.global_position
 	var tilt := absf(player.camera.global_basis.x.normalized().dot(_to_face()))
 	return Vector4(eyes.x, eyes.y, eyes.z, ON_FACE + SolePress.APART * tilt)

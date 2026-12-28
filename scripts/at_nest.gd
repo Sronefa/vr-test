@@ -188,6 +188,7 @@ func stop(_f: Friend) -> void:
 	b.gape = 0.0
 	b.watching = null
 	b.lie = 0.0
+	b.gap_wall = NAN
 	b.restless = 1.0
 	_let_go()
 	b.reach_point = null

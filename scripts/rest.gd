@@ -28,6 +28,7 @@ const GAP := 0.42  # from your hips to your feet, for someone 1.6 m tall
 const ROOM := Vector3(0.7, 0.3, 0.6)
 
 var on := false
+var soon := -1  # what you sit down to as soon as you stand on something
 var now: Pose  # null while you sit in the circle
 var ease := 0.6  # 0 as calm as a break can make you, 1 longing for one
 var way := Vector3.FORWARD

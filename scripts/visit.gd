@@ -22,7 +22,33 @@ const NEAR_FOOT := 2.2  # layout units from where she put you down
 var what := ""
 var dest := ""  # where you end up
 var steps: Array[Array] = []  # what is left to do: a step's name and what it needs
+## Where she takes you out from above, in each room of the dollhouse: a spot on its floor with
+## nothing around it, and how her hand is turned so that it fits between the walls there, and
+## beside the attic. Every hand is another size, so this was measured for each of them.
+const PICK := {
+	"evelyn": {"kitchen": [Vector3(-4.29, 0, 0.1), Vector3(-0.17, 0.0, -0.02)], "bathroom": [Vector3(4.9, 0, 0.39), Vector3(-0.27, 0.33, -0.4)],
+		"living": [Vector3(1.25, 0, -3.78), Vector3(-0.36, 1.94, -0.4)], "bedroom": [Vector3(0.3, 0, -0.2), Vector3.ZERO]},
+	"kafka": {"kitchen": [Vector3(-4.35, 0, -0.03), Vector3(-0.12, 0.15, 0.15)], "bathroom": [Vector3(4.95, 0, 0.29), Vector3(-0.24, 0.24, -0.25)],
+		"living": [Vector3(1.05, 0, -4.0), Vector3(-0.56, 1.88, -0.28)], "bedroom": [Vector3(0.3, 0, -0.2), Vector3.ZERO]},
+}
+const LOWEST := 1.3  # metres above the floor, where her fingertips meet
+## How her pointing finger leans, so that her fist stays clear of the attic beside it.
+const LEANS := {"kitchen": Vector3(0.7, -1, -0.1), "bathroom": Vector3(-0.45, -1, -0.1), "living": Vector3(-0.1, -1, 0.3), "bedroom": Vector3(0, -1, -0.12)}
+const PUSH_FROM := 0.45  # nearer than this to that spot, she can take you right away
+const PUSHES := 1.3  # metres a second, with one finger on your head
+const OVER_HEAD := 0.75  # metres from your eyes to that fingertip
+const FOUND := ["Found you~", "There you are. Hold still.", "Peekaboo! No roof!", "Did you think a wall would help?"]
+
+## How she bows over the dollhouse, on each table it stands on: how far she kneels, how far she
+## bends and squats, and how much nearer she comes than at its window, in metres.
+const BOWED := {"kitchen": [0.0, Vector2(0.45, 1.0), 2.4], "bedroom": [0.27, Vector2(0.5, 0.0), 0.0], "living": [0.5, Vector2(0.5, 0.0), 3.5]}
+
 var _act_on := false
+var _spare := 0.0  # metres her finger gives way above your eyes
+var _tip := Vector3.ZERO  # that finger's end
+var _back := Vector3.ZERO  # from your head to your back, once you lie under it
+var _bowed := false  # she is bent over the dollhouse
+var _room := ""
 var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where they were when this step began
 var _lays: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
@@ -37,6 +63,20 @@ func begin(act: String) -> void:
 	_f.enabled = false
 	_f.pin = null
 	_out_of(_c.place)
+	_set_out()
+
+
+## You are in one of the other rooms. She takes its roof off and gets you out from above.
+func begin_above(act: String, room: String) -> void:
+	what = act
+	_room = room
+	_p.fx.set_layer("carried", 0.0)
+	_f.enabled = false
+	_f.pin = null
+	steps.append_array([["take lid", room], ["found"]])
+	if room != "bedroom":
+		steps.append(["push"])
+	steps.append_array([["grab above"], ["lid back"]])
 	_set_out()
 
 
@@ -151,6 +191,8 @@ func _end_act() -> void:
 
 func clear() -> void:
 	let_go()
+	_c.housing.lids.put_down()
+	_stand_up()
 	_f.body.bow = 0.0
 	_f.body.lounge = 0.0
 	_f.body.foot_lay = [null, null]
@@ -165,7 +207,7 @@ func _out_of(place: String) -> void:
 	match place:
 		"dollhouse": steps.append_array([["window out"]])
 		"jar": steps.append_array([["lid off"], ["top out"], ["no jar"]])
-		"attic": steps.append_array([["roof out"], ["roof on"]])
+		"attic": steps.append_array([["take lid", "roof"], ["roof out"], ["lid back"]])
 		_: steps.append_array([["pull out", place], ["close"], ["lift"]])
 
 
@@ -178,7 +220,7 @@ func _put_away(where: String) -> void:
 		"jar":
 			steps.append_array([["walk", pose.at, 0.0], ["jar"], ["top in"], ["settle"]])
 		"attic":
-			steps.append_array([["walk", pose.at, 0.0], ["roof in"], ["roof on"], ["settle"]])
+			steps.append_array([["walk", pose.at, 0.0], ["take lid", "roof"], ["roof in"], ["lid back"], ["settle"]])
 		_:
 			var at := _mouth(where)
 			steps.append_array([["walk to", at], ["down", at], ["push in", where], ["settle"]])
@@ -203,6 +245,8 @@ func _next() -> void:
 	if steps.is_empty():
 		return
 	var now: Array = steps[0]
+	if _bowed and now[0] not in ["take lid", "lid back", "found", "push", "grab above", "roof in", "roof out"]:
+		_stand_up()
 	match now[0]:
 		"walk":
 			_f._path = _route(_f.body.ground, now[1])
@@ -247,14 +291,22 @@ func _run_step(now: Array, dt: float) -> bool:
 		"roof out", "roof in":
 			if _c.quiet:
 				_p.fx.blackout = 1.0 - smoothstep(0.6, 3.5, time)
-			if _game.kitchen.dollhouse.roof.visible:
-				_game.kitchen.dollhouse.roof.visible = false
-				_game.sfx.play("creak", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 4.0, 0.8)
 			return over_the_top(dt, now[0] == "roof in", 3.0, 2.2, Dollhouse.ATTIC, LANDING if now[0] == "roof in" else Vector3(0, 0, 0.2))
-		"roof on":
-			_game.kitchen.dollhouse.roof.visible = true
-			_game.sfx.play("thud", Kitchen.DOLLHOUSE + Vector3(0, 5.0, 0), 0.0, 1.4)
+		"take lid": return _take_lid(now[1], dt)
+		"lid back":
+			_f._walk(dt, 0.0)
+			if dest == "attic":
+				# You stay in there, and her hand has to be out before the roof comes down.
+				if _p.held:
+					let_go()
+				return time > 1.1 and _c.housing.lids.back(dt)
+			_keep_aside(dt)
+			return _c.housing.lids.back(dt)
+		"found":
+			_f.cut_in(Talk.instead(FOUND.pick_random()), 3.0)
 			return true
+		"push": return _push(dt)
+		"grab above": return _grab_above(dt)
 		"lid off":
 			if _c._jar != null and _c._jar.lid.visible:
 				_c._jar.lid.visible = false
@@ -312,6 +364,190 @@ func _run_step(now: Array, dt: float) -> bool:
 			_c.settle(dest)
 			return true
 	return true
+
+
+## She stands over the dollhouse, bowed, with her right shoulder near the room she wants.
+func _stand_over(dt: float) -> void:
+	var pose: Dictionary = _game.window_pose()
+	_f._walk(dt, 0.0)
+	var at: Vector3 = pose.at
+	var room: float = (_spot_in(_room)[0] as Vector3).x if _room in LEANS else 0.0
+	at.x = Kitchen.DOLLHOUSE.x + room * 0.7 - 3.6
+	var how: Array = BOWED[Kitchen.house_at]
+	at.z = pose.at.z - how[2] - (2.4 if _room == "living" else 0.0)  # that one is behind the others
+	_f.body.ground = _f.body.ground.lerp(at, minf(1.0, dt * 2.0))
+	_f.body.yaw = lerp_angle(_f.body.yaw, 0.0, minf(1.0, dt * 4.0))
+	_f._crouch_goal = how[0]
+	_f.lean(how[1] + (Vector2(0.12, 0.0) if _room == "living" else Vector2.ZERO))
+	_bowed = true
+	var edge := Kitchen.house_edge() - 1.4
+	_f.body.rest_on[0] = Vector3(Kitchen.DOLLHOUSE.x - 9.6, Kitchen.DOLLHOUSE.y, edge)
+	# In the kitchen the sink is on that side.
+	_f.body.rest_on[1] = Vector3(Kitchen.DOLLHOUSE.x + (4.2 if Kitchen.house_at == "kitchen" else 9.0), Kitchen.DOLLHOUSE.y, edge)
+	_eyes = _f.body.eye().y
+
+
+func _stand_up() -> void:
+	_bowed = false
+	_f.lean(Vector2.ZERO)
+	_f.body.rest_on = [null, null]
+
+
+func _take_lid(which: String, dt: float) -> bool:
+	_stand_over(dt)
+	_keep_aside(dt)
+	if _c.housing.lids.part == "" and _f.body.right_shoulder().y < Kitchen.DOLLHOUSE.y + 2.5 * Kitchen.K:
+		return false  # she has to get up first
+	return _c.housing.lids.take(which, dt) and (not _p.held or head_now().distance_to(_aside()) < 0.5)
+
+
+## Out on her right, while her left arm is busy in front of her.
+func _aside() -> Vector3:
+	return Kitchen.DOLLHOUSE + Vector3(10.0, 9.0, 8.5)
+
+
+func _keep_aside(dt: float) -> void:
+	if _p.held:
+		var to := _aside()
+		_speed = move_toward(_speed, minf(9.0, head_now().distance_to(to) * 2.0), dt * 9.0)
+		put_head(head_now().move_toward(to, _speed * dt))
+		hold(dt)
+
+
+## A spot in that room, in the world.
+func _pick() -> Vector3:
+	return Kitchen.DOLLHOUSE + (_spot_in(_room)[0] as Vector3) + Vector3(0, 0.05, 0)
+
+
+func _spot_in(room: String) -> Array:
+	return PICK.get(Character.chosen, PICK.evelyn)[room]
+
+
+## One fingertip on your head, and you go where it goes: to the middle of the room.
+func _push(dt: float) -> bool:
+	const DOWN := 1.1
+	_stand_over(dt)
+	var b := _f.body
+	if b.probe == null and ((_pick() - _p.global_position) * Vector3(1, 0, 1)).length() < PUSH_FROM:
+		return true
+	b.probe_one = true
+	b.probe_way = LEANS[_room]
+	b.probe_palm = Vector3(0, -0.12, 1)
+	b.probe_hook = 0.12
+	if time <= dt:
+		_speed = 0.0
+		_spare = 0.0
+		_back = -_p.facing()
+		_tip = _p.head() + Vector3(0, OVER_HEAD, 0)
+	# On your head first. Under it you go down, and then it lies on your back.
+	var goal := _p.head() + Vector3(0, OVER_HEAD, 0)
+	if _speed > 0.0:
+		goal = _p.head() * Vector3(1, 0, 1) + _back * 0.8 + Vector3(0, maxf(_p.global_position.y + 0.38, _p.head().y - 0.1), 0)
+	# Never into your eyes, however you hold your head.
+	var room := b.eye_room(_p.eyes())
+	_spare = clampf(_spare + (0.8 if room < 0.08 else -0.05) * dt, 0.0, 0.5)
+	var walls: Rect2 = (Dollhouse.ROOMS[_room] as Rect2).grow(-0.6)
+	goal.x = clampf(goal.x, Kitchen.DOLLHOUSE.x + walls.position.x, Kitchen.DOLLHOUSE.x + walls.end.x)
+	goal.z = clampf(goal.z, Kitchen.DOLLHOUSE.z + walls.position.y, Kitchen.DOLLHOUSE.z + walls.end.y)
+	_tip = _tip.lerp(goal, minf(1.0, dt * 9.0))
+	var on := _tip + Vector3(0, _spare, 0)
+	if _speed <= 0.0:
+		# It comes after you, whatever you do.
+		b.probe = on + Vector3(0, 5.5 * (1.0 - smoothstep(0.8, 0.8 + DOWN, time)), 0)
+		if time > 0.9 + DOWN and b._probes >= 1.0:
+			_speed = dt
+			_p.active = false
+			_p.is_pinned = true
+			_p.velocity = Vector3.ZERO
+			_from = _p.global_position
+			buzz(0.9, 0.3)
+			_game.sfx.play("pat", _p.head(), 2.0, 0.6)
+		return false
+	_speed += dt
+	var to := _pick()
+	var way := (to - _p.global_position) * Vector3(1, 0, 1)
+	if way.length() > 0.06 and _speed < 7.0:
+		var pace := minf(PUSHES * smoothstep(0.0, 0.5, _speed), way.length() * 4.0 + 0.1)
+		_p.velocity = way.normalized() * pace + Vector3(0, -1.0, 0)
+		_p.move_and_slide()
+		if _speed > 3.5:
+			# Round the corner of whatever is in the way.
+			_p.global_position = _p.global_position.move_toward(to, dt * 0.8)
+		b.probe = on
+		if fmod(_speed, 0.35) < dt:
+			_game.sfx.play("scrape", _p.global_position, -12.0, 1.8)
+			buzz(0.3, 0.1)
+		return false
+	# Up again, and only then does her hand open.
+	_p.velocity = Vector3.ZERO
+	if _far <= 0.0:
+		_far = time
+	b.probe = on + Vector3(0, 5.5 * smoothstep(0.0, 0.8, time - _far), 0)
+	if time - _far > 0.3 and _p.is_pinned:
+		_p.is_pinned = false
+		_p.prone = false
+		_p._apply_shape()
+	if time - _far < 0.8:
+		return false
+	b.probe = null
+	return true
+
+
+## Her thumb and two fingers come down on you from above, and up you go, out over the walls.
+func _grab_above(dt: float) -> bool:
+	const RISES := 2.4
+	var b := _f.body
+	b.grasp_above = true
+	b.grasp_turn = _spot_in(_room)[1]
+	if not _p.held:
+		_stand_over(dt)
+		var room: Rect2 = Dollhouse.ROOMS[_room]
+		var to := _p.head() + _chest_now()
+		to.y = maxf(to.y, Kitchen.DOLLHOUSE.y + LOWEST)
+		if b.grasp == null:
+			_hand = Vector3(to.x, Kitchen.DOLLHOUSE.y + 8.0, to.z)
+			_speed = 0.0
+		# Between the walls there is not much room for a hand.
+		var away := (to - _hand) * Vector3(1, 0, 1)
+		_hand += away.limit_length(dt * (2.5 + time))
+		var over := absf(away.x) < 0.25 and absf(away.z) < 0.25
+		if b._probes > 0.0:
+			over = false  # one hand, one thing at a time
+		_hand.y = move_toward(_hand.y, to.y if over else maxf(to.y + 1.2, _hand.y), dt * (3.0 + _hand.y - to.y))
+		b.grasp = _hand
+		b.grasp_close = 0.0
+		if time > 1.0 and _hand.distance_to(to) < 0.9 and _p.active:
+			_p.active = false
+			_p.velocity = Vector3.ZERO
+			_p.prone = false
+			_p._apply_shape()
+		if _hand.distance_to(to) > 0.06 or b._holds < 1.0:
+			return false
+		_game.sfx.play("slap", _p.head(), -4.0, 0.6)
+		buzz(1.0, 0.5)
+		_chest = to - _p.head()
+		take_hold()
+		_from = _p.global_position
+		_far = time
+		return room.size.x < 0.0
+	var t := time - _far
+	hold(dt, smoothstep(0.0, 0.35, t))
+	if t < 0.5:
+		return false
+	var up := smoothstep(0.0, 1.0, (t - 0.5) / RISES)
+	var high := _from + Vector3(0, 6.2, 0)
+	var face := _aside() - _above()
+	if up < 1.0:
+		_p.global_position = _from.lerp(high, up)
+		_from.x = move_toward(_from.x, _pick().x, dt * 0.2)
+	else:
+		b.grasp_above = false
+		b.grasp_turn = b.grasp_turn.lerp(Vector3.ZERO, minf(1.0, dt * 3.0))
+		var over := smoothstep(0.0, 1.0, (t - 0.5 - RISES) / 2.0)
+		_p.global_position = high.lerp(face, over)
+	hold(dt)
+	_eyes = b.eye().y
+	return t > 0.5 + RISES + 2.0
 
 
 ## Out of the sock or the boot: her fingers wait at the opening, and you are pulled to them.

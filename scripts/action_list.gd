@@ -25,6 +25,8 @@ const SECTIONS := [
 		{id = "free grab", name = "GRAB", changed = "0.55.0", note = "You stand on her living room table.\nShe bows over it and takes you in her hand."},
 		{id = "free search", name = "SEARCH", changed = "0.48.0", note = "She walks up to where you are, kneels down\nand looks closely."},
 		{id = "free sweep", name = "THE WHOLE ROOM", changed = "0.70.0", note = "Too many noises from one room. She looks under every\npiece of furniture in it, one after the other."},
+		{id = "free startle", name = "EYES OPEN", changed = "0.70.0", note = "She sees you breathing with your eyes closed. She comes\non tiptoe and puts her face right in front of yours."},
+		{id = "free feet", name = "HER FEET IN YOUR MIND", changed = "0.70.0", note = "You breathe with your eyes closed and next to nothing\nleft of your mind. Turn your head away in time."},
 		{id = "free ambush", name = "AMBUSH", changed = "0.48.0", note = "She tiptoes to a place you often use\nand waits there without a sound."},
 		{id = "free double", name = "DOUBLE BACK", changed = "0.48.0", note = "She says she is leaving, walks off loudly\nand creeps back."},
 		{id = "free bait", name = "BAIT", changed = "0.48.0", note = "She lays out food you like and watches it."},
@@ -97,8 +99,8 @@ const SECTIONS := [
 		{id = "gift", name = "GIFT", changed = "0.37.0", note = "She brings you food and water."},
 		{id = "slop", name = "HER LEFTOVERS", changed = "0.36.0", note = "She serves you what she has left over. Eat it.", ways = [["leftover", "FROM HER TEETH"], ["solecrumb", "FROM HER SOLE"]]},
 		{id = "spit", name = "BATH", changed = "0.41.0", note = "You are filthy. She sends you to the bathroom\nof the dollhouse and washes you, with her spit."},
-		{id = "fetch", name = "OUT OF YOUR ROOM", changed = "0.41.0", note = "You left your room. She gets you back into it.", ways = [
-			["shake", "SHE SHAKES THE HOUSE"], ["drawer", "SHE PULLS THE ROOM OUT"]]},
+		{id = "fetch", name = "OUT OF YOUR ROOM", changed = "0.70.0", note = "You left your room. She gets you back into it.", ways = [
+			["shake", "SHE SHAKES THE HOUSE"], ["drawer", "SHE PULLS THE ROOM OUT"], ["above", "SHE TAKES THE ROOF OFF"]]},
 		{id = "housewarming", name = "HOUSEWARMING", changed = "0.41.0", note = "She puts her face to the window and welcomes you."},
 		{id = "move", name = "MOVING HOUSE", changed = "0.69.0", note = "She carries the whole dollhouse to another room,\nwith you inside.", ways = [["bedroom", "TO HER BEDROOM"], ["living", "TO THE LIVING ROOM"]]},
 	]},

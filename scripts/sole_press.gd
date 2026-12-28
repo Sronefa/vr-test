@@ -5,11 +5,12 @@ extends RefCounted
 ## moves the foot, tells this every tick which way her skin has to go, and calls send().
 
 const EYES := 0.008  # metres from your eyes to her skin, from the one that is nearer to it
-const APART := 0.034  # half the way from one eye to the other, at most
+const APART := Player.EYE + 0.002  # half the way from one eye to the other, at most
 const HAND := 0.12
 const BODY := 0.2
 const DEEP := 0.75  # how far her sole may be past you before it is bent
 const MOST := 8
+const AROUND := 6.0  # metres from the middle of her foot to where its skin may still be on your face
 # The same as in the shader.
 const FLAT := 0.22
 const SLOPE := 1.5
@@ -87,6 +88,10 @@ func pinch(there: Vector3, much: float, axis: Vector3, wide: float) -> void:
 func send() -> void:
 	if _f.body.rig == null:
 		return
+	# The camera has to draw what is that close.
+	for i in 2:
+		if foot_of(_f.body, i).origin.distance_to(_p.head()) < AROUND and not at.is_empty():
+			_p.skin_near(EYES)
 	var there := at.duplicate()
 	var ways := way.duplicate()
 	there.resize(MOST)

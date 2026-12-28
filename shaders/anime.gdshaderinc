@@ -48,7 +48,7 @@ void vertex() {
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (aside - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		world_pos = aside;
 	}
-	if (gap_wall > -1e5) {
+	if (gap_wall > -1e5 || gap_floor > -1e5 || view_from.w > 0.0) {
 		vec3 kept = k_at_gap(world_pos);
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		world_pos = kept;

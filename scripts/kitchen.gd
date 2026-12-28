@@ -850,6 +850,11 @@ static func house_stands(where: String) -> Vector3:
 	return at * K
 
 
+## The front edge of what the house stands on, along z in metres.
+static func house_edge() -> float:
+	return {"kitchen": COUNTER_FRONT, "bedroom": 42.0, "living": 69.0}[house_at] * K
+
+
 ## Something else takes the place of the house, or gives it back. The house stands behind
 ## it meanwhile, if there is room for both.
 func push_aside(on: bool) -> void:
