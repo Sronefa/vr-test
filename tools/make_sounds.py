@@ -1099,6 +1099,171 @@ def beads():
     return x
 
 
+def scrap(size=1.0, bright=1.0):
+    """A bit of sheet metal that gets a knock: it rattles, and nothing rings."""
+    t = span(0.35)
+    x = band(hiss(0.35), 700 * bright, 6000 * bright) * np.exp(-t * 38 / size) * rough(0.35, 40, 160, 0.2)
+    return x + band(hiss(0.35), 160, 700) * np.exp(-t * 26 / size) * 0.9
+
+
+def cough(loud, low, high, wet_=0.0):
+    """One firing of a tiny engine."""
+    t = span(0.06)
+    return loud * (band(hiss(0.06), low, high) * np.exp(-t * 70) + np.sin(TAU * 62 * t) * np.exp(-t * 50) * 0.8)
+
+
+def engine(per_second, low, high, rattle, uneven=0.12):
+    """A loop: hard little explosions in a tin, never quite the same."""
+    s = 2.0
+    x = np.zeros(int(s * RATE))
+    count = int(per_second * s)
+    for i in range(count):
+        at = (i + rng.uniform(-uneven, uneven)) / per_second
+        around(x, cough(rng.uniform(0.6, 1.0) * (1.25 if i % 4 == 0 else 1.0), low * rng.uniform(0.9, 1.1), high), at % s)
+    for i in range(int(s * 26 * rattle)):
+        around(x, scrap(0.25, rng.uniform(0.9, 1.5)), rng.uniform(0, s), 0.10 * rattle)
+    return np.tanh((x + rounds(s, 90, 1400, -1) * 0.35) * 1.5)
+
+
+def engine_race():
+    return engine(74, 220, 4200, 1.3, 0.2)
+
+
+def engine_van():
+    return engine(33, 110, 1900, 1.0, 0.16)
+
+
+def engine_city():
+    """Electric: brushes on a dry collar, and the gears."""
+    s = 2.0
+    x = rounds(s, 900, 5200, -1) * 0.5 + rounds(s, 140, 700, -1) * 0.7
+    for i in range(int(s * 46)):
+        around(x, scrap(0.12, 1.5), (i + rng.uniform(-0.2, 0.2)) / 46 % s, 0.16)
+    return x
+
+
+def engine_start():
+    """It cranks four times, coughs, and catches."""
+    x = np.zeros(int(1.5 * RATE))
+    for i in range(4):
+        onto(x, weight(0.12, 30), 0.13 * i, 0.5)
+        onto(x, scrap(0.5, 0.7), 0.13 * i + 0.02, 0.5)
+        onto(x, band(hiss(0.11), 300, 2400) * rough(0.11, 60, 140, 0.2), 0.13 * i, 0.35)
+    at = 0.56
+    gap = 0.07
+    while at < 1.4:
+        onto(x, cough(1.2 * np.exp(-(at - 0.56) * 0.9), 130, 2600), at)
+        at += gap * rng.uniform(0.85, 1.15)
+        gap = max(gap * 0.88, 0.024)
+    return np.tanh(x * 1.6) * swell(1.5, [(0, 1), (1.1, 1), (1.5, 0)])
+
+
+def skid():
+    """Rubber that sticks and lets go. No whistle in it."""
+    s = 1.8
+    x = np.zeros(int(s * RATE))
+    at = 0.0
+    while at < s:
+        t = span(0.02)
+        around(x, band(hiss(0.02), 380, 3000) * np.exp(-t * 160), at, rng.uniform(0.4, 1.0))
+        at += rng.uniform(0.004, 0.0105)
+    return x + rounds(s, 300, 1800) * 0.6
+
+
+def car_door():
+    x = np.zeros(int(0.55 * RATE))
+    onto(x, band(hiss(0.12), 400, 2200) * rough(0.12, 40, 120, 0.2), 0.0, 0.4)
+    onto(x, weight(0.25, 24), 0.15, 0.9)
+    onto(x, scrap(0.7, 0.8), 0.15, 0.7)
+    onto(x, split(0.7), 0.17, 0.5)
+    return x
+
+
+def car_bump():
+    x = np.zeros(int(0.5 * RATE))
+    onto(x, weight(0.3, 22), 0.0, 1.0)
+    onto(x, scrap(0.9, rng.uniform(0.7, 1.0)), 0.0, 0.8)
+    onto(x, scrap(0.5, 1.2), rng.uniform(0.07, 0.12), 0.35)
+    return hard(x, 1.4)
+
+
+def car_crash():
+    """Metal folds, glass goes, and small things keep falling."""
+    x = np.zeros(int(1.6 * RATE))
+    onto(x, weight(0.45, 12), 0.0, 1.0)
+    for i in range(9):
+        onto(x, scrap(rng.uniform(0.7, 1.5), rng.uniform(0.6, 1.2)), rng.uniform(0, 0.2), rng.uniform(0.5, 1.0))
+    onto(x, band(hiss(0.45), 200, 2600) * rough(0.45, 25, 140, 0.05) * swell(0.45, [(0, 1), (0.45, 0)]), 0.02, 0.9)
+    onto(x, fibres(0.6, 120, 0.6), 0.04, 0.5)
+    for i in range(10):
+        onto(x, scrap(0.18, rng.uniform(1.2, 1.8)), rng.uniform(0.3, 1.2), rng.uniform(0.08, 0.3))
+    return hard(x, 2.2)
+
+
+def car_crush():
+    """All of her weight on a tin: it groans, gives, and is flat."""
+    x = np.zeros(int(1.9 * RATE))
+    onto(x, band(hiss(1.0), 120, 1500) * rough(1.0, 14, 70, 0.02) * swell(1.0, [(0, 0.2), (0.35, 1), (0.8, 0.8), (1.0, 0)]), 0.0, 1.1)
+    at = 0.05
+    while at < 1.0:
+        onto(x, scrap(rng.uniform(0.8, 1.8), rng.uniform(0.45, 1.0)), at, rng.uniform(0.5, 1.1))
+        at += rng.uniform(0.03, 0.11)
+    onto(x, weight(0.6, 9), 0.12, 1.1)
+    onto(x, fibres(0.8, 200, 0.7), 0.2, 0.6)
+    for i in range(7):
+        onto(x, scrap(0.25, rng.uniform(1.0, 1.6)), rng.uniform(1.0, 1.6), rng.uniform(0.08, 0.22))
+    return hard(x, 2.4)
+
+
+def glass_crack():
+    x = np.zeros(int(0.5 * RATE))
+    onto(x, split(1.2), 0.0, 1.0)
+    onto(x, fibres(0.35, 220, 0.35), 0.01, 0.8)
+    onto(x, split(0.6), rng.uniform(0.1, 0.2), 0.5)
+    return x
+
+
+def glass_break():
+    """A pane goes, and rains down in crumbs."""
+    x = np.zeros(int(1.3 * RATE))
+    onto(x, weight(0.2, 30), 0.0, 0.8)
+    onto(x, split(1.4), 0.0, 1.0)
+    onto(x, fibres(0.9, 420, 0.3) * swell(0.9, [(0, 1), (0.2, 0.8), (0.9, 0)]), 0.0, 1.0)
+    for i in range(40):
+        t = span(0.03)
+        onto(x, band(hiss(0.03), 2500, 9000) * np.exp(-t * 190), 0.12 + rng.gamma(2.0, 0.16) % 1.0, rng.uniform(0.1, 0.5))
+    return hard(x, 1.6)
+
+
+def glass_tap():
+    x = np.zeros(int(0.3 * RATE))
+    onto(x, split(0.8), 0.0, 0.8)
+    onto(x, weight(0.15, 40), 0.0, 0.5)
+    return x
+
+
+def horn():
+    """Air through a torn reed: a croak, not a note."""
+    s = 0.7
+    x = band(hiss(s), 220, 2600) * rough(s, 95, 170, 0.0) * swell(s, [(0, 0), (0.03, 1), (0.5, 0.9), (s, 0)])
+    return np.tanh(x * 2.6)
+
+
+def boost():
+    s = 1.8
+    x = band(hiss(s), 500, 7000) * swell(s, [(0, 0), (0.05, 1), (0.9, 0.7), (s, 0)])
+    onto(x, weight(0.4, 14), 0.0, 1.2)
+    return x + band(hiss(s), 60, 400) * rough(s, 20, 60, 0.3) * swell(s, [(0, 1), (1.0, 0.7), (s, 0)])
+
+
+def spray():
+    s = 0.9
+    x = band(hiss(s), 2500, 9000) * swell(s, [(0, 0), (0.04, 1), (0.75, 0.9), (s, 0)])
+    for i in range(3):
+        onto(x, split(0.4), 0.02 + 0.05 * i, 0.4)
+    return x
+
+
 SOUNDS = {
     "stuff": (stuff, HIT, -3, 2), "yarn": (yarn, HIT, -6, 3), "gust": (gust, BED, -21, 1), "draw": (draw, BED, -22, 1), "beads": (beads, HIT, -5, 3),
     "sweep": (sweep, HIT, -9, 3), "tape": (tape, HIT, -6, 2), "shutter": (shutter, HIT, -4, 1), "feed": (feed, HIT, -8, 2), "beat": (beat, BED, -19, 0),
@@ -1136,6 +1301,10 @@ SOUNDS = {
     "printer": (printer, BED, -21, 0), "hypno": (hypno, HIT, -6, 1),
     "bell": (bell, HIT, -5, 1), "bowl": (bowl, HIT, -6, 1), "zap": (zap, HIT, -3, 1), "buzz": (buzz, HIT, -7, 1),
     "pat": (pat, HIT, -8, 3), "crawl": (crawl, HIT, -10, 2),
+    "engine_race": (engine_race, BED, -17, 0), "engine_van": (engine_van, BED, -17, 0), "engine_city": (engine_city, BED, -23, 0), "skid": (skid, BED, -20, 0),
+    "engine_start": (engine_start, HIT, -4, 1), "car_door": (car_door, HIT, -6, 2), "car_bump": (car_bump, HIT, -5, 3), "car_crash": (car_crash, HIT, -2, 3),
+    "car_crush": (car_crush, HIT, -1, 2), "glass_crack": (glass_crack, HIT, -5, 2), "glass_break": (glass_break, HIT, -3, 2), "glass_tap": (glass_tap, HIT, -8, 1),
+    "horn": (horn, HIT, -4, 1), "boost": (boost, HIT, -5, 1), "spray": (spray, HIT, -9, 1),
 }
 
 
@@ -1154,7 +1323,8 @@ def finish(x, kind, level, loops):
 
 # Sronefa picked these takes of them.
 PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
-SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat", "stuff", "yarn", "gust", "draw", "beads", "strain", "press", "springs"]
+SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat", "stuff", "yarn", "gust", "draw", "beads", "strain", "press", "springs",
+    "engine_race", "engine_van", "engine_city", "skid", "engine_start", "car_door", "car_bump", "car_crash", "car_crush", "glass_crack", "glass_break", "glass_tap", "horn", "boost", "spray"]
 
 
 def main():

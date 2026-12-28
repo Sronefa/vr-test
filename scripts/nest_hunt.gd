@@ -140,7 +140,7 @@ func now() -> float:
 
 
 func at_home() -> bool:
-	return Kitchen.in_hole(_p.global_position, -0.6)
+	return Kitchen.in_hole(_p.global_position, -0.6) and not game.cars.garage.holds(_p.global_position)
 
 
 ## She is at the hole or has shut it, so nobody sleeps, and nobody gets out.

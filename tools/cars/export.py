@@ -37,7 +37,7 @@ def wheel(car,R):
     """The outside looks along +z. Its middle is the middle of the tyre."""
     m=Mesh();h={'race':.155,'van':.115,'city':.13}[car];r=R*{'race':.70,'van':.68,'city':.76}[car]
     side='yellow' if car=='race' else 'wall'
-    m.lathe([(r*.98,-h*.8),(r*1.02,-h),(R*.95,-h),(R,-h*.7),(R*1.0,-h*.25),(R*.985,-h*.2),(R*.985,h*.0),(R,h*.05),(R,h*.7),(R*.95,h),(R*.93,h*1.01),(r*1.08,h*1.02),(r*1.02,h*.98),(r,h*.86)],['wall','wall','tyre','tyre','black','black','black','tyre','tyre','wall',side,'wall','wall'],32)
+    m.lathe([(r*.98,-h*.8),(r*1.02,-h),(R*.95,-h),(R,-h*.7),(R*1.0,-h*.25),(R*.985,-h*.2),(R*.985,h*.0),(R,h*.05),(R,h*.7),(R*.95,h),(R*.915,h*1.012),(R*.885,h*1.016),(r*1.08,h*1.02),(r*1.02,h*.98),(r,h*.86)],['wall','wall','tyre','tyre','black','black','black','tyre','tyre','wall',side,'wall','wall','wall'],32)
     m.lathe([(r,h*.86),(r*.95,h*.84),(r*.93,h*.5),(r*.93,-h*.75),(.03,-h*.8)],['silver' if car=='city' else 'rim','rim','dark','dark'],28)
     n={'race':10,'van':10,'city':5}[car];zf=h*(.55 if car=='race' else .8);zr=h*.80
     for k in range(n):

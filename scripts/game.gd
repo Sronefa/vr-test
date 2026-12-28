@@ -79,6 +79,7 @@ var _buttons: Array[Node3D] = []
 var recap := Recap.new()
 var den := Den.new()  # the mouse hole, with power in it
 var heists := Heists.new()  # what you can carry home from all over the house
+var cars := Cars.new()  # three toy cars, and the garage
 var nest := NestHunt.new()  # whether she knows about the mouse hole, and what she does there
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
@@ -164,6 +165,8 @@ func _ready() -> void:
 	heists.setup(self)
 	add_child(nest)
 	nest.setup(self)
+	add_child(cars)
+	cars.setup(self)
 	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
@@ -447,6 +450,7 @@ func start(mode: Friend.Mode) -> void:
 	den.reset()
 	nest.reset()
 	heists.reset()
+	cars.reset()
 	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):
 		_add_item("bead", p + Vector3(0.5, 0.1, 0.4))
 	friend.roll_traits()
@@ -753,6 +757,7 @@ func _hazards(dt: float) -> void:
 	den.tick(dt)
 	nest.tick(dt)
 	heists.tick(dt)
+	cars.tick(dt)
 	var wind := accidents.wind(player.global_position)
 	if wind != Vector3.ZERO:
 		for i in _items:
@@ -1001,6 +1006,7 @@ func _save_run() -> void:
 	f.set_value("run", "den", den.to_dict())
 	f.set_value("run", "nest", nest.to_dict())
 	f.set_value("run", "heists", heists.to_dict())
+	f.set_value("run", "cars", cars.to_dict())
 	f.set_value("run", "drawings", gallery.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
@@ -1076,6 +1082,8 @@ func resume() -> void:
 	gallery.from_dict(f.get_value("run", "drawings", {}))
 	den.from_dict(f.get_value("run", "den", {}))
 	nest.from_dict(f.get_value("run", "nest", {}))
+	if f.has_section_key("run", "cars"):  # saves from before there were any
+		cars.from_dict(f.get_value("run", "cars"))
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()

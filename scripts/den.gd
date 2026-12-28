@@ -60,6 +60,7 @@ var _fan := AudioStreamPlayer3D.new()
 var _wires := Node3D.new()
 var _wired := 0
 var _bulb: MeshInstance3D
+var _shines: OmniLight3D  # the lamp of the room you are in
 var _pull: MeshInstance3D
 var _touching := {}
 var _shoot := 0
@@ -144,11 +145,16 @@ func from_dict(d: Dictionary) -> void:
 # --- Power ----------------------------------------------------------------
 
 func charge() -> float:
-	return cell.uses / 1000.0 if is_instance_valid(cell) else 0.0
+	return 1.0 if mains() else (cell.uses / 1000.0 if is_instance_valid(cell) else 0.0)
+
+
+## The garage has a wall outlet, and you have connected it.
+func mains() -> bool:
+	return game.cars.garage.mains
 
 
 func powered() -> bool:
-	return is_instance_valid(cell) and cell.uses > 0
+	return mains() or is_instance_valid(cell) and cell.uses > 0
 
 
 ## Whether this one stands in here, is switched on and has current.
@@ -224,7 +230,7 @@ func _spark(i: Item) -> void:
 
 
 func _spend(dt: float) -> void:
-	if not powered():
+	if not powered() or mains():
 		_weak = 0.0
 		return
 	_spent += draws() * dt
@@ -245,7 +251,7 @@ func _spend(dt: float) -> void:
 
 ## You slept, and what was still on stayed on. `left` is what remained of the day, in seconds.
 func slept(left: float) -> void:
-	if powered():
+	if powered() and not mains():
 		var gone := int(draws() * maxf(left, 0.0) * NIGHT_WASTE / FULL * 1000.0)
 		cell.uses = maxi(mini(cell.uses, 1), cell.uses - gone)
 		DenGear.show_charge(cell, charge())
@@ -256,9 +262,11 @@ func _light() -> void:
 	var strong: float = LIGHT.y if lit else LIGHT.x
 	if lit and _weak > 0.0:
 		strong *= lerpf(1.0, 0.55 + 0.45 * float(sin(game.survived * 23.0) * sin(game.survived * 7.0) > -0.3), _weak)
-	if absf(lamp.light_energy - strong) > 0.004:
+	var by: OmniLight3D = game.cars.garage.lamp if game.cars.garage._inside else lamp
+	if absf(lamp.light_energy - strong) > 0.004 or by != _shines:
 		lamp.light_energy = strong
-		HouseLight.set_bulb(lamp)
+		_shines = by
+	HouseLight.set_bulb(by)  # the walls know only one of them
 	(_bulb.material_override as StandardMaterial3D).albedo_color = Color("fff3d0") if lit else Color("6e6258")
 
 
@@ -485,6 +493,11 @@ func now() -> Array:
 	return all[posmod(channel, all.size())]
 
 
+## The television shows what the keyboard types on.
+func on_computer() -> bool:
+	return runs("den_tv") and now()[0] == "computer"
+
+
 func change(by: int) -> void:
 	channel = posmod(channel + by, channels().size())
 	_open = 0.35
@@ -532,6 +545,10 @@ func _show(dt: float, near: bool) -> void:
 	shows.visible = it[0] == "show"
 	album.visible = it[0] == "photos"
 	desktop.get_parent().visible = it[0] == "computer"
+	var sharp := Vector2i(1920, 1080) if it[0] == "computer" else SIZE
+	if _view.size != sharp:
+		_view.size = sharp
+	desktop.position.x = 128.0 - desktop.across() / 2.0
 	_view.size_2d_override = Vector2i(256, 144) if it[0] == "computer" else Vector2i(640, 360)
 	# What moves slowly is drawn half as often.
 	_odd = not _odd
@@ -832,7 +849,7 @@ func _build() -> void:
 	var frame := DeskFrame.new()
 	_view.add_child(frame)
 	frame.add_child(desktop)
-	desktop.position.x = 32.0
+	desktop.wide = 256.0
 	games.ended.connect(_on_ended)
 	for one: Node in [games, desktop]:
 		one.sound.connect(func(what: String, pitch: float) -> void:

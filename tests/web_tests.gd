@@ -96,6 +96,7 @@ func _run() -> void:
 	game.to_menu()
 	await wait(0.3)
 	check(not page.up, "in the menu no page is open")
+	await _nest(page)
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(int(_failed > 0))
 
@@ -225,6 +226,72 @@ func _computer(page: Page) -> void:
 	hand.forced_grip = false
 	await wait(0.2)
 	check(not pl.playing, "you can walk again")
+
+
+## The same two on the matchbox in the mouse hole, in front of a flat television.
+func _nest(page: Page) -> void:
+	game.start(Friend.Mode.CLUELESS)
+	var pl: Player = game.player
+	var den: Den = game.den
+	pl.flat = false
+	pl.put(Kitchen.HOME + Vector3(-4.2, 0.05, 0.4), 0.0)
+	for t: Array in [["battery", Den.CRADLE + Vector3(0, 0.5, 0), PI / 2.0], ["den_tv", Vector3(-4.0, 0.7, -2.0), PI], ["den_computer", Vector3(-2.2, 0.6, -1.9), PI]]:
+		for old: Item in get_nodes_in_group("items"):
+			if old.kind == t[0]:
+				old.queue_free()
+		var i: Item = game._add_item(t[0], den.to_global(t[1]))
+		i.rotation.y = t[2]
+	await wait(1.6)
+	den.printed.keyboard = Console.PLUGGED
+	den.printed.mouse = Console.PLUGGED
+	for i in den.channels().size():
+		if den.channels()[i][0] == "computer":
+			den.channel = i
+	den.change(0)
+	await wait(0.3)
+	check(den.powered() and den.on_computer() and den.desk.visible, "nest: the computer is on the television, and the matchbox stands before it")
+	var pc := den.desktop
+	var hand: Hand = pl.hands[1]
+	hand.global_position = den.desk.mouse.global_position
+	hand.forced_grip = true
+	await wait(0.2)
+	page.opened.clear()
+	for spot: Array in pc.spots():
+		if spot[1] == "web":
+			pc.arrow = (spot[0] as Rect2).get_center()
+	hand.forced_trigger = 1.0
+	await wait(0.1)
+	hand.forced_trigger = 0.0
+	await wait(0.2)
+	check(page.up and page.opened.size() == 1 and page.opened[0][0] == 1920, "nest: the page is drawn sharp %s" % [page.opened])
+	check(den.desk.glass.get_shader_parameter("bulge") == 0.0 and pc.across() == 256.0, "nest: flat, and as wide as the television")
+	pc.arrow = Vector2(128, 9)
+	hand.forced_trigger = 1.0
+	await wait(0.1)
+	hand.forced_trigger = 0.0
+	await wait(0.1)
+	check(pc.writing, "nest: a click in the address")
+	for key: String in ["b", ".", "f", "r", "\n"]:
+		await press(den.desk.keys, key)
+	check(page.url == "https://b.fr", "nest: the keyboard writes (%s)" % page.url)
+	page.said.clear()
+	await press(den.desk.keys, "x")
+	check("x" in page.said, "nest: and on the page")
+	pc.arrow = Vector2(128, 80)
+	var look: float = pl._look
+	pl.forced_wheel = -1.0
+	await wait(0.6)
+	pl.forced_wheel = 0.0
+	var turned := page.said.filter(func(s: Variant) -> bool: return s is Array and s[0] is String and s[0] == "scroll" and s[1] < 0.0)
+	check(turned.size() >= 4 and pl.scrolling and pl._look == look, "nest: the right stick scrolls down and leaves your view alone (%d)" % turned.size())
+	hand.forced_grip = false
+	await wait(0.2)
+	check(not pl.scrolling and not pl.playing, "nest: without the mouse it is your view again")
+	page.said.clear()
+	await press(den.desk.keys, "z")
+	check("z" in page.said, "nest: you can type without the mouse in your hand")
+	game.to_menu()
+	await wait(0.2)
 
 
 func _phone(page: Page) -> void:

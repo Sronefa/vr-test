@@ -103,6 +103,7 @@ var gums: Array[Dictionary] = []
 var hot := 0.0  # the hob and the oven: 1 while she cooks
 var _hot_shown := -1.0
 var home_lamp: OmniLight3D
+var garage_plugs: Array[Node3D] = []  # what fills its two doorways until you have drilled
 var home_bed: StaticBody3D  # the folded tissue in the mouse hole
 var home_paint := []  # what its floor, walls and ceiling are made of
 var filming := -1  # a room that a hidden camera looks at, see Den
@@ -657,7 +658,7 @@ func _build_room() -> void:
 	var hole := DenRoom.HOLE
 	var north := HOME.z - hole.x + HALF_Z
 	var south := HALF_Z - HOME.z - hole.x
-	block(Vector3(x, 0, -HALF_Z + north / 2.0), Vector3(1, WALL * K, north), wall)
+	GarageRoom.west_wall(self, -HALF_Z, -HALF_Z + north, WALL * K, wall)
 	block(Vector3(x, 0, HALF_Z - south / 2.0), Vector3(1, WALL * K, south), wall)
 	block(Vector3(x, hole.y, HOME.z), Vector3(1, WALL * K - hole.y, hole.x * 2.0), wall)
 	big(Vector3(0, WALL, 0), Vector3(82, 1, 62), Toon.room(Toon.Kind.PAINT, Color("fff6e6")))
@@ -703,7 +704,8 @@ func _bare_wall(bare: Vector2, high: float) -> void:
 	var wood := Toon.mat(Color("d8b684"), 0.0)
 	var over := HOME.z - DenRoom.HOLE.x
 	var under := HOME.z + DenRoom.HOLE.x
-	for part: Array in [[bare.x, over, 0.0], [under, bare.y, 0.0], [over, under, DenRoom.HOLE.y]]:
+	var gate := Vector2(HOME.z, HOME.z) + GarageRoom.GATE
+	for part: Array in [[bare.x, gate.x, 0.0], [gate.x, gate.y, GarageRoom.HIGH], [gate.y, over, 0.0], [under, bare.y, 0.0], [over, under, DenRoom.HOLE.y]]:
 		var tall: float = high - part[2]
 		_stick(Toon.box(Vector3(0.02, tall, part[1] - part[0]), plaster), Vector3(-HALF_X + 0.012, part[2] + tall / 2.0, (part[0] + part[1]) / 2.0))
 	_stick(Toon.box(Vector3(0.05, 0.12, bare.y - bare.x), Toon.mat(Color("fff8ee"), 0.0)), Vector3(-HALF_X + 0.02, high, (bare.x + bare.y) / 2.0))
@@ -826,6 +828,7 @@ func _tunnel(at: Vector3, size: Vector2, color: Color, along_x: bool, kind := ""
 
 func _build_home() -> void:
 	home_lamp = DenRoom.build(self)
+	GarageRoom.build(self)
 
 
 ## Puts the dollhouse somewhere else. While she still carries it, only what stands in the

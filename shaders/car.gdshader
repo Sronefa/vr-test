@@ -88,6 +88,8 @@ void fragment() {
 	vec3 light;
 	if (r_room >= 0.0) {
 		light = k_loose(p, n);
+		// Enamel shows its own colour, even in the violet shade of her furniture.
+		light = mix(light, vec3(dot(light, vec3(0.35, 0.5, 0.15))) * vec3(1.04, 1.0, 0.97) * 1.12, 0.6);
 		ALBEDO = k_calm(c * light + light * shine);
 	} else {
 		vec3 to_bulb = house_bulb_at - p;
