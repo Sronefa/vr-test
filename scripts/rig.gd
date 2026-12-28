@@ -574,6 +574,8 @@ func _bend_wrist(side: String, way: Vector3) -> void:
 
 
 var _rolled := {}  # how far each forearm rolled last time
+var _rolled_at := {}  # in which frame that was
+const ROLLS := 8.0  # radians per second
 
 
 ## Turns a hand all the way to where it has to be. The forearm rolls along with it, or the
@@ -590,6 +592,11 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	var last: float = _rolled.get(side, 0.0)
 	if absf(roll - last) > PI and absf(roll) > PI * 0.75:
 		roll += TAU * signf(last)
+	# When it has to go the other way round after all, it takes its time.
+	var frame := Engine.get_physics_frames()
+	if frame - int(_rolled_at.get(side, -9)) <= 1:
+		roll = move_toward(last, roll, ROLLS * get_physics_process_delta_time())
+	_rolled_at[side] = frame
 	_rolled[side] = roll
 	now = Basis(along, roll * 0.8) * now
 	_turn(lower, now)
