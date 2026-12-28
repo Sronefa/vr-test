@@ -625,6 +625,14 @@ func fingertip() -> Vector3:
 	return _skin_at(grip.pads[1]) if grip.pads.size() > 1 else joint("rightHand")
 
 
+## The middle between the pads of her fingers, without the thumb.
+func finger_pads() -> Vector3:
+	var sum := Vector3.ZERO
+	for i in range(1, grip.pads.size()):
+		sum += _skin_at(grip.pads[i])
+	return sum / (grip.pads.size() - 1) if grip.pads.size() > 1 else joint("rightHand")
+
+
 func finger_joint() -> Vector3:
 	return (_to_rig * skeleton.get_bone_global_pose(_finger_root())).origin if _finger_root() >= 0 else joint("rightHand")
 

@@ -1103,16 +1103,44 @@ func _acts() -> void:
 		check(c.act == "order" and h.room_at(pl.global_position) == "bedroom" and h.pulled == "" and pl.ground_layer == Layers.WORLD, "%s: and pushes it back, and has you" % room)
 		pl._set_prone(false, Vector3.FORWARD)
 	await _above()
-	# One finger in the doorway.
+	# Four fingers in the doorway.
 	c = await capture()
 	game.stage_at_window()
 	c.start("order")
 	c.time = 0.0
 	pl.global_position = d + Vector3(-1.5, 0.05, -1.35)
-	await walk(Vector3.LEFT, 1.6)
-	check(h.finger.visible and h.room_at(pl.global_position) == "bedroom", "she blocks the door with one finger")
-	await wait(Housing.POINTING)
-	check(not h.finger.visible, "and takes it away")
+	await walk(Vector3.LEFT, 0.2)
+	pl.velocity = Vector3.ZERO
+	await wait(1.4)
+	pl.velocity = Vector3.ZERO
+	check(c.housing.fence != null and pl.prone, "she pulls the attic off, and you fall over")
+	var stood: float = c.time
+	for i in 72 * 5:
+		await physics_frame
+		if h._blocked != "":
+			break
+	check(h.is_open("bedroom") and h._blocked == "kitchen" and is_equal_approx(c.time, stood), "she blocks the door with four fingers, and the rest waits")
+	await walk(Vector3.LEFT, 1.5)
+	check(h.room_at(pl.global_position) == "bedroom", "nobody gets past them")
+	for i in 72 * 12:
+		await physics_frame
+		if c.housing.fence == null:
+			break
+	check(c.housing.fence == null and h._blocked == "" and not h.is_open("bedroom") and c.act == "order", "and takes them away")
+	pl._set_prone(false, Vector3.FORWARD)
+	# Out before her fingers are there: then from above.
+	pl.global_position = d + Vector3(-1.5, 0.05, -1.35)
+	await walk(Vector3.LEFT, 0.4)
+	check(c.housing.fence != null, "she sees it again")
+	pl.global_position = d + Vector3(-4.6, 0.05, -1.0)
+	for i in 72 * 8:
+		await physics_frame
+		if c.visit != null:
+			break
+	check(c.housing.fence == null and c.visit != null, "too late for her fingers, so she comes for you from above")
+	c = await capture()
+	game.stage_at_window()
+	c.start("order")
 	pl.global_position = d + Vector3(-2.4, 0.05, -1.35)
 	c.act = ""
 	await walk(Vector3.LEFT, 0.8)

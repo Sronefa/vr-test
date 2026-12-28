@@ -19,10 +19,9 @@ const THERE := {
 	"kitchen": "There. Same old counter.", "bedroom": "There. Now you're the last thing I see before I sleep.",
 	"living": "There. You can watch TV with me. Or I watch you.",
 }
-const BLOCK := ["Ah ah. Not that way.", "One finger. That's all it takes.", "Where do you think you're going?"]
+const BLOCK := ["Ah ah. Not that way.", "Four fingers. That's all it takes.", "Where do you think you're going?"]
 const NO_BED := ["No bed for you. You can sleep on my sock.", "I took your bed. I wore that sock all week, so enjoy."]
 const AT_THE_WINDOW := ["order", "gift", "simon", "fists", "housewarming"]
-const POINTING := 7.0  # seconds she keeps her finger there
 const OUT := 2.4  # seconds a room takes to come out
 const PEER := 4.0  # and how long she looks into it
 const COME := 14.0  # seconds to do what she says
@@ -62,8 +61,9 @@ var _food: Array[Item] = []
 var drawer := 0.6  # how often she pulls the room out instead of tipping the house
 var _pull := -1.0  # seconds since she took hold of the room
 var _room := ""
-var _finger := 0.0
-var _door := ""
+var fence: Visit  # her fingers before a door, while what she was doing waits
+var _staggers := false
+var _gone := 0.0  # seconds you have been out of the bedroom
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -138,6 +138,7 @@ func mock(_dt: float) -> void:
 
 
 func clear() -> void:
+	_end_fence()
 	_p.fx.set_layer("goo", 0.0)
 	_p.fx.set_layer("carried", 0.0)
 	if _p.ground_layer != Layers.WORLD:
@@ -191,28 +192,64 @@ func out_of_reach() -> bool:
 
 ## While she is busy with you at the window, you don't walk out on her.
 func _block_door(dt: float) -> void:
-	if _door != "":
-		_finger += dt
-		if _finger > POINTING or _c.act not in AT_THE_WINDOW:
-			_house.point_at("")
-			_door = ""
-			_f.body.reach_point = null
+	if fence != null:
+		if _c.act not in AT_THE_WINDOW:
+			_end_fence()
 			return
-		_house.point_at(_door, smoothstep(0.0, 1.0, _finger / 0.45) * smoothstep(0.0, 1.0, (POINTING - _finger) / 0.5))
-		_f.body.reach_point = _house.position + Vector3(0.2, 1.9, 8.0)
+		if _staggers and fence.time > 0.35:
+			# Both her hands come down on the table, and your floor jumps.
+			_staggers = false
+			_game.sfx.play("thud", _p.head(), 4.0, 1.2)
+			for h in _p.hands:
+				h.buzz(1.0, 0.4)
+			if not _p.prone and not _p.hands.any(func(h: Hand) -> bool: return h.gripping):
+				_p.knock_down()
+		_gone = _gone + dt if _where() != "bedroom" else 0.0
+		if _gone > 0.4 and fence.steps[0][0] in ["take lid", "fence"]:
+			# You got out before her fingers were there. Then from above.
+			var held_up := _c.act
+			_gone = 0.0
+			_house.block("")
+			if fence.steps[0][0] == "fence":
+				# Up over the walls first, then home.
+				fence.time = maxf(fence.time, Visit.KEEPS)
+				fence.steps.assign([["fence"], ["lid back"]])
+			else:
+				fence.steps.assign([["lid back"]])
+			fence.after = func() -> void:
+				var here := _where()
+				_end_fence()
+				if here in Visit.LEANS and here != "bedroom":
+					_c.from_above(held_up, here)
 		return
-	if _c.hurry or _c.place != "dollhouse" or _c.act not in AT_THE_WINDOW or _where() != "bedroom":
+	if _c.hurry or _c.place != "dollhouse" or _c.act not in AT_THE_WINDOW or _c.visit != null:
+		_gone = 0.0
+		return
+	if _where() in Visit.LEANS and _where() != "bedroom" and _c.act in ["order", "gift", "simon"]:
+		# Too late for that. Then she comes and gets you.
+		_gone += dt
+		if _gone > 1.5:
+			_gone = 0.0
+			_c.from_above(_c.act, _where())
+		return
+	_gone = 0.0
+	if _where() != "bedroom" or _c.act == "fists":
 		return
 	for d: String in Dollhouse.DOORS:
 		var at: Vector3 = _house.position + Dollhouse.DOORS[d][0]
-		if not _house.taped[d] and (_p.global_position - at).length() < 1.5 and _p.velocity.dot(Dollhouse.DOORS[d][1]) > 0.4:
-			_door = d
-			_finger = 0.0
+		if not _house.taped[d] and (_p.global_position - at).length() < 2.3 and _p.velocity.dot(Dollhouse.DOORS[d][1]) > 0.4:
+			_staggers = true
 			_f.say(BLOCK.pick_random(), 3.0)
-			_game.sfx.play("thud", at + Vector3(0, 1, 0), 0.0, 1.5)
-			for h in _p.hands:
-				h.buzz(0.7, 0.2)
+			fence = Visit.new(_c, _game)
+			fence.begin_fence(d, _end_fence)
 			return
+
+
+func _end_fence() -> void:
+	if fence == null:
+		return
+	fence.clear()
+	fence = null
 
 
 func _rip(door: String) -> void:
