@@ -10,7 +10,7 @@ const HAND := 0.12
 const BODY := 0.2
 const DEEP := 0.75  # how far her sole may be past you before it is bent
 const MOST := 8
-const AROUND := 6.0  # metres from the middle of her foot to where its skin may still be on your face
+const AROUND := 9.0  # metres from the middle of her foot to where its skin may still be on your face
 # The same as in the shader.
 const FLAT := 0.22
 const SLOPE := 1.5
@@ -20,7 +20,7 @@ const AS_EYES := 0.08
 const EYES_FLAT := 0.46
 const EYES_SOFT := 0.008
 const CLOSE := 1.0
-const REACH := Vector2(0.25, 0.6)
+const REACH := Vector2(0.45, 0.95)
 
 var at := PackedVector4Array()
 var way := PackedVector4Array()

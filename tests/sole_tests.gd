@@ -15,6 +15,7 @@ const SCENES := [
 	["free phone", "", "", 115.0, true], ["free scale", "", "", 80.0, true], ["free scale", "", "crawl", 80.0, false],
 	["free arch", "", "", 80.0, true], ["free arch", "", "shake", 60.0, false], ["free arch", "", "dodge", 30.0, false],
 	["free asleep", "", "", 130.0, false], ["free asleep", "", "slow", 90.0, false],
+	["crush", "flat", "", 60.0, false], ["end crush", "", "", 90.0, true],
 	["free ticklish", "", "", 90.0, false], ["free ticklish", "", "shake", 90.0, false],
 ]
 
@@ -71,12 +72,12 @@ func _check_skin() -> void:
 
 func _press() -> SolePress:
 	if game.captivity != null:
-		return game.captivity.under_sole.press
+		return game.captivity.under_sole.press if game.captivity.trample._soft == null else game.captivity.trample._soft
 	return fr.trick.press if fr.trick is SoleTricks.OnYou else null
 
 
 func _on() -> bool:
-	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST
+	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
 
 
 func _play(id: String, way: String, how: String, most: float, kills: bool) -> void:
@@ -117,7 +118,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	check(pl.health.dead == kills, "%s %s (%.0f s, %s)" % [name_, "kills you" if kills else "leaves you alive", t, pl.health.cause if pl.health.dead else "alive"])
 	check(kills or not _on(), "%s comes to an end" % name_)
 	check(near > CLEAR, "%s: never in your eyes (%.3f m, %.3f at the end)" % [name_, near, last])
-	if (id in ["book", "toes", "free phone", "free arch", "free asleep", "free ticklish"] or id == "ceiling" and kills or way == "neck") and how in ["", "shake"]:
+	if (id in ["book", "toes", "crush", "end crush", "free phone", "free arch", "free asleep", "free ticklish"] or id == "ceiling" and kills or way == "neck") and how in ["", "shake"]:
 		check(near < ON_YOU, "%s: but right in front of them" % name_)
 	check(cut == 0, "%s: and the camera never cuts into it (%d times)" % [name_, cut])
 	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])

@@ -139,6 +139,7 @@ func open() -> void:
 		h.visible = false
 		h.still()
 	_sit_in_body()
+	camera.set_perspective(camera.fov, _player.camera.near, camera.far)  # her skin may be right there
 	origin.current = true
 	camera.current = true
 	if _player.flat:

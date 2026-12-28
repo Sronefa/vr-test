@@ -58,7 +58,7 @@ const SECTIONS := [
 		{id = "dress", name = "DOLL DRESS", changed = "0.32.0", note = "She puts a frilly dress over your clothes."},
 	]},
 	{name = "HER FEET", note = "Under them, or in front", color = Color("ffb35c"), actions = [
-		{id = "crush", name = "STEPPED ON", changed = "0.62.0", note = "You lie on your back and her foot comes down on you.", ways = [
+		{id = "crush", name = "STEPPED ON", changed = "0.71.0", note = "You lie on your back and her foot comes down on you.", ways = [
 			["flat", "JUST HER FOOT"], ["spit", "SHE SPITS FIRST"], ["heel", "HER HEEL"]]},
 		{id = "hover", name = "HOVERING FOOT", changed = "0.52.0", note = "Her foot hangs over you. Stay under it,\nwherever it goes."},
 		{id = "nudge", name = "HER TOES", changed = "0.51.0", note = "Her toes push you over, again and again."},
@@ -118,7 +118,7 @@ const SECTIONS := [
 		{id = "picked up", name = "PICKED UP", changed = "0.62.0", note = "She picks you up from the floor and carries you home."},
 		{id = "carried", name = "CARRIED HOME", changed = "0.62.0", note = "You wake up in her hand, on the way to the dollhouse."},
 		{id = "underfoot", name = "STOP ON THE WAY", changed = "0.56.0", note = "She puts you down on the way, under her foot."},
-		{id = "end crush", name = "END: HER FOOT", changed = "0.62.0", note = "She ends it with her foot. The run is over."},
+		{id = "end crush", name = "END: HER FOOT", changed = "0.71.0", note = "She ends it with her foot. The run is over."},
 		{id = "end eat", name = "END: EATEN", changed = "0.62.0", note = "She ends it with her mouth. The run is over."},
 		{id = "end toilet", name = "END: FLUSHED", changed = "0.62.0", note = "She ends it over the bathroom drain. The run is over."},
 	]},

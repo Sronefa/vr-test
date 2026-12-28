@@ -289,7 +289,8 @@ func skin_near(metres: float) -> void:
 
 func _bring_near(dt: float) -> void:
 	var want := clampf(_skin_at / 3.0, 0.003, NEAR)
-	camera.near = minf(want, move_toward(camera.near, NEAR, dt * 0.05))
+	# Setting `near` alone never reaches the renderer: Camera3D takes it for no change.
+	camera.set_perspective(camera.fov, minf(want, move_toward(camera.near, NEAR, dt * 0.05)), camera.far)
 	_skin_at = INF
 
 

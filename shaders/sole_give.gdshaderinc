@@ -24,7 +24,7 @@ const float GIVE_EYES_SOFT = 0.008;
 // Her flesh closes over your face, whatever else of you holds it off: how far around your eyes,
 // and from which distance it begins to and has done so.
 const float GIVE_CLOSE = 1.0;
-const vec2 GIVE_REACH = vec2(0.25, 0.6);
+const vec2 GIVE_REACH = vec2(0.45, 0.95);
 
 // `eye` is the camera as it is drawn right now: your head has moved on since the script looked,
 // and at one centimetre that matters.
