@@ -120,7 +120,8 @@ vec3 k_band(float turned) {
 }
 
 // The same tones as in k_band(), turned toward whatever lights this spot.
-vec3 house_tones(vec3 p, vec3 n, vec3 to_eye) {
+// `even` lets the tones run into each other, for skin that is painted softly.
+vec3 house_tones(vec3 p, vec3 n, vec3 to_eye, float even) {
 	if (l_doll > 0.5) {
 		return k_loose(p, n) * 1.1;
 	}
@@ -134,10 +135,10 @@ vec3 house_tones(vec3 p, vec3 n, vec3 to_eye) {
 	vec3 to_window = normalize(k_along() * r_pane.x + vec3(0.0, r_pane.y, 0.0) - r_inward.xyz * r_inward.w - p);
 	vec3 key = normalize(to_lamp * house_lamp_level * 1.5 + to_window * (1.0 - 0.8 * house_lamp_level) + vec3(0.0, 0.35, 0.0));
 	float wrap = dot(n, key) * 0.5 + 0.5;
-	float width = kind == 2 ? 0.012 : 0.02;
+	float width = mix(kind == 2 ? 0.012 : 0.02, 0.16, even);
 	float lit = smoothstep(0.52 - width, 0.52 + width, wrap);
 	float mid = smoothstep(0.34 - width, 0.34 + width, wrap);
-	vec3 l = soft * (mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit) + edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit));
+	vec3 l = soft * (mix(mix(deep_shadow, half_shadow, mid), vec3(1.25), lit) + edge_glow * smoothstep(0.42, 0.52, wrap) * (1.0 - lit) * (1.0 - even));
 	l += r_lamp_light * lamp_here * lit * 0.75;
 	float slope = -dot(n, r_way);
 	if (slope > 0.06) {
@@ -158,6 +159,7 @@ void fragment() {
 	if (CAMERA_VISIBLE_LAYERS == 4u) {
 		ALBEDO = vec3(0.0);
 	} else {
+		float even = 0.0;
 		vec4 tex = texture(albedo, UV);
 		vec3 c = tex.rgb * tint * COLOR.rgb;
 		vec3 n = normalize(NORMAL);
@@ -205,9 +207,13 @@ void fragment() {
 				groove = p.groove;
 				seen = p.seen * sole;
 				fold = p.depth * sole;
-				c *= mix(vec3(1.0), mix(vec3(1.07, 1.07, 1.04), vec3(1.0, 0.82, 0.78), p.red), sole);
-				c *= 1.0 - vec3(0.10, 0.17, 0.16) * groove * seen;
-				c *= mix(vec3(1.0), vec3(0.70, 0.46, 0.43), fold * 0.85);
+				even = sole;
+				// A faint wet shine on the round of the toes, the ball and the heel.
+				float shine = smoothstep(0.90, 1.0, dot(n, normalize(VIEW + up_view * 0.9)));
+				c += vec3(0.16, 0.15, 0.13) * shine * p.red * sole;
+				c *= mix(vec3(1.0), mix(vec3(1.13, 1.17, 1.09), vec3(1.11, 1.0, 0.92), p.red), sole);
+				c *= 1.0 - vec3(0.025, 0.05, 0.05) * groove * seen;
+				c *= mix(vec3(1.0), vec3(0.82, 0.60, 0.57), fold);
 				n = normalize(n - (t * size * m.x + s * size * m.y) * 0.9);
 			} else {
 				m.xy *= detail_strength * foot;
@@ -242,7 +248,7 @@ void fragment() {
 		vec3 place = world_pos / house_unit;
 		vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (r_room >= 0.0) {
-			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos)));
+			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos), even));
 		} else {
 			float edge = kind == 5 ? 0.0 : rim * smoothstep(0.68, 0.74, 1.0 - max(0.0, dot(n, VIEW))) * smoothstep(0.45, 0.65, dot(world_n, house_old_way) * 0.5 + 0.5);
 			ALBEDO = c * (K_OLD(place, world_n) + sqrt(house_old_sun) * edge * 0.5);

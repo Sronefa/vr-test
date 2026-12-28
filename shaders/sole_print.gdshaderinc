@@ -1,5 +1,5 @@
-// The skin under a foot: ridges in loops and whorls like a fingerprint, folds, a pale arch and
-// a dry heel. The two maps lie flat under the foot as it stands (painted once for
+// The skin under a foot: smooth, with a soft blush where it carries her, hardly a fold, and from
+// close up fine ridges in loops and whorls like a fingerprint. The two maps lie flat under the foot as it stands (painted once for
 // each model), so a point on her sole is found by where it was over the floor.
 uniform bool printed = false;
 uniform sampler2D ridges : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -29,7 +29,7 @@ Print k_print(vec2 at) {
 		p.groove = smoothstep(0.62, 0.2, h);
 		vec2 up = vec2(texture(ridges, at + vec2(texel.x, 0.0)).r, texture(ridges, at + vec2(0.0, texel.y)).r) - h;
 		// Folds run over the ridges.
-		p.slope += up * 0.9 * p.seen * (1.0 - 0.7 * p.depth);
+		p.slope += up * 0.34 * p.seen * (1.0 - 0.7 * p.depth);
 	}
 	return p;
 }
