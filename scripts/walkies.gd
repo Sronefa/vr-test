@@ -67,9 +67,9 @@ var _grind := 0.0
 var _raised := 0.0
 var _lies := false
 var _wide := 0.0  # how far out she sets that foot, in layout units
-var _middle := 0.0  # of her left foot
-var _wide_of := 0.7
-var _long := 1.4
+var _toes_at := Vector2(0, -1.4)  # the line through her left foot, x and z in layout units
+var _heel_at := Vector2(0, 1.15)
+var _wide_of := 0.7  # and how far her skin is from it
 var _full: Array[float] = []
 
 
@@ -134,6 +134,8 @@ func run(dt: float) -> void:
 	if not gone and _rope != null:
 		_draw()
 	press.send()
+	if way == "toe":
+		_f.body.toes_still = [true, true]
 
 
 func stop() -> void:
@@ -207,9 +209,17 @@ func _turn_along() -> void:
 
 
 func _eyes_to(at: Vector3, dt: float) -> void:
-	at = _p.head().move_toward(at, FASTEST * dt)
+	var from := _p.head()
 	if _t > TIES:
-		at = _p.head().move_toward(_off_other(at), FASTEST * 1.05 * dt)
+		# In small steps, so that you slide around that foot. Where her legs cross, the thread
+		# pulls you to its other side, and the straight way there goes through it.
+		var goal := _off_other(at)
+		var there := _off_other(from)
+		for n in 6:
+			there = _off_other(there.move_toward(goal, FASTEST * dt / 6.0))
+		at = from.move_toward(there, FASTEST * 1.05 * dt)
+	else:
+		at = from.move_toward(at, FASTEST * dt)
 	swung += at.distance_to(_p.head())
 	_p.global_position += at - _p.head()
 
@@ -218,7 +228,8 @@ func _eyes_to(at: Vector3, dt: float) -> void:
 func _keep_wide(on: bool, dt: float) -> void:
 	var t := _f.body.step[1]
 	var wide := WIDE + (OUT * sin(PI * clampf(t / 0.86, 0.0, 1.0)) if t >= 0.0 else 0.0)
-	_wide = lerpf(_wide, wide * float(on), minf(1.0, dt * 9.0))
+	# Gently at first, or that foot is faster than you are and catches up with you.
+	_wide = lerpf(_wide, wide * float(on), minf(1.0, dt * 9.0 * smoothstep(TIES - 0.05, TIES + 0.8, _t)))
 
 
 ## Her legs pass close to each other, and closer still where she turns. You go around the other one.
@@ -226,9 +237,10 @@ func _off_other(at: Vector3) -> Vector3:
 	var foot := SolePress.foot_of(_f.body, 0)
 	var here := foot.affine_inverse() * at / Kitchen.K
 	var up := smoothstep(0.7, 1.5, here.y)  # from there on it is only her leg
-	var line := Vector2(_middle, clampf(here.z, lerpf(-_long, 1.0, up), 1.15))
-	var away := Vector2(here.x, here.z) - line
-	var wide := lerpf(_wide_of, 0.62, up) + 0.3 / Kitchen.K
+	var spot := Vector2(here.x, here.z)
+	var line := Geometry2D.get_closest_point_to_segment(spot, _toes_at.lerp(_heel_at, up * 0.95), _heel_at)
+	var away := spot - line
+	var wide := _wide_of + 0.3 / Kitchen.K
 	if here.y > 5.0 or away.length() >= wide:
 		return at
 	var way_ := away.normalized() if away.length() > 0.02 else Vector2.RIGHT
@@ -237,21 +249,32 @@ func _off_other(at: Vector3) -> Vector3:
 	return Vector3(out.x, at.y, out.z)
 
 
-## How wide and long her left foot is, as a line with a round pad around it.
+## How wide and long her left foot is, as a line with a round pad around it. It points outward,
+## so her heel is further in than her toes.
 func _measure() -> void:
-	var sole: Footprint.Sole = Footprint.soles[0]
-	if sole == null:
+	var skin := _f.body.foot_skin[0]
+	if skin.is_empty():
 		return
-	var least := INF
-	var most_ := -INF
-	for n in 24:
-		var row := sole.across(sole.origin.y + n * 0.1)
-		if row.y > row.x:
-			least = minf(least, row.x)
-			most_ = maxf(most_, row.y)
-	_middle = (least + most_) * 0.5
-	_wide_of = (most_ - least) * 0.5
-	_long = -sole.origin.y - _wide_of * 0.7
+	var front := Vector2(INF, -INF)
+	var back := Vector2(INF, -INF)
+	var ends := Vector2(INF, -INF)
+	for p in skin:
+		ends = Vector2(minf(ends.x, p.z), maxf(ends.y, p.z))
+		if p.z < -0.3:
+			front = Vector2(minf(front.x, p.x), maxf(front.y, p.x))
+		elif p.z > 0.8:
+			back = Vector2(minf(back.x, p.x), maxf(back.y, p.x))
+	if front.x == INF or back.x == INF:
+		return
+	_toes_at = Vector2((front.x + front.y) * 0.5, -0.8)
+	_heel_at = Vector2((back.x + back.y) * 0.5, 1.1)
+	_wide_of = 0.0
+	for p in skin:
+		var on := Vector2(p.x, clampf(p.z, _toes_at.y, _heel_at.y))
+		_wide_of = maxf(_wide_of, on.distance_to(Geometry2D.get_closest_point_to_segment(on, _toes_at, _heel_at)))
+	# And no longer than it is at either end.
+	_toes_at = _toes_at.lerp(_heel_at, minf(0.0, (ends.x + _wide_of * 0.7 - _toes_at.y) / (_heel_at.y - _toes_at.y)))
+	_heel_at.y = maxf(_heel_at.y, ends.y - _wide_of)
 
 
 # --- At her ankle ---------------------------------------------------------
@@ -450,7 +473,8 @@ func _toe(dt: float) -> void:
 	var skin := foot * (Vector3(on.x, _lowest(on), on.y) * Kitchen.K)
 	if over < 0.0 or _t < over + 0.4:
 		_under(skin, foot, dt)
-	press.spare_you(Vector3.UP, 0.9)
+	# The foot she stands on stays down: you go around that one. Lifted, it would come up into your eyes.
+	press.spare_you(Vector3.UP, 0.9, SolePress.EYES, [0, 1] if body.step[0] >= 0.0 else [1])
 	if over >= 0.0 and _t > over + 5.2:
 		gone = true
 		body.foot_lay[1] = null

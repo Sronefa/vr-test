@@ -1370,8 +1370,9 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		var frame := stands[i]
 		var foot := frame.basis.get_rotation_quaternion()
 		toes.append(Basis(foot.slerp(Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -2.6), kneel)))
-		# Toes stay on the floor while the heel comes up, and hang loose in the air.
-		var loose := clampf(_f[i].y / 0.8, 0.0, 1.0) * 0.6
+		# Toes stay on the floor while the heel comes up, and hang loose in the air,
+		# but not where they could hang into your eyes.
+		var loose := clampf(_f[i].y / 0.3, 0.0, 1.0) if toes_still[i] else clampf(_f[i].y / 0.8, 0.0, 1.0) * 0.6
 		balls.append(toes[i] * Basis(Vector3.RIGHT, maxf(0.0, _roll[i]) * (1.0 - loose) * (1.0 - kneel)))
 		ankles[i] = frame * Vector3(0, rig.ankle_height * rig.squash(_press[i]).y, 1.1)
 		if foot_lay[i] != null:

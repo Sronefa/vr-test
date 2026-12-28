@@ -80,15 +80,15 @@ func _play(case_: String) -> void:
 			break
 		most = maxi(most, w.steps)
 		places[w._spot] = true
-		if n % 12 == 0:
+		if n % 6 == 0:
 			for i in 2:
 				if SolePress.foot_of(fr.body, i).origin.distance_to(pl.head()) < 9.0:
-					for eye in pl.eyes():
-						var gap := w.press.nearest(i, eye)
-						if gap < near:
-							near = gap
-							fastest = t
-					if n % 72 == 0:
+					if n % 12 == 0:
+						for eye in pl.eyes():
+							var gap := w.press.nearest(i, eye)
+							if gap < near:
+								near = gap
+								fastest = t
 						off = maxf(off, w.press.drawn_off(i, pl.head()))
 					if w.press.inside(i, pl.head()):
 						inside += 1
