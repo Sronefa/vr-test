@@ -35,6 +35,7 @@ uniform vec3 head_centre;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_up = vec3(0.0, 1.0, 0.0);
 uniform float head_size = 1.0;
+#include "sole_give.gdshaderinc"
 varying vec3 world_pos;
 varying vec3 ball;
 varying vec4 l_rim_;
@@ -56,9 +57,16 @@ void vertex() {
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - world_pos) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		world_pos = kept;
 	}
+	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (give_on) {
+		vec3 from = world_pos;
+		k_give_vertex(world_pos, world_n, CAMERA_POSITION_WORLD);
+		mat3 back = transpose(mat3(MODEL_MATRIX)) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		VERTEX += back * (world_pos - from);
+		NORMAL = normalize(back * world_n);
+	}
 	ball = (world_pos - head_centre) / head_size;
 	vec3 place = world_pos / house_unit;
-	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	K_LOOSE_VERTEX(place, world_n, vec3(0.0, 0.5, 0.0))
 	if (gap_wall > -1e5) {
 		r_lit.w = -1.0;
@@ -248,7 +256,7 @@ void fragment() {
 		vec3 place = world_pos / house_unit;
 		vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (r_room >= 0.0) {
-			ALBEDO = k_calm(c * house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos), even));
+			ALBEDO = k_calm(c * (house_tones(place, world_n, normalize(CAMERA_POSITION_WORLD - world_pos), even) + k_give_glow(world_pos, world_n)));
 		} else {
 			float edge = kind == 5 ? 0.0 : rim * smoothstep(0.68, 0.74, 1.0 - max(0.0, dot(n, VIEW))) * smoothstep(0.45, 0.65, dot(world_n, house_old_way) * 0.5 + 0.5);
 			ALBEDO = c * (K_OLD(place, world_n) + sqrt(house_old_sun) * edge * 0.5);

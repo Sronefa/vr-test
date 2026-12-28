@@ -251,6 +251,7 @@ func _under_her_foot(dt: float) -> void:
 	var lean: float = _c.trample.leans(SOFT + maxf(0.0, -high)) + Trample.TILT * smoothstep(1.0, 4.0, high / Kitchen.K)
 	lean = _c.trample.spare_face(foot, _yaw + turn, lean, press)
 	_c.trample.lay(foot, _yaw + turn, lean * smoothstep(0.0, RAISE * 0.4, time), maxf(0.0, high))
+	_c.trample._close_over(press > 0.0)
 
 
 const SOFT := 0.1  # metres of you that sink into her sole when it only lies on you

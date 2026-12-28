@@ -719,6 +719,49 @@ def skull():
     return hard(onto(x, wet(0.8, 200, 3200) * swell(0.8, [(0, 0), (0.05, 1), (0.3, 0.45), (0.8, 0)]), 0.32, 0.55), 2.2)
 
 
+def stutter(seconds, first, last, size):
+    """Something under load that slips a hair at a time: dry ticks, `first` a second and then `last`."""
+    x = np.zeros(int((seconds + 0.1) * RATE))
+    at = 0.01
+    while at < seconds:
+        onto(x, split(size * rng.uniform(0.5, 1.4)), at, min(1.0, 0.3 + 0.2 * rng.pareto(2.2)))
+        at += rng.uniform(0.5, 1.5) / (first * (last / first) ** (at / seconds))
+    return x[:int(seconds * RATE)]
+
+
+def strain():
+    """Your own bones with too much on them. They creak, and hold."""
+    n = rng.uniform(0.75, 1.0)
+    x = stutter(n, rng.uniform(16, 24), rng.uniform(60, 90), 0.3) * swell(n, [(0, 0.3), (0.6 * n, 1), (0.85 * n, 0.7), (n, 0)])
+    onto(x, twig(0.35), rng.uniform(0.45, 0.65), 0.55)
+    return hard(x + 0.12 * wet(n, 160, 900) * swell(n, [(0, 0), (0.5 * n, 1), (n, 0)]), 2.0)
+
+
+def press():
+    """Thick skin that is pushed flat against you: it drags, sticks and folds."""
+    n = 1.1
+    x = slur(n, [(0, 260), (0.35, 520), (0.7, 330), (n, 210)]) * rough(n, 14, 60, 0.1) * swell(n, [(0, 0), (0.12, 1), (0.6, 0.6), (n, 0)])
+    onto(x, smacks(0.7, 26, 1.0, 300, 1900), 0.12, 0.5)
+    return hard(onto(x, blow(0.4, 60, 60, 300), 0.0, 0.5), 1.8)
+
+
+def springs():
+    """Four tired springs under a sheet of glass, all the way down."""
+    x = np.zeros(int(0.95 * RATE))
+    for _ in range(4):
+        at = rng.uniform(0.0, 0.1)
+        gap = rng.uniform(0.045, 0.06)
+        while at < 0.6:
+            # Coil on coil, rust on rust.
+            bit = skin(rng.uniform(2.5, 5), 1500, 6500)
+            onto(x, bit * rng.uniform(0.3, 1.0), at, 0.6 * (1 - at))
+            at += gap * rng.uniform(0.7, 1.2)
+            gap *= 0.93
+    onto(x, stutter(0.5, 50, 22, 0.2), 0.05, 0.35)
+    onto(x, blow(0.3, 35, 90, 700), 0.42, 0.8)
+    return hard(onto(x, split(0.6), 0.42, 0.5), 1.7)
+
+
 def crush_slow():
     """Her whole foot, coming down on you without any hurry. It ends at 3.4 seconds."""
     end = 3.4
@@ -1072,6 +1115,7 @@ SOUNDS = {
     "splat": (splat, HIT, -3, 2), "wipe": (wipe, HIT, -7, 2), "splash": (splash, HIT, -3, 1), "flush": (flush, HIT, -3, 1), "lick": (lick, HIT, -4, 2),
     "gulp": (gulp, HIT, -3, 1), "squelch": (squelch, HIT, -5, 2),
     "bone": (bone, HIT, -1, 4), "crush": (crush, HIT, -0.5, 3), "grind": (grind, HIT, -3, 3), "skull": (skull, HIT, -0.5, 1),
+    "strain": (strain, HIT, -4, 4), "press": (press, HIT, -4, 3), "springs": (springs, HIT, -3, 3),
     "crush_slow": (crush_slow, HIT, -0.5, 1), "chew": (chew, HIT, -3, 3),
     "munch": (munch, HIT, -4, 2), "joint": (joint, HIT, -8, 1), "cloth": (lambda: cloth(0.9, 250, 3000), HIT, -6, 2),
     "rustle": (lambda: cloth(0.45, 700, 6000), HIT, -7, 2),
@@ -1110,7 +1154,7 @@ def finish(x, kind, level, loops):
 
 # Sronefa picked these takes of them.
 PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
-SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat", "stuff", "yarn", "gust", "draw", "beads"]
+SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat", "stuff", "yarn", "gust", "draw", "beads", "strain", "press", "springs"]
 
 
 def main():

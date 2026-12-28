@@ -8,8 +8,8 @@ extends Node3D
 enum Mood { FINE, BORED, ANGRY }
 const ACTS := {
 	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move"],
-	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move"],
-	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic"],
+	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes"],
+	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic", "ceiling", "toes", "nail"],
 }
 const TEASE_EVERY := 4  # visits at most between two times she shows you her feet
 const FEED_EVERY := 3  # visits at most without food, once you need it
@@ -58,6 +58,7 @@ var teasing: Teasing
 var trample: Trample
 var housing: Housing
 var filth: Filth
+var under_sole: UnderSole
 var pastimes: Pastimes
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
@@ -125,6 +126,7 @@ func _init(game: Node3D) -> void:
 	_f.body.spares = _p.camera
 	housing = Housing.new(self, game)
 	filth = Filth.new(self, game)
+	under_sole = UnderSole.new(self, game)
 	pastimes = Pastimes.new(self, game)
 
 
@@ -242,7 +244,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole]:
 		if what in p.acts():
 			return p
 	return null
@@ -257,7 +259,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -435,6 +437,8 @@ func smell(pos: Vector3) -> Dictionary:
 	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
+	if act in UnderSole.LIST:
+		return {strength = minf(_f.foot_smell(pos), 0.42), from = Vector3.INF}
 	if act in ["scrub", "lick"]:
 		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
 		return {strength = minf(_f.foot_smell(pos), 0.6), from = Vector3.INF}
@@ -771,7 +775,7 @@ func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
 	choose_posture(what)
-	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge"]:
+	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge", "ceiling", "toes", "nail"]:
 		_to_the_floor(what)
 	else:
 		_at_the_window()
@@ -1097,6 +1101,8 @@ func _to_the_floor(what: String) -> void:
 func shown_foot(i: int, on_side: bool) -> Transform3D:
 	if posture != "":
 		return _postured(i)
+	if visit != null and visit.what == "book":
+		return under_sole.shown(i)
 	var at := LAY * Kitchen.K
 	var upright := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, 0.1 if i == 1 else -0.1) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)
 	var lay := Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) if on_side and i == 1 else upright

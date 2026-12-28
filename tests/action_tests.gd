@@ -72,7 +72,7 @@ func _check_list() -> void:
 	var acts := Captivity.WARNING.keys()
 	for mood: Array in Captivity.ACTS.values():
 		acts.append_array(mood)
-	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth]:
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole]:
 		acts.append_array(p.acts())
 	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
 	var missing := {}
@@ -164,7 +164,8 @@ func _check_at_home(id: String) -> void:
 func _check_free(id: String, way: String) -> void:
 	const STATES := {"stomp": [Friend.State.STOMP], "grab": [Friend.State.GRAB], "stare": [Friend.State.HUNT, Friend.State.PRETEND], "meal": [Friend.State.MEAL], "vacuum": [Friend.State.VACUUM],
 		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
-	const TRICKS := {"search": "check", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console", "sweep": "sweep", "startle": "startle"}
+	const TRICKS := {"search": "check", "sweep": "sweep", "startle": "startle", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console",
+		"phone": "phone", "scale": "scale", "arch": "arch", "asleep": "asleep", "ticklish": "ticklish"}
 	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
 	var what := id.trim_prefix("free ")
 	game.rehearse(id, way)
@@ -189,6 +190,7 @@ func _check_free(id: String, way: String) -> void:
 				"double": ok = fr.trick._step == 2
 				"startle": ok = fr.trick._step == "boo"
 				"search", "sweep": ok = fr.trick._down > 0.0
+				"phone", "scale", "arch", "asleep", "ticklish": ok = fr.trick._holds or what == "scale" and fr.trick.phase == "reads"
 				_: ok = fr.trick.get("_time") != null and fr.trick._time > 0.0 or fr.trick.get("_t") != null and fr.trick._t > 0.0 or what == "listen"
 	check(ok, "%s: she does it (%.0f s, %s)" % [ActionList.title(id, way), t, CheatList.doing(game)])
 	game.leave()
@@ -258,6 +260,7 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"scrub", "lick": return c.posture == way or c.act == "visit" and c._last_posture == way
 		"rag": return c.teasing.harsh == (way == "harsh")
 		"crush": return c.trample.way == way
+		"nail": return c.under_sole.way == way
 		"taste": return c.tasting.legs == (way == "legs") and seen.has("fate " + (way if way in ["swallowed", "finished"] else "spat"))
 		"leash": return c.owning.tied_to == way
 		"slop": return c.owning._meal == way

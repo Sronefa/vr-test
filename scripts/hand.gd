@@ -11,6 +11,7 @@ var gripping := false  # what the player is asking for
 var forced_grip := false  # set by tests, which have no controller
 var forced_trigger := 0.0  # the same
 var climbing: Node3D
+var trapped: Variant = null  # Vector3 while something holds the hand you see down there, wherever yours goes
 var anchor := Vector3.ZERO
 var item: Item
 var kept := false  # still holding on after a pause, until you squeeze again

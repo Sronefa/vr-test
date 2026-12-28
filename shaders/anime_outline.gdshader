@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
+#include "sole_give.gdshaderinc"
 #include "parted.gdshaderinc"
 
 // Ink lines tinted by the surface they surround. They get thinner up close, so a
@@ -24,6 +25,11 @@ void vertex() {
 		vec3 kept = k_at_gap(place);
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (kept - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		place = kept;
+	}
+	if (give_on) {
+		vec3 to = k_give(place, CAMERA_POSITION_WORLD);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (to - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		place = to;
 	}
 	place /= house_unit;
 	dim = vec3(1.0);

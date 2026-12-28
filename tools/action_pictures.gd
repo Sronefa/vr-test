@@ -37,6 +37,9 @@ const SHOTS := {
 	"nest breath": [3.0, "nest"], "nest siege": [3.0, "nest"], "nest tape": [5.0, "nest"], "nest talk": [3.0, "out"],
 	"picked up": [1.5, "you"], "carried": [5.0, "out"], "underfoot": [8.0, "you"], "end crush": [12.0, "you"],
 	"end eat": [3.0, "you"], "end toilet": [12.0, "out"],
+	"ceiling": [5.0, "you"], "book": [1.5, "out"], "toes": [12.0, "you"], "nail": [5.0, "low"], "nail hand": [3.0, "you"],
+	"nail leg": [8.0, "you"], "nail neck": [5.0, "low"], "free phone": [8.0, "her"], "free scale": [3.0, "low"],
+	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],
 }
 const USUAL := [1.5, "you"]
 
@@ -222,6 +225,10 @@ func _begun(id: String) -> bool:
 		"free bed": return fr.in_bed()
 		"free snack": return fr.state == Friend.State.SNACK and fr._meal > 0.0
 		"free console": return trick is ConsoleTrick and trick._time > 0.0
+		"free phone", "free arch": return trick is SoleTricks.OnYou and trick.phase in ["stands", "rocks"]
+		"free scale": return trick is SoleTricks.OnYou and trick.phase == "reads"
+		"free asleep": return trick is SoleTricks.OnYou and trick.phase == "sleeps"
+		"free ticklish": return trick is SoleTricks.OnYou and trick.phase == "tickles"
 		"free boot": return trick is Heists.OldBoot and trick._t > 0.0
 	if id.begins_with("nest "):
 		var step: String = {"warn": "wonder", "sock": "guard", "finger": "feel", "breath": "breathe", "tape": "shut"}.get(id.trim_prefix("nest "), id.trim_prefix("nest "))

@@ -93,6 +93,7 @@ var living := Living.new()
 var her: Friend  # set by Friend, to leave her out while nobody can see her
 var evening := false
 var phone: Phone
+var bath_scale: BathScale
 var sink := Sink.new()
 var paper := PaperSlide.new()
 var laundry := Node3D.new()  # what lies in the basket
@@ -163,6 +164,8 @@ func _ready() -> void:
 	phone = Phone.new()
 	_halves[KITCHEN].add_child(phone)
 	phone.lay_scraps(self)
+	bath_scale = BathScale.new()
+	_halves[KITCHEN].add_child(bath_scale)  # the bathroom is drawn with it
 	# Under the sink it is always wet, and there is a smear of oil beside the hob.
 	_slicks.append({pos = Vector3(-24.2, 0, -20.4) * K, radius = 8.5 * K / 2.85, slip = 0.55, left = INF, node = null})
 	spill(Vector3(-2.2, 18, -21.5) * K, 1.6 * K, 0.95, INF, Color("e8c23a"))

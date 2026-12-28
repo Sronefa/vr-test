@@ -7,6 +7,7 @@ const COS := 0.819
 
 var game: Node3D
 var failed := 0
+var near := Vector2.ZERO  # least and most metres from your eyes to the lining
 var mesh: Array  # of the sock at rest
 
 
@@ -55,6 +56,7 @@ func _run() -> void:
 		pl._set_prone(true, Vector3.RIGHT)
 		await wait(0.2)
 		var worst := 0
+		near = Vector2(INF, 0.0)
 		var tested := 0
 		for x: float in [-7.0, -5.5, -4.0, -2.5, -1.0, 0.3]:
 			var goal := Vector3(x * k, 0, sock.position.z + Sock.slice_at(x).z + lane)
@@ -67,12 +69,14 @@ func _run() -> void:
 				await physics_frame
 			await process_frame
 			tested += 1
-			worst += _through(cloth, smells)
+			worst += _through(cloth, smells) + _through(cloth, smells, true)
 		check(smells.sock_open and tested == 6, "you crawl in, %.1f m off the middle" % lane)
+		check(near.x > 0.004 and near.y < (0.03 if lane == 0.0 else 0.45), "the wool is right on your face, and never in your eyes (%.3f to %.3f m)" % [near.x, near.y])
 		check(worst == 0, "nothing of you pokes through the cloth (%d of your points)" % worst)
 	pl._set_prone(false, Vector3.RIGHT)
 	await wait(1.0)
-	check(_through(cloth, smells) == 0, "not when you stand up in it either (eyes at %.2f m)" % pl.head().y)
+	near = Vector2(INF, 0.0)
+	check(_through(cloth, smells) == 0 and near.x > 0.1, "not when you stand up in it either (eyes at %.2f m, wool %.2f m from them)" % [pl.head().y, near.x])
 	for h in pl.hands:
 		h.position = Vector3(0.6 * (h.index * 2 - 1), 1.9, -0.3)
 	await wait(0.2)
@@ -115,7 +119,8 @@ func _worn(game: Node3D) -> void:
 	check(game.kitchen.cloth.pieces.size() == before, "and leaves nothing behind")
 
 
-func _through(cloth: Cloth, smells: Smells) -> int:
+## With `outside`, as others see it: there your skull is in the way of the wool.
+func _through(cloth: Cloth, smells: Smells, outside := false) -> int:
 	cloth._process(0.0001)
 	var sock := smells.socks[0]
 	var balls := cloth.balls_in(sock)
@@ -138,13 +143,23 @@ func _through(cloth: Cloth, smells: Smells) -> int:
 		for c in 3:
 			var i := index[t + c]
 			if not moved.has(i):
-				moved[i] = sock.home * _give(points[i], extra[i], balls)
+				moved[i] = sock.home * _give(points[i], extra[i], balls, cloth.hug(sock), Vector4.ZERO if outside else cloth.face(sock), cloth.face_way(sock))
 			faces.append(moved[i])
+	var eyes: Vector3 = game.player.camera.global_position
+	var side: Vector3 = game.player.camera.global_basis.x.normalized() * 0.032
+	var gap := INF
+	for t in range(0, faces.size(), 3):
+		if eyes.distance_squared_to(faces[t]) > 9.0:
+			continue
+		for eye: Vector3 in [eyes - side, eyes + side]:
+			gap = minf(gap, eye.distance_to(SolePress._closest(eye, faces[t], faces[t + 1], faces[t + 2])))
+	if not outside:
+		near = Vector2(minf(near.x, gap), maxf(near.y, gap if smells.sock_open else 0.0))
 	var lining := TriangleMesh.new()
 	lining.create_from_faces(faces)
 	var out := 0
 	var pl: Player = game.player
-	var skin := PackedVector3Array([pl.head() + Vector3(0, 0.15, 0), pl.hands[0].global_position, pl.hands[1].global_position])
+	var skin := PackedVector3Array([pl.head() + Vector3(0, 0.15, 0) * float(outside), pl.hands[0].global_position, pl.hands[1].global_position])
 	var parts := pl.body_points()
 	for part in range(1, parts.size()):
 		var thick: float = Footprint.THICK[part]
@@ -177,7 +192,7 @@ static func _over(a: float, b: float, by: float) -> float:
 
 
 ## The same sums as give() in shaders/cloth.gdshader, for the lining of a tube you are in.
-func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array) -> Vector3:
+func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array, hug: Vector2, face: Vector4, face_way: Vector4) -> Vector3:
 	var from := Vector3(p.x, extra.y, _middle(Vector3(p.x, 0, extra.x), balls))
 	var r := from.distance_to(p)
 	var along := (p - from) / r
@@ -188,9 +203,17 @@ func _give(p: Vector3, extra: Vector2, balls: PackedVector4Array) -> Vector3:
 		var away := sqrt(maxf(0.0, to.length_squared() - t * t))
 		var tent := sqrt(b.w * b.w - away * away) if away < b.w * SIN else (b.w - away * SIN) / COS
 		most = _over(most, t + tent, 0.08)
-	var now := _over(r, most, 0.12)
+	var close := hug.y * (1.0 - smoothstep(1.4, 4.2, absf(p.x - hug.x)))
+	var now := _over(lerpf(r, minf(r, maxf(most, 0.2)), close), most, 0.12)
 	var q := from + along * now
 	var ground := minf(p.y, 0.03)
 	if q.y < ground and along.y < 0.0:
 		q = from + along * minf(now, (from.y - ground) / -along.y)
+	if face.w > 0.0:
+		var way := Vector3(face_way.x, face_way.y, face_way.z)
+		var d := q - Vector3(face.x, face.y, face.z)
+		var a := d.dot(way)
+		if a > face.w:
+			var on := (1.0 - smoothstep(0.3, 0.75, (d - a * way).length())) * (1.0 - smoothstep(0.35, 0.8, a - face.w))
+			q -= way * (a - face.w) * on * face_way.w
 	return q

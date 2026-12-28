@@ -576,6 +576,8 @@ func holds_breath() -> bool:
 
 
 func foot_over_player() -> float:
+	if in_your_face:
+		return 0.2
 	var best := 0.0
 	for i in 2:
 		var f := body.feet[i]
@@ -590,7 +592,7 @@ func _physics_process(dt: float) -> void:
 	if enabled:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
-	if state not in [State.MEAL, State.PINNING, State.REACH, State.GRAB, State.BED, State.SOFA]:
+	if state not in [State.MEAL, State.PINNING, State.REACH, State.GRAB, State.BED, State.SOFA] and not (trick != null and trick.seated()):
 		_sit_speed = move_toward(_sit_speed, minf(0.8, body.sit * 3.0 + 0.02), dt * 1.8)
 		body.sit = move_toward(body.sit, 0.0, dt * _sit_speed)
 	else:
@@ -1444,12 +1446,17 @@ func _come_home(dt: float) -> void:
 		_set_state(State.ROUTINE)
 
 
+## Her foot is over you for minutes, and you have to be able to see what it does. So neither its
+## smell nor its shadow closes your view.
+var in_your_face := false
+
+
 ## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.
 func foot_smell(pos: Vector3) -> float:
 	if away:
 		return 0.0
 	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
-	return Mind.fade(minf(1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
+	return Mind.fade(minf(0.42 if in_your_face else 1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
 
 
 func nearest_foot(pos: Vector3) -> Vector3:

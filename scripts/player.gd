@@ -246,6 +246,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	for h in hands:
 		h.let_go()
 		h.drop(Vector3.ZERO)
+	for h in hands:
+		h.trapped = null
 	free_from_pin()
 	limp = false
 	dread = 0.0

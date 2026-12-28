@@ -1,0 +1,330 @@
+// Update 3: her bare sole right on you. See scripts/under_sole.gd (she knows) and
+// scripts/sole_tricks.gd (she doesn't).
+# ceiling begins
+= I found you a box. It only needs a lid.
+= In you go. Now, where did I put the lid? Oh. I'm standing on it.
+New shoes. The box is yours. I'll keep the shoes.
+You always wanted a room of your own. This one has a very low ceiling.
+Size thirty-eight. That's not the shoes, that's the ceiling.
+It says "handle with care" on the side. Hm. No.
+Lie down in there and look up. I want you to see it coming.
+[1] It's like a coffin, only it says "sale" on it.
+[2] I keep dead things in shoeboxes. I'm a little early with you.
+# ceiling lid
+There. Lid's on. Now let's hear how quiet you can be.
+Rule one: every sound you make, I get lower. There's no rule two.
+Shh. I can feel you through the cardboard. One squeak, and I sink.
+It's simple. You're quiet, or you're flat.
+My leg's going to rest on whatever makes noise in there.
+Look at it. Smell it. Don't you dare say anything about it.
+Hold your breath. You'll want to anyway.
+[1] I haven't washed it. I thought you'd like to know what that heat is.
+[1 dirty_feet] Barefoot all day, and you get the whole day in your face.
+[2] Whimper if you like. It only costs you your ribs.
+[3] I'm not going to count. I'll just know when you stop.
+# ceiling heard
+I heard that.
+Was that you? Down we go.
+Mm. A little lower.
+Tiny noise. Tiny step.
+Oh, you gagged. My foot heard it too.
+That's another bit of ceiling gone.
+You can't even breathe quietly, can you?
+Again? You're doing this to yourself.
+Louder. I dare you.
+Was that a word? It sounded like "lower".
+Every time you squeak, my toes twitch.
+[1] You smell it and you gag, you gag and I sink. I love this game.
+[1] Go on, retch. There's still a bit of room left. A bit.
+[2] That one sounded like begging. Begging counts double.
+[3] You know how this ends. Your stomach just doesn't.
+# ceiling quiet
+Hm. Nothing. Are you dead in there? No? Then you win. Today.
+So you CAN be quiet. I'll remember that.
+My leg's tired. Lucky you.
+A whole minute without a peep. I'm almost proud.
+All right, lid off. Look at your face! It has my foot on it.
+[1] Not a sound. I was so sure you'd throw up.
+[2] I hoped you'd sneeze. I really did.
+# ceiling end
+Oh dear. No more room.
+That was one sound too many.
+And... closed.
+Shhh. Now you'll be quiet.
+There. The box fits again.
+[1] I told you. I told you, and told you.
+[2] Crunch time~
+# book begins
+= I want to read a little. You can be my bookmark.
+= Come sit with me. Between my feet, where it's warm.
+I always lose my page. Not today.
+Story time. Not for you. You're just holding my place.
+I need something small and flat. Well. We'll work on the flat.
+You get the best seat in the house. It's a bit tight.
+Chapter twelve. And you, right in the middle of it.
+[1] Bookmarks don't talk, don't move and don't matter.
+[2] I had a ribbon for this. You're softer.
+# book opens
+Hold still. I'm at the good part.
+Now, where was I... ah.
+Left foot, right foot, you. Comfy?
+Don't mind me. I won't mind you either.
+If you wriggle, I lose my line. And then I start the page again.
+Ooh, this is where she finds the body.
+[1] When I turn the page, my feet close. I can't help it. I could, but I can't.
+# book reads
+Hmm. "She never looked down." I like her.
+Oh no, not the dog!
+Wait, who's Edmund again?
+Pfff. I knew it was the gardener.
+Long chapter. Very long chapter.
+Something's lumpy between my feet. Oh right.
+Mm-hm. Mm-hm. Oh! No. Really?
+"And he was never seen again." Ha.
+One more page. All right, two.
+This author uses so many words.
+I'd have ended it here. But it goes on. And on.
+[1] Did you just creak? Quiet, I'm reading.
+[2] He begs for three whole pages. You'd like him.
+# book ends
+And that's the end. Did you like it? You were very close to it.
+Huh? Oh. You're still in there. I forgot.
+Well, that was a sad one. Look at you. That's sad too.
+Finished. There's a you-shaped dent in my foot.
+I'll get the second book soon. It's twice as long.
+[1] I skipped nothing. I felt you count the pages.
+[2] You're thinner than when we started. That's what books do to people.
+# toes begins
+= There's a gap between my toes. Guess what fits.
+= Hold your head still. No, stiller than that.
+Big toe, little head, next toe. That's the order.
+You've seen them from the front. Now see them from the inside.
+I want to know if your ears touch both sides.
+Come here. My toes are cold.
+You're about as big as the fluff I get in there.
+[1] I don't clean in there. You'll see why. You'll see it very well.
+[2] A nutcracker needs a nut.
+# toes in
+And... in. Snug.
+Pop. Look at that, a perfect fit.
+There. How's the view? Narrow?
+Hello in there. Say something. No? I can't hear you anyway.
+I can feel your little nose.
+Now I just have to not think about my toes.
+[1] It's warm in there. And damp. That's not water.
+# toes squeeze
+Squeeze~
+One more. For me.
+I can feel you creak. It tickles right up to my knee.
+Do your ears hurt? They look like they hurt.
+My toes do that by themselves, you know.
+A bit more. Your head has rounder sides now.
+Mm. There's a little click when I do that.
+[1] I wonder which gives first. It isn't going to be the toe.
+[2] People say you hear your own skull. Tell me what it says.
+# toes wriggle
+Ooh, it wriggles.
+Don't pull. You'll leave the ears behind.
+Keep kicking. All I see is legs, and it's hilarious.
+You're tickling me, and I squeeze when I'm tickled.
+[1] Fight all you like. I'm holding you with two toes. TWO.
+# toes out
+Out you come. Plop.
+There. Your head has a waist now.
+My toes got bored. Yours would too.
+You've got lint in your hair. My lint.
+That's enough. I need them for walking.
+[1] You'll hear my toes every time you lie down now.
+[2] Next time I'll fall asleep like that.
+# nail begins
+= Look at my toenail. Pretty, isn't it? Look closer.
+= I should cut that nail. First let's see what it can do.
+I painted them once. You'd be such a nice red.
+It's a bit long, I know. Long is the point.
+Do you know what a paper knife is? No reason.
+My big toe wants to shake hands with you.
+[1] It's not sharp. That's what makes it slow.
+[2] I've got ten of these. Let's start with one.
+# nail hand
+Give me your hand. The other end of it, too.
+That's your hand. Say goodbye to typing.
+Five tiny fingers. I can cover them all with the edge.
+Hold it flat. Flatter. I'll help.
+Let's see how a hand opens.
+# nail leg
+That leg. It keeps running away with you.
+Stay down. It only takes one toe.
+Shin, meet nail.
+I'm not pushing hard. This isn't hard yet.
+This one's for every time I had to look for you.
+# nail neck
+Chin up. Up. There.
+Don't fight it. I mean that. Don't.
+Lie very, very still, and I'll think about it.
+I can feel your pulse in my toenail.
+Shh. You breathe when I say so.
+[2] So thin. I could do this by accident.
+# nail snap
+There it goes.
+Oh! Did you hear that? I felt it.
+That was a good one.
+Snip.
+Was that important?
+[1] You've got more of them. Don't make that face.
+[2] Clean through. I'm better at this than I thought.
+# nail lets go
+There. Look, it left a little smile on you.
+That's all. My toe's bored.
+You held still. Good. That's the only reason.
+I'll cut it tomorrow. Or I'll do that again.
+Ew, there's some of you under it.
+[1] See? I can stop whenever I want. I just don't always want to.
+[2] Now you know what's at the end of my foot. Think of it when I walk by.
+# phone answer
+Hiii! No, no, I'm not doing anything.
+Finally! I've been waiting ALL day for you to call.
+Hey you! Wait, let me walk around a bit.
+Oh, it's you! Tell me everything. From the start.
+Hello? Yes! Sorry, my hands were full.
+# phone chat
+No. NO. She said that? To his face?
+Mm-hm. Mm-hm. And then?
+I know! That's what I said!
+Wait, which Anna? The tall one?
+No, I'm just standing around in here.
+He did not. He did NOT.
+Honestly? I'd have thrown the plate.
+And you just sat there? I couldn't.
+Oh, don't cry, he isn't worth it.
+Yesterday? I didn't do anything yesterday.
+It's so quiet here. I've got the whole place to myself.
+How much? For ONE lamp?
+Okay, but don't tell her I told you.
+You always say that, and then you go back.
+Barefoot, of course. The floor's lovely and cool.
+Sorry, go on, I was looking at a bird.
+Uh-huh. Uh-huh. Uh... no.
+My mother says hi. No, she doesn't. But she would.
+# phone on you
+Hm? No, I've only got something under my foot.
+There's a bump here. Whatever. Go on.
+Something squeaked. Must be the floorboards.
+Ew, it's a bit damp here. Anyway!
+I keep standing on something. A raisin, I think.
+No, I'm not eating. That crunch was the floor.
+I really should sweep. Not now, though.
+It's warm under my foot. Just the one. Weird, right?
+# phone shift
+Oof, my leg's going numb. Other side.
+Hang on, let me stand properly. Better.
+Ahh. There. I was standing all crooked.
+No, I'm still here. I only shifted my weight.
+My foot fell asleep. There we go.
+# phone joke
+Wait, wait, I've got one. What did the snail say on the turtle's back?
+Oh no. Don't tell me the one with the bishop again. Don't. Please.
+And then the waiter comes back, and he's STILL holding the lobster?
+So he's standing there. In front of everyone. With the wrong baby?
+# phone laugh
+AHAHAHA! Stop, stop, I can't stand up!
+HAHAHA! Oh my god! I'm crying!
+PFFFHAHA! No! With the LOBSTER?!
+Ahahaha! Wait, wait, I think I stepped in something!
+# phone hangs up
+Okay. Okay, bye. Bye! No, you hang up.
+I've got to go, my ear's getting hot. Bye!
+Love you, bye. Byeee.
+# scale comes
+All right. The truth. Let's have it.
+I only had salad this week. Mostly salad.
+Time to weigh myself. It can't be worse than Monday.
+I feel lighter today. I really do.
+# scale reads
+What? No. That's not right.
+Excuse me? How much?!
+That's more than a minute ago!
+Come on. I took my earrings off.
+It's broken. It has to be broken.
+Something's making it wobble.
+I'm standing perfectly still, and it's still wrong!
+# scale doubts
+Off. And on again. That helps with computers.
+Maybe I didn't stand in the middle.
+Let me breathe out first.
+It needs to warm up, that's all.
+Again. And this time, be nice.
+That creak wasn't me. That was the scale.
+# scale last
+NO. That's it. I'm going to jump on you, you stupid thing.
+Liar! You rotten, lying piece of glass!
+One more kilo? In TEN seconds? Oh, you'll regret that.
+# scale crunch
+...Did it just go DOWN?
+Ha! See? Now it's right. All it needed was a jump.
+Something went crunch in there. Well. It's an old scale.
+# scale gives up
+I'll put it out with the rubbish.
+Fine. I didn't want to know anyway.
+# arch comes
+Is that rain?
+I'll wait here until the kettle's done.
+Ahh. Nothing to do. Nowhere to be.
+Hm. What did I come in here for?
+# arch waits
+Three pigeons. No, four.
+The neighbours have new curtains. Ugly ones.
+I could stand here for hours.
+Hmm-hm-hmm.
+What a grey day. I like it.
+# arch rocks
+Heels, toes. Heels, toes. Good for the calves.
+My arches ache. Too much standing today.
+Up... and down. The doctor said ten times.
+Mm. There's something in there. That's actually quite nice.
+Ooh, right there. Like a little massage stone.
+# arch crunch
+Oh. It popped. Pity, that felt good.
+Eww. What was THAT?
+Hm? Something gave way in there. Much more comfortable.
+# arch goes
+Oh! The kettle.
+Right. Enough standing about.
+Hm. It rolled away. Whatever it was.
+# asleep lies down
+Just five minutes. With my eyes closed.
+Ohh, my feet. Nobody touch me for an hour.
+I'll only lie down. I won't sleep.
+So... tired... why is the sofa so far from the bed...
+# asleep talks
+...no, the BLUE one...
+...mmh... five more...
+...put it back in the box...
+...hihi... it's so small...
+...don't run... I'm right behind you...
+...mhm... crunchy...
+# asleep wakes
+Mmh? What's that under my heel... a button?
+...hah? Where... oh. Something's warm down there.
+Ow, there's a crumb on my heel. Or something.
+# asleep turns
+...mmh. Cold feet. I'd better get up.
+...huh? How late is it?
+# ticklish sits
+Feet up, brain off. Oh, they still show this?
+Ahh. Sitting. The best invention there is.
+One episode. One.
+# ticklish itches
+Hihi... what's that?
+Mmh, my foot itches.
+Hng. Is there a hair on the floor?
+Hihihi. Stop it, foot.
+# ticklish kicks
+HAHA! Aah! What IS that?!
+EEK! Hihihi! Something's crawling!
+Ahaha, no, no, no, not there!
+Hihihi! Stupid carpet!
+Aah! Haha! Go AWAY, itch!
+# ticklish goes
+That was the worst one yet. I loved it.
+Tea. I need tea.
+Oh, it's over. Who was the murderer again?

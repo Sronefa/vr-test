@@ -136,6 +136,7 @@ func _ready() -> void:
 	friend.tricks.append(SockTrick.new(self))
 	friend.tricks.append(ShoeTrick.new(self))
 	friend.tricks.append(ConsoleTrick.new(self))
+	friend.tricks.append_array(SoleTricks.all(self))
 	kitchen.light.her = friend
 	sfx.setup(kitchen)
 	add_child(soundscape)

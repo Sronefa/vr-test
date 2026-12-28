@@ -48,6 +48,7 @@ var _yaw := 0.0
 var _spot := Vector3.ZERO  # where the middle of her foot goes
 var _touch: Array[Vector2] = []  # what holds her sole up: how high, and how far from her heel
 var _said := 0
+var _soft: SolePress = null
 var _drop: MeshInstance3D
 var _string: MeshInstance3D
 
@@ -102,6 +103,8 @@ func run(_what: String, dt: float) -> void:
 
 func clear() -> void:
 	super()
+	_close_over(false)
+	_soft = null
 	for n: Node3D in [_drop, _string]:
 		if n != null:
 			n.queue_free()
@@ -277,6 +280,7 @@ func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var tilt := (_press_face(leans(sink), on) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
 	lay(_from.lerp(_spot, there), _yaw, tilt, height)
 	# Her toes curl around your head. Where the crease is too shallow for that, they keep still.
+	_close_over(on > 0.0, 0.4 * on)
 	var room := smoothstep(0.0, 0.3, _over_face().x + tilt * _over_face().y - _p.head().y)
 	_f.body.toe_grip[1] = on * beat * room
 	if t < 0.0 or on < 1.0:
@@ -296,6 +300,23 @@ func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	_f.bloody(1, _p.under_middle(), 0.12)
 	_game.sfx.play("crush", _p.head(), -7.0, 0.9)
 	_buzz(1.0, 0.5)
+
+
+## Bones can't come closer than this, but her skin can: it bulges onto your face.
+## `bulge` is how far it does, in metres, where the crease under her toes arches over you.
+func _close_over(near: bool, bulge := 0.0) -> void:
+	if not near:
+		if _soft != null:
+			_soft.clear()
+		return
+	if _soft == null:
+		_soft = SolePress.new(_p, _f)
+	_soft.fresh()
+	var up := (_f.body.foot_lay[1] as Basis).y.normalized()
+	if bulge > 0.0:
+		_soft.sag(_p.head() + up * 0.4, bulge, up, 1.4)
+	_soft.spare_eyes(up, 0.5)
+	_soft.send()
 
 
 # --- All of it ------------------------------------------------------------
@@ -327,6 +348,7 @@ func crush_whole(t: float, dt: float, cause: String) -> void:
 	for i in 9:
 		var out := 0.0 if i == 8 else NOSE
 		skin = minf(skin, Footprint.under((_p.head() + Vector3(out, 0, 0).rotated(Vector3.UP, i * TAU / 8.0)) * Vector3(1, 0, 1), _f.body.feet[1] * Vector3(1, 0, 1), _yaw))
+	_close_over(over >= 1.0)
 	# Your head gives way before she gets there.
 	_p.squashed = _comes_down(t + 0.15) + skin - NOSE - _p.global_position.y if over >= 1.0 else INF
 	_p.flattened = sinks

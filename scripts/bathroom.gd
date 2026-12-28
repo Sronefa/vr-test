@@ -169,12 +169,7 @@ static func _rest(k: Kitchen) -> void:
 	k._cover(Rect2(73.0 * s, 18.0 * s, 10.0 * s, 10.0 * s), 13.0 * s, Vector3(-1, 0, 0))
 	k.deco(Toon.bevel(Vector3(10.8, 1, 10.8), Toon.room(Toon.Kind.WOOD, Kitchen.WOOD, Color("a9683a"))), Vector3(78, 13.4, 23))
 	k._keep_off(73, 18, 10, 10)
-	var plate := Toon.room(Toon.Kind.PAINT, Color("b9c7f0"))
-	k.big(Vector3(66, 0.807, 24), Vector3(6, 0.5, 6), plate)
-	for x: float in [63.5, 68.5]:
-		for z: float in [21.5, 26.5]:
-			k.big(Vector3(x, 0, z), Vector3(0.6, 0.807, 0.6), Toon.room(Toon.Kind.METAL, Color("3a3d4e")))
-	k.deco(Toon.bevel(Vector3(2.4, 0.12, 1.2), Toon.room(Toon.Kind.METAL, Color("2b3a34"))), Vector3(66, 1.36, 22.2))
+	# The scale itself is BathScale.
 	k._cover(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s), Kitchen.GAP, Vector3(-1, 0, 0))
 	k._blocked.append(Rect2(63.0 * s, 21.0 * s, 6.0 * s, 6.0 * s))
 	k._tunnel(Vector3(53, 0, 9), Vector2(11, 7), Color("a7e3c4"), true, "soap")

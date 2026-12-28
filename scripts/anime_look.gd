@@ -21,6 +21,7 @@ var _low := false
 var _clear := false
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
+var _gives := false
 var _all: Array[ShaderMaterial] = []
 var _wall := NAN
 var _way := Vector3.ZERO
@@ -181,6 +182,18 @@ func bleed_on(soles: Array, frames: Array, unit: float) -> void:
 		m.set_shader_parameter("blood", all)
 		for i in 2:
 			m.set_shader_parameter(["left_sole", "right_sole"][i], Projection(Transform3D(Basis.from_scale(Vector3.ONE / unit)) * (frames[i] as Transform3D)))
+
+
+## Her skin, and the cloth around it, gives way to you: every uniform of sole_give.gdshaderinc
+## by its name, or nothing. See sole_press.gd.
+func give(way: Dictionary) -> void:
+	if way.is_empty() and not _gives:
+		return
+	_gives = not way.is_empty()
+	for m: ShaderMaterial in _all + _outlines:
+		m.set_shader_parameter("give_on", not way.is_empty())
+		for what: String in way:
+			m.set_shader_parameter(what, way[what])
 
 
 ## Where the dirt has been rubbed off, for as long as the foot stays where it is.

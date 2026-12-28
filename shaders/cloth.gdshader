@@ -18,6 +18,9 @@ uniform vec4 balls[MOST];  // in the world, with the radius in w
 uniform int count = 0;
 uniform bool inside = false;  // else you press it down
 uniform bool steep = false;
+uniform vec2 hug = vec2(0.0);  // where along a tube somebody lies in it, and how much it closes around them there
+uniform vec4 face = vec4(0.0);  // your eyes in a tube, in its space, and how far its wool stays from them, or 0 in w
+uniform vec4 face_way = vec4(0.0, 1.0, 0.0, 0.0);  // from them to the wool that lies on your face, and how much it does
 uniform float thick = 0.06;
 uniform float level = 0.0;  // of the floor below a sheet
 // How each part of a sheet has been dragged: x, z, how thick it still lies, and what it lies on.
@@ -46,6 +49,14 @@ uniform vec3 deep_shadow : source_color = vec3(0.68, 0.6, 0.82);
 // A ball leaves the cloth at an angle of 35 degrees.
 const float SLOPE_SIN = 0.574;
 const float SLOPE_COS = 0.819;
+
+// Metres along a tube where it is as narrow as you, and where it is not any more, and what stays open.
+const float HUG_NEAR = 1.4;
+const float HUG_FAR = 4.2;
+const float HUG_GAP = 0.2;
+// Around your eyes the wool lies flat as far as its triangles reach, and beyond that it lets go.
+const vec2 FACE_WIDE = vec2(0.3, 0.75);
+const vec2 FACE_REACH = vec2(0.35, 0.8);
 
 varying vec3 place;
 varying float lift;
@@ -125,7 +136,10 @@ vec3 give(vec3 p, vec2 extra, float lining, out float pushed) {
 			float reach = balls[i].w + outer + (mode == 1 ? extra.x : 0.0);
 			most = over(most, t + tent(away, reach), 0.08);
 		}
-		now = over(r, most, 0.12);
+		// Wool is elastic: around you it is no wider than you are, and ahead of you there is only a gap.
+		float close = hug.y * (1.0 - smoothstep(HUG_NEAR, HUG_FAR, abs(p.x - hug.x)));
+		float wide = mix(r, min(r, max(most, HUG_GAP + outer)), close);
+		now = over(wide, most, 0.12);
 	} else {
 		for (int i = 0; i < count; i++) {
 			vec3 to = balls[i].xyz - from;
@@ -182,9 +196,31 @@ vec3 worn(vec3 q, vec2 extra) {
 	return q;
 }
 
-vec3 shaped(vec3 p, vec2 extra, float lining, out float pushed) {
+// Wool on your face. `eye` is the camera as it is drawn right now, in the space of the tube.
+// Only you see it that close: from outside there is a skull in the way.
+vec3 on_face(vec3 q, float lining, vec3 eye) {
+	if (distance(eye, face.xyz) > 0.3) {
+		return q;
+	}
+	vec3 d = q - eye;
+	float a = dot(d, face_way.xyz);
+	float h = face.w + (1.0 - lining) * thick;
+	if (a <= h) {
+		return q;
+	}
+	float close = (1.0 - smoothstep(FACE_WIDE.x, FACE_WIDE.y, length(d - a * face_way.xyz))) * (1.0 - smoothstep(FACE_REACH.x, FACE_REACH.y, a - h));
+	return q - face_way.xyz * (a - h) * close * face_way.w;
+}
+
+vec3 shaped(vec3 p, vec2 extra, float lining, vec3 eye, out float pushed) {
 	vec3 q = give(p, extra, lining, pushed);
-	return mode == 0 ? worn(q, extra) : q;
+	if (mode != 0) {
+		return q;
+	}
+	if (face.w > 0.0) {
+		q = on_face(q, lining, eye);
+	}
+	return worn(q, extra);
 }
 
 void vertex() {
@@ -194,14 +230,15 @@ void vertex() {
 	vec3 t = normalize(mat3(model) * TANGENT);
 	vec3 b = cross(n, t);
 	layer = COLOR.a;
+	vec3 eye = mode == 0 ? (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz : vec3(0.0);
 	float unused;
 	float pushed;
-	vec3 q = shaped(p, UV2, layer, pushed);
+	vec3 q = shaped(p, UV2, layer, eye, pushed);
 	lift = pushed;
 	if (count > 0 || mode == 2 || moves || knot > 0.0 || ankle > 0.0) {
 		// The new slope, from two neighbours close by.
-		vec3 qt = shaped(moves ? dragged(VERTEX + TANGENT * 0.06, model) : p + t * 0.06, UV2, layer, unused);
-		vec3 qb = shaped(moves ? dragged(VERTEX + cross(NORMAL, TANGENT) * 0.06, model) : p + b * 0.06, UV2, layer, unused);
+		vec3 qt = shaped(moves ? dragged(VERTEX + TANGENT * 0.06, model) : p + t * 0.06, UV2, layer, eye, unused);
+		vec3 qb = shaped(moves ? dragged(VERTEX + cross(NORMAL, TANGENT) * 0.06, model) : p + b * 0.06, UV2, layer, eye, unused);
 		vec3 m = cross(qt - q, qb - q);
 		n = length(m) > 0.0000001 ? normalize(m) : n;
 	}

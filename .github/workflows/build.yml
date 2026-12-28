@@ -53,6 +53,8 @@ jobs:
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/detail_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- evelyn
+          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- kafka
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/talk_tests.gd

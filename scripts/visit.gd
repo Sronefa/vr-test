@@ -5,13 +5,13 @@ extends InHand
 ## with her every second of it: nothing jumps.
 
 const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare"]
-const SITTING := ["scrub", "lick", "tease"]
+const SITTING := ["scrub", "lick", "tease", "book"]
 const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
-const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash"]
+const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
 ## On the floor with your own legs under you. The others hold you down.
-const LOOSE := ["scrub", "lick", "tease", "hover", "nudge", "leash"]
+const LOOSE := ["scrub", "lick", "tease", "book", "hover", "nudge", "leash"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
@@ -139,6 +139,8 @@ func _plan() -> void:
 	var k := Kitchen.K
 	_c.choose_posture(what)
 	var lay := Captivity.LAY * k
+	if what in UnderSole.LIST:
+		_c.under_sole.set_stage(what)
 	if what in BOXES:
 		steps.append_array([["swap"], ["top in"]])
 	elif what in SITTING:
