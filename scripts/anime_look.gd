@@ -15,6 +15,7 @@ const WORDS := {
 	Kind.METAL: ["metal", "gold", "silver", "jewel"],
 }
 
+var _of_hand: Array[ShaderMaterial] = []
 var _head_materials: Array[ShaderMaterial] = []
 var _parted := false
 var _low := false
@@ -55,6 +56,14 @@ static func kind_of(material_name: String) -> Kind:
 			if word in low:
 				return kind
 	return Kind.CLOTH
+
+
+## Her hand is in this material, so it may come through a hole. A coat may not.
+func reaches_in(m: Material) -> void:
+	if m is ShaderMaterial and m not in _of_hand:
+		_of_hand.append(m)
+		if m.next_pass != null:
+			_of_hand.append(m.next_pass)
 
 
 ## The anime version of an imported material, or the same one if it is see-through.
@@ -109,6 +118,7 @@ func convert(from: BaseMaterial3D) -> Material:
 func absorb(other: AnimeLook) -> void:
 	_all.append_array(other._all)
 	_head_materials.append_array(other._head_materials)
+	_of_hand.append_array(other._of_hand)
 	_outlines.append_array(other._outlines)
 	_sole_materials.append_array(other._sole_materials)
 	_size = 0.0
@@ -127,7 +137,7 @@ func at_gap(wall: float, hole := Vector3.ZERO, low := false) -> void:
 	for m: ShaderMaterial in _all + _outlines:
 		m.set_shader_parameter("gap_wall", -1e6 if is_nan(wall) else wall)
 		m.set_shader_parameter("gap_floor", 0.03 if low else -1e6)
-		m.set_shader_parameter("gap_hole", hole)
+		m.set_shader_parameter("gap_hole", hole if m in _of_hand else Vector3.ZERO)
 
 
 ## Hair and cloth keep this many metres away from the line between your eyes and hers.

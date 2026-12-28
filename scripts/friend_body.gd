@@ -1599,7 +1599,7 @@ func _reach_in(target: Vector3, dt: float) -> Vector3:
 	rig.firm[1] = maxf(t, rig.firm[1] if _holds > 0.0 else 0.0)
 	if lie <= 0.0:
 		return _over_edge(target, wrist, t)
-	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t), 0)
+	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t) * (1.0 - _holds), 0)
 
 
 ## The end of her right hand with its fingers straight, in the world.

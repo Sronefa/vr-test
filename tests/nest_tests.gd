@@ -336,11 +336,33 @@ func _finger() -> void:
 	await until("feel", 60.0)
 	check(await until("hook", 30.0), "standing in her way she has you")
 	var t := 0.0
-	while caught == 0 and t < 8.0:
+	var was := pl.head()
+	var fastest := 0.0
+	var dark := 0.0
+	while caught == 0 and t < 12.0:
 		await physics_frame
 		t += 1.0 / 72.0
-	check(caught == 1, "and out you come")
-	check(not nest.scene.on and pl.fx.blackout == 0.0, "the rest happens in her hand")
+		fastest = maxf(fastest, was.distance_to(pl.head()))
+		dark = maxf(dark, pl.fx.blackout)
+		was = pl.head()
+	check(caught == 1 and pl.held and not Kitchen.in_hole(pl.global_position, 0.0), "and that same hand takes you out through your door")
+	check(fastest < 0.35 and dark == 0.0, "you see all of it, without a jump (%.2f m in a frame)" % fastest)
+	check(not nest.scene.on, "the rest happens in her hand")
+	# One touch is enough.
+	await fresh(Vector3(-1.6, 0.05, 0.3))
+	begin("finger")
+	await until("feel", 60.0)
+	await wait(1.5)
+	pl.hands[1].global_position = fr.body.fingertips_flat()
+	var soon := 0.0
+	while soon < 3.0 and nest.scene.on and nest.scene.steps[0] == "feel":
+		pl.global_position.x = move_toward(pl.global_position.x, Kitchen.HOME.x + 0.9, 0.05)
+		for p in fr.body.hand_skin():
+			if p.x < Kitchen.HOME.x + 2.0:
+				pl.hands[1].global_position = p
+		await physics_frame
+		soon += 1.0 / 72.0
+	check(nest.scene.on and nest.scene.steps[0] == "hook" and soon < 1.5, "touch her hand and it closes on you there and then (%.1f s)" % soon)
 
 
 func _breath() -> void:
@@ -579,6 +601,8 @@ func _eyes() -> void:
 			pl._set_prone(true, Vector3.LEFT)
 		var least := INF
 		var when := ""
+		var sunk := 0.0
+		var under := ""
 		var far := 0.0
 		var deep := 0.0
 		var hit := ""
@@ -591,6 +615,9 @@ func _eyes() -> void:
 			for p: Array in points:
 				var here := _where(p)
 				far = maxf(far, Kitchen.HOME.x + DenRoom.EAST - here.x)
+				if here.y < sunk and nest.scene.steps[0] in ["feel", "hook", "out"]:
+					sunk = here.y
+					under = "%s %.1f s, %s at %s" % [nest.scene.steps[0], nest.scene.time, rig_name(p[0]), here - Kitchen.HOME]
 				if here.y > 0.5 and _inside(here) > deep:
 					deep = _inside(here)
 					hit = "%s %.1f s, %s at %s" % [nest.scene.steps[0], nest.scene.time, rig_name(p[0]), here - Kitchen.HOME]
@@ -598,7 +625,8 @@ func _eyes() -> void:
 				if d < least:
 					least = d
 					when = "%s %.1f s" % [nest.scene.steps, nest.scene.time]
-		check(least > 0.16, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(least > 0.02, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(sunk > -0.12, "and hardly any of it goes into the floor (%.2f m, %s)" % [sunk, under])
 		check(deep < 0.1, "and %.2f m into the wall at the most (%s)" % [deep, hit])
 		check(far > 1.0, "and it comes %.1f m into the room" % far)
 		check((caught == 0) if at[1] else true, "lying flat: %s" % ("safe" if caught == 0 else "caught"))

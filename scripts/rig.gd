@@ -1569,6 +1569,29 @@ func _dress(model: Node3D) -> void:
 			mat.emission_texture = _shrink(mat.emission_texture)
 			done[mat] = _look.convert(mat)
 			node.mesh.surface_set_material(i, done[mat])
+		for i in node.mesh.get_surface_count():
+			if _on_right_hand(node, i):
+				_look.reaches_in(node.get_active_material(i))
+
+
+## True when some of this surface moves with her right hand.
+func _on_right_hand(m: MeshInstance3D, surface: int) -> bool:
+	if m.skin == null:
+		return false
+	var mine := {}
+	for i in m.skin.get_bind_count():
+		var b := m.skin.get_bind_bone(i)
+		if _is_under(b if b >= 0 else skeleton.find_bone(m.skin.get_bind_name(i)), bones.rightHand):
+			mine[i] = true
+	var a := m.mesh.surface_get_arrays(surface)
+	if a[Mesh.ARRAY_BONES] == null:
+		return false
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in on.size():
+		if weights[i] > 0.5 and mine.has(on[i]):
+			return true
+	return false
 
 
 static func _shrink(texture: Texture2D) -> Texture2D:

@@ -60,11 +60,11 @@ const SECTIONS := [
 	{name = "HER FEET", note = "Under them, or in front", color = Color("ffb35c"), actions = [
 		{id = "crush", name = "STEPPED ON", changed = "0.72.0", note = "You lie on your back and her foot comes down on you.", ways = [
 			["flat", "JUST HER FOOT"], ["spit", "SHE SPITS FIRST"], ["heel", "HER HEEL"]]},
-		{id = "hover", name = "HOVERING FOOT", changed = "0.70.0", note = "Her foot hangs over you. Stay under it,\nwherever it goes."},
-		{id = "nudge", name = "HER TOES", changed = "0.70.0", note = "Her toes push you over, again and again."},
+		{id = "hover", name = "HOVERING FOOT", changed = "0.72.0", note = "Her foot hangs over you. Stay under it,\nwherever it goes."},
+		{id = "nudge", name = "HER TOES", changed = "0.72.0", note = "Her toes push you over the floor, again and again."},
 		{id = "tease", name = "TWO SOLES", changed = "0.70.0", note = "She holds both soles in front of you.\nLook away, or they draw you in."},
-		{id = "rag", name = "FOOT RAG", changed = "0.70.0", note = "She wipes her dirty feet with you, held in her hand. Now and then she shows them to you.", ways = [["calm", "SLOWLY"], ["harsh", "AS A PUNISHMENT"]]},
-		{id = "wipe", name = "DOORMAT", changed = "0.70.0", note = "You lie on the floor and she wipes her feet on you."},
+		{id = "rag", name = "FOOT RAG", changed = "0.72.0", note = "She wipes her dirty feet with you, held in her hand. Now and then she shows them to you.\nAs a punishment she does both, until you pass out.", ways = [["calm", "SLOWLY"], ["harsh", "AS A PUNISHMENT"]]},
+		{id = "wipe", name = "DOORMAT", changed = "0.72.0", note = "You lie on the floor and she wipes both feet on you,\nfrom her heel to her toes."},
 		{id = "scrub", name = "SCRUB", changed = "0.70.0", note = "You clean her sole with your own hands.\nShe tells you where.", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
 		{id = "lick", name = "LICK IT CLEAN", changed = "0.70.0", note = "You clean her sole with your tongue.", ways = [["side", "ONE ON ITS SIDE"], ["other", "THE OTHER ONE"], ["heels", "BOTH ON THEIR HEELS"], ["open", "BOTH FALLEN OPEN"], ["over", "TOES OVER YOU"]]},
 		{id = "ceiling", name = "THE CEILING", changed = "0.72.0", note = "You lie in a shoebox and her sole is the lid.\nEvery sound you make brings it lower.", ways = [["lid", "ONLY THE LID"], ["roll", "SHE ROLLS YOU"]]},
@@ -108,7 +108,7 @@ const SECTIONS := [
 		{id = "nest warn", name = "AT THE WALL", changed = "0.70.0", note = "She heard something and stops at your wall.\nShe does not find you yet."},
 		{id = "nest eye", name = "HER EYE", changed = "0.70.0", note = "She lies down and looks in through your door."},
 		{id = "nest sock", name = "SOCK IN THE DOOR", changed = "0.70.0", note = "She stuffs her worn sock into your door and waits.\nPull the threads out."},
-		{id = "nest finger", name = "HER HAND", changed = "0.70.0", note = "Her hand feels its way through your home.\nLie flat and still."},
+		{id = "nest finger", name = "HER HAND", changed = "0.72.0", note = "Her hand feels its way through your home.\nLie flat and still. Touch it, and it has you."},
 		{id = "nest breath", name = "HER BREATH", changed = "0.70.0", note = "She breathes into your home, in and out.\nHold on to something."},
 		{id = "nest siege", name = "SIEGE", changed = "0.70.0", note = "She sits down in front of the door until you come out.\nOutlast her."},
 		{id = "nest tape", name = "TAPE", changed = "0.70.0", note = "She tapes your door shut. Cut your way out."},
@@ -117,7 +117,7 @@ const SECTIONS := [
 	{name = "START AND END", note = "Being caught, and her endings", color = Color("ff5470"), actions = [
 		{id = "picked up", name = "PICKED UP", changed = "0.62.0", note = "She picks you up from the floor and carries you home."},
 		{id = "carried", name = "CARRIED HOME", changed = "0.62.0", note = "You wake up in her hand, on the way to the dollhouse."},
-		{id = "underfoot", name = "STOP ON THE WAY", changed = "0.70.0", note = "She puts you down on the way, under her foot."},
+		{id = "underfoot", name = "STOP ON THE WAY", changed = "0.72.0", note = "She puts you down on the way, under her foot."},
 		{id = "end crush", name = "END: HER FOOT", changed = "0.72.0", note = "She ends it with her foot. The run is over."},
 		{id = "end eat", name = "END: EATEN", changed = "0.62.0", note = "She ends it with her mouth. The run is over."},
 		{id = "end toilet", name = "END: FLUSHED", changed = "0.62.0", note = "She ends it over the bathroom drain. The run is over."},

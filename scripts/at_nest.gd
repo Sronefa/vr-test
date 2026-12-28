@@ -35,9 +35,16 @@ const WIDE := 1.75  # half of four fingers, and how thick they are
 const THICK := 0.95
 const UNDER := 1.1  # how far the rest of her hand hangs below her fingertips
 const LOW := THICK / 2.0 + 0.03
+const SKIMS := 0.05  # what is lowest of her hand is this far over the floor
+const TOUCH := 0.14  # this near to her fingers, a hand of yours is on them
+const OFF := 0.12  # her little finger needs more room in the hole than her thumb
+const STOPS := 0.45  # metres in front of you when you stand in her way
+const SNUG := 0.07  # and this is how near they come to your eyes when they close
 const AIR := 0.36  # between your eyes and her
 const HANDS := [Vector3(-33.4, 0, 14.4), Vector3(-36.4, 0, 9.4)]  # layout units: where her palms are on the floor
 const FEELS := 26.0  # seconds
+const BEHIND := 1.6  # her fingertips are this far behind you when she has you in her fist
+const OUTSIDE := Vector3(FRONT + 2.6, 0, 0.4)  # where she drags you
 const HOLDS := 0.34  # metres between your hand and something solid
 const BREATHS := 3
 const BLOWS := 7.5  # metres a second
@@ -88,6 +95,10 @@ var _begun := false
 var _count := 0
 var _until := 0.0
 var _tip := Vector3.ZERO  # of her fingers, in metres of the mouse hole
+var _rise := 0.0  # how much higher her hand is than its flat fingers would need, so that none of it is in the floor
+var _low := 0.0  # where its lowest skin was
+var _ticks := 0
+var _grip: InHand  # once you are between her fingers
 var _held: Node3D  # the sock in her hand, before it goes in
 var _goal := Vector3.ZERO
 var _notice := 0.0  # how sure she is that this is you
@@ -187,6 +198,7 @@ func stop(_f: Friend) -> void:
 	b.plant = [null, null]
 	b.gape = 0.0
 	b.watching = null
+	b.clear_of = null
 	b.lie = 0.0
 	b.gap_wall = NAN
 	b.restless = 1.0
@@ -462,6 +474,8 @@ func _start_poke() -> void:
 	_say("poke", 4.0)
 	_n.plug.cork = true
 	_notice = 0.0
+	_rise = 0.4
+	_low = SKIMS
 
 
 func _do_poke(dt: float) -> bool:
@@ -469,12 +483,25 @@ func _do_poke(dt: float) -> bool:
 	if time < 1.6:
 		return false
 	# Her hand finds the hole first, and only then comes in.
-	_her.body.probe = Kitchen.HOME + _tip
+	_put_hand(dt)
 	if time < 3.6:
 		return false
 	_goal = Vector3(1.9, LOW, 0)
 	_feel_to(dt, 1.5)
 	return _tip.distance_to(_goal) < 0.15 or time > 9.0
+
+
+## No finger, thumb or heel of her hand goes into the floor, whatever shape it is in.
+func _put_hand(dt: float) -> void:
+	_ticks += 1
+	if _ticks % 2 == 0:
+		_low = INF
+		for p in _her.body.hand_skin():
+			_low = minf(_low, p.y - Kitchen.HOME.y)
+	_rise = clampf(_rise + clampf(SKIMS - _low, -0.5, 1.0) * minf(1.0, dt * (18.0 if _low < 0.0 else 6.0)), 0.0, 1.3 if _tip.x < DenRoom.EAST + 0.8 else 2.0)
+	if _low < -0.02:
+		_her.body.probe_hook = move_toward(_her.body.probe_hook, 0.0, dt * 1.2)
+	_her.body.probe = Kitchen.HOME + _tip + Vector3(0, _rise, OFF)
 
 
 func _start_feel() -> void:
@@ -494,7 +521,7 @@ func _do_feel(dt: float) -> bool:
 	_feel_to(dt, 1.9 + 1.5 * _notice)
 	# Every now and then her fingertips press down and scrape back a little.
 	# Over you they are as straight as they go.
-	var hook := -0.13 if _tip.y > LOW + 0.5 else 0.05 + 0.13 * maxf(0.0, sin(time * 1.7)) * float(_tip.y < LOW + 0.2)
+	var hook := -0.13 if _tip.y > LOW + 0.5 else 0.02 + 0.07 * maxf(0.0, sin(time * 1.7)) * float(_tip.y < LOW + 0.2)
 	_her.body.probe_hook = move_toward(_her.body.probe_hook, hook, dt * 0.4)
 	var gap := _gap_to_you()
 	var moves := _p.motion()
@@ -511,8 +538,8 @@ func _do_feel(dt: float) -> bool:
 		_notice += 0.25 * moves * dt  # she feels the floor tremble
 	else:
 		_notice = maxf(0.0, _notice - dt * 0.12)
-	if _notice >= 1.0 and _in_reach():
-		_follow(["hook", "out"])
+	if (_notice >= 1.0 or _touched()) and _in_reach():
+		_follow(["hook", "out", "keep"])
 		return true
 	if time > FEELS:
 		_say("nothing", 3.0)
@@ -520,38 +547,52 @@ func _do_feel(dt: float) -> bool:
 	return false
 
 
+## You put a hand on hers, or you ran into it. She has you before you can take it back.
+func _touched() -> bool:
+	if _p.prone and _p.motion() < 0.08:
+		return false
+	for h in _p.hands:
+		if _her.body.to_fingers(h.global_position)[1] < TOUCH:
+			return true
+	return not _low_down() and _gap_to_you() < STOPS - 0.15
+
+
 func _in_reach() -> bool:
 	return Kitchen.in_hole(_p.global_position, 0.0) and _local(_p.global_position).x > DenRoom.EAST - REACH - 0.3
 
 
-## Toward where she wants them. Under your eyes when you stand, and over them when they are
-## lower than her fingers are thick; and as long as there is no room for either, not at all.
+## Whether your eyes are so low that her fingers can go over you.
+func _low_down() -> bool:
+	return _local(_p.head()).y < 0.8
+
+
+## Toward where she wants them, and over your eyes when you are down on the floor. As long as
+## there is no room for that, not at all.
 func _feel_to(dt: float, speed: float) -> void:
 	var was := _tip
 	_tip += (_goal - _tip).limit_length(speed * dt)
-	_tip.z = clampf(_tip.z, -0.45, 0.45) if _tip.x > DenRoom.EAST - 0.5 else clampf(_tip.z, -DenRoom.SIDE + WIDE, DenRoom.SIDE - WIDE)
+	var free := lerpf(0.2, DenRoom.SIDE - WIDE, smoothstep(DenRoom.EAST - 2.0, DenRoom.EAST - 3.2, _tip.x))
+	_tip.z = clampf(_tip.z, -free, free)
 	_tip.x = maxf(_tip.x, DenRoom.EAST - REACH)
-	var eyes := _local(_p.head())
-	var most := DenRoom.HOLE.y - THICK / 2.0 - 0.05
+	var eyes := _local(_p.head()) - Vector3(0, _rise, 0)
+	var most := DenRoom.HOLE.y - THICK / 2.0 - 0.05 - _rise
 	var side := 1.0 - smoothstep(WIDE + AIR, WIDE + AIR + 0.7, absf(eyes.z - _tip.z))
 	var near := side * (1.0 - smoothstep(AIR + 0.5, AIR + 1.8, _tip.x - eyes.x))
 	var over := eyes.y + UNDER + AIR
-	var under := eyes.y - THICK / 2.0 - AIR
-	if near > 0.0 and Kitchen.in_hole(_p.global_position, 1.0):
-		if under >= LOW:
-			_tip.y = minf(_tip.y, lerpf(_tip.y, under, near))
-		else:
-			_tip.y = move_toward(was.y, maxf(_tip.y, lerpf(LOW, minf(over, most), near)), dt * 2.2)
-		if side > 0.0 and _tip.y > under and _tip.y < over - 0.04:
+	if not _low_down():
+		# Whoever stands is as solid as she is: she stops right in front of you.
+		_tip.y = move_toward(was.y, LOW, dt * 2.2)
+		if not _hooked and absf(eyes.z - _tip.z) < WIDE + 0.2:
+			_tip.x = maxf(_tip.x, minf(was.x, eyes.x + STOPS))
+	elif near > 0.0 and Kitchen.in_hole(_p.global_position, 1.0):
+		_tip.y = move_toward(was.y, maxf(_tip.y, lerpf(LOW, minf(over, most), near)), dt * 2.2)
+		if side > 0.0 and _tip.y < over - 0.04:
 			# Not high enough yet: she waits, or draws back.
 			_tip.x = maxf(_tip.x, minf(eyes.x + AIR + 0.35, was.x + dt * 4.0))
 	else:
 		_tip.y = move_toward(was.y, _tip.y, dt * 2.2)
-	_tip.y = clampf(_tip.y, LOW, most)
-	# Whoever stands is as solid as she is.
-	if not _p.prone and not _hooked and under >= LOW and absf(_local(_p.global_position).z - _tip.z) < WIDE + 0.2:
-		_tip.x = maxf(_tip.x, minf(was.x, _local(_p.global_position).x + 0.32))
-	_her.body.probe = Kitchen.HOME + _tip
+	_tip.y = clampf(_tip.y, LOW, maxf(LOW, most))
+	_put_hand(dt)
 	_aim()
 
 
@@ -574,30 +615,54 @@ func _gap_to_you() -> float:
 	var least := INF
 	for n in 5:
 		var at := feet.lerp(top, n / 4.0)
-		var off := Vector3(maxf(0.0, _tip.x - at.x), maxf(0.0, absf(at.y - _tip.y) - THICK / 2.0), maxf(0.0, absf(at.z - _tip.z) - WIDE))
+		var off := Vector3(maxf(0.0, _tip.x - at.x), maxf(0.0, absf(at.y - _tip.y - _rise) - THICK / 2.0), maxf(0.0, absf(at.z - _tip.z) - WIDE))
 		least = minf(least, off.length())
 	return least - 0.22
 
 
-## Four fingertips on you, and out you go.
+## The hand that is in there closes on you, there and then: over you, down on you, and her
+## fingers curl in behind you.
 func _start_hook() -> void:
 	_say("hooked", 3.0)
 	_p.active = false
+	_p.is_pinned = true
 	_hooked = true
 	_p.velocity = Vector3.ZERO
 	for h in _p.hands:
 		h.let_go()
 		h.drop(Vector3.ZERO)
+		h.buzz(1.0, 0.4)
+	if not _p.prone:
+		_p._set_prone(true, _p.facing())
+	_game.sfx.play("slap", _p.head(), 0.0, 0.5)
 	_game.sfx.play("cloth", _p.head(), 2.0, 0.8)
 
 
 func _do_hook(dt: float) -> bool:
+	const OVER := 0.9  # seconds until she is over you
 	var you := _local(_p.global_position)
-	var above := _local(_p.head()).y - THICK / 2.0 - AIR < LOW
-	_goal = Vector3(maxf(you.x + (-0.9 if above else 0.3), DenRoom.EAST - REACH), LOW, clampf(you.z, -0.55, 0.55))
-	_feel_to(dt, 3.0)
-	_her.body.probe_hook = minf(0.1 if above else 0.22, time * 0.3)
-	return time > 1.3
+	var b := _her.body
+	_goal = Vector3(maxf(you.x - BEHIND, DenRoom.EAST - REACH - 1.0), LOW, clampf(you.z, -0.55, 0.55))
+	if time < OVER and _tip.x > _local(_p.head()).x - BEHIND * 0.6:
+		_feel_to(dt, 9.0 * smoothstep(0.1, 0.35, time))
+		return false
+	_tip = _tip.move_toward(_goal, dt * 3.0)
+	_clutch(dt)
+	_p.fx.set_layer("grip", 0.45 * smoothstep(OVER, OVER + 0.8, time))
+	return time > OVER + 1.1
+
+
+## Down until she is on you, and shut as far as your eyes leave her room.
+func _clutch(dt: float) -> void:
+	var b := _her.body
+	var room := b.eye_room(_p.eyes())
+	b.probe_hook = move_toward(b.probe_hook, 0.3, dt * (0.6 if room > SNUG * 2.0 and _low > 0.0 else 0.0))
+	if room < SNUG or _low < -0.02:
+		b.probe_hook = move_toward(b.probe_hook, 0.0, dt * 0.8)
+	_put_hand(dt)
+	if room < SNUG:
+		_rise += (SNUG - room) * minf(1.0, dt * 30.0)
+	_aim()
 
 
 func _start_out() -> void:
@@ -606,21 +671,60 @@ func _start_out() -> void:
 	_game.sfx.play("scrape", _p.head(), -2.0, 0.8)
 
 
-func _do_out(_dt: float) -> bool:
-	var t := smoothstep(0.0, 1.0, minf(1.0, time / 2.0))
-	var to := Kitchen.HOME + Vector3(DenRoom.EAST - 0.9, 0, 0)
+## In her fist through your own door, and into the light of the kitchen.
+func _do_out(dt: float) -> bool:
+	const LONG := 2.2
+	var t := smoothstep(0.0, 1.0, minf(1.0, time / LONG))
+	var to := Kitchen.HOME + OUTSIDE
 	_p.global_position = _drag.lerp(Vector3(to.x, _drag.y, to.z), t)
-	_tip = Vector3(_local(_p.global_position).x + _until, _tip.y, lerpf(_tip.z, 0.0, t))
-	_her.body.probe = Kitchen.HOME + _tip
-	_aim()
-	_p.fx.blackout = smoothstep(1.3, 2.0, time)
-	if time < 2.1:
+	_tip = Vector3(_local(_p.global_position).x + _until, _tip.y, lerpf(_tip.z, _local(_p.global_position).z, t))
+	_clutch(dt)
+	_her.body.clear_of = _p.head()  # her coat lies in front of the hole
+	for h in _p.hands:
+		h.buzz(0.3, 0.05)
+	return time > LONG + 0.2
+
+
+## Out there her fingers find a better hold, she pushes herself up on her other hand and takes
+## you along. From here on it is Trip that carries you.
+func _start_keep() -> void:
+	var b := _her.body
+	_grip = InHand.new(null, _game)
+	var head := _p.head()
+	b.spares = _p.camera
+	b.probe = null
+	b.watching = _p.head()
+	_grip.take_hold()
+	_grip.put_head(head)
+	_drag = head
+	_game.sfx.play("cloth", _p.head(), 0.0, 0.7)
+
+
+func _do_keep(dt: float) -> bool:
+	const LONG := 3.4
+	var b := _her.body
+	var t := smoothstep(0.0, 1.0, (time - 0.5) / (LONG - 0.5))
+	b.look_at_point = _p.head()
+	b.watching = _p.head()
+	b.clear_of = _p.head()
+	b.lie = 1.0 - smoothstep(0.0, 0.85, t)
+	if b.lie < 0.4:
+		b.plant[0] = null
+	_n.plug.cork = b.lie > 0.6
+	var to := b.ground + _her._forward() * InHand.APART * Kitchen.K + Vector3(0, 2.6 * Kitchen.K, 0)
+	var at := _drag.lerp(to, t)
+	at.y = lerpf(_drag.y, to.y, smoothstep(0.0, 0.8, t))
+	_grip.put_head(at)
+	b.grasp_thumb = 0.0  # it would lie across your eyes
+	_grip.hold(dt)
+	_p.fx.set_layer("grip", 0.45 * (1.0 - t))
+	if time < LONG:
 		return false
 	_take_you()
 	return true
 
 
-## From the hole into her hand, in the dark.
+## She has you. Captivity goes on from however she holds you.
 func _take_you() -> void:
 	_p.fx.blackout = 0.0
 	_n.taken()
