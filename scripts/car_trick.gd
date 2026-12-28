@@ -272,6 +272,7 @@ func tick(_f: Friend, dt: float) -> bool:
 		_said = false
 		_start(steps[0])
 	time += dt
+	_her.body.spares = _p.camera if car.driven() else null
 	var now: String = steps[0]
 	if now in ["go", "wait", "trample", "reach", "chase", "kick"] and _got_out():
 		return true
@@ -296,6 +297,7 @@ func stop(_f: Friend) -> void:
 		car.parked_at = car.global_position
 	if _done:
 		return
+	b.spares = null
 	b.grasp = null
 	b.grasp_close = 0.0
 	b.grasp_yaw = 0.0

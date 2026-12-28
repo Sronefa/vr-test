@@ -202,7 +202,7 @@ func _put_step(dt: float) -> bool:
 	const AWAY := 1.5
 	var b := _her.body
 	_her._walk(dt, 0.0)
-	var to := b.ground + _her._forward() * 8.6 * Kitchen.K
+	var to := b.ground + _her._forward() * 8.0 * Kitchen.K
 	to.y = 0.05
 	_her._crouch_goal = smoothstep(0.0, 1.0, time / LONG)
 	_glide(Transform3D(Basis(Vector3.UP, b.yaw), to), time / LONG)
@@ -304,7 +304,7 @@ func _grab_you() -> void:
 	var head := _p.head()
 	car.vacate()
 	_p.get_out(head - Vector3(0, 1.5, 0), _p_yaw())
-	_p._blink = 2.2  # her fist closes around you, and it is dark in there
+	_p._blink = 3.6  # her fist closes around you, and it is dark in there
 	_hands.take_hold()
 	_hands.put_head(head)
 	_drag = head
@@ -325,7 +325,7 @@ func _keep_step(dt: float) -> bool:
 	b.look_at_point = _p.head()
 	b.watching = _p.head()
 	b.grasp_thumb = 0.0
-	var t := smoothstep(0.4, LONG, time)
+	var t := smoothstep(0.7, LONG, time)
 	var to := b.ground + _her._forward() * InHand.APART * Kitchen.K + Vector3(0, 2.6 * Kitchen.K, 0)
 	var at := _drag.lerp(to, t)
 	at.y = lerpf(_drag.y, to.y, smoothstep(0.0, 0.8, t))
