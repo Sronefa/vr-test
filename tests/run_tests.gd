@@ -1552,7 +1552,7 @@ func _games() -> void:
 		c.punishments.contents.assign(["punishment", "treat"] if not bad else ["treat", "punishment"])
 		await wait(4.6)
 		pl.global_position.x = Kitchen.DOLLHOUSE.x + 1.6
-		await wait(4.5)
+		await wait(5.5)
 		check(c.act == "" and (c.next != "") == bad, "the right fist holds %s" % ("something bad" if bad else "a treat"))
 
 

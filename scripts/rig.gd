@@ -505,9 +505,12 @@ func _bend_wrist(side: String, way: Vector3) -> void:
 	_turn_on(lower, now, hand, Basis(hinge, -bend) * turned)
 
 
-## Turns a hand all the way to where it has to be. The forearm rolls along with it.
+var _rolled := {}  # how far each forearm rolled last time
+
+
+## Turns a hand all the way to where it has to be. The forearm rolls along with it, or the
+## skin of her wrist would be wrung like a towel.
 func _hold_wrist(side: String, turn: Basis) -> void:
-	const TWIST := 1.9
 	var lower := side + "LowerArm"
 	var now := (_to_rig * skeleton.get_bone_global_pose(bones[lower])).basis.orthonormalized() \
 		* (_rest[lower].basis as Basis).orthonormalized().inverse()
@@ -515,7 +518,12 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	# Only the part of the turn that goes round the forearm.
 	var by := (turn * now.inverse()).get_rotation_quaternion()
 	var roll := wrapf(2.0 * atan2(Vector3(by.x, by.y, by.z).dot(along), by.w), -PI, PI)
-	now = Basis(along, clampf(roll, -TWIST, TWIST) * 0.6) * now
+	# Almost half a turn is the same either way round, so it stays with the way it went.
+	var last: float = _rolled.get(side, 0.0)
+	if absf(roll - last) > PI and absf(roll) > PI * 0.75:
+		roll += TAU * signf(last)
+	_rolled[side] = roll
+	now = Basis(along, roll * 0.8) * now
 	_turn(lower, now)
 	_turn_on(lower, now, side + "Hand", turn)
 
@@ -590,6 +598,18 @@ func point(hook: float) -> void:
 	for b: int in _beak.thumb:
 		skeleton.set_bone_pose_rotation(b, _beak.turns[b][1])
 	_curled["rightHand"] = INF
+
+
+## A closed hand, 0 left or 1 right, that opens from 1 to 0.
+func fist(i: int, amount: float) -> void:
+	var side: String = ["leftHand", "rightHand"][i]
+	for c: Array in _curls.get(side, []):
+		skeleton.set_bone_pose_rotation(c[0], _bent(c, lerpf(0.12, 1.35, amount)))
+	# Her thumb lies over her fingers, and is the first to let go.
+	var how := left_grip if i == 0 else _beak
+	for b: int in how.thumb:
+		skeleton.set_bone_pose_rotation(b, skeleton.get_bone_rest(b).basis.get_rotation_quaternion().slerp(how.turns[b][1], smoothstep(0.35, 1.0, amount)))
+	_curled[side] = INF
 
 
 ## Every bone in the fingers of a hand, 0 left or 1 right, and how it is turned.
