@@ -29,7 +29,7 @@ const HEAD_SIZE := 0.17  # radius of the head, as part of the torso's length
 ## Words in the names of bones that hang loose, for files without VRM information.
 ## A tie lies on her chest and moves with it. Swinging, it went through her.
 const TIES := ["necktie", "neck_tie", "领带"]
-const LOOSE := ["hair", "bang", "ponytail", "coat", "cape", "skirt", "ribbon", "necktie", "earring", "j_sec",
+const LOOSE := ["hair", "bang", "ponytail", "coat", "cape", "ctsleeve", "cttie", "skirt", "ribbon", "necktie", "earring", "j_sec",
 	"发", "刘海", "外套", "领带", "耳坠"]
 ## Names that face shapes go by, in lower case. A role can use several at once.
 const FACE := {
@@ -70,6 +70,8 @@ var _eyes: Array[Dictionary] = []  # bone, middle of the iris from the head join
 var _sway: SpringBoneSimulator3D
 var _long: Array[bool] = []  # for each swinging chain, whether it is a ribbon or a tie
 var _lying := false
+var _droop := 0.0
+var _low_floor: SpringBoneCollisionPlane3D
 var _inside := false  # you look out of this body, see `wear`
 var _ground: SpringBoneCollisionPlane3D
 var _center := Node3D.new()  # follows her hips and turns with her, but stays upright
@@ -242,11 +244,17 @@ func soil(amount: float) -> void:
 	_look.soil(amount)
 
 
-## Clean patches on her sole: position in the world and radius.
 func at_gap(wall: float, way := Vector3.ZERO) -> void:
 	_look.at_gap(wall, way)
 
 
+## Her hair out of the way of her lower eye, from 0 to 1.
+func part_hair(amount: float, turn: Basis, unit: float) -> void:
+	if has_eyes():
+		_look.part_hair(eye(1) * unit, amount, turn, eye(1) - eye(0), unit)
+
+
+## Clean patches on her sole: position in the world and radius.
 func wash(patches: Array) -> void:
 	_look.wash(patches)
 
@@ -1247,6 +1255,24 @@ func lie_down(on: bool) -> void:
 			_sway.set_gravity(c, 2.0 if on_head else 4.0)
 		else:
 			_set_swing(c, on_head)
+
+
+## Bent over on her hands and knees, from 0 to 1: a coat that hangs right on someone who stands
+## would stick up in the air like a sail.
+func droop(amount: float) -> void:
+	if _sway == null or _lying or absf(amount - _droop) < 0.04 and not (amount in [0.0, 1.0] and amount != _droop):
+		return
+	_droop = amount
+	if _low_floor == null:
+		_low_floor = SpringBoneCollisionPlane3D.new()
+		_sway.add_child(_low_floor)
+	_low_floor.global_transform = Transform3D(Basis.IDENTITY, Vector3(global_position.x, 0.2 if amount > 0.0 else -500.0, global_position.z))
+	for c in _sway.setting_count:
+		var on_head := _is_under(_sway.get_root_bone(c), bones.head)
+		_set_swing(c, on_head)
+		if not on_head:
+			_sway.set_stiffness(c, lerpf(_sway.get_stiffness(c), 0.35, amount))
+			_sway.set_gravity(c, lerpf(_sway.get_gravity(c), 4.0, amount))
 
 
 ## After a jump to another place, so that hair and clothes do not whip after her.

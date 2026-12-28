@@ -196,7 +196,7 @@ func supply_spawns() -> Array:
 		["thread", h + Vector3(-1.2, 0.4, 1.8)],
 		["match", Vector3(-12, 0, -20) * K + Vector3(0, 0.4, 0)],
 		["match", Vector3(-39.5, 0, 24) * K + Vector3(0, 0.4, 0)],
-		["thread", Vector3(-22, 0, -3) * K + Vector3(0, 0.4, 0)],
+		["thread", Vector3(-21, 0, -7.5) * K + Vector3(0, 0.4, 0)],
 		["tissue", Vector3(6, 0, 6) * K + Vector3(0, 0.4, 0)],
 		["hair", Vector3(-6, 0, -19) * K + Vector3(0, 0.4, 0)],
 	] + Bathroom.supplies() + Bedroom.supplies() + Hall.supplies() + Living.supplies()
@@ -205,7 +205,7 @@ func supply_spawns() -> Array:
 ## Places where old crumbs turn up. The last two are fresh food, high up.
 func food_spots() -> Array:
 	var out := []
-	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-22, 0, -3),
+	for p: Vector3 in [Vector3(-39.4, 0, 6), Vector3(-34, 0, 16), Vector3(-28, 0, 14), Vector3(-21, 0, -7.5),
 			Vector3(-30, 0, -20), Vector3(-15, 0, 12), Vector3(-10, 0, -20), Vector3(-14, 0, 3), Vector3(4, 0, 8),
 			Vector3(12, 0, 12), Vector3(31, 0, -22), Vector3(2, 0, -8)]:
 		out.append(p * K + Vector3(0, 0.4, 0))
@@ -800,8 +800,8 @@ func _build_clutter() -> void:
 	big(Vector3(-31, 0, 24), Vector3(7, 13, 7), Toon.room(Toon.Kind.METAL, Color("8d9bb5")))
 	_keep_off(-34.5, 20.5, 7, 7)
 	# Litter to run to. Each piece is a low tunnel: safe from feet, not from fingers.
-	_tunnel(Vector3(-22, 0, -3), Vector2(22, 12), Color("ffb347"), true, "cereal")
-	_tunnel(Vector3(-22, 0, 7), Vector2(8, 12), Color("8fd3ff"), false, "card")
+	_tunnel(Vector3(-21, 0, -7.5), Vector2(22, 12), Color("ffb347"), true, "cereal")
+	_tunnel(Vector3(-19.5, 0, 9), Vector2(8, 12), Color("8fd3ff"), false, "card")
 	_tunnel(Vector3(-14, 0, 3), Vector2(10, 7), Color("ff8f8f"), true, "crisps")
 	_tunnel(Vector3(-15, 0, 15), Vector2(8, 11), Color("b7e08a"), false, "tea")
 	_tunnel(Vector3(2, 0, -6), Vector2(12, 7), Color("d9b8ff"), true, "chocolate")

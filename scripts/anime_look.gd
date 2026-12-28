@@ -16,6 +16,7 @@ const WORDS := {
 }
 
 var _head_materials: Array[ShaderMaterial] = []
+var _parted := false
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
 var _all: Array[ShaderMaterial] = []
@@ -116,6 +117,25 @@ func at_gap(wall: float, way := Vector3.ZERO) -> void:
 	for m: ShaderMaterial in _all + _outlines:
 		m.set_shader_parameter("gap_wall", -1e6 if is_nan(wall) else wall)
 		m.set_shader_parameter("gap_way", way)
+
+
+## Brushes the hair away from one eye. `amount` goes from 0 to 1, and `out` points from her
+## nose to that side of her face.
+func part_hair(eye: Vector3, amount: float, turn: Basis, out: Vector3, unit: float) -> void:
+	if amount <= 0.0 and not _parted:
+		return
+	_parted = amount > 0.0
+	for m in _head_materials:
+		if m.get_shader_parameter("kind") != Kind.HAIR:
+			continue
+		for one: ShaderMaterial in [m, m.next_pass]:
+			if one == null:
+				continue
+			one.set_shader_parameter("parted", Vector4(eye.x, eye.y, eye.z, amount))
+			one.set_shader_parameter("parted_up", turn.y.normalized())
+			one.set_shader_parameter("parted_front", -turn.z.normalized())
+			one.set_shader_parameter("parted_out", out.normalized())
+			one.set_shader_parameter("parted_unit", unit)
 
 
 ## From 0, just washed, to 1, filthy.

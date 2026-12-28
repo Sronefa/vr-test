@@ -431,7 +431,9 @@ func hand_rest() -> Vector3:
 func pose(dt: float, moving: bool) -> void:
 	if rig != null:
 		rig.lie_down(bed > 0.2)
-		rig.at_gap(gap_wall if lie > 0.0 else NAN)
+		rig.droop(smoothstep(0.45, 0.9, crouch) if by_knees else 0.0)
+		# Only her face stops at the wall. A hand that comes in is let through.
+		rig.at_gap((gap_wall if _probes <= 0.0 else gap_wall - 30.0) if lie > 0.0 else NAN)
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
@@ -509,6 +511,8 @@ func pose(dt: float, moving: bool) -> void:
 			_settle_low(dt)
 		else:
 			_gap_by = Vector3.ZERO
+		_parting = move_toward(_parting, float(lie > 0.5 and gap_part in ["eye", "mouth"]), dt * 0.8)
+		rig.part_hair(smoothstep(0.0, 1.0, _parting), Basis(_head.quaternion), K)
 		_show_face(dt)
 		_move_digits(dt)
 		# Her eyes are where the model has them.
@@ -1223,6 +1227,8 @@ func _of_face_at(part: String, _turn: Quaternion) -> Vector3:
 
 
 var _face_parts := {}
+var _probe_dir := Vector3.LEFT
+var _parting := 0.0  # her hair, brushed away from that eye
 
 
 ## Once she is there: what is left between that part of her face and where it should be.
@@ -1258,10 +1264,12 @@ func _reach_in(target: Vector3, dt: float) -> Vector3:
 	_probes = move_toward(_probes, float(probe != null), dt * 0.9)
 	if rig == null or _probes <= 0.0:
 		_probe_by = Vector3.ZERO
+		_probe_dir = probe_way.normalized()
 		return target
 	if probe != null:
 		_probe_at = probe / K
-	var way := probe_way.normalized()
+		_probe_dir = _probe_dir.slerp(probe_way.normalized(), minf(1.0, dt * 5.0)).normalized()
+	var way := _probe_dir
 	var t := smoothstep(0.0, 1.0, _probes)
 	var turn := rig.flat_hand(way, probe_palm)
 	var wrist := _probe_at + _probe_by - way * rig.hand_length()

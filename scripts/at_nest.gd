@@ -23,19 +23,19 @@ const PLANS := {
 const FIRST := {"sock": 4.0, "eye": 1.5, "finger": 1.5, "breath": 1.2, "siege": 1.0, "tape": 1.0}
 const LATER := {"talk": 4.0, "eye": 2.0, "finger": 1.6, "sock": 1.2, "breath": 1.4, "siege": 0.7, "tape": 0.8}
 
-const SPOT := Vector3(-33.8, 0, 8.8)  # layout units: where she kneels down
+const SPOT := Vector3(-31.9, 0, 6.5)  # layout units: where she kneels down
 const AHEAD := Vector3(-0.64, 0, 0.77)  # and which way: along the wall, a little toward it
 ## All of these in metres of the mouse hole. The wall is 1 m thick.
 const FRONT := DenRoom.EAST + 1.0  # its other side
-const EYE := Vector3(FRONT + 1.95, 2.35, 0)  # the tip of her nose almost touches the wall
-const LIPS := Vector3(FRONT + 0.95, 1.7, 0)
+const EYE := Vector3(FRONT + 1.95, 1.95, 0)  # the tip of her nose almost touches the wall
+const LIPS := Vector3(FRONT + 0.95, 1.6, 0)
 const ASIDE := Vector3(FRONT + 9.5, 5.6, 5.0)  # her chin, while it is her hand that looks for you
 const REACH := 4.0  # how far her fingers come into the room
 const WIDE := 1.75  # half of four fingers, and how thick they are
 const THICK := 0.95
 const LOW := THICK / 2.0 + 0.03
 const AIR := 0.36  # between your eyes and her
-const HANDS := [Vector3(-32.6, 0, 14.6), Vector3(-36.6, 0, 9.2)]  # layout units: where her palms are on the floor
+const HANDS := [Vector3(-33.4, 0, 14.4), Vector3(-36.4, 0, 9.4)]  # layout units: where her palms are on the floor
 const FEELS := 26.0  # seconds
 const HOLDS := 0.34  # metres between your hand and something solid
 const BREATHS := 3
@@ -313,6 +313,8 @@ func _start_down() -> void:
 		_game.sfx.play("tape", _hole(), 4.0, 0.5)
 	_face_at("eye", EYE + Vector3(0.8, 0, 0))
 	_her.body.gap_wall = Kitchen.HOME.x + FRONT
+	for i in 2:
+		_her.body.plant[i] = HANDS[i] * Kitchen.K
 	_game.sfx.play("cloth", _hole(), 3.0, 0.6)
 
 
@@ -794,7 +796,10 @@ func _do_shut(_dt: float) -> bool:
 	b.probe_way = Vector3(-0.2, -0.45, 1.0)
 	b.probe_palm = Vector3.LEFT
 	# Her fingertips are at the end of what already sticks, just off the wall.
-	b.probe = Kitchen.HOME + Vector3(FRONT + 0.75, 0.75 + 0.95 * strip, lerpf(-DenRoom.HOLE.x - 0.4, DenRoom.HOLE.x + 0.6, t))
+	var from := -DenRoom.HOLE.x - 0.4
+	var to := DenRoom.HOLE.x + 0.6
+	var back := smoothstep(0.0, 0.33, at - strip) if strip > 0 else 1.0  # to where the next one starts
+	b.probe = Kitchen.HOME + Vector3(FRONT + 0.75 + 0.8 * sin(PI * back), 0.75 + 0.95 * (strip - 1.0 + back), lerpf(lerpf(to, from, back), to, t))
 	if at > _count and _count < 3:
 		_count += 1
 	if t > 0.0 and at < 3.0:
@@ -864,7 +869,7 @@ func _do_stuff(_dt: float) -> bool:
 	var share := 0.0
 	for i in 3:
 		share += smoothstep(0.0, 0.16, t - i * 0.33) / 3.0
-	var draw_back := 0.7 * absf(sin(PI * clampf((t + 0.17) / 0.33, 0.0, 3.0))) * float(t > 0.0 and t < 0.85)
+	var draw_back := 0.7 * absf(sin(PI * clampf((t + 0.17) / 0.33, 0.0, 3.0))) * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.75, 0.85, t))
 	b.probe_hook = 0.1
 	b.probe = Kitchen.HOME + Vector3(lerpf(FRONT + 1.7, DenRoom.EAST + 0.55, share) + draw_back * (1.0 - share), 1.3, 0.0)
 	if t < 0.0:
@@ -897,6 +902,7 @@ func _start_guard() -> void:
 func _get_up() -> void:
 	_her.body.probe = null
 	_her.body.probe_hook = 0.0
+	_her.body.plant = [null, null]
 
 
 ## She walks up and down and hums, and every now and then she kneels by the wall and listens.
