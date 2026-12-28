@@ -152,6 +152,7 @@ var _hand_turn := Quaternion.IDENTITY  # of the hand that holds you
 var _held_at := Vector3.ZERO
 var _holds := 0.0  # how far that hand is from hanging to holding
 var _elbows: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
+var _elbow_goals: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
 var _twist := 0.0  # turning a shoulder toward what she reaches for
 var _head_turn := 0.0
 var _hang: Array[Vector3] = [Vector3(0, -11, 0), Vector3(0, -11, 0)]  # hands, from the shoulders
@@ -504,7 +505,8 @@ func pose(dt: float, moving: bool) -> void:
 			if lean_on != null:
 				_lean_at = lean_on / K
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
-		_elbows[i] = _elbows[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
+		_elbow_goals[i] = _elbow_goals[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
+		_elbows[i] = _elbow_goals[i] if lie <= 0.0 else _steady_elbow(i, target - shoulder, dt)
 		if i == 1:
 			target = _hold_you(dt, shoulder, target)
 			target = _reach_in(target, dt)
@@ -910,6 +912,21 @@ func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vec
 	var high := smoothstep(-7.0, -2.0, to.y - shoulder.y) * float(not grasp_above)
 	var way := (out * 0.8 - fwd * 0.45).lerp(Vector3.DOWN + out * 0.8 - fwd * 0.15, high).lerp(out + Vector3.UP * 0.5 - fwd * 0.2, _over()).normalized()
 	return (-fwd).lerp(way, smoothstep(0.0, 1.0, _busy)).normalized()
+
+
+## Which way an elbow points while she lies on the floor. Her arm may come to lie along the way
+## the elbow should go, and then every breath would throw it to the other side. So it swings
+## round her arm at its own pace, and slower the less that way says.
+func _steady_elbow(i: int, arm: Vector3, dt: float) -> Vector3:
+	const PACE := 3.0  # radians per second
+	var along := arm.normalized()
+	var goal := _elbow_goals[i].slide(along)
+	var now := _elbows[i].slide(along)
+	if dt >= 1.0 or now.length() < 0.01 or goal.length() < 0.01:
+		return _elbow_goals[i] if goal.length() >= 0.01 else _elbows[i]
+	var off := now.signed_angle_to(goal, along)
+	var pace := PACE * dt * smoothstep(0.05, 0.4, goal.length())
+	return now.normalized().rotated(along, clampf(off * minf(1.0, dt * 12.0), -pace, pace))
 
 
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
