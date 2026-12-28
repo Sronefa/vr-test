@@ -62,6 +62,16 @@ func start(_what: String) -> void:
 	maw.tick(0.0)
 
 
+## You are in there already, head first.
+func go_on(fate: String) -> void:
+	legs = false
+	doom = fate
+	_c._fate = fate
+	_c.time = IN - 0.1
+	_p.dive = 1.0
+	maw.gape = 1.0
+
+
 func run(what: String, dt: float) -> void:
 	if maw == null:
 		return

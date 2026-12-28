@@ -39,6 +39,9 @@ const SHOTS := {
 	"end eat": [3.0, "you"], "end toilet": [12.0, "out"],
 	"ceiling": [5.0, "you"], "book": [1.5, "out"], "toes": [12.0, "you"], "nail": [5.0, "low"], "nail hand": [8.0, "you"],
 	"nail leg": [8.0, "you"], "nail neck": [5.0, "low"], "free phone": [8.0, "her"], "free phone roll": [5.0, "you"], "ceiling roll": [14.0, "you"], "free ticklish roll": [5.0, "low"], "free scale": [3.0, "low"],
+	# The cars: the ones in the menu are frames of tools/her_shots.gd, which looks out of the window.
+	"free carchase": [0.9, "you"], "free carpick": [2.4, "you"], "free cartipped": [2.0, "out"], "free carplay": [2.0, "low"], "free cartread": [0.3, "low"], "free carkick": [0.5, "low"],
+	"free van": [3.6, "you"], "free van finger": [6.0, "low"], "free van swallowed": [2.0, "you"], "free van finished": [1.0, "her"], "free van spat": [3.8, "her"], "free van toilet": [2.8, "you"], "free van away": [0.5, "you"], "free lurk": [6.0, "her"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],
 }
 const USUAL := [1.5, "you"]
@@ -107,7 +110,7 @@ func _picture(folder: String, id: String, way: String, trying: bool) -> void:
 	game.rehearse(id, way)
 	pl.health.hp.fill(1000.0)
 	var t := 0.0
-	while t < PATIENCE and not _begun(id):
+	while t < PATIENCE and not _begun(id, way):
 		await physics_frame
 		t += 1.0 / 72
 	if t >= PATIENCE:
@@ -202,7 +205,7 @@ func _place(shot: Array) -> void:
 
 
 ## Whether what the picture should show is going on.
-func _begun(id: String) -> bool:
+func _begun(id: String, way: String) -> bool:
 	var trick := fr.trick
 	match id:
 		"free stare": return fr.state == Friend.State.NOTICED
@@ -229,6 +232,17 @@ func _begun(id: String) -> bool:
 		"free scale": return trick is SoleTricks.OnYou and trick.phase == "reads"
 		"free asleep": return trick is SoleTricks.OnYou and trick.phase == "sleeps"
 		"free ticklish": return trick is SoleTricks.OnYou and trick.phase == "tickles"
+		"free carchase": return trick is CarTrick and trick.steps[0] == "chase"
+		"free carpick": return trick is CarTrick and trick.steps[0] == "look"
+		"free cartipped": return trick is CarTrick and trick.steps[0] == "wait"
+		"free carplay": return trick is CarTrick and trick.steps[0] == "roll"
+		"free cartread": return game.cars.one("city").crushed > 0
+		"free carkick": return trick is CarTrick and trick.steps[0] == "kick" and trick._foot >= 0
+		"free lurk": return trick is Lurk
+		"free van":
+			if way == "away":
+				return pl.driving != null
+			return trick is CarTrick and trick.steps[0] == {"": "peek", "finger": "poke", "toilet": "bowl", "swallowed": "pour"}.get(way, "lips")
 		"free boot": return trick is Heists.OldBoot and trick._t > 0.0
 	if id.begins_with("nest "):
 		var step: String = {"warn": "wonder", "sock": "guard", "finger": "feel", "breath": "breathe", "tape": "shut"}.get(id.trim_prefix("nest "), id.trim_prefix("nest "))

@@ -11,6 +11,7 @@ const CRAWL := 0.6  # metres under it at least, so that taller players fit too
 const HINGE := Vector3(41, GAP, 27.8)
 const OPEN := 1.6  # radians
 const NEAR := 11.0
+const SHOVED := 0.62  # radians, by a toy car that leans on it
 
 var hinge: Vector3
 var turn: float  # which way the closed leaf runs from its hinge: 0 is north
@@ -19,6 +20,8 @@ var tall: float
 var paint: Color
 var angle := 0.0
 var goal := 0.0
+var nudged := 0.0  # seconds that a toy car keeps it open
+var way := 1.0  # -1 while that pushes it the other way
 var held := false  # open, while she carries something big past it
 var _hurt := 0.0
 
@@ -70,18 +73,41 @@ func watch(friend: Friend) -> void:
 	goal = OPEN if not friend.away and gap < NEAR + 4.0 and (crossing or gap < 7.0) else 0.0
 	if held:
 		goal = OPEN + 0.12
+	elif nudged > 0.0 and goal == 0.0:
+		goal = SHOVED
+
+
+## A toy car has its nose against it. It gives, slowly, and not silently. False if she holds it.
+func shove(from: Vector3) -> bool:
+	if angle == 0.0:
+		way = 1.0 if ((from / Kitchen.K - hinge).dot(Vector3.RIGHT.rotated(Vector3.UP, turn))) < 0.0 else -1.0
+	nudged = 2.6
+	goal = maxf(goal, SHOVED)
+	return true
+
+
+## How far `p` is from the closed leaf, in layout units, and whether it is between the posts.
+func before(p: Vector3) -> float:
+	var at := (p / Kitchen.K - hinge).rotated(Vector3.UP, -turn)
+	return absf(at.x) if at.z < 0.0 and at.z > -wide and at.y < tall and at.y > -1.0 else INF
 
 
 func swing(dt: float, player: Player, sfx: Sfx) -> void:
 	_hurt -= dt
+	nudged = maxf(0.0, nudged - dt)
+	if nudged == 0.0 and goal == SHOVED:
+		goal = 0.0
+	if goal > SHOVED and way < 0.0 and angle < 0.02:
+		way = 1.0  # it only ever opens one way for her
 	var before := angle
 	# She pushes it open; it falls shut faster and faster.
 	var speed := 1.6 if goal > angle else lerpf(2.6, 0.7, angle / OPEN)
 	angle = move_toward(angle, goal, speed * dt)
 	if before == angle:
 		return
-	rotation.y = turn - angle
+	rotation.y = turn - angle * way
 	if angle == 0.0:
+		way = 1.0
 		sfx.play("door_shut", to_global(Vector3(0, 10, -wide / 2.0) * Kitchen.K))
 	elif before == 0.0:
 		sfx.play("door_open", to_global(Vector3(0, 19, -wide / 2.0) * Kitchen.K), 0.0, randf_range(0.9, 1.05))

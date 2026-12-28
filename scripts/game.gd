@@ -79,9 +79,11 @@ var _buttons: Array[Node3D] = []
 var recap := Recap.new()
 var den := Den.new()  # the mouse hole, with power in it
 var heists := Heists.new()  # what you can carry home from all over the house
+var cars := Cars.new()  # three toy cars, and the garage
 var nest := NestHunt.new()  # whether she knows about the mouse hole, and what she does there
 var _hint := Label3D.new()
 var _frames := FrameCounter.new()
+var van_trick: VanTrick
 var _numbers := LiveNumbers.new(self)
 var _conjured := 0
 var _hint_time := 0.0
@@ -164,6 +166,10 @@ func _ready() -> void:
 	heists.setup(self)
 	add_child(nest)
 	nest.setup(self)
+	add_child(cars)
+	cars.setup(self)
+	van_trick = VanTrick.new(self)
+	friend.tricks.append(van_trick)
 	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)
@@ -447,6 +453,7 @@ func start(mode: Friend.Mode) -> void:
 	den.reset()
 	nest.reset()
 	heists.reset()
+	cars.reset()
 	for p: Vector3 in kitchen.food_spots().slice(0, BEADS):
 		_add_item("bead", p + Vector3(0.5, 0.1, 0.4))
 	friend.roll_traits()
@@ -691,8 +698,13 @@ func at_home() -> bool:
 	return Kitchen.in_hole(player.global_position, -1.0)
 
 
+## On the bed in the back of the van, and it stands still.
+func in_van() -> bool:
+	return captivity == null and player.driving != null and player.driving.place == "bed" and not player.driving.held and player.driving.speed() < 0.5
+
+
 func can_sleep() -> bool:
-	return not (captivity == null and nest.under_siege()) and (at_home() or captivity != null) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
+	return not (captivity == null and nest.under_siege()) and (at_home() or captivity != null or in_van()) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
 func _reaches(share: float, dt: float) -> bool:
@@ -753,6 +765,7 @@ func _hazards(dt: float) -> void:
 	den.tick(dt)
 	nest.tick(dt)
 	heists.tick(dt)
+	cars.tick(dt)
 	var wind := accidents.wind(player.global_position)
 	if wind != Vector3.ZERO:
 		for i in _items:
@@ -914,7 +927,7 @@ func _check_sleep() -> void:
 		player.collapse()
 		_begin_ending("passed out")
 		return
-	if (at_home() or captivity != null) and player.still_time > 3.0:
+	if (at_home() or captivity != null or in_van()) and player.still_time > 3.0:
 		if can_sleep():
 			_begin_ending("slept")
 			player.active = false
@@ -926,7 +939,7 @@ func _check_sleep() -> void:
 func _found_asleep() -> bool:
 	if captivity == null and at_home() and nest.under_siege():
 		return true  # she was waiting for that
-	if captivity != null or at_home() or friend.mode == Friend.Mode.CLUELESS:
+	if captivity != null or at_home() or in_van() or friend.mode == Friend.Mode.CLUELESS:
 		return false
 	return randf() < (0.15 if kitchen.is_covered(player.global_position) else 0.6)
 
@@ -935,6 +948,8 @@ func _wake_up() -> void:
 	if captivity == null:
 		den.slept(maxf(0.0, Needs.DAY - clock))
 	var slept_at_home := captivity == null and at_home() and _ending_kind == "slept"
+	var van: Car = player.driving if in_van() else null
+	var night := van_trick.night(van) if van != null else ""
 	day += 1
 	friend.past.day = day
 	clock = 0.0
@@ -972,6 +987,13 @@ func _wake_up() -> void:
 	hint("DAY %d" % day, 4.0)
 	if slept_at_home:
 		nest.slept()
+	if night == "found":
+		_hint_time = 0.0
+		van_trick.wake(van)
+		return  # nothing is saved with her outside
+	if night == "away":
+		van_trick.tidy(van)
+		hint("You wake up, and the van is somewhere else.\nShe has tidied it away, with you in it.", 6.0)
 	_save_run()
 
 
@@ -1001,6 +1023,8 @@ func _save_run() -> void:
 	f.set_value("run", "den", den.to_dict())
 	f.set_value("run", "nest", nest.to_dict())
 	f.set_value("run", "heists", heists.to_dict())
+	f.set_value("run", "cars", cars.to_dict())
+	f.set_value("run", "in_van", in_van())
 	f.set_value("run", "drawings", gallery.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
@@ -1076,6 +1100,10 @@ func resume() -> void:
 	gallery.from_dict(f.get_value("run", "drawings", {}))
 	den.from_dict(f.get_value("run", "den", {}))
 	nest.from_dict(f.get_value("run", "nest", {}))
+	if f.has_section_key("run", "cars"):  # saves from before there were any
+		cars.from_dict(f.get_value("run", "cars"))
+		if f.get_value("run", "in_van", false) and not cars.one("van").gone:
+			cars.one("van").enter.call_deferred("bed")
 	var carried: Dictionary = f.get_value("run", "carry", {"bag": false, "kinds": []})
 	if carried.bag:
 		player.carry.give_bag()
@@ -1183,6 +1211,26 @@ func _be_taken(woke: bool, end := "") -> void:
 		captivity.finish_off(end)
 	else:
 		captivity.begin(woke)
+
+
+## Out of the van and into her mouth, or into the toilet. See VanTrick.
+func poured_out(how: String) -> void:
+	kitchen.paper.let_go(player)
+	den.leave()
+	nest.taken()
+	heists.tow.clear()
+	accidents.release()
+	friend._caught_so_far()
+	friend._end_trick()
+	_end_captivity()
+	_erase_run()
+	_hint_time = 0.0
+	sfx.set_loop(sfx.hum, false)
+	captivity = Captivity.new(self)
+	add_child(captivity)
+	phase = Phase.KEPT
+	player.floored = 0.0
+	captivity.poured_out(how)
 
 
 func _begin_ending(kind: String) -> void:

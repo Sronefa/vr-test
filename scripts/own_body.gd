@@ -346,7 +346,7 @@ func follow(player: Player, dt: float) -> void:
 	transform = Transform3D(Basis.from_scale(Vector3(1.0, thick, 1.0)), Vector3(0, floor_y * (1.0 - thick), 0))
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
-	var sits := player.rest.low()
+	var sits := player.rest.low() and player.driving == null
 	var pose := player.rest.now
 	_stride(player, grounded and not player.prone and not sits, dt)
 	head.y -= _hips.z
@@ -355,7 +355,9 @@ func follow(player: Player, dt: float) -> void:
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
 	if grounded and not player.prone and not player.crouched and not player.is_pinned and not sits:
 		_measure(eye.origin.y - floor_y, dt)
-	if player.trampled:
+	if player.driving != null:
+		_sit_in(player.driving, player, head, head_turn)
+	elif player.trampled:
 		_lie_back(head, head_turn, floor_y)
 	elif sits and player.rest.trunk() == Pose.Trunk.LIE:
 		_lie(player, head, head_turn, floor_y)
@@ -369,7 +371,9 @@ func follow(player: Player, dt: float) -> void:
 		_stand(player, head, head_turn, floor_y, grounded)
 	for k in 2:
 		_arm(player, k, dt)
-	if player.trampled:
+	if player.driving != null:
+		_drive(player.driving, player)
+	elif player.trampled:
 		_stretch_legs(player, floor_y)
 	elif pose != null and not pose.walks:
 		_pose_legs(player)
@@ -414,6 +418,9 @@ func _breathe(player: Player, dt: float) -> void:
 func _turn_body(player: Player, dt: float) -> void:
 	if player.prone:
 		heading = -player.prone_dir if player.trampled else player.prone_dir
+		return
+	if player.driving != null:
+		heading = -Basis(Vector3.UP, player.driving.yaw() + player.driving.seat_yaw()).z
 		return
 	if player.rest.on:
 		heading = player.rest.way
@@ -462,6 +469,46 @@ func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 	var lean := acos(clampf((head.y - hip_y) / rig.torso, 0.25, 1.0))
 	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.5
 	_bend_back(head, head_turn, lean, twist)
+
+
+## In the seat of a toy car, or stretched out on the bed of the van.
+func _sit_in(car: Car, player: Player, head: Vector3, head_turn: Basis) -> void:
+	if car.place in ["bed", "wreck"]:
+		_lie_back(head, head_turn, car.bed_top())
+		return
+	var hip := car.global_transform * car.hip()
+	var to := head - hip
+	var ahead := to.dot(heading)
+	var lean := clampf(atan2(ahead, maxf(0.05, to.y)), -1.5, 0.9)
+	var twist := clampf(heading.signed_angle_to(player.facing(), Vector3.UP), -0.8, 0.8) * 0.4
+	_bend_back(head, head_turn, lean, twist)
+
+
+func _drive(car: Car, player: Player) -> void:
+	if car.place in ["bed", "wreck"]:
+		_stretch_legs(player, car.bed_top())
+		return
+	var side := heading.cross(Vector3.UP)
+	var length: float = rig.leg[0] + rig.leg[1]
+	for k in 2:
+		var foot := _feet[k]
+		var out := side * (1.0 if k == 1 else -1.0)
+		var hip := _hip(k)
+		var to := hip + heading * length * 0.94 + out * 0.03
+		var toes := Basis.looking_at(heading)
+		if car.place == "front":
+			to = car.global_transform * ((car.cockpit.spots.pedal as Vector3) + Vector3(0.0 if k == 1 else -0.14, 0.0, 0.10))
+			toes = toes * Basis(Vector3.RIGHT, 0.55 - 0.3 * (car.throttle if k == 1 else car.braking))
+		elif car.place == "bench":
+			to = hip + heading * length * 0.42 + Vector3.DOWN * length * 0.46
+		# A longer leg than the car was made for bends more.
+		if to.distance_to(hip) > length * 0.97:
+			to = hip + (to - hip).normalized() * length * 0.97
+		foot.at = to
+		foot.time = 1.0
+		foot.drag = true
+		foot.yaw = atan2(-heading.x, -heading.z)
+		_leg(k, to, toes, Vector3.UP + out * 0.15 + heading * 0.2)
 
 
 ## Leans the trunk forward, rounded like a real back, and hangs it under the head.

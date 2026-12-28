@@ -3,7 +3,7 @@ render_mode unshaded, shadows_disabled;
 
 // A web page on a screen. Below the bar that the computer draws itself, or alone.
 uniform samplerExternalOES page;  // on anything but Android this is an ordinary texture
-uniform sampler2D bar : source_color, filter_nearest;
+uniform sampler2D bar : source_color, filter_linear;
 uniform vec4 reading = vec4(1.0, -1.0, 0.0, 1.0);  // scale and shift, as Android gives them
 uniform float bar_height = 0.0;  // share of the screen
 uniform float bulge = 0.0;  // 1 for a tube
@@ -32,7 +32,8 @@ void fragment() {
 	vec2 uv = mix(UV, clamp(0.5 + c * (0.94 + 0.22 * dot(c, c)), 0.002, 0.998), bulge);
 	vec3 color = vec3(0.01);
 	if (uv.y < bar_height || !pages) {
-		color = texture(bar, uv).rgb;
+		vec2 grid = vec2(textureSize(bar, 0));
+		color = texture(bar, mix(uv, (floor(uv * grid) + 0.5) / grid, bulge)).rgb;  // a tube shows its dots
 	} else {
 		vec2 at = vec2(uv.x, 1.0 - (uv.y - bar_height) / (1.0 - bar_height));
 		color = linear(texture(page, at * reading.xy + reading.zw).rgb);

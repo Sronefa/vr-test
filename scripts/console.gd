@@ -355,6 +355,11 @@ func _stop() -> void:
 		_let_go()
 
 
+## The television shows what the keyboard types on.
+func on_computer() -> bool:
+	return _fun.channel == Pastimes.Channel.COMPUTER
+
+
 func _play(dt: float) -> void:
 	if spiral > 0.0:
 		_turn(dt)

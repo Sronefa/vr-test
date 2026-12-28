@@ -57,6 +57,7 @@ var receipts: Array = []  # mail about what you bought
 var keyboard := false  # plugged in
 var mouse := false
 var url := Browser.HOME  # where the Web was last
+var wide := 192.0  # of the Web. Everything else is as narrow as it always was
 var clicked := false  # on the page, for WebDesk
 var scroll := 0.0
 var surfed := ""  # the last site that she found
@@ -67,6 +68,10 @@ var _open := 0
 var _from := 0
 var _time := 0.0
 var _seen := {}
+
+
+func across() -> float:
+	return wide if page == Page.WEB else 192.0
 
 
 func start() -> void:
@@ -95,7 +100,7 @@ func step(dt: float, stick: Vector2, press: bool) -> void:
 func spots() -> Array:
 	var out := []
 	if page != Page.HOME:
-		out.append([Rect2(176, 2, 14, 12), "back"])
+		out.append([Rect2(across() - 16.0, 2, 14, 12), "back"])
 	match page:
 		Page.HOME:
 			var row := 3 if icons.size() <= 6 else 4
@@ -103,7 +108,7 @@ func spots() -> Array:
 				out.append([Rect2((14 + 58 * (i % 3)) if row == 3 else (2 + 47 * (i % 4)), 22 + 51 * (i / row), 48, 50), icons[i]])
 		Page.WEB:
 			out.append([Rect2(2, 2, 14, 14), "previous"])
-			out.append([Rect2(20, 2, 152, 14), "address"])
+			out.append([Rect2(20, 2, across() - 40.0, 14), "address"])
 		Page.SEARCH:
 			for i in ROWS - 1:
 				out.append([Rect2(8, 38 + 17 * i, 176, 15), "ask %d" % posmod(_from + i, answers.size())])
@@ -141,6 +146,7 @@ func _click() -> void:
 		if not (spot[0] as Rect2).has_point(arrow):
 			continue
 		sound.emit("joint", 2.0)
+		var before := across()
 		var what: String = spot[1].get_slice(" ", 0)
 		var which := int(spot[1].get_slice(" ", 1))
 		match what:
@@ -161,7 +167,7 @@ func _click() -> void:
 			"look", "next", "print", "poster", "forget", "letter", "space", "rub": apps.click(self, what, which)
 			"web":
 				page = Page.WEB
-				arrow = Vector2(96, 80)
+				arrow = Vector2(across() / 2.0, 80)
 			"previous": Browser.get_one().back()
 			"address":
 				writing = true
@@ -182,6 +188,8 @@ func _click() -> void:
 				page = Page.LETTER
 				if _box()[which][1] == "Turn around.":
 					_scare("turn", 8.0)
+		if what == "back":
+			arrow.x -= (before - across()) / 2.0  # the page has another width, the arrow stays where it was
 		return
 	clicked = page == Page.WEB and arrow.y > BAR
 
@@ -205,6 +213,7 @@ func read_nothing(why: String) -> void:
 
 ## From the keyboard: into the address, or on to the page.
 func type(text: String) -> void:
+	queue_redraw()
 	if page == Page.SIGN:
 		apps.type(text)
 		return
@@ -223,37 +232,37 @@ func type(text: String) -> void:
 
 
 func _draw_web() -> void:
-	draw_rect(Rect2(0, 0, 192, 144), Color("f4f0fa"))
-	draw_rect(Rect2(0, 0, 192, BAR), Color("ff7fae"))
+	draw_rect(Rect2(0, 0, across(), 144), Color("f4f0fa"))
+	draw_rect(Rect2(0, 0, across(), BAR), Color("ff7fae"))
 	if not can_browse():
 		var lacks := "keyboard" if not keyboard else "mouse"
-		_text(Vector2(96, 60), "No %s found." % lacks, 12, INK, true)
-		_text(Vector2(96, 80), "Press any key to go on." if not keyboard else "Click here to go on.", 9, Color("8a80a0"), true)
-		_text(Vector2(96, 110), "(Somebody should print one.)", 9, Color("8a80a0"), true)
+		_text(Vector2(across() / 2.0, 60), "No %s found." % lacks, 12, INK, true)
+		_text(Vector2(across() / 2.0, 80), "Press any key to go on." if not keyboard else "Click here to go on.", 9, Color("8a80a0"), true)
+		_text(Vector2(across() / 2.0, 110), "(Somebody should print one.)", 9, Color("8a80a0"), true)
 		return
 	draw_rect(Rect2(2, 2, 14, 14), Color("e2d8f2") if _state.back else Color("ffb3d0"))
 	_text(Vector2(9, 13), "<", 10, INK, true)
-	draw_rect(Rect2(20, 2, 152, 14), Color.WHITE)
+	draw_rect(Rect2(20, 2, across() - 40.0, 14), Color.WHITE)
 	if _state.progress < 100 and _state.trouble == "":
-		draw_rect(Rect2(20, 14, 1.52 * _state.progress, 2), Color("7a5cc8"))
+		draw_rect(Rect2(20, 14, (across() - 40.0) / 100.0 * _state.progress, 2), Color("7a5cc8"))
 	if writing:
-		_text(Vector2(24, 12), typed.right(24) + ("|" if fmod(_time, 1.0) < 0.5 else ""), 9)
+		_text(Vector2(24, 12), typed.right(int(across() / 8.0)) + ("|" if fmod(_time, 1.0) < 0.5 else ""), 9)
 	else:
-		_text(Vector2(24, 12), (_state.site if _state.site != "" else "Where to?").left(26), 9, Color("8a80a0"))
+		_text(Vector2(24, 12), (_state.site if _state.site != "" else "Where to?").left(int(across() / 7.0)), 9, Color("8a80a0"))
 	# Below this comes the page, unless there is none.
 	if _state.trouble != "":
-		_text(Vector2(96, 60), "This page is lost.", 12, INK, true)
+		_text(Vector2(across() / 2.0, 60), "This page is lost.", 12, INK, true)
 		var line := ""
 		var y := 80.0
 		for word: String in _state.trouble.left(120).split(" "):
 			if (line + word).length() > 30:
-				_text(Vector2(96, y), line, 9, Color("8a80a0"), true)
+				_text(Vector2(across() / 2.0, y), line, 9, Color("8a80a0"), true)
 				y += 13.0
 				line = ""
 			line += word + " "
-		_text(Vector2(96, y), line, 9, Color("8a80a0"), true)
+		_text(Vector2(across() / 2.0, y), line, 9, Color("8a80a0"), true)
 	else:
-		_text(Vector2(96, 80), "Loading...", 11, Color("8a80a0"), true)
+		_text(Vector2(across() / 2.0, 80), "Loading...", 11, Color("8a80a0"), true)
 
 
 ## Everything is only frightening the first time.
@@ -304,8 +313,8 @@ func _draw() -> void:
 		Page.PHOTOS, Page.PHOTO, Page.SIGN: apps.draw(self)
 		Page.WEB:
 			_draw_web()
-			draw_rect(Rect2(176, 2, 14, 12), Color("e0405a"))
-			_text(Vector2(183, 12), "x", 10, Color.WHITE, true)
+			draw_rect(Rect2(across() - 16.0, 2, 14, 12), Color("e0405a"))
+			_text(Vector2(across() - 9.0, 12), "x", 10, Color.WHITE, true)
 		Page.LETTER:
 			_window("Mail")
 			_text(Vector2(8, 32), "From: Evelyn" if letters_in.is_empty() else _box()[mini(_open, _box().size() - 1)][2], 9, Color("8a80a0"))

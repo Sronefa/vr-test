@@ -1329,11 +1329,15 @@ func _grab(dt: float) -> void:
 
 ## From here on Trip moves her.
 func _caught() -> void:
+	_caught_so_far()
+	captured.emit()
+
+
+func _caught_so_far() -> void:
 	player.active = false
 	enabled = false
 	captured_count += 1
 	past.caught()
-	captured.emit()
 
 
 func _lift_off() -> void:

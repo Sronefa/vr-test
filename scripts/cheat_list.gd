@@ -17,7 +17,7 @@ const LEVELS := ["calm", "curious", "searching", "hunting"]
 
 
 static func all(game: Node3D) -> Array:
-	return [_health(game), _wounds(game), _needs(game), _mind(game), _evelyn(game), _nest(game), _run(game)]
+	return [_health(game), _wounds(game), _needs(game), _mind(game), _evelyn(game), _nest(game), _cars(game), _run(game)]
 
 
 static func _row(name: String, note: String, get_: Callable, set_to := Callable(), step := 1.0, least := 0.0, most := 100.0, short := "", say := Callable()) -> Dictionary:
@@ -146,6 +146,19 @@ static func _nest(game: Node3D) -> Dictionary:
 	for r: Dictionary in rows:
 		r.hers = true
 	return {name = "NEST CLUES", note = "How close she is to finding your home", color = Color("ff8f5c"), rows = rows}
+
+
+static func _cars(game: Node3D) -> Dictionary:
+	var rows := []
+	for c: Car in game.cars.all:
+		var name_: String = c.title().to_upper()
+		rows.append(_row(name_ + ": BATTERY", "How full it is", func() -> float: return c.charge, func(v: float) -> void: c.charge = v, 0.1, 0.0, 1.0, "", _share))
+		rows.append(_row(name_ + ": CRUSHED", "How often she has trodden on it. After %d it is gone" % Car.LIVES, func() -> float: return c.crushed))
+	rows.append(_row("GARAGE", "How far you have drilled", func() -> float: return 1.0 if game.cars.garage.ready_ else game.cars.garage.drilled, Callable(), 0.1, 0.0, 1.0, "", _share))
+	rows.append(_row("WALL OUTLET", "Whether its wires are connected", func() -> float: return float(game.cars.garage.mains), Callable(), 1.0, 0.0, 1.0, "", _yes))
+	return {name = "THE CARS", note = "Three toy cars and a garage", color = Color("ffd35c"), rows = rows,
+		buttons = [["REPAIR ALL CARS", "On four wheels, with a motor and a full battery", func() -> void: for c: Car in game.cars.all: c.whole()],
+			["OPEN THE GARAGE", "Without the drill, and with current", func() -> void: game.cars.garage.give()]]}
 
 
 static func _run(game: Node3D) -> Dictionary:

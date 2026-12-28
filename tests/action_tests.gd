@@ -165,7 +165,8 @@ func _check_free(id: String, way: String) -> void:
 	const STATES := {"stomp": [Friend.State.STOMP], "grab": [Friend.State.GRAB], "stare": [Friend.State.HUNT, Friend.State.PRETEND], "meal": [Friend.State.MEAL], "vacuum": [Friend.State.VACUUM],
 		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
 	const TRICKS := {"search": "check", "sweep": "sweep", "startle": "startle", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console",
-		"phone": "phone", "scale": "scale", "arch": "arch", "asleep": "asleep", "ticklish": "ticklish"}
+		"phone": "phone", "scale": "scale", "arch": "arch", "asleep": "asleep", "ticklish": "ticklish",
+		"carchase": "car", "carpick": "car", "cartipped": "car", "carplay": "car", "cartread": "car", "carkick": "car", "van": "car", "lurk": "lurk"}
 	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
 	var what := id.trim_prefix("free ")
 	game.rehearse(id, way)
@@ -176,7 +177,9 @@ func _check_free(id: String, way: String) -> void:
 	while t < PATIENCE and not ok and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
-		if STATES.has(what):
+		if way == "away":
+			ok = pl.driving != null and pl.driving.kind == "van"
+		elif STATES.has(what):
 			ok = fr.state in STATES[what] and (way == "" or what != "stare" or (fr.state == Friend.State.PRETEND) == (way == "pretend"))
 		elif what == "feet":
 			ok = pl.rest.now is Pose.Calm and pl.rest.now.haunted()
@@ -185,6 +188,9 @@ func _check_free(id: String, way: String) -> void:
 			match what:
 				"sock": ok = seen.has(STEPS[way]) if way != "" else seen.has("look") or seen.has("trample") or seen.has("knot") or seen.has("wear")
 				"shoes": ok = seen.has("look")
+				"carchase", "carpick", "cartipped", "carplay", "cartread", "carkick", "van":
+					ok = not fr.trick.steps.is_empty() and fr.trick.steps[0] == {"carchase": "chase", "carpick": "lift", "cartipped": "wait", "carplay": "roll", "cartread": "trample", "carkick": "kick", "van": "tilt"}[what]
+				"lurk": ok = fr._path.is_empty() and fr._speed < 0.5
 				"ambush": ok = fr.trick.waiting()
 				"bait": ok = fr.trick._laid
 				"double": ok = fr.trick._step == 2

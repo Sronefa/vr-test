@@ -2,7 +2,7 @@ class_name WebDesk
 extends Node3D
 ## The matchbox in front of the television with your printed keyboard and mouse on it, and
 ## the real browser that they open on the computer. You type with your fingertips. Hold the
-## mouse with the grip and slide it: the trigger clicks, the left stick scrolls.
+## mouse with the grip and slide it: the trigger clicks, and either stick scrolls.
 
 const AT := Vector3(-2.0, 0.0, -3.5)  # in the dollhouse, between the sofa and the television
 const TOP := Vector3(1.0, 0.7, 0.32)
@@ -14,6 +14,8 @@ const SPEED := 640.0  # points of the little screen for each metre
 const PLUGS := 1.0  # metres from the desk
 const PAGE := Vector2i(1024, 672)
 const CSS := 640  # how wide a page thinks that it is
+const SHARP := Vector2i(1920, 944)  # the same two on the flat television in the mouse hole
+const SHARP_CSS := 1100
 const BAR := 0.125  # share of the screen that the computer draws itself
 const TIP := 0.085  # from the middle of a fist to its fingertips
 const SCROLL := 9.0  # clicks of the wheel a second
@@ -61,7 +63,8 @@ func _init(con: Object) -> void:
 		add_child(dot)
 		_dots.append(dot)
 	glass.shader = preload("res://shaders/web.gdshader")
-	glass.set_shader_parameter("bulge", 1.0)
+	glass.set_shader_parameter("bulge", 0.0 if con is Den else 1.0)
+	glass.set_shader_parameter("aspect", 16.0 / 9.0 if con is Den else 4.0 / 3.0)
 	glass.set_shader_parameter("bar_height", BAR)
 	glass.set_shader_parameter("bar", con._view.get_texture())
 	keys.typed.connect(_type)
@@ -92,7 +95,7 @@ func tick(dt: float) -> void:
 			house.printed[kind] = Console.PLUGGED
 			_con._game.sfx.play("joint", global_position, 0.0, 1.4)
 			_con._game.hint("Type with your fingertips.\nThe Web on your computer needs a mouse too." if kind == "keyboard" and house.printed.mouse != Console.PLUGGED
-				else ("Hold the mouse and slide it. The trigger clicks,\nthe left stick scrolls." if kind == "mouse" else "Type with your fingertips."), 6.0)
+				else ("Hold the mouse and slide it. The trigger clicks,\neither stick scrolls." if kind == "mouse" else "Type with your fingertips."), 6.0)
 	# The smartphone goes wherever you go. If it got lost, she has put it back in here.
 	if house is not Dollhouse:
 		pass
@@ -112,6 +115,12 @@ func tick(dt: float) -> void:
 
 ## True while you have the mouse, so that your left stick scrolls instead of walking.
 func _hold_mouse() -> void:
+	_take_mouse()
+	# Up and down on the right stick is a wheel now. Without the mouse it tilts your view.
+	_con._p.scrolling = holding != null
+
+
+func _take_mouse() -> void:
 	if holding != null and (not holding.gripping or holding.item != null or not mouse.visible):
 		holding = null
 		pressed = false
@@ -130,7 +139,7 @@ func _hold_mouse() -> void:
 	slid = (slid + by).clamp(-PLAY, PLAY)
 	mouse.position = MOUSE + Vector3(slid.x, 0, slid.y)
 	var pc: Desktop = _con.desktop
-	pc.arrow = (pc.arrow + by * SPEED).clamp(Vector2(1, 1), Vector2(190, 142))
+	pc.arrow = (pc.arrow + by * SPEED).clamp(Vector2(1, 1), Vector2(pc.across() - 2.0, 142))
 	var click := holding.trigger() > (0.35 if pressed else 0.6)
 	if click and not pressed:
 		_con._p.pressed = true
@@ -156,7 +165,7 @@ func _poke(dt: float) -> void:
 
 
 func _type(text: String) -> void:
-	if _con._fun.channel == Pastimes.Channel.COMPUTER:
+	if _con.on_computer():
 		_con.desktop.type(text)
 
 
@@ -178,7 +187,7 @@ func browse(dt: float, seen: bool, on: bool) -> void:
 		_con._house.show_page(glass)
 		return
 	if web.user != self:
-		web.open(self, PAGE, CSS, pc.url)
+		web.open(self, SHARP if _con is Den else PAGE, SHARP_CSS if _con is Den else CSS, pc.url)
 		_awake = true
 	pc.read(web)
 	_unseen = 0.0 if seen else _unseen + dt
@@ -189,12 +198,12 @@ func browse(dt: float, seen: bool, on: bool) -> void:
 		web.rest(false)
 	var there := web.show_on(glass) and web.trouble() == ""
 	glass.set_shader_parameter("pages", there)
-	glass.set_shader_parameter("arrow", pc.arrow / Vector2(192, 144))
+	glass.set_shader_parameter("arrow", pc.arrow / Vector2(pc.across(), 144))
 	_con._house.show_page(glass)
 	if not there:
 		_dragging = false
 		return
-	var at := Vector2(pc.arrow.x / 192.0, (pc.arrow.y / 144.0 - BAR) / (1.0 - BAR))
+	var at := Vector2(pc.arrow.x / pc.across(), (pc.arrow.y / 144.0 - BAR) / (1.0 - BAR))
 	var inside := at.y > 0.0
 	if _dragging:
 		web.touch(1 if pressed else 2, at.clamp(Vector2.ZERO, Vector2.ONE))
@@ -206,7 +215,8 @@ func browse(dt: float, seen: bool, on: bool) -> void:
 		web.hover(at)
 		_hovered = at
 	pc.clicked = false
-	_wheel += pc.scroll * SCROLL * dt
+	var stick: float = _con._p.wheel() if holding != null else 0.0
+	_wheel += (stick if absf(stick) > absf(pc.scroll) else pc.scroll) * SCROLL * dt
 	if absf(_wheel) >= 0.5 and inside:
 		web.scroll(at, _wheel)
 		_wheel = 0.0
@@ -222,6 +232,8 @@ func _sleep() -> void:
 ## She looks after you again, or the game stops.
 func leave() -> void:
 	_awake = false
+	holding = null
+	_con._p.scrolling = false
 	_con._house.show_page(null)
 	if Browser.get_one().user == self:
 		Browser.get_one().close()

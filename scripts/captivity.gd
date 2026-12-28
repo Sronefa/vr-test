@@ -148,6 +148,24 @@ func finish_off(how: String, held := false) -> void:
 	finish.begin(how, held)
 
 
+## You fell out of your van. `how` is "toilet", or what her mouth does with you: "swallowed",
+## "finished" or "spat". Only the last of them leaves her something to keep.
+func poured_out(how: String) -> void:
+	_f.knows = true
+	place = "hand"
+	if how == "spat":
+		act = "trip"
+		trip = Trip.new(self, _game)
+		trip.begin(false)
+		trip.stop_for("taste")
+	else:
+		act = "finish"
+		finish = Finish.new(self, _game)
+		finish.go_on("drop" if how == "toilet" else "taste", how)
+	if how != "toilet":
+		tasting.go_on(how)
+
+
 ## Chosen from the ActionList: at once, with whatever it needs made true first. `way` is one
 ## of its variants.
 func rehearse(what: String, way := "") -> void:

@@ -81,6 +81,9 @@ var _queasy := 2.5  # seconds until the smell makes you groan or gag
 var push := Vector3.ZERO  # air dragging you along, set by the game
 var riding := false  # holding on to her clothes
 var sliding := false  # down the kitchen roll, see PaperSlide
+var driving: Car  # the toy car you sit in
+var _seat_drop := 0.0  # from your real eyes to the seat
+var _seat_high := 1.0  # metres of your eyes above where you are, in a car
 var glued := false  # under her sole
 var in_gum := false
 var stuck := 0.0  # 1 when gum has just caught your foot, 0 when you are free
@@ -146,6 +149,8 @@ var _wrist: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
 var _gauge := Node3D.new()  # what the bars sit on
 var _pitch := 0.0
+var scrolling := false  # you hold the mouse of a computer
+var forced_wheel := 0.0  # set by tests
 var _flat_pull := [0.0, 0.0]
 var _head_last := Vector3.ZERO
 var _head_moving := Vector3.ZERO
@@ -248,6 +253,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	burrow = 0.0
 	riding = false
 	sliding = false
+	if driving != null:
+		driving.vacate()
 	glued = false
 	in_gum = false
 	in_water = false
@@ -514,6 +521,8 @@ func _physics_process(dt: float) -> void:
 	if _hold_view > 0.0:
 		_hold_view -= dt
 		_keep_place()
+	if driving != null and (held or limp or health.dead):
+		driving.vacate()
 	if limp and not is_pinned and not held:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0)
 		move_and_slide()
@@ -553,6 +562,10 @@ func _physics_process(dt: float) -> void:
 	_breathe(dt)
 	_look_up_or_down(dt)
 	still_time = still_time + dt if prone and motion() < 0.05 else 0.0
+	if driving != null:
+		_turn()
+		driving.ride(dt)
+		return
 	if is_pinned or glued:
 		return
 	if health.locomotion() == BodyHealth.Move.CRAWL and not prone and not rest.on:
@@ -635,10 +648,76 @@ func _keep_place() -> void:
 	origin.position += Vector3(off.x, 0, off.z)
 
 
+# --- In a toy car ---------------------------------------------------------
+
+func sit_in(car: Car) -> void:
+	rest.leave()
+	gadgets.loose()
+	prone = false
+	crouched = false
+	trampled = false
+	_was_low = false
+	_apply_shape()
+	for h in hands:
+		h.let_go()
+	driving = car
+	velocity = Vector3.ZERO
+	_running = false
+	_blink = 1.0
+	if flat:
+		_pitch = 0.0
+		camera.rotation = Vector3.ZERO
+	var f := facing()
+	origin.rotate_y(angle_difference(atan2(-f.x, -f.z), car.yaw() + car.seat_yaw()))
+	_seat_high = car.eye().y - car.cockpit.p.floor
+	_seat_drop = _seat_high - camera.position.y
+	origin.position.y = _seat_drop
+	var off := -_eyes()
+	origin.position += Vector3(off.x, 0, off.z)
+	sit_at(car.global_transform * car.eye())
+
+
+## Your eyes belong at `at`, in the world. Your own head still moves them, but not through
+## the metal.
+func sit_at(at: Vector3) -> void:
+	var lean := origin.global_position + origin.global_basis * camera.position - (global_position + Vector3(0, _seat_high, 0))
+	var here := lean.rotated(Vector3.UP, -driving.yaw() - driving.seat_yaw())
+	var most := driving.cockpit.room()
+	var kept := here.clamp(most.position, most.end)
+	if not kept.is_equal_approx(here):
+		var back := (kept - here).rotated(Vector3.UP, driving.yaw() + driving.seat_yaw())
+		origin.position += back
+		_seat_drop += back.y
+	global_position = at - Vector3(0, _seat_high, 0)
+
+
+func turn_with(angle: float) -> void:
+	origin.rotate_y(angle)
+	origin.position = origin.position.rotated(Vector3.UP, angle)
+	_tilt()
+
+
+func get_out(spot: Vector3, yaw: float) -> void:
+	driving = null
+	global_position = spot
+	velocity = Vector3.ZERO
+	_fall_speed = 0.0
+	_blink = 1.0
+	origin.position.y = lift
+	var off := -_eyes()
+	origin.position += Vector3(off.x, 0, off.z)
+	if own != null:
+		own.settle(facing())
+
+
 ## Lying down lowers the view once. From there your own head still moves it, because
 ## a view that doesn't follow the head makes people sick.
 func _update_height(dt: float) -> void:
 	var target := lift
+	if driving != null:
+		_was_low = false
+		origin.position.y = _seat_drop
+		return
 	var low := is_low()
 	if low:
 		if not _was_low:
@@ -714,6 +793,14 @@ func raw_stick() -> Vector2:
 	return v if v.length() > 0.15 else Vector2.ZERO
 
 
+## The right stick as the wheel of a mouse: -1 to 1, and up is up.
+func wheel() -> float:
+	if flat:
+		return float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
+	var y := forced_wheel if forced_wheel != 0.0 else hands[1].get_vector2("primary").y
+	return y if absf(y) > 0.2 else 0.0
+
+
 ## Click the left stick once and you run until you let go of it. Pushing it over while
 ## pressing it in is hard on the thumb, so the left trigger does it too.
 func _wants_sprint(stick: Vector2) -> bool:
@@ -782,6 +869,9 @@ func _look_up_or_down(dt: float) -> void:
 		return
 	var push_to := hands[1].get_vector2("primary")
 	_look_wait -= dt
+	if scrolling:
+		_look_wait = LOOK_AGAIN
+		return
 	if absf(push_to.y) < 0.4:
 		_look_wait = 0.0
 	elif absf(push_to.y) > 0.7 and absf(push_to.y) > absf(push_to.x) and _look_wait <= 0.0:
@@ -1254,9 +1344,13 @@ func _try_grab(h: Hand) -> void:
 	var pos := h.global_position
 	if rest.take(h):
 		return
+	if driving != null and driving.cockpit.take(h):
+		return
 	var item: Item = null
 	for hit in _touching(pos, 0.3, Layers.ITEM | Layers.TINY, 16):
 		var other := hit.collider as Item
+		if other != null and other.kind == "hand_drill" and other.holder != null:
+			return  # that hand is for its crank
 		if other != null and (item == null or other.gap_to(pos) < item.gap_to(pos)):
 			item = other
 	if item != null:
@@ -1265,7 +1359,7 @@ func _try_grab(h: Hand) -> void:
 		h.buzz(0.4, 0.05)
 		sfx.play("pop", pos, -8.0)
 		return
-	if is_pinned or rest.on:
+	if is_pinned or rest.on or driving != null:
 		return
 	var mask := Layers.CLIMB
 	if ground_layer == Layers.HOUSE:

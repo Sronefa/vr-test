@@ -36,8 +36,8 @@ static func build(k: Kitchen) -> OmniLight3D:
 	var middle := (west + east) / 2.0
 	k.block(Vector3(middle, TALL, h.z), Vector3(east - west, 0.4, 6), above)
 	k.block(Vector3(h.x + WEST - 0.3, 0, h.z), Vector3(0.6, TALL, 6), plaster)
-	for s: float in [-1.0, 1.0]:
-		k.block(Vector3(middle, 0, h.z + s * (SIDE + 0.2)), Vector3(east - west, TALL, 0.4), plaster)
+	k.block(Vector3(middle, 0, h.z + SIDE + 0.2), Vector3(east - west, TALL, 0.4), plaster)
+	GarageRoom.side_wall(k, west, east, plaster)
 	# The studs of the wall, and what holds the ceiling up.
 	for i in 4:
 		var x: float = h.x + STUDS[i]

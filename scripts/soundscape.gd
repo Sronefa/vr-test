@@ -143,6 +143,8 @@ func _play_her(dt: float, about: bool) -> void:
 	var level := SILENT
 	if about and not snoring and not f.holds_breath():
 		level = 0.0 if hunting else (-9.0 if f.quiet_feet else -4.0)
+	if f.trick != null and f.trick.has_method("mute"):
+		level = SILENT
 	if f.holds_breath() or not about:
 		_loop(_her_breath, _her_breath.stream, eye, SILENT, INF)
 	else:
@@ -155,7 +157,7 @@ func _play_her(dt: float, about: bool) -> void:
 	if not about or f.holds_breath():
 		return
 	_move(f)
-	if f.body.bed > 0.0:
+	if f.body.bed > 0.0 or f.trick != null and f.trick.has_method("mute"):
 		return
 	_sniff -= dt
 	if _sniff <= 0.0:

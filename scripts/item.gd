@@ -109,6 +109,16 @@ const KINDS := {
 	"pho_body": {food = false, label = "half of a photo printer", big = true},
 	"pho_roller": {food = false, label = "roller of a photo printer", big = true},
 	"pho_ink": {food = false, label = "four colours of ink"},
+	# For the cars. See Cars and Garage.
+	"car_wheel": {food = false, label = "wheel for a toy car", big = true},
+	"car_motor": {food = false, label = "motor for a toy car", big = true},
+	"car_panel": {food = false, label = "sheet of metal: hold it to a dent", big = true},
+	"car_glass": {food = false, label = "windscreen: hold it to the frame", big = true},
+	"car_paint": {food = false, label = "spray can: trigger next to a car", uses = 5},
+	"car_boost": {food = false, label = "gas bottle: makes a car jump ahead", big = true},
+	"car_quiet": {food = false, label = "felt for tyres: she hears less"},
+	"car_glow": {food = false, label = "light for under a car"},
+	"hand_drill": {food = false, label = "hand drill: there is a hollow behind your wall", big = true},
 }
 ## What food can look like, the likelier ones more than once, and how large next to the sculpture.
 const LOOKS := {
@@ -254,6 +264,9 @@ static func create(item_kind: String, as_look := -1) -> Item:
 		"thread":
 			visual = Held.centred("thread")
 			size = Vector3(0.32, 0.16, 0.32)
+		_ when CarThings.SIZES.has(item_kind):
+			visual = CarThings.create(item_kind)
+			size = CarThings.SIZES[item_kind]
 		_ when Prints.SIZES.has(item_kind):
 			visual = Prints.create(item_kind)
 			size = Prints.SIZES[item_kind]
@@ -556,6 +569,10 @@ func _physics_process(_dt: float) -> void:
 	if _below != null:
 		_below.visible = holder == null and linear_velocity.length_squared() < 0.5 and global_basis.y.y > 0.95
 	if holder == null:
+		return
+	if kind == "hand_drill" and holder is Hand and not stowed:
+		var ahead := Gadgets.aim(holder)
+		global_transform = Transform3D(ahead, holder.global_position - ahead.z * 0.26)
 		return
 	if kind == "grapple" and holder is Hand:
 		var way := Gadgets.aim(holder)
