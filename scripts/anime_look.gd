@@ -28,6 +28,7 @@ var _way := Vector3.ZERO
 var _size := 0.0
 var _own_words := {}
 var _ridges := 0.0
+var _prints: Array[Texture2D] = []
 var _dirt_area := Vector4.ZERO  # a model with one carries its dirt map as the occlusion texture
 
 
@@ -36,6 +37,7 @@ func suit(who: Character) -> void:
 	_own_words = who.materials
 	_ridges = who.ridges
 	_dirt_area = who.dirt_area
+	_prints = who.prints
 
 
 func _kind(material_name: String) -> Kind:
@@ -77,6 +79,9 @@ func convert(from: BaseMaterial3D) -> Material:
 				m.set_shader_parameter("detail", from.normal_texture)
 				m.set_shader_parameter("detail_strength", 1.0)
 				m.set_shader_parameter("ridge_count", _ridges)
+				if _prints.size() == 2:
+					m.set_shader_parameter("ridges", _prints[0])
+					m.set_shader_parameter("creases", _prints[1])
 				if from.ao_texture != null and _dirt_area != Vector4.ZERO:
 					m.set_shader_parameter("dirt", from.ao_texture)
 					m.set_shader_parameter("dirt_area", _dirt_area)

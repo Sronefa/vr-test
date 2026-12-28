@@ -142,7 +142,7 @@ func mock(dt: float) -> void:
 	for what: String in ["costume", "collar"]:
 		if _p.marks.get(what):
 			about.append(what)
-	if about.size() == 1 or randf() < 0.3:
+	if about.size() == 1 or not Talk.fixed and randf() < 0.3:
 		# Nothing on you to laugh about, or nothing new. What goes through her head, then.
 		_wait *= 2.0
 		_f.say(Talk.pick("musing"), 4.0)

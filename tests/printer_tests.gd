@@ -381,12 +381,12 @@ func point(h: Hand, at: Vector3) -> void:
 
 func _hook() -> void:
 	var k := Kitchen.K
-	var pl := await outside(Vector3(-20, 0.05, -8) * Vector3(k, 1, k))
+	var pl := await outside(Vector3(-7.5, 0.05, -8) * Vector3(k, 1, k))
 	var h := pl.hands[1]
 	var gun: Item = game._add_item("grapple", pl.head())
 	hold(gun, h)
 	h.global_position = pl.head() + Vector3(0.2, -0.2, -0.3)
-	var goal := Vector3(-20, 17.6, -18) * k
+	var goal := Vector3(-7.5, 17.6, -18) * k
 	point(h, goal)
 	await physics_frame
 	var hit := pl.gadgets._look_along(h)

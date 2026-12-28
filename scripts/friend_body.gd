@@ -64,6 +64,12 @@ var squat := 0.0
 ## Where her left hand rests while she bows, or null: a point on the table top.
 var lean_on: Variant = null
 var _lean := 0.0
+var fist_at: Array = [null, null]  # where the middle of her closed left and right hand is, in metres
+var fist_open := [0.0, 0.0]  # 0 closed with her palm down, 1 open with her palm up
+var _steadied := [0.0, 0.0]
+var _fists := [0.0, 0.0]
+var _opens := [0.0, 0.0]
+var _fist_to := [Vector3.ZERO, Vector3.ZERO]
 var rest_on: Array = [null, null]  # where her left and right hand lie on a table, in metres
 var _rests: Array[float] = [0.0, 0.0]
 var _rest_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -237,6 +243,7 @@ func _ready() -> void:
 		if rig.bones.has("rightToes"):
 			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
+		rig.learn_prints()
 		rig.learn_grip(THICK / K)
 	_measure_skin()
 
@@ -530,7 +537,7 @@ func pose(dt: float, moving: bool) -> void:
 		target = target.lerp(shoulder + Vector3(0, -7.5, 0) + fwd * 6.5, sit)
 		if i == 1:
 			target = target.lerp(_reached, smoothstep(0.0, 1.0, _reaching))
-		target = _rest(i, target, dt)
+		target = _hold_out(i, _rest(i, target, dt), dt)
 		if i == 0:
 			_lean = move_toward(_lean, _over() if lean_on != null else 0.0, dt * 2.0)
 			if lean_on != null:
@@ -538,7 +545,12 @@ func pose(dt: float, moving: bool) -> void:
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
 			target = _hold_lid(target, dt)
 		_elbow_goals[i] = _elbow_goals[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
-		_elbows[i] = _elbow_goals[i] if lie <= 0.0 and _over() < 0.1 else _steady_elbow(i, target - shoulder, dt)
+		if lie > 0.0 or _over() >= 0.1:
+			_steadied[i] = 1.0
+		elif _steadied[i] > 0.0:
+			_steadied[i] = maxf(0.0, _steadied[i] - dt * 0.8)
+		var steady := _steady_elbow(i, target - shoulder, dt) if _steadied[i] > 0.0 else _elbow_goals[i]
+		_elbows[i] = _elbow_goals[i].lerp(steady, smoothstep(0.0, 0.6, _steadied[i]))
 		if i == 1:
 			target = _hold_you(dt, shoulder, target)
 			target = _reach_in(target, dt)
@@ -918,6 +930,8 @@ func _move_digits(dt: float) -> void:
 			doing = "pinch"
 		elif i == 1 and _probes > 0.0:
 			doing = "one" if probe_one else "flat"
+		elif _fists[i] > 0.0:
+			doing = "fist"
 		if doing != _digits[i].doing:
 			_digits[i] = {doing = doing, since = 0.0, from = _digits[i].last, goal = {}, last = _digits[i].last}
 		_digits[i].since += dt
@@ -936,6 +950,8 @@ func _move_digits(dt: float) -> void:
 					rig.curl("rightHand", 0.3)
 				rig.curl("rightHand", lerpf(rig.curled("rightHand"), 0.06 + probe_hook + 0.05 * sin(_clock * 2.3) * restless, minf(1.0, dt * 5.0)))
 				rig.close_fingers(smoothstep(0.0, 0.8, _probes))
+		elif _fists[i] > 0.0:
+			rig.fist(i, 1.0 - smoothstep(0.35, 1.0, _opens[i]))
 		else:
 			if i == 0 and is_inf(rig.curled("leftHand")):
 				rig.relax_thumb(rig.left_grip)
@@ -965,12 +981,14 @@ func _over() -> float:
 func _elbow_way(i: int, shoulder: Vector3, target: Vector3, fwd: Vector3) -> Vector3:
 	var out := _side() * (1.0 if i == 1 else -1.0)
 	if lie > 0.0:
-		var bent := out * 0.7 + Vector3.UP * (0.7 if i == 1 else 1.3) - fwd * 0.5
+		var bent := out * 0.7 + Vector3.UP * (1.3 if i == 1 else 1.5) - fwd * 0.5
 		if i == 1 and _probes > 0.0:
-			bent = bent.lerp(Vector3.UP * 0.8 - probe_way.normalized() * 0.7, _probes)
+			bent = bent.lerp(Vector3.UP * 1.3 - probe_way.normalized() * 0.7, _probes)
 		return (-fwd).lerp(bent, smoothstep(0.0, 1.0, lie)).normalized()
 	if i == 0 and _lids > 0.0:
 		return (-fwd).lerp(out + Vector3.UP * 0.35 - fwd * 0.4, smoothstep(0.0, 1.0, _lids)).normalized()
+	if _fists[i] > 0.0:
+		return (-fwd).lerp(out + Vector3.UP * 0.45 - fwd * 0.2, smoothstep(0.0, 1.0, _fists[i])).normalized()
 	if i == 0:
 		return (-fwd).lerp(out + Vector3.UP * 0.4 - fwd * 0.3, _lean).normalized()
 	if _probes > 0.0:
@@ -1049,6 +1067,29 @@ func _rest(i: int, target: Vector3, dt: float) -> Vector3:
 	rig.flat[i] = maxf(rig.flat[i], smoothstep(0.3, 0.9, t))
 	rig.floor_turns[i] = rig.flat_hand(_forward().rotated(Vector3.UP, 0.25 if i == 0 else -0.25), Vector3.DOWN, i)
 	return _over_edge(target, _rest_at[i] + Vector3(0, PALM_UP, 0), t, 0.5)
+
+
+## A closed hand held out to you, that turns over and opens.
+func _hold_out(i: int, target: Vector3, dt: float) -> Vector3:
+	if fist_at[i] != null:
+		_opens[i] = move_toward(_opens[i], fist_open[i], dt * 1.4)
+	elif _fists[i] <= 0.0:
+		_opens[i] = 0.0  # it goes away the way it is
+	_fists[i] = move_toward(_fists[i], float(fist_at[i] != null), dt * 0.7)
+	if rig == null or _fists[i] <= 0.0:
+		return target
+	if fist_at[i] != null:
+		_fist_to[i] = fist_at[i] / K
+	var t := smoothstep(0.0, 1.0, _fists[i])
+	var out := _side() * (1.0 if i == 1 else -1.0)
+	var way := (_forward() - out * 0.25).normalized()
+	# Over her thumb: palm down, then in, then up.
+	var palm_way := Vector3.DOWN.slerp(-out, minf(1.0, _opens[i] * 2.0)) if _opens[i] < 0.5 else (-out).slerp(Vector3.UP, _opens[i] * 2.0 - 1.0)
+	rig.flat[i] = maxf(rig.flat[i], smoothstep(0.3, 0.9, t))
+	rig.floor_turns[i] = rig.flat_hand(way, palm_way, i)
+	# How far from her wrist that is, as a share of her hand. An open one is longer, and needs the room.
+	var middle := lerpf(0.3, 0.72, smoothstep(0.1, 0.8, _opens[i]))
+	return _over_edge(target, _fist_to[i] - way * middle * rig.hand_length(), t, 0.5)
 
 
 ## From beside her to a table: her hand goes up in front of its edge and only then over it, so
@@ -1458,6 +1499,14 @@ func lid_point() -> Vector3:
 	var turn := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones.leftHand)).basis.orthonormalized() \
 		* (rig._rest.leftHand.basis as Basis).orthonormalized().inverse()
 	return (rig.joint("leftHand") + turn * rig.left_grip.at) * K
+
+
+## What lies on her open hand, 0 left or 1 right, lies here, in metres.
+func open_palm(i: int) -> Vector3:
+	var side: String = ["left", "right"][i]
+	if rig == null:
+		return fist_at[i] if fist_at[i] != null else _hands[i].global_position
+	return (rig.joint(side + "Hand") + rig.floor_turns[i] * rig.flat_hand(Vector3.FORWARD, Vector3.UP, i).inverse() * Vector3(0, 0.52, -0.55 * rig.hand_length())) * K
 
 
 ## Her right hand from the floor to the hole and flat through it, fingers first.

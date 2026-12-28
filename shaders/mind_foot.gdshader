@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_always, shadows_disabled, fog_disabled;
 
+#include "sole_print.gdshaderinc"
+
 // A foot that isn't there: her own skin and dirt, almost without light, falling apart into
 // smoke at the edges.
 uniform sampler2D albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -32,6 +34,7 @@ float m_noise(vec3 p) {
 
 void vertex() {
 	foot = VERTEX;
+	on_print = CUSTOM0.xyz;
 	world_n = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	// Smoke drifts off her heel and ankle, away from you.
 	float loose = smoothstep(0.1, 0.45, VERTEX.y) + (1.0 - form) * 0.6;
@@ -46,6 +49,12 @@ void fragment() {
 	vec3 seen = normalize(eyes - world_at);
 	vec3 n = normalize(world_n);
 	vec2 crease = texture(detail, UV2).xy * 2.0 - 1.0;
+	float furrow = 0.0;
+	if (printed && COLOR.a < 0.4) {
+		Print p = k_print(on_print.xy);
+		crease = p.slope;
+		furrow = max(p.depth, 0.55 * p.groove * p.seen);
+	}
 	float face = max(dot(n, seen), 0.0);
 	// The only light comes from below, the way a face is lit in the dark.
 	float light = smoothstep(-0.2, 0.9, dot(n, normalize(seen * 0.8 + vec3(0.0, -0.55, 0.0))));
@@ -54,6 +63,8 @@ void fragment() {
 	float smear = m_noise(foot * 9.0 + seed) * 0.6 + m_noise(foot * 31.0 + seed) * 0.4;
 	grime = clamp(smoothstep(0.2, 1.0, grime) + smoothstep(0.45, 0.8, smear) * 0.6, 0.0, 1.0);
 	vec3 skin = texture(albedo, UV).rgb * vec3(0.62, 0.4, 0.46);
+	grime = clamp(grime + furrow * 0.5, 0.0, 1.0);
+	light *= 1.0 - 0.45 * furrow;
 	skin = mix(skin, vec3(0.05, 0.035, 0.03), grime * 0.85);
 	ALBEDO = skin * (0.12 + 0.88 * light) + vec3(0.1, 0.02, 0.06) * pow(1.0 - face, 3.0);
 	// It comes together out of smoke, and the ankle never quite does.

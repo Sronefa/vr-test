@@ -287,6 +287,74 @@ func barefoot(on: bool) -> void:
 	fit(_height)
 
 
+## Tells every point of her feet where it lies over the floor as she stands, so that the maps of
+## her soles stay on her skin however her toes bend. Comes after `fit`.
+func learn_prints() -> void:
+	if _who.prints.size() < 2:
+		return
+	for m in _bare_meshes:
+		if m.skin == null:
+			continue
+		var side := {}  # bind: -1 left foot, 1 right foot
+		var turn: Array[Transform3D] = []
+		for i in m.skin.get_bind_count():
+			var b := m.skin.get_bind_bone(i)
+			if b < 0:
+				b = skeleton.find_bone(m.skin.get_bind_name(i))
+			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+			if b >= 0 and _is_under(b, bones.leftFoot):
+				side[i] = -1.0
+			elif b >= 0 and _is_under(b, bones.rightFoot):
+				side[i] = 1.0
+		var skin_on := range(m.mesh.get_surface_count()).filter(func(s: int) -> bool:
+			var mat := m.get_active_material(s) as ShaderMaterial
+			return mat != null and mat.get_shader_parameter("ridges") != null)
+		if skin_on.is_empty() or m.mesh.get_blend_shape_count() > 0:
+			continue
+		var made := ArrayMesh.new()
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			var mat := m.get_active_material(s)
+			var format := 0
+			if a[Mesh.ARRAY_BONES] != null and a[Mesh.ARRAY_BONES].size() == a[Mesh.ARRAY_VERTEX].size() * 8:
+				format = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+			if s in skin_on:
+				a[Mesh.ARRAY_CUSTOM0] = _over_floor(a, side, turn)
+				format |= Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+				mat.set_shader_parameter("printed", true)
+			made.add_surface_from_arrays(m.mesh.surface_get_primitive_type(s), a, [], {}, format)
+			made.surface_set_material(s, mat)
+			made.surface_set_name(s, m.mesh.surface_get_name(s))
+		made.custom_aabb = m.mesh.custom_aabb
+		m.mesh = made
+
+
+## For each point: where on the maps of her soles, and 1 if it belongs to a foot. The left foot
+## is the right one in a mirror.
+func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> PackedFloat32Array:
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var each := on.size() / points.size()
+	var area := _who.print_area
+	var out := PackedFloat32Array()
+	out.resize(points.size() * 3)
+	for i in points.size():
+		var which := 0.0
+		for n in range(i * each, (i + 1) * each):
+			which += weights[n] * side.get(on[n], 0.0)
+		if which == 0.0:
+			continue
+		var p := Vector3.ZERO
+		for n in range(i * each, (i + 1) * each):
+			if weights[n] > 0.0:
+				p += turn[on[n]] * points[i] * weights[n]
+		out[i * 3] = (p.x * signf(which) - area.position.x) / area.size.x
+		out[i * 3 + 1] = (p.z - area.position.y) / area.size.y
+		out[i * 3 + 2] = 1.0
+	return out
+
+
 ## The visible skin that hangs on a bone or on any bone below it, three points for every
 ## triangle, as the model stands at rest, in this node's space.
 ## `owners` is filled with the bone that each point follows most, `shares` with how much it
@@ -505,9 +573,12 @@ func _bend_wrist(side: String, way: Vector3) -> void:
 	_turn_on(lower, now, hand, Basis(hinge, -bend) * turned)
 
 
-## Turns a hand all the way to where it has to be. The forearm rolls along with it.
+var _rolled := {}  # how far each forearm rolled last time
+
+
+## Turns a hand all the way to where it has to be. The forearm rolls along with it, or the
+## skin of her wrist would be wrung like a towel.
 func _hold_wrist(side: String, turn: Basis) -> void:
-	const TWIST := 1.9
 	var lower := side + "LowerArm"
 	var now := (_to_rig * skeleton.get_bone_global_pose(bones[lower])).basis.orthonormalized() \
 		* (_rest[lower].basis as Basis).orthonormalized().inverse()
@@ -515,7 +586,12 @@ func _hold_wrist(side: String, turn: Basis) -> void:
 	# Only the part of the turn that goes round the forearm.
 	var by := (turn * now.inverse()).get_rotation_quaternion()
 	var roll := wrapf(2.0 * atan2(Vector3(by.x, by.y, by.z).dot(along), by.w), -PI, PI)
-	now = Basis(along, clampf(roll, -TWIST, TWIST) * 0.6) * now
+	# Almost half a turn is the same either way round, so it stays with the way it went.
+	var last: float = _rolled.get(side, 0.0)
+	if absf(roll - last) > PI and absf(roll) > PI * 0.75:
+		roll += TAU * signf(last)
+	_rolled[side] = roll
+	now = Basis(along, roll * 0.8) * now
 	_turn(lower, now)
 	_turn_on(lower, now, side + "Hand", turn)
 
@@ -590,6 +666,18 @@ func point(hook: float) -> void:
 	for b: int in _beak.thumb:
 		skeleton.set_bone_pose_rotation(b, _beak.turns[b][1])
 	_curled["rightHand"] = INF
+
+
+## A closed hand, 0 left or 1 right, that opens from 1 to 0.
+func fist(i: int, amount: float) -> void:
+	var side: String = ["leftHand", "rightHand"][i]
+	for c: Array in _curls.get(side, []):
+		skeleton.set_bone_pose_rotation(c[0], _bent(c, lerpf(0.12, 1.35, amount)))
+	# Her thumb lies over her fingers, and is the first to let go.
+	var how := left_grip if i == 0 else _beak
+	for b: int in how.thumb:
+		skeleton.set_bone_pose_rotation(b, skeleton.get_bone_rest(b).basis.get_rotation_quaternion().slerp(how.turns[b][1], smoothstep(0.35, 1.0, amount)))
+	_curled[side] = INF
 
 
 ## Every bone in the fingers of a hand, 0 left or 1 right, and how it is turned.

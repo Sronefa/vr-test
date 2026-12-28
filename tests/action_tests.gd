@@ -216,11 +216,15 @@ func _check_action(id: String, way: String) -> void:
 	var t := 0.0
 	var began := -1.0
 	var seen := {}
-	while t < PATIENCE and (began < 0.0 or t < began + RUNS) and not pl.health.dead and is_instance_valid(c):
+	while t < PATIENCE and (began < 0.0 or t < began + (30.0 if id == "fetch" else RUNS)) and not pl.health.dead and is_instance_valid(c):
 		await physics_frame
 		t += 1.0 / 72
 		seen[c.act] = true
 		seen[c.place] = true
+		if c.housing.lids.part != "":
+			seen["lid"] = true
+		if c.housing._pull >= 0.0:
+			seen["drawer"] = true
 		if c._fate != "":
 			seen["fate " + c._fate] = true
 		if pl.head().distance_to(was) > worst:
@@ -262,6 +266,6 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"slop": return c.owning._meal == way
 		"order": return true if c.act != "order" else c._order == way
 		"fists": return ("treat" in c.punishments.contents) == (way == "treat")
-		"fetch": return c.housing.drawer == float(way == "drawer")
+		"fetch": return c.housing.drawer == float(way == "drawer") and seen.has("drawer") == (way == "drawer") and seen.has("lid") == (way == "above")
 		"move": return c.housing._to == way
 	return false

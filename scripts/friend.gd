@@ -49,7 +49,7 @@ const DIRT_PER_STEP := 0.000065  # about 1500 steps a day
 const DIRT_PER_NIGHT := 0.05
 const WASH_CHANCE := 0.35
 const LOW := 6.0  # units: she kneels for anything below this
-const REACH_FOR_IT := 14.0  # units from her shoulder when she kneels
+const REACH_FOR_IT := 16.0  # units from her shoulder when she kneels
 const TEASE := 9.0  # seconds she waits for you to come nearer
 const TOUCH := 0.2  # her hand counts as touching you from here, a third of a centimetre
 const MEAL_TIME := 80.0
@@ -298,6 +298,8 @@ func stage(pos: Vector3, look: Vector3, crouch: float) -> void:
 	body.reach_point = null
 	body.grasp = null
 	body.rest_on = [null, null]
+	body.fist_at = [null, null]
+	body.fist_open = [0.0, 0.0]
 	body.lounge = 0.0
 	lean(Vector2.ZERO, 0.0, true)
 	body.angry = 0.0
@@ -542,6 +544,9 @@ func visibility() -> float:
 	if seen <= 0.0:
 		return 0.0
 	var near := 1.0 - eye.distance_to(player.head()) / (VIEW_RANGE * 1.2)
+	if Kitchen.in_hole(player.global_position):
+		# It's dark in there. She has to come close to make you out.
+		near *= smoothstep(16.0 * K, 7.0 * K, eye.distance_to(player.head()))
 	var stance := 0.5 if player.prone else player.rest.shows()
 	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright() * player.lit)
 
@@ -1264,7 +1269,7 @@ func _reach(dt: float) -> void:
 	if player.active and (left < 0.25 * K or left < 1.0 * K and player.gap_to(body.fingertips()) < TOUCH):
 		player.active = false
 		_set_state(State.GRAB)
-	elif _time > 7.0:
+	elif _time > (7.0 if shoulder.distance_to(target) < body.arm_length() else 4.0):
 		cut_in("Tch. Slippery.")
 		_closer = 6.0 if _closer == 0.0 else 0.0
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)

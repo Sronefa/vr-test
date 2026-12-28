@@ -18,6 +18,8 @@ const SHAKES := 6
 const BRACE := 1.3  # seconds between the tilt and the blow
 const TEAR := 9.0  # metres of pulling to get off the flypaper
 const AFTERNOON := 45.0
+const FISTS := Vector3(2.8, 1.5, 6.0)  # from the house to the middle of her right fist
+const TURNS := 1.4  # seconds until a hand is open
 
 var braced := 0
 var torn := 0.0
@@ -27,6 +29,7 @@ var _tilt := Vector3.ZERO
 var _choice := 0.0
 var _side := 0
 var _opened := -1.0
+var _prize: Item  # on her open hand
 
 
 func acts() -> Array:
@@ -69,6 +72,11 @@ func clear() -> void:
 	if _box != null:
 		_box.queue_free()
 		_box = null
+	if is_instance_valid(_prize):
+		_prize.freeze = false
+	_prize = null
+	_f.body.fist_at = [null, null]
+	_f.body.fist_open = [0.0, 0.0]
 	_p.glued = false
 	_game.sfx.muffle(0.0)
 	_p.fx.set_layer("cold", 0.0)
@@ -294,36 +302,9 @@ func _offer() -> void:
 	var way := _c.asked_for()
 	if way == "both" or way == "" and randf() < 0.2 + 0.3 * _c.anger:
 		contents = ["punishment", "punishment"]
-	_box = Node3D.new()
-	_box.position = Kitchen.DOLLHOUSE + Vector3(0, 0, 3.6)
-	_c.add_child(_box)
-	for side: float in [-1.0, 1.0]:
-		_box.add_child(_fist(side))
-
-
-func _fist(side: float) -> Node3D:
-	var out := Node3D.new()
-	var skin := Toon.mat(Color("f7cdb4"), 0.02)
-	var lump := func(at: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:
-		var m := Toon.ball(1.0, skin)
-		m.scale = size
-		m.position = at
-		m.rotation = turn
-		out.add_child(m)
-	lump.call(Vector3(0, 0, 0.25), Vector3(1.0, 0.8, 0.95))
-	for i in 4:
-		# Folded fingers: the knuckle, then the part that tucks in below it.
-		var x := side * (0.7 - 0.45 * i)
-		var small := 0.88 if i == 3 else 1.0
-		lump.call(Vector3(x, 0.3, -0.5), Vector3(0.27, 0.4, 0.5) * small, Vector3(-0.35, 0, 0))
-		lump.call(Vector3(x, -0.12, -0.78), Vector3(0.25, 0.42, 0.27) * small)
-	lump.call(Vector3(side * 0.4, -0.45, -0.9), Vector3(0.72, 0.25, 0.27), Vector3(0, side * 0.25, side * -0.3))
-	var wrist := Toon.cylinder(0.62, 2.4, skin, 0.7)
-	wrist.rotation.x = PI / 2.0
-	wrist.position.z = 1.9
-	out.add_child(wrist)
-	out.position = Vector3(side * 1.6, 1.3, 0)
-	return out
+	for i in 2:
+		_f.body.fist_at[i] = Kitchen.DOLLHOUSE + FISTS * Vector3(-1.0 if i == 0 else 1.0, 1, 1)
+	_f.body.fist_open = [0.0, 0.0]
 
 
 ## Go and stand in front of one. She waits.
@@ -331,17 +312,31 @@ func _run_fists(dt: float) -> void:
 	_f.body.look_at_point = _p.head()
 	if _opened >= 0.0:
 		_opened += dt
-		var fist := _box.get_child(_side) as Node3D
-		fist.rotation.x = lerpf(0.0, -1.2, smoothstep(0.0, 0.8, _opened))
-		if _opened > 1.5:
+		_f.body.fist_open[_side] = smoothstep(0.0, TURNS, _opened)
+		# It comes to the middle of your window, and the other one goes away.
+		var over := smoothstep(0.0, TURNS, _opened)
+		var way := -1.0 if _side == 0 else 1.0
+		_f.body.fist_at[_side] = Kitchen.DOLLHOUSE + FISTS + Vector3((FISTS.x - 2.0 * over) * way - FISTS.x, 0, 0)
+		_f.body.fist_at[1 - _side] = Kitchen.DOLLHOUSE + FISTS + Vector3(-(FISTS.x + 3.5 * over) * way - FISTS.x, 0, 0)
+		var good := contents[_side] == "treat"
+		if good and _prize == null and _opened > TURNS * 0.7 and _c.place == "dollhouse":
+			_prize = _game._add_item("cheese", _f.body.open_palm(_side))
+			_prize.freeze = true
+		if _prize != null:
+			# It lies there for a moment. Then she flicks it in through the bars.
+			var fly := smoothstep(0.0, 1.0, (_opened - TURNS - 0.9) / 0.6)
+			var to := Kitchen.DOLLHOUSE + Vector3(0, 0.8, 1.2)
+			_prize.position = _f.body.open_palm(_side).lerp(to, fly) + Vector3(0, 0.5 * sin(PI * fly), 0)
+		if _opened > TURNS + (1.5 if good else 0.7):
+			if _prize != null:
+				_prize.freeze = false
+				_prize = null
 			var bad := contents[_side] == "punishment"
 			_f.say(("Aww. It's the bad one. What a shame~" if contents[1 - _side] == "treat" else "Wrong! They were both wrong.") if bad else "Lucky. Eat up.", 4.0)
 			_c._finish(-0.3, 0.0)
 			if bad:
 				_c.next = (LIST + ["snot", "squeeze"])[randi() % 5]
 				_c.alone_for = 8.0
-			elif _c.place == "dollhouse":
-				_game._add_item("cheese", Kitchen.DOLLHOUSE + Vector3(0, 0.8, 1.2))
 		return
 	if _c.time < 4.5:
 		return
