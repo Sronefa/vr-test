@@ -129,6 +129,10 @@ func _clues() -> void:
 	check(nest.clues.light == 0.0, "by day nobody sees it")
 	for i in 6:
 		game._add_item("crumb", Kitchen.HOME + Vector3(9.0 + i, 0.3, 2.0))
+	await wait(2.0)
+	check(nest.clues.trail == 0.0, "what always lay on the doorstep is no trail")
+	for i: Item in get_nodes_in_group("items"):
+		i.touched = i.touched or i.global_position.distance_to(Kitchen.HOME + Vector3(12, 0, 2)) < 6.0
 	await wait(4.0)
 	check(nest.clues.trail > 0.01, "rubbish on the doorstep is a trail (%.3f)" % nest.clues.trail)
 	# Running home before her eyes.
@@ -489,7 +493,7 @@ func _guard() -> void:
 func _night() -> void:
 	await fresh()
 	var had := {"sock": 0, "tape": 0}
-	for i in 60:
+	for i in 400:
 		nest.reset()
 		nest.slept()
 		check(false, "she comes at night without knowing") if nest.plug.shut() else null
@@ -497,7 +501,7 @@ func _night() -> void:
 		nest.slept()
 		had.sock += int(nest.plug.has_sock())
 		had.tape += int(nest.plug.tape > 0.0)
-	check(had.sock > 2 and had.tape > 2 and had.sock + had.tape < 35, "some nights she was here (sock %d, tape %d of 60)" % [had.sock, had.tape])
+	check(had.sock > 14 and had.tape > 14 and had.sock + had.tape < 233, "some nights she was here (sock %d, tape %d of 400)" % [had.sock, had.tape])
 	var any := false
 	for i in 60:
 		nest.reset()

@@ -272,12 +272,12 @@ func _notice(dt: float) -> void:
 		add("trail", dt / 60.0 * near * minf(1.0, _litter / 6.0))
 
 
-## Things of yours in front of the hole. She has no other mice.
+## Things you had in your hands and left in front of the hole. What was there before says nothing.
 func _lying_about() -> int:
 	var door := Wits.door_of(null, Kitchen.HOME)
 	var count := 0
 	for i: Item in get_tree().get_nodes_in_group("items"):
-		if i.holder == null and not i.stowed and not i.is_queued_for_deletion() and not Kitchen.in_hole(i.global_position, 0.0) and i.global_position.y < 1.5 \
+		if i.touched and i.holder == null and not i.stowed and not i.is_queued_for_deletion() and not Kitchen.in_hole(i.global_position, 0.0) and i.global_position.y < 1.5 \
 				and i.global_position.distance_to(door) < 8.0 * Kitchen.K:
 			count += 1
 	return count
