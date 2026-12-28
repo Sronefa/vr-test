@@ -39,6 +39,7 @@ const SHOTS := {
 	"end eat": [3.0, "you"], "end toilet": [12.0, "out"],
 	"ceiling": [5.0, "you"], "book": [1.5, "out"], "toes": [12.0, "you"], "nail": [5.0, "low"], "nail hand": [8.0, "you"],
 	"nail leg": [8.0, "you"], "nail neck": [5.0, "low"], "free phone": [8.0, "her"], "free phone roll": [5.0, "you"], "ceiling roll": [14.0, "you"], "free ticklish roll": [5.0, "low"], "free scale": [3.0, "low"],
+	# The cars: the ones in the menu are frames of tools/her_shots.gd, which looks out of the window.
 	"free carchase": [0.9, "you"], "free carpick": [2.4, "you"], "free cartipped": [2.0, "out"], "free carplay": [2.0, "low"], "free cartread": [0.3, "low"], "free carkick": [0.5, "low"],
 	"free van": [3.6, "you"], "free van finger": [6.0, "low"], "free van swallowed": [2.0, "you"], "free van finished": [1.0, "her"], "free van spat": [3.8, "her"], "free van toilet": [2.8, "you"], "free van away": [0.5, "you"], "free lurk": [6.0, "her"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],

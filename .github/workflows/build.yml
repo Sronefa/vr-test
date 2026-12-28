@@ -85,6 +85,8 @@ jobs:
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/sock_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/reach_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/smooth_tests.gd
+          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/car_tests.gd -- evelyn
+          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/car_tests.gd -- kafka
 
       - name: Install the OpenXR vendors plugin
         run: |
