@@ -129,6 +129,10 @@ func _clues() -> void:
 	check(nest.clues.light == 0.0, "by day nobody sees it")
 	for i in 6:
 		game._add_item("crumb", Kitchen.HOME + Vector3(9.0 + i, 0.3, 2.0))
+	await wait(2.0)
+	check(nest.clues.trail == 0.0, "what always lay on the doorstep is no trail")
+	for i: Item in get_nodes_in_group("items"):
+		i.touched = i.touched or i.global_position.distance_to(Kitchen.HOME + Vector3(12, 0, 2)) < 6.0
 	await wait(4.0)
 	check(nest.clues.trail > 0.01, "rubbish on the doorstep is a trail (%.3f)" % nest.clues.trail)
 	# Running home before her eyes.
