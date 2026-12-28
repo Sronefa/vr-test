@@ -438,7 +438,7 @@ func smell(pos: Vector3) -> Dictionary:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
 	if act in UnderSole.LIST:
-		return {strength = minf(_f.foot_smell(pos), 0.42), from = Vector3.INF}
+		return {strength = minf(_f.foot_smell(pos), lerpf(0.42, 0.95, _f.sniffed)), from = Vector3.INF}
 	if act in ["scrub", "lick"]:
 		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
 		return {strength = minf(_f.foot_smell(pos), 0.6), from = Vector3.INF}

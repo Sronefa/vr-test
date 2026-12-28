@@ -328,3 +328,29 @@ Aah! Haha! Go AWAY, itch!
 That was the worst one yet. I loved it.
 Tea. I need tea.
 Oh, it's over. Who was the murderer again?
+# roll begins
+Hold still. No, wait. Don't. Roll.
+You're lying there like a pencil. You know what I do with pencils under my foot?
+Let me find the right spot for you. It's either end, really.
+My sole itches. You can be the thing I rub it on.
+Round and round. Tell me when you're dizzy. Or don't.
+[1] I used to do this with a glass bottle. The bottle broke. You're softer.
+[2] Heel or toes? You don't get to pick. I just like to ask.
+[3] I can feel every rib go by. One, two, three. Again.
+# roll heel
+That's my heel. That's where all of me goes.
+Heel it is. Bad luck.
+Feel that? That's the part I walk with.
+Crunchy at this end.
+[1] There's no soft bit there. Not on me, anyway. On you, plenty.
+[2] The heel's for things I don't want to look at afterwards.
+[3] Say goodbye to breathing out. In is over too.
+# roll toes
+And up to the toes. Breathe in. Go on.
+You stop right where it smells. How convenient.
+That's a whole day of socks up there. Enjoy.
+My toes like you. They're all around you.
+[1] It hurts less up here. That's what the smell's for.
+[1 dirty_feet] Barefoot since this morning. You get to guess where I've been.
+[2] Your eyes are watering. I can feel it between my toes.
+[3] You'd rather have the heel now, wouldn't you.

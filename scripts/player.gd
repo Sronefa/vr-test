@@ -47,6 +47,8 @@ var is_pinned := false
 var trampled := false  # on your back with her foot on you, so that you see what it does
 const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
+var spin := Basis.IDENTITY  # something rolls you over: your whole view turns around your eyes
+var close_up := 0.0  # 1 while her skin is right in front of you: then you get to see it
 var squashed := INF  # how high your eyes can get with her foot over your face
 var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
@@ -240,6 +242,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	trampled = false
 	squashed = INF
 	flattened = 0.0
+	spin = Basis.IDENTITY
 	sticky = 0.0
 	mire = 0.0
 	burrow = 0.0
@@ -257,6 +260,7 @@ func put(pos: Vector3, yaw: float) -> void:
 		h.drop(Vector3.ZERO)
 	for h in hands:
 		h.trapped = null
+		h.pushed = Vector3.ZERO
 	free_from_pin()
 	limp = false
 	dread = 0.0
@@ -843,7 +847,7 @@ func _real_pitch() -> float:
 ## horizon stays level. Lying down it stays put, or the room would swing with every turn of the head.
 func _tilt() -> void:
 	if _look == 0.0:
-		neck.transform = Transform3D.IDENTITY
+		neck.transform = _spun()
 		return
 	var turn := _look_way.signed_angle_to(_real_way(_look_way), Vector3.UP)
 	_look_way = _look_way.rotated(Vector3.UP, turn * _upright()).normalized()
@@ -853,7 +857,14 @@ func _tilt() -> void:
 	var side := (origin.basis * _look_way).cross(Vector3.UP).normalized()
 	var eyes := _eyes()
 	var turned := Basis(side, angle)
-	neck.transform = Transform3D(turned, eyes - turned * eyes)
+	neck.transform = _spun() * Transform3D(turned, eyes - turned * eyes)
+
+
+func _spun() -> Transform3D:
+	if spin == Basis.IDENTITY:
+		return Transform3D.IDENTITY
+	var eyes := _eyes()
+	return Transform3D(spin, eyes - spin * eyes)
 
 
 ## Where the pause menu's eyes start from. Standing, they are level, so the cards are
@@ -1648,7 +1659,9 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("blood", blood_loss * 0.75)
 	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
-	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
+	close_up = move_toward(close_up, 0.0, dt * 2.0)
+	var hides := lerpf(1.0, 0.3, minf(1.0, close_up))
+	fx.set_layer("pin", 0.35 * hides if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
 	fx.set_layer("thirst", clampf(1.0 - needs.level.water / 25.0, 0.0, 1.0) * 0.35, Color(0.35, 0.25, 0.1))
 	fx.set_layer("sick", 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.002) if needs.sick > 0.0 else 0.0, Color(0.2, 0.3, 0.05))
 	fx.set_layer("fever", health.fever() * (0.4 + 0.1 * sin(Time.get_ticks_msec() * 0.0015)), Color(0.4, 0.12, 0.02))
@@ -1657,7 +1670,7 @@ func _update_effects(dt: float) -> void:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
 	# Green from the edges in: just there when something smells, and closer the worse it is.
-	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell), Color(0.2, 0.62, 0.1))
+	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell) * hides, Color(0.2, 0.62, 0.1))
 	fx.set_layer("mind", clampf(1.0 - mind.share() * 2.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)

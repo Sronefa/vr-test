@@ -544,7 +544,7 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	var broken := player.health.fractured[BodyHealth.Part.L_ARM + k]
 	var grip := hand.fingers()  # columns: along the fingers, to the thumb, their cross product
 	var palm := grip.z * (1.0 if k == 0 else -1.0)
-	var at: Vector3 = hand.global_position if hand.trapped == null else hand.trapped
+	var at: Vector3 = hand.global_position + hand.pushed if hand.trapped == null else hand.trapped
 	var wrist := at - grip.x * _palm[k] - palm * _palm[k] * 0.22
 	if player.tremor > 0.0:
 		var t := Time.get_ticks_msec() * 0.001 + k * 7.0

@@ -135,6 +135,7 @@ var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a
 var stride := 0.0  # how far the last step went
 var who: Character
 var rig: Rig
+var _sole_skin: Array = [null, null]
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
 var spares: Node3D  # your eyes, while she handles you
@@ -272,6 +273,7 @@ func arm_length() -> float:
 func _measure_skin() -> void:
 	Footprint.soles.fill(null)
 	foot_skin = [PackedVector3Array(), PackedVector3Array()]
+	_sole_skin = [null, null]
 	_hand_skin.clear()
 	if rig == null:
 		return
@@ -388,6 +390,13 @@ func fingertips() -> PackedVector3Array:
 		for pad: Array in rig.grip.pads:
 			out.append(rig._skin_at(pad) * K)
 	return out
+
+
+## The skin of a foot, ready to be asked where a line meets it. Null for the simple body.
+func sole_skin(i: int) -> SoleSkin:
+	if _sole_skin[i] == null and not foot_skin[i].is_empty():
+		_sole_skin[i] = SoleSkin.new(foot_skin[i])
+	return _sole_skin[i]
 
 
 ## How high the middle of a foot is when it lies on the floor turned by `lay`.

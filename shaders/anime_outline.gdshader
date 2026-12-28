@@ -27,7 +27,7 @@ void vertex() {
 		place = kept;
 	}
 	if (give_on) {
-		vec3 to = k_give(place, CAMERA_POSITION_WORLD);
+		vec3 to = k_give(place, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz), CAMERA_POSITION_WORLD);
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * (to - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		place = to;
 	}

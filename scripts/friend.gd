@@ -1449,6 +1449,7 @@ func _come_home(dt: float) -> void:
 ## Her foot is over you for minutes, and you have to be able to see what it does. So neither its
 ## smell nor its shadow closes your view.
 var in_your_face := false
+var sniffed := 0.0  # how much of the smell between her toes gets to you all the same
 
 
 ## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.
@@ -1456,7 +1457,7 @@ func foot_smell(pos: Vector3) -> float:
 	if away:
 		return 0.0
 	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
-	return Mind.fade(minf(0.42 if in_your_face else 1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
+	return Mind.fade(minf(lerpf(0.42, 0.95, sniffed) if in_your_face else 1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
 
 
 func nearest_foot(pos: Vector3) -> Vector3:
