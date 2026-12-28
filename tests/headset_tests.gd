@@ -34,6 +34,54 @@ func step(n := 1) -> void:
 		await physics_frame
 
 
+func _check_crouch() -> void:
+	player.reset(Vector3(-10, 0.05, 20), 0.0)
+	at = [Vector3(-0.25, 1.1, -0.35), Vector3(0.25, 1.1, -0.35)]
+	await step(60)
+	var tall := player.head().y - player.global_position.y
+	hands[1].set_input("by_button", true)
+	await step(30)
+	hands[1].set_input("by_button", false)
+	await step(60)
+	var bent := player.head().y - player.global_position.y
+	check(player.crouched and not player.prone and bent > 0.9 and bent < 1.15, "holding B bends your knees (%.2f instead of %.2f m)" % [bent, tall])
+	check(player.shows() < 1.0 and player.shows() > 0.5, "and you are harder to see, but not as hard as on the floor")
+	var from := player.global_position
+	hands[0].set_input("primary", Vector2(0, 1))
+	await step(72)
+	hands[0].set_input("primary", Vector2.ZERO)
+	var went := player.global_position.distance_to(from)
+	check(went > 0.9 and went < 1.6, "and you go slower (%.1f m in a second)" % went)
+	hands[1].set_input("by_button", true)
+	await step(4)
+	hands[1].set_input("by_button", false)
+	await step(60)
+	check(player.prone and not player.crouched, "a short press lies you down")
+	hands[1].set_input("by_button", true)
+	await step(30)
+	hands[1].set_input("by_button", false)
+	await step(60)
+	check(player.crouched and not player.prone, "holding it gets you half up again")
+	var roof := StaticBody3D.new()
+	var over := CollisionShape3D.new()
+	over.shape = BoxShape3D.new()
+	(over.shape as BoxShape3D).size = Vector3(2, 0.1, 2)
+	roof.add_child(over)
+	roof.collision_layer = Layers.WORLD
+	root.add_child(roof)
+	roof.global_position = player.global_position + Vector3(0, 1.35, 0)
+	await step(3)
+	player.toggle_crouch()
+	check(player.crouched, "under something low you stay down")
+	roof.free()
+	await step(3)
+	hands[1].set_input("ax_button", true)
+	await step(4)
+	hands[1].set_input("ax_button", false)
+	await step(60)
+	check(not player.crouched and absf(player.head().y - player.global_position.y - tall) < 0.05, "and A stands you up")
+
+
 func grip(k: int, on: bool) -> void:
 	hands[k].set_input("grip", 1.0 if on else 0.0)
 
@@ -58,6 +106,7 @@ func _run() -> void:
 	_check_hands()
 	await _check_view()
 	await _check_run()
+	await _check_crouch()
 	await _check_look()
 	await _check_climb()
 	await _check_throw()

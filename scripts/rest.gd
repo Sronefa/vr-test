@@ -104,6 +104,7 @@ func begin(which: int) -> bool:
 	now = next
 	on = true
 	_p.prone = false
+	_p.crouched = false
 	for k in 2:
 		ankles[k] = home(k)
 	_p.sat_down()

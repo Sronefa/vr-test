@@ -547,7 +547,7 @@ func visibility() -> float:
 	if Kitchen.in_hole(player.global_position):
 		# It's dark in there. She has to come close to make you out.
 		near *= smoothstep(16.0 * K, 7.0 * K, eye.distance_to(player.head()))
-	var stance := 0.5 if player.prone else player.rest.shows()
+	var stance := player.shows()
 	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright() * player.lit)
 
 
@@ -1740,7 +1740,7 @@ func _seen_under_table() -> float:
 	var ray := PhysicsRayQueryParameters3D.create(eye, player.head(), Layers.WORLD)
 	if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		return 0.0
-	return (0.5 if player.prone else 1.0) * lerpf(0.15, 1.0, player.motion()) * alertness
+	return player.shows() * lerpf(0.15, 1.0, player.motion()) * alertness
 
 
 func _crumbs_left() -> Array:
