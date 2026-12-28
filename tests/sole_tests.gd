@@ -59,9 +59,12 @@ func _check_skin() -> void:
 	press.spare(Vector3.ZERO, 0.15, Vector3.UP)
 	check(absf(press.bent(Vector3(0, -0.3, 0)).y - 0.15) < 0.03, "skin that is past you comes back to 15 cm")
 	check(press.bent(Vector3(0, 2, 0)) == Vector3(0, 2, 0) and press.bent(Vector3(3, 0, 0)).is_equal_approx(Vector3(3, 0, 0)), "and stays where it is elsewhere")
+	# Kafka's soles are flat as modelled (under 2 cm). There the skin that gives makes the hollow.
+	var least := 0.05 if Character.chosen == "evelyn" else 0.0
 	for i in 2:
 		var hollow := SolePress.hollow(i)
-		check((Footprint.soles[i] as Footprint.Sole).under(hollow.x, hollow.y) * Kitchen.K > 0.05, "foot %d has a hollow" % i)
+		var high := (Footprint.soles[i] as Footprint.Sole).under(hollow.x, hollow.y) * Kitchen.K
+		check(high < 1.0 and high > least, "foot %d has a hollow (%.2f m)" % [i, high])
 
 
 func _press() -> SolePress:
