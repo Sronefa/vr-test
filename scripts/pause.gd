@@ -138,6 +138,8 @@ func open() -> void:
 	for h in _player.hands:
 		h.visible = false
 		h.still()
+	# Her skin may be on your eyes right now.
+	camera.set_perspective(_player.camera.fov, _player.camera.near, _player.camera.far)
 	_sit_in_body()
 	camera.set_perspective(camera.fov, _player.camera.near, camera.far)  # her skin may be right there
 	origin.current = true

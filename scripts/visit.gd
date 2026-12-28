@@ -20,6 +20,7 @@ const STROLL := 6.5
 const NEAR_FOOT := 2.2  # layout units from where she put you down
 
 var what := ""
+var after := Callable()  # called at the end instead of going back to nothing, see `begin_fence`
 var dest := ""  # where you end up
 var steps: Array[Array] = []  # what is left to do: a step's name and what it needs
 ## Where she takes you out from above, in each room of the dollhouse: a spot on its floor with
@@ -34,6 +35,7 @@ const PICK := {
 const LOWEST := 1.3  # metres above the floor, where her fingertips meet
 ## How her pointing finger leans, so that her fist stays clear of the attic beside it.
 const LEANS := {"kitchen": Vector3(0.7, -1, -0.1), "bathroom": Vector3(-0.45, -1, -0.1), "living": Vector3(-0.1, -1, 0.3), "bedroom": Vector3(0, -1, -0.12)}
+const KEEPS := 7.0  # seconds her fingers stay before a door
 const PUSH_FROM := 0.45  # nearer than this to that spot, she can take you right away
 const PUSHES := 1.3  # metres a second, with one finger on your head
 const OVER_HEAD := 0.75  # metres from your eyes to that fingertip
@@ -45,8 +47,10 @@ const BOWED := {"kitchen": [0.0, Vector2(0.45, 1.0), 2.4], "bedroom": [0.27, Vec
 
 var _act_on := false
 var _spare := 0.0  # metres her finger gives way above your eyes
+var _shuts := false
 var _tip := Vector3.ZERO  # that finger's end
 var _back := Vector3.ZERO  # from your head to your back, once you lie under it
+var _door := ""  # the one she blocks
 var _bowed := false  # she is bent over the dollhouse
 var _room := ""
 var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # where they were when this step began
@@ -78,6 +82,18 @@ func begin_above(act: String, room: String) -> void:
 		steps.append(["push"])
 	steps.append_array([["grab above"], ["lid back"]])
 	_set_out()
+
+
+## You head for a door while she is busy with you at the window. Off comes the attic, and four
+## fingers come down in front of it.
+func begin_fence(door: String, done: Callable) -> void:
+	what = "fence"
+	_room = "bedroom"
+	_door = door
+	after = done
+	steps.append_array([["take lid", "bedroom"], ["fence"], ["lid back"], ["bend down"]])
+	_c.housing.lids.haste = 2.0
+	_next()
 
 
 ## The same, but you are in her hand already, and she stands where the rest of it begins.
@@ -157,7 +173,10 @@ func run(dt: float) -> void:
 	if _run_step(now, dt):
 		steps.pop_front()
 		if steps.is_empty():
-			_c.visit_over()
+			if after.is_valid():
+				after.call()
+			else:
+				_c.visit_over()
 		else:
 			_next()
 
@@ -191,6 +210,7 @@ func _end_act() -> void:
 
 func clear() -> void:
 	let_go()
+	_game.kitchen.dollhouse.block("")
 	_c.housing.lids.put_down()
 	_stand_up()
 	_f.body.bow = 0.0
@@ -245,7 +265,7 @@ func _next() -> void:
 	if steps.is_empty():
 		return
 	var now: Array = steps[0]
-	if _bowed and now[0] not in ["take lid", "lid back", "found", "push", "grab above", "roof in", "roof out"]:
+	if _bowed and now[0] not in ["take lid", "lid back", "found", "push", "grab above", "roof in", "roof out", "fence"]:
 		_stand_up()
 	match now[0]:
 		"walk":
@@ -306,6 +326,8 @@ func _run_step(now: Array, dt: float) -> bool:
 			_f.cut_in(Talk.instead(FOUND.pick_random()), 3.0)
 			return true
 		"push": return _push(dt)
+		"fence": return _fence(dt)
+		"bend down": return _bend_down(dt)
 		"grab above": return _grab_above(dt)
 		"lid off":
 			if _c._jar != null and _c._jar.lid.visible:
@@ -398,6 +420,8 @@ func _take_lid(which: String, dt: float) -> bool:
 	_keep_aside(dt)
 	if _c.housing.lids.part == "" and _f.body.right_shoulder().y < Kitchen.DOLLHOUSE.y + 2.5 * Kitchen.K:
 		return false  # she has to get up first
+	if what == "fence" and _c.housing.lids.clear():
+		return true  # her other hand is in a hurry
 	return _c.housing.lids.take(which, dt) and (not _p.held or head_now().distance_to(_aside()) < 0.5)
 
 
@@ -491,6 +515,64 @@ func _push(dt: float) -> bool:
 		return false
 	b.probe = null
 	return true
+
+
+## Her four fingers in front of the door, as thick as you are and side by side. They never land
+## on you: with you right there they wait over your head.
+func _fence(dt: float) -> bool:
+	const FROM := 7.0
+	_stand_over(dt)
+	if time <= KEEPS:
+		_c.housing.lids.take("bedroom", dt)
+	var b := _f.body
+	var way: Vector3 = Dollhouse.DOORS[_door][1]
+	b.probe_one = false
+	b.probe_pads = true
+	b.probe_way = Vector3(0, -1, 0)
+	b.probe_palm = Vector3.LEFT if way.x != 0.0 else Vector3.BACK
+	if way.dot(b.probe_palm) <= 0.0:
+		b.probe_way += way * 0.18  # or her knuckles are in the wall
+	# The pads of her fingers go there, and the rest of them is behind that.
+	var spot: Vector3 = Dollhouse.DOORS[_door][0] - way * (0.35 if way.dot(b.probe_palm) > 0.0 else 1.1)
+	if way.x != 0.0:
+		spot.z = clampf(spot.z, -0.4, 0.4)  # her hand is wider than the door
+		b.probe_way.z = -0.08  # and her thumb needs room in the corner
+	b.probe_hook = 0.02
+	if time <= dt:
+		_tip.y = FROM
+	var off := (_p.head() - Kitchen.DOLLHOUSE - spot) * Vector3(1, 0, 1)
+	var along := (off - way * off.dot(way)).length()
+	var low := 0.5 if _door == "kitchen" and not _game.kitchen.dollhouse.no_bed else 0.08  # the bed is in the way there
+	var shut_at := low + 0.35
+	if (Dollhouse.DOORS[_door][0] - _p.head() + Kitchen.DOLLHOUSE).dot(way) < 1.45 and along < 2.0:
+		low = _p.head().y - Kitchen.DOLLHOUSE.y + 0.4
+	var up := time > KEEPS
+	# Over the wall first, then down behind it.
+	var to := FROM if up or b._probes < 1.0 else low
+	_tip.y = move_toward(_tip.y, to, clampf(absf(_tip.y - to) * 5.0, 0.4, 9.0) * dt * (smoothstep(0.0, 0.7, time - KEEPS) if up else 1.0))
+	# High up her fingers lean over the wall, so they come and go a little further in.
+	spot -= way * 0.9 * smoothstep(0.3, 1.8, _tip.y)
+	b.probe = Kitchen.DOLLHOUSE + spot * Vector3(1, 0, 1) + Vector3(0, _tip.y, 0)
+	var shut := b._probes >= 1.0 and _tip.y < shut_at
+	if shut and not _shuts:
+		_game.sfx.play("thud", b.probe, 4.0, 1.1)
+		buzz(1.0, 0.3)
+	_shuts = shut
+	_game.kitchen.dollhouse.block(_door if shut else "")
+	if up and _tip.y >= FROM - 0.01:
+		b.probe = null
+		return true
+	return false
+
+
+## Back to your window.
+func _bend_down(dt: float) -> bool:
+	var pose: Dictionary = _game.window_pose()
+	_f._walk(dt, 0.0)
+	_f.body.ground = _f.body.ground.lerp(pose.at, minf(1.0, dt * 2.5))
+	_f._crouch_goal = pose.crouch
+	_f.body.look_at_point = _p.head()
+	return absf(_f.body.crouch - pose.crouch) < 0.03 and _f.body.ground.distance_to(pose.at) < 0.1 or time > 5.0
 
 
 ## Her thumb and two fingers come down on you from above, and up you go, out over the walls.

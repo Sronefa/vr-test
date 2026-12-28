@@ -107,6 +107,7 @@ var probe = null  # Vector3 in metres: the tips of her right fingers, flat, on t
 var probe_one := false  # only her first finger, the others folded
 var probe_way := Vector3.LEFT  # which way they point
 var probe_palm := Vector3.DOWN  # and which way her palm faces
+var probe_pads := false  # the pads of her fingers are exactly there, however far they bend
 var probe_hook := 0.0  # how far they are bent
 var restless := 1.0  # how much she shifts about down there
 var _gap_by := Vector3.ZERO  # what brings that part of this model exactly there
@@ -1480,6 +1481,13 @@ func _reach_in(target: Vector3, dt: float) -> Vector3:
 		if probe != null:
 			_probe_tip = hand.inverse() * (rig.fingertip() - rig.joint("rightHand"))
 		tip = turn * _probe_tip
+	elif probe_pads:
+		# Bent at rest, her fingers end well in front of her palm.
+		var hand := (rig._to_rig * rig.skeleton.get_bone_global_pose(rig.bones.rightHand)).basis.orthonormalized() * (rig._rest.rightHand.basis as Basis).orthonormalized().inverse()
+		if probe != null:
+			_probe_tip = _probe_tip.lerp(hand.inverse() * (rig.finger_pads() - rig.joint("rightHand")), minf(1.0, dt * 6.0) if _probe_tip != Vector3.ZERO else 1.0)
+		var face := probe_palm.normalized()
+		tip += face * (turn * _probe_tip).dot(face)
 	var wrist := _probe_at + _probe_by - tip
 	if _probes >= 1.0 and probe != null:
 		var miss: Vector3 = _probe_at - (rig.joint("rightHand") + tip)

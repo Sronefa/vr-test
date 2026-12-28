@@ -496,9 +496,12 @@ func tick(dt: float) -> void:
 	elif visit != null:
 		var now := visit  # it can end while it runs
 		now.run(dt)
+	elif housing.fence != null:
+		time -= dt  # what she was doing waits
+		housing.fence.run(dt)
 	else:
 		perform(act, dt)
-	if _p.held or visit != null:
+	if _p.held or visit != null or housing.fence != null:
 		_p.skin_near(maxf(0.0, _f.body.eye_room(_p.eyes())))
 
 

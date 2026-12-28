@@ -91,7 +91,6 @@ var _into: Node3D  # what is being built goes in there
 var wings := {"kitchen": Node3D.new(), "bathroom": Node3D.new()}  # the two rooms she can pull out like a drawer
 var pulled := ""  # the one that is out now
 var pulled_by := Vector3.ZERO
-var finger := Node3D.new()  # in through the window, with its tip against a door
 var no_bed := false
 var pans: Array[Node3D] = []
 var screen := ShaderMaterial.new()  # of the television
@@ -108,7 +107,7 @@ var caption := Label3D.new()
 var coat: Array[Node3D] = []  # one for each of COATED
 var changed := 0  # how often the changing picture has changed
 var _glass: MeshInstance3D
-var _pointing := ""
+var _blocked := ""
 var _changing: Array[Node3D] = []
 var _part := ""  # what the thing being built belongs to
 var _bodies := {}
@@ -121,7 +120,7 @@ var _door_bodies := {}
 
 
 func _ready() -> void:
-	for part: Node3D in [bed, sock, finger] + wings.values() + [lids.bedroom, lids.living]:
+	for part: Node3D in [bed, sock] + wings.values() + [lids.bedroom, lids.living]:
 		add_child(part)
 	lids.bedroom.add_child(lids.roof)
 	for r: String in wings:
@@ -129,7 +128,6 @@ func _ready() -> void:
 	_build_shell()
 	_build_bedroom()
 	_build_sock()
-	_build_finger()
 	_part = "kitchen"
 	_build_kitchen()
 	_part = "bathroom"
@@ -149,10 +147,10 @@ func _ready() -> void:
 	apart.append_array(_changing)
 	apart.append_array(coat)
 	apart.append_array([knob, bell, _glass, console_box, stuck_pad, computer_box])
-	apart.append_array([bars, puddle, bed, sock, finger, wings.kitchen, wings.bathroom] + lids.values())
+	apart.append_array([bars, puddle, bed, sock, wings.kitchen, wings.bathroom] + lids.values())
 	for d: String in DOORS:
 		apart.append_array([_leaves[d], _tapes[d]])
-	var unseen: Array[Node] = [knob, bell, console_box, stuck_pad, computer_box, puddle, sock, finger]
+	var unseen: Array[Node] = [knob, bell, console_box, stuck_pad, computer_box, puddle, sock]
 	unseen.append_array(coat)
 	unseen.append_array(_leaves.values() + _tapes.values())
 	far.take(self, unseen)
@@ -166,7 +164,7 @@ func _ready() -> void:
 	apart.append(workshop.lid)
 	Toon.fuse(workshop.lid)
 	apart.append_array(lids.values())
-	for part: Node3D in [bars, puddle, bed, finger, wings.kitchen, wings.bathroom]:
+	for part: Node3D in [bars, puddle, bed, wings.kitchen, wings.bathroom]:
 		Toon.fuse(part, apart)
 	for part: String in lids:
 		var on_top: Array[Node] = []
@@ -255,7 +253,7 @@ func settle() -> void:
 	for part: String in lids:
 		lift(part, Vector3.ZERO)
 	pull("", Vector3.ZERO)
-	point_at("")
+	block("")
 	take_bed(false)
 	for blob in coat:
 		blob.visible = false
@@ -311,19 +309,15 @@ func take_bed(gone: bool) -> void:
 				b.collision_layer = Layers.WORLD | Layers.HOUSE if (part == "sock") == gone else 0
 
 
-## Her fingertip against a door, or "" to take it away. `t` is how far in it is.
-func point_at(door: String, t := 1.0) -> void:
-	if _pointing != door and _pointing != "":
-		_shut(_pointing, taped[_pointing])
-	_pointing = door
-	finger.visible = door != ""
-	if door == "":
+## Her fingers stand in front of that door, or "" to take them away.
+func block(door: String) -> void:
+	if _blocked == door:
 		return
-	_shut(door, taped[door] or t > 0.7)
-	var from := Vector3(0, 1.75, 3.4)
-	var at: Vector3 = DOORS[door][0] - (DOORS[door][1] as Vector3) * 0.12 + Vector3(0, 1.1, 0)
-	finger.basis = Basis.looking_at(at - from)
-	finger.position = from.lerp(at, t)
+	if _blocked != "":
+		_shut(_blocked, taped[_blocked])
+	_blocked = door
+	if door != "":
+		_shut(door, true)
 
 
 ## The ridge she takes a lid by: its middle, from the middle of the bedroom floor.
@@ -765,22 +759,6 @@ static func _ring(radius: float, thick: float) -> Mesh:
 	ring.rings = 20
 	ring.ring_segments = 8
 	return ring
-
-
-## Her index finger in its glove, tip at the origin, coming from +Z.
-func _build_finger() -> void:
-	var glove := Toon.mat(Color("2b2f42"), 0.02)
-	_put(Toon.mesh(_loft([[Vector3.ZERO, 0.02, 0.02], [Vector3(0, 0, 0.06), 0.2, 0.18], [Vector3(0, 0, 0.25), 0.34, 0.31], [Vector3(0, 0, 0.7), 0.42, 0.38],
-		[Vector3(0, 0, 1.4), 0.38, 0.35], [Vector3(0, 0.03, 1.95), 0.47, 0.45], [Vector3(0, 0, 2.6), 0.42, 0.4], [Vector3(0, 0, 3.3), 0.44, 0.42],
-		[Vector3(0, 0.05, 3.95), 0.57, 0.55], [Vector3(0, 0, 4.6), 0.52, 0.5], [Vector3(0, 0, 8.0), 0.6, 0.6]]), glove), Vector3.ZERO, finger)
-	# Creases on the back of the joints, and the plate she wears on the first one.
-	for i in 6:
-		var crease := Toon.ball(1.0, _paint("141622"))
-		crease.scale = Vector3(0.24, 0.02, 0.025)
-		_put(crease, Vector3(0, 0.46 if i < 3 else 0.555, (1.95 if i < 3 else 3.95) + 0.13 * (i % 3 - 1)), finger)
-	var plate := Toon.ball(1.0, _paint("c9b28e", 0.012))
-	plate.scale = Vector3(0.3, 0.12, 0.5)
-	_put(plate, Vector3(0, 0.4, 2.95), finger)
 
 
 ## Too close to a doorway or a window of the bedroom for wallpaper.
