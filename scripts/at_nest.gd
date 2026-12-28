@@ -328,6 +328,9 @@ func _face_at(part: String, at: Vector3) -> void:
 	var b := _her.body
 	b.gap_part = part
 	b.gap = Kitchen.HOME + at
+	if b.plant[0] != null:
+		# Her left hand goes along, or her arm would have to swing through the floor.
+		b.plant[0] = (HANDS[0] + (Vector3(2.4, 0, 2.2) if at == ASIDE else Vector3.ZERO)) * Kitchen.K
 	b.gap_way = Vector3.LEFT if part != "chin" else Vector3(-1.0, -0.25, 0.35)
 	b.cheek = 1.0 if part != "chin" else 0.3
 
@@ -364,7 +367,7 @@ func _start_up() -> void:
 	blows = Vector3.ZERO
 	_her.body.probe = null
 	_her.body.probe_hook = 0.0
-	_her.body.plant = [null, null]
+	_her.body.plant = [null if _her.body.plant[0] == null else HANDS[0] * Kitchen.K, null]
 	_her.body.watching = null
 	_let_go()
 
@@ -372,6 +375,8 @@ func _start_up() -> void:
 func _do_up(dt: float) -> bool:
 	var b := _her.body
 	b.lie = maxf(0.0, b.lie - dt / 2.4)
+	if b.lie < 0.4:
+		b.plant[0] = null  # she pushed herself up on that one
 	_n.plug.cork = b.lie > 0.6
 	if b.lie > 0.0:
 		return false
@@ -918,7 +923,7 @@ func _start_guard() -> void:
 func _get_up() -> void:
 	_her.body.probe = null
 	_her.body.probe_hook = 0.0
-	_her.body.plant = [null, null]
+	_her.body.plant = [null if _her.body.plant[0] == null else HANDS[0] * Kitchen.K, null]
 
 
 ## She walks up and down and hums, and every now and then she kneels by the wall and listens.
@@ -928,6 +933,8 @@ func _do_guard(dt: float) -> bool:
 	var b := _her.body
 	if b.lie > 0.0:
 		b.lie = maxf(0.0, b.lie - dt / 2.4)
+		if b.lie < 0.4:
+			b.plant[0] = null
 		return false
 	if not _n.plug.has_sock() or not Kitchen.in_hole(_p.global_position, 0.4):
 		# You are out, or as good as: she finds out in her own time.

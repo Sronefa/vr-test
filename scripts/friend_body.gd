@@ -171,6 +171,7 @@ var _hand_turn := Quaternion.IDENTITY  # of the hand that holds you
 var _held_at := Vector3.ZERO
 var _holds := 0.0  # how far that hand is from hanging to holding
 var _elbows: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
+var _arm_to: Array = [null, null]  # where each hand really was last, after all that moves it
 var _elbow_goals: Array[Vector3] = [Vector3.BACK, Vector3.BACK]
 var _twist := 0.0  # turning a shoulder toward what she reaches for
 var _head_turn := 0.0
@@ -544,11 +545,14 @@ func pose(dt: float, moving: bool) -> void:
 			_steadied[i] = 1.0
 		elif _steadied[i] > 0.0:
 			_steadied[i] = maxf(0.0, _steadied[i] - dt * 0.8)
-		var steady := _steady_elbow(i, target - shoulder, dt) if _steadied[i] > 0.0 else _elbow_goals[i]
+		var steady := _steady_elbow(i, (target if _arm_to[i] == null or dt >= 1.0 else _arm_to[i]) - shoulder, dt) if _steadied[i] > 0.0 else _elbow_goals[i]
 		_elbows[i] = _elbow_goals[i].lerp(steady, smoothstep(0.0, 0.6, _steadied[i]))
 		if i == 1:
 			target = _hold_you(dt, shoulder, target)
 			target = _reach_in(target, dt)
+		if lie > 0.0 and rig != null and i == 1:
+			_elbows[i] = _off_floor(shoulder, target, _elbows[i], dt)
+		_arm_to[i] = target
 		var elbow := Rig.bend(shoulder, target, ARM, ARM, _elbows[i])
 		_place(_uppers[i], shoulder, elbow, ARM)
 		_place(_lowers[i], elbow, target, ARM)
@@ -985,8 +989,35 @@ func _steady_elbow(i: int, arm: Vector3, dt: float) -> Vector3:
 	if dt >= 1.0 or now.length() < 0.01 or goal.length() < 0.01:
 		return _elbow_goals[i] if goal.length() >= 0.01 else _elbows[i]
 	var off := now.signed_angle_to(goal, along)
+	if lie > 0.0:
+		# Over her arm, never through the floor under it.
+		var under := now.signed_angle_to(Vector3.DOWN.slide(along), along)
+		if under * off > 0.0 and absf(under) < absf(off):
+			off -= TAU * signf(off)
 	var pace := PACE * dt * smoothstep(0.05, 0.4, goal.length())
 	return now.normalized().rotated(along, clampf(off * minf(1.0, dt * 12.0), -pace, pace))
+
+
+## An arm that is stretched out low over the floor keeps its elbow up.
+func _off_floor(shoulder: Vector3, hand: Vector3, way: Vector3, dt: float) -> Vector3:
+	const THICK := 1.0
+	const PACE := 0.6  # radians per second
+	var along := (hand - shoulder).normalized()
+	var up := Vector3.UP.slide(along)
+	var now := way.slide(along).normalized()
+	if up.length() < 0.2 or now == Vector3.ZERO:
+		return way
+	var straight := Rig.bend(shoulder, hand, rig.arm[0], rig.arm[1], up)
+	var middle := shoulder + along * (straight - shoulder).dot(along)
+	var out := middle.distance_to(straight)
+	if out < 0.05 or middle.y + now.y * out >= THICK:
+		return way
+	var side := up.normalized().cross(along)
+	var rise := clampf((THICK - middle.y) / (out * up.length()), -1.0, 1.0)
+	var goal := up.normalized() * rise + side * sqrt(1.0 - rise * rise) * (1.0 if now.dot(side) >= 0.0 else -1.0)
+	# An arm that is nearly straight has no say in it, and none of it goes at once.
+	var off := now.signed_angle_to(goal, along) * smoothstep(0.1, 0.8, out) * smoothstep(0.2, 0.4, up.length())
+	return now.rotated(along, off if dt >= 1.0 else clampf(off, -PACE * dt, PACE * dt))
 
 
 ## Where her wrist goes so that her fingertips and her thumb are on you, not near you.
