@@ -151,6 +151,26 @@ static func _closest(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
 
 # --- Where her foot goes --------------------------------------------------
 
+func now(i: int) -> Transform3D:
+	var lay: Basis = _f.body.foot_lay[i] if _f.body.foot_lay[i] != null else Basis(Vector3.UP, _f.body.foot_yaw[i])
+	return Transform3D(lay, _f.body.feet[i])
+
+
+func put(i: int, there: Transform3D) -> void:
+	_f.body.foot_lay[i] = there.basis
+	_f.body.feet[i] = there.origin
+
+
+## Part of the way from where it stood, over an arch `high` metres up.
+func swing(i: int, from: Transform3D, to: Transform3D, t: float, high := 0.0) -> void:
+	var turn := from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), smoothstep(0.0, 1.0, t))
+	var there := from.origin.lerp(to.origin, smoothstep(0.0, 1.0, t))
+	there.y += high * sin(PI * smoothstep(0.0, 1.0, t))
+	there.y = maxf(there.y, _f.body.lying_height(i, Basis(turn)) if t > 0.0 and t < 1.0 and high > 0.0 else -INF)
+	put(i, Transform3D(Basis(turn), there))
+
+
+
 ## From the middle of a sole to the world, in metres: x across, y up into her foot, -z to her toes.
 static func foot_of(body: FriendBody, i: int) -> Transform3D:
 	return body.sole_frame(i).affine_inverse()
@@ -177,7 +197,8 @@ static func spot(i: int, ahead: float, across := 0.0) -> Vector2:
 	return Vector2(lerpf(row.x, row.y, 0.5 + 0.5 * across), z)
 
 
-## The deepest point under her arch.
+## The deepest point under the front of her arch. Further back the strap of her leggings goes
+## around it.
 static func hollow(i: int) -> Vector2:
 	var sole: Footprint.Sole = Footprint.soles[i]
 	if sole == null:
@@ -186,7 +207,7 @@ static func hollow(i: int) -> Vector2:
 	var most := -INF
 	for step in 12:
 		for side in 7:
-			var on := spot(i, 0.4 + 0.02 * step, -0.24 + 0.08 * side)
+			var on := spot(i, 0.5 + 0.01 * step, -0.24 + 0.08 * side)
 			var high := INF
 			for n in 5:
 				var by := Vector2.ZERO if n == 4 else Vector2.RIGHT.rotated(n * PI / 2.0) * 0.12

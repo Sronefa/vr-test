@@ -39,6 +39,11 @@ func deaf() -> bool:
 	return false
 
 
+## She sits or lies down for it, and stays there until it says otherwise.
+func seated() -> bool:
+	return false
+
+
 ## Nothing does, not even the sight of you.
 func blind() -> bool:
 	return false

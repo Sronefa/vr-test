@@ -159,22 +159,15 @@ func run(what: String, dt: float) -> void:
 # --- Moving her feet ------------------------------------------------------
 
 func _now(i: int) -> Transform3D:
-	var lay: Basis = _f.body.foot_lay[i] if _f.body.foot_lay[i] != null else Basis(Vector3.UP, _f.body.foot_yaw[i])
-	return Transform3D(lay, _f.body.feet[i])
+	return press.now(i)
 
 
 func _put_foot(i: int, at: Transform3D) -> void:
-	_f.body.foot_lay[i] = at.basis
-	_f.body.feet[i] = at.origin
+	press.put(i, at)
 
 
-## Part of the way from where it stood, over an arch `high` metres up.
 func _swing(i: int, to: Transform3D, t: float, high := 0.0) -> void:
-	var turn := _from[i].basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), smoothstep(0.0, 1.0, t))
-	var at := _from[i].origin.lerp(to.origin, smoothstep(0.0, 1.0, t))
-	at.y += high * sin(PI * smoothstep(0.0, 1.0, t))
-	at.y = maxf(at.y, _f.body.lying_height(i, Basis(turn)) if t > 0.0 and t < 1.0 and high > 0.0 else -INF)
-	_put_foot(i, Transform3D(Basis(turn), at))
+	press.swing(i, _from[i], to, t, high)
 
 
 ## Her weight goes along with her right foot, and off it again.

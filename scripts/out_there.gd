@@ -24,6 +24,11 @@ const SCENES := {
 	"laundry": {you = Vector3(60, 0, 8), her = Vector3(54, 0, 14), calm = true},
 	"film": {you = Vector3(74, 0, 48), her = Vector3(60, 0, 60), calm = true},
 	"bed": {you = Vector3(-12, 0, 60), her = Vector3(-6, 0, 50), calm = true},
+	"phone": {you = Vector3(-12, 0, -3), her = Vector3(2, 0, -14), calm = true},
+	"scale": {you = Vector3(66.6, 0, 24.5), her = Vector3(54, 0, 10), calm = true},
+	"arch": {you = Vector3(-12, 0, -3), her = Vector3(2, 0, -14), calm = true},
+	"asleep": {you = Vector3(70.4, 0, 76.3), her = Vector3(64, 0, 52), calm = true},
+	"ticklish": {you = Vector3(71.2, 0, 76.0), her = Vector3(64, 0, 52), calm = true},
 	"snack": {you = Vector3(20, 0, -8), her = Vector3(10, 0, 4), calm = true},
 }
 
@@ -190,3 +195,31 @@ func _bed(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 
 func _snack(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 	her.start_snack()
+
+
+# --- Under her sole, and she doesn't know ----------------------------------
+
+func _tread_on(her: Friend, id: String) -> void:
+	var trick: SoleTricks.OnYou = _trick(her, id)
+	trick.asked = true
+	her.perform(trick)
+
+
+func _phone(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	_tread_on(her, "phone")
+
+
+func _scale(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	_tread_on(her, "scale")
+
+
+func _arch(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	_tread_on(her, "arch")
+
+
+func _asleep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	_tread_on(her, "asleep")
+
+
+func _ticklish(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	_tread_on(her, "ticklish")

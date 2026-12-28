@@ -68,6 +68,11 @@ const SECTIONS := [
 		{id = "book", name = "BOOKMARK", changed = "0.71.0", note = "She reads and holds you between her two soles.\nWhen she turns a page, they close."},
 		{id = "toes", name = "BETWEEN HER TOES", changed = "0.71.0", note = "Your head is stuck between two of her toes.\nShe squeezes."},
 		{id = "nail", name = "UNDER THE NAIL", changed = "0.71.0", note = "Her big toenail comes down on a part of you, slowly.\nWith your neck under it, don't fight.", ways = [["hand", "YOUR HAND"], ["leg", "YOUR LEG"], ["neck", "YOUR NECK"]]},
+		{id = "free phone", name = "PHONE CALL", changed = "0.71.0", note = "She stands on you and talks and talks.\nKeep off the open floor when her phone buzzes."},
+		{id = "free scale", name = "BATHROOM SCALE", changed = "0.71.0", note = "You are under it. She doesn't believe the number.\nCrawl out while she is off it."},
+		{id = "free arch", name = "THE ARCH", changed = "0.71.0", note = "You fit in the hollow of her foot, until she rocks.\nWriggle when her heel is up."},
+		{id = "free asleep", name = "SHE FELL ASLEEP", changed = "0.71.0", note = "Her heel hangs over your face and slips.\nWork yourself loose slowly."},
+		{id = "free ticklish", name = "TICKLISH", changed = "0.71.0", note = "Her foot rests on you.\nEvery move you make ends in a kick."},
 		{id = "leash", name = "WALKIES", changed = "0.58.0", note = "You are tied to her by a thread, and she goes for a walk.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
 	]},
 	{name = "GAMES", note = "Losing one costs you", color = Color("6fa8ff"), actions = [
