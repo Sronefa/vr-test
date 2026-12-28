@@ -489,7 +489,7 @@ func _guard() -> void:
 func _night() -> void:
 	await fresh()
 	var had := {"sock": 0, "tape": 0}
-	for i in 60:
+	for i in 400:
 		nest.reset()
 		nest.slept()
 		check(false, "she comes at night without knowing") if nest.plug.shut() else null
@@ -497,7 +497,7 @@ func _night() -> void:
 		nest.slept()
 		had.sock += int(nest.plug.has_sock())
 		had.tape += int(nest.plug.tape > 0.0)
-	check(had.sock > 2 and had.tape > 2 and had.sock + had.tape < 35, "some nights she was here (sock %d, tape %d of 60)" % [had.sock, had.tape])
+	check(had.sock > 14 and had.tape > 14 and had.sock + had.tape < 233, "some nights she was here (sock %d, tape %d of 400)" % [had.sock, had.tape])
 	var any := false
 	for i in 60:
 		nest.reset()
