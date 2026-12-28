@@ -60,6 +60,8 @@ jobs:
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd -- above evelyn
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd -- above kafka
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/body_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/printer_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/object_tests.gd
@@ -69,6 +71,8 @@ jobs:
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes evelyn
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- eyes kafka
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- solid evelyn
+          timeout 600 godot --headless --path . --fixed-fps 72 -s tests/nest_tests.gd -- solid kafka
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/slide_tests.gd
           timeout 300 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
           timeout 600 godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd

@@ -214,7 +214,7 @@ func _check_action(id: String, way: String) -> void:
 	var t := 0.0
 	var began := -1.0
 	var seen := {}
-	while t < PATIENCE and (began < 0.0 or t < began + RUNS) and not pl.health.dead and is_instance_valid(c):
+	while t < PATIENCE and (began < 0.0 or t < began + (30.0 if id == "fetch" else RUNS)) and not pl.health.dead and is_instance_valid(c):
 		await physics_frame
 		t += 1.0 / 72
 		seen[c.act] = true
