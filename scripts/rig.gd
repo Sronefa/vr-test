@@ -597,6 +597,47 @@ func point_turn(way: Vector3, thumb: Vector3) -> Basis:
 	return _pair(way, thumb) * _pair(grip.ahead, Vector3.FORWARD).inverse()
 
 
+## The fingers of her right hand side by side and her thumb against them, from 0 to 1.
+## Spread as the model has them they don't fit through a hole. Comes after `curl`.
+func close_fingers(amount: float) -> void:
+	if _closing.is_empty():
+		_find_closing()
+	for c: Array in _closing:
+		var now: Quaternion = c[3] if (c[2] as Array).is_empty() else _bent(c[2], curled("rightHand"))
+		skeleton.set_bone_pose_rotation(c[0], Quaternion(c[1], c[4] * amount) * now)
+
+
+## Bone, axis, its curl, how it rests and how far it turns.
+var _closing := []
+
+
+func _find_closing() -> void:
+	var roots := {}
+	for b in skeleton.get_bone_count():
+		var name_of := skeleton.get_bone_name(b).to_lower()
+		if not _is_under(b, bones.rightHand) or "palm" in name_of or skeleton.get_bone_children(b).is_empty():
+			continue
+		for f: String in ["thumb", "index", "middle", "ring", "little", "pinky"]:
+			if f in name_of and not roots.has(f):
+				roots[f] = b
+	if not roots.has("middle"):
+		return
+	var way := func(b: int) -> Vector3:
+		var to := (_to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_children(b)[0])).origin - (_to_rig * skeleton.get_bone_global_rest(b)).origin
+		return (to * Vector3(1, 0, 1)).normalized()
+	var ahead: Vector3 = way.call(roots.middle)
+	for f: String in roots:
+		if f == "middle":
+			continue
+		var b: int = roots[f]
+		var above := (_to_rig * skeleton.get_bone_global_rest(skeleton.get_bone_parent(b))).basis.orthonormalized()
+		var by := (way.call(b) as Vector3).signed_angle_to(ahead, Vector3.UP)
+		by = clampf(by * (0.75 if f == "thumb" else 1.0), -0.7, 0.7)
+		var bends := (_curls.get("rightHand", []) as Array).filter(func(c: Array) -> bool: return c[0] == b)
+		_closing.append([b, (above.inverse() * Vector3.UP).normalized(), bends[0] if not bends.is_empty() else [],
+			skeleton.get_bone_rest(b).basis.get_rotation_quaternion(), by])
+
+
 ## Lets the thumb go back after holding something.
 func relax_thumb() -> void:
 	for b: int in grip.turns:

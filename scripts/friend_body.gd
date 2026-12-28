@@ -848,6 +848,7 @@ func _move_digits(dt: float) -> void:
 			rig.pinch(grasp_close, grasp_thumb)
 		elif i == 1 and _probes > 0.0:
 			rig.curl("rightHand", lerpf(rig.curled("rightHand"), 0.06 + probe_hook + 0.05 * sin(_clock * 2.3) * restless, minf(1.0, dt * 5.0)))
+			rig.close_fingers(smoothstep(0.0, 0.8, _probes))
 		else:
 			if i == 1 and is_inf(rig.curled("rightHand")):
 				rig.relax_thumb()

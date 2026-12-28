@@ -555,7 +555,7 @@ func _inside(at: Vector3) -> float:
 	var h := at - Kitchen.HOME
 	var deep := -at.y
 	if h.x > DenRoom.EAST and h.x < DenRoom.EAST + 1.0 and (absf(h.z) > DenRoom.HOLE.x or h.y > DenRoom.HOLE.y):
-		deep = maxf(deep, DenRoom.EAST + 1.0 - h.x)
+		deep = maxf(deep, minf(DenRoom.EAST + 1.0 - h.x, maxf(absf(h.z) - DenRoom.HOLE.x, h.y - DenRoom.HOLE.y)))
 	var along := h.z / Kitchen.K
 	if (along < DenRoom.BARE.x or along > DenRoom.BARE.y) and at.y > Kitchen.GAP and at.y < Kitchen.GAP + 4.6 * Kitchen.K:
 		deep = maxf(deep, -40.0 * Kitchen.K + 1.4 * Kitchen.K - at.x)
@@ -576,6 +576,8 @@ func _eyes() -> void:
 		var least := INF
 		var when := ""
 		var far := 0.0
+		var deep := 0.0
+		var hit := ""
 		var tick := 0
 		while nest.scene.on and caught == 0:
 			await physics_frame
@@ -585,11 +587,15 @@ func _eyes() -> void:
 			for p: Array in points:
 				var here := _where(p)
 				far = maxf(far, Kitchen.HOME.x + DenRoom.EAST - here.x)
+				if here.y > 0.5 and _inside(here) > deep:
+					deep = _inside(here)
+					hit = "%s %.1f s, %s at %s" % [nest.scene.steps[0], nest.scene.time, rig_name(p[0]), here - Kitchen.HOME]
 				var d := here.distance_to(pl.head())
 				if d < least:
 					least = d
 					when = "%s %.1f s" % [nest.scene.steps, nest.scene.time]
-		check(least > 0.1, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(least > 0.16, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
+		check(deep < 0.1, "and %.2f m into the wall at the most (%s)" % [deep, hit])
 		check(far > 1.0, "and it comes %.1f m into the room" % far)
 		check((caught == 0) if at[1] else true, "lying flat: %s" % ("safe" if caught == 0 else "caught"))
 	# Up against the hole, with her face in it.
