@@ -67,6 +67,7 @@ func _play(case_: String) -> void:
 	var most := 0
 	var floor_ := 0
 	var places := {}
+	var off := 0.0
 	while t < 150.0 and game.captivity != null and game.captivity.act == "leash" and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
@@ -87,11 +88,14 @@ func _play(case_: String) -> void:
 						if gap < near:
 							near = gap
 							fastest = t
+					if n % 72 == 0:
+						off = maxf(off, w.press.drawn_off(i, pl.head()))
 					if w.press.inside(i, pl.head()):
 						inside += 1
 						print("        inside of foot %d at %.1f s, %s" % [i, t, SolePress.foot_of(fr.body, i).affine_inverse() * pl.head() / Kitchen.K])
 	check(near > CLEAR, "%s: never in your eyes (%.3f m at %.1f s)" % [case_, near, fastest])
 	check(inside == 0, "%s: you are never inside of her foot (%d times)" % [case_, inside])
+	check(off < 0.015, "%s: and her foot is drawn where it is (%.1f mm)" % [case_, off * 1000.0])
 	check(jump < JUMP, "%s: you never jump (%.2f m)" % [case_, jump])
 	check(low > 0.15, "%s: your eyes stay above the floor (%.2f m)" % [case_, low])
 	match case_:

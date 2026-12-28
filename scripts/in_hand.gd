@@ -15,6 +15,7 @@ const CHIN := 0.95  # how far your eyes are below hers
 const UP := 5.0  # seconds from the floor to her face
 const DRAG := 6.0  # layout units a second, out from under something
 const TURN_YOU := 0.8  # seconds to turn you round to face her
+const OFF_LIPS := 1.15  # layout units from between her eyes to yours, when you are right in front of her mouth
 
 var time := 0.0
 var _c: Captivity
@@ -375,7 +376,8 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var out := lerpf(_p_ahead(_from), _p_ahead(to) if _far == 0.0 else APART * Kitchen.K, smoothstep(0.0, 0.55, t))
 	var aside := lerpf((_from - _f.body.ground).dot(_right()), (to - _f.body.ground).dot(_right()), t)
 	var at := _f.body.ground + _forward() * out + _right() * aside
-	at.y = lerpf(_from.y, to.y, t)
+	# Her hand goes first, or her face would come down onto you.
+	at.y = lerpf(_from.y, to.y, smoothstep(0.5, seconds - 1.2, time))
 	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position) * 0.7 * sin(t * PI)
 	hold(dt, 1.0 - smoothstep(seconds - 0.6, seconds - 0.2, time))
 	if time < seconds:
@@ -405,7 +407,13 @@ func window(dt: float, inward: bool, bend := 4.0, through := 2.2) -> bool:
 	var inside := Kitchen.DOLLHOUSE + Vector3(0, sill, 0.9) if inward else _from
 	var far := _from if inward else _carried() - _above()
 	var in_t := smoothstep(0.0, 1.0, (t - bend) / through)
-	_p.global_position = far.lerp(outside, b) if t < bend else outside.lerp(inside, in_t)
+	# Your way there is the shorter one, so that her face stays behind you.
+	var ahead := smoothstep(0.0, 1.0, t / bend / 0.75) if inward else b
+	_p.global_position = far.lerp(outside, ahead) if t < bend else outside.lerp(inside, in_t)
+	if inward:
+		# If she had you at her lips, they don't catch up with you.
+		var off := head_now() - _f.body.eye()
+		_p.global_position += _forward() * maxf(0.0, OFF_LIPS * Kitchen.K - off.length())
 	hold(dt)
 	# Her hand is bigger than the window, so the last bit is only her fingertips.
 	_hand.z = maxf(_hand.z, Kitchen.DOLLHOUSE.z + 1.5)

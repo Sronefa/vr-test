@@ -69,6 +69,7 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 	var fastest := 0.0
 	var was := pl.head()
 	var blackouts := pl.mind.blackouts
+	var off := 0.0
 	while t < most and _there(id) and not pl.health.dead and game.phase == game.Phase.KEPT:
 		await physics_frame
 		t += 1.0 / 72
@@ -93,11 +94,13 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 						near = gap
 						at = t
 				if n % 72 == 0:
+					off = maxf(off, press.drawn_off(i, pl.head()))
 					inside += int(press.inside(i, pl.head()))
 	check(t > 5.0 and t < most, "%s: it begins and ends (%.0f s)" % [name_, t])
 	check(near > CLEAR, "%s: never in your eyes (%.3f m at %.1f s)" % [name_, near, at])
 	check(near < close, "%s: but right on you (%.3f m)" % [name_, near])
 	check(inside == 0, "%s: you are never inside of her foot (%d times)" % [name_, inside])
+	check(off < 0.015, "%s: and her foot is drawn where it is (%.1f mm)" % [name_, off * 1000.0])
 	check(not pl.health.dead, "%s: and you live" % name_)
 	if id == "nudge":
 		check(touched < 0.05, "%s: her toes really touch you when they push (%.3f m)" % [name_, touched])

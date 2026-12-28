@@ -249,6 +249,7 @@ func _ready() -> void:
 		if rig.bones.has("rightToes"):
 			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
+		rig.firm_heels()
 		rig.learn_prints()
 		rig.learn_grip(THICK / K)
 	_measure_skin()
@@ -636,7 +637,7 @@ func _uppermost(i: int) -> float:
 func _bed_ankle(i: int) -> Vector3:
 	if couch:
 		if i == 1 and foot_lay[1] != null:
-			return Transform3D(foot_lay[1], feet[1] / K) * Vector3(0, ANKLE, 1.1)
+			return Transform3D(foot_lay[1], feet[1] / K) * Vector3(0, rig.ankle_height if rig != null else ANKLE, 1.1)
 		return Vector3(61.6, 14.4, 84.8)
 	var front := lying_front()
 	var side := front.cross(lying_up()) * (1.0 if i == 1 else -1.0)
@@ -726,7 +727,7 @@ func _pose_in_bed(dt: float) -> void:
 		rig.shrug = 0.0
 		for i in 2:
 			rig.press(i, 0.0)
-			rig.curl(["leftFoot", "rightFoot"][i], 0.1)
+			rig.curl(["leftFoot", "rightFoot"][i], 0.0 if toes_still[i] else 0.1)
 		rig.curl("leftHand", 0.05 if slap != null else 0.35)
 		rig.curl("rightHand", 0.35)
 		rig.palms = [Vector3.ZERO, Vector3.ZERO]
@@ -778,7 +779,8 @@ func foot_frame(i: int) -> Transform3D:
 ## Her weight has come down on a foot.
 func jolt(i: int, force: float) -> void:
 	_shake_speed += 9.0 * force
-	_press[i] = maxf(_press[i], 0.7 + 0.6 * force)
+	if not toes_still[i]:
+		_press[i] = maxf(_press[i], 0.7 + 0.6 * force)
 
 
 ## Everything that makes a body look heavy: feet that roll, hips that carry the weight
@@ -814,8 +816,11 @@ func _move_weight(dt: float) -> void:
 		var lift := 0.0 if (_f[i].y - perch) < 0.1 else (0.32 * clampf((_f[i].y - perch) / 2.0, 0.0, 1.0))
 		_toe_lift[i] = lerpf(_toe_lift[i], lift, minf(1.0, dt * 14.0))
 	for i in 2:
-		var on := 0.0 if (_f[i].y - perch) > 0.1 or lounge > 0.5 else clampf(0.5 + (0.5 if i == 1 else -0.5) * (up[0] - up[1]) + 0.6 * _sway * (1.0 if i == 1 else -1.0), 0.15, 1.0)
+		# Nor does a foot flatten into the eyes that are right under it.
+		var on := 0.0 if (_f[i].y - perch) > 0.1 or lounge > 0.5 or toes_still[i] else clampf(0.5 + (0.5 if i == 1 else -0.5) * (up[0] - up[1]) + 0.6 * _sway * (1.0 if i == 1 else -1.0), 0.15, 1.0)
 		_press[i] = lerpf(_press[i], on, minf(1.0, dt * (30.0 if on < _press[i] and on == 0.0 else 7.0)))
+		if on == 0.0 and _press[i] < 0.02:
+			_press[i] = 0.0
 	_shake_speed += (-170.0 * _shake - 13.0 * _shake_speed) * minf(dt, 0.02)
 	_shake += _shake_speed * minf(dt, 0.02)
 	if dt >= 1.0:
@@ -986,8 +991,9 @@ func _move_digits(dt: float) -> void:
 		# On the floor there is little room to curl them, least of all with you in between.
 		var bend_by := 0.066 if foot_lay[i] != null and (foot_lay[i] as Basis).y.y > 0.97 else 0.22
 		if toes_still[i]:
-			bend_by = 0.03
+			rig.curl(side + "Foot", move_toward(rig.curled(side + "Foot"), 0.0, dt * 4.0))
 			_toe_lift[i] = 0.0
+			continue
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * bend_by + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 

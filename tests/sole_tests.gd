@@ -97,6 +97,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	var n := 0
 	var cut := 0
 	var within := 0
+	var off := 0.0
 	while t < most and _on() and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
@@ -113,6 +114,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 				for eye in pl.eyes():
 					gap = minf(gap, _press().nearest(i, eye))
 				if n % 72 == 0:
+					off = maxf(off, _press().drawn_off(i, pl.head()))
 					within += int(_press().inside(i, pl.head()))
 		last = gap
 		cut += int(gap < pl.camera.near * CORNER)
@@ -127,6 +129,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 		var room: float = {"nail": 0.6, "toes": 0.12}.get(id, ON_YOU)
 		check(near < room, "%s: but right in front of them" % name_)
 	check(within == 0, "%s: you are never inside of her foot (%d times)" % [name_, within])
+	check(off < 0.015, "%s: and her foot is drawn where it is (%.1f mm)" % [name_, off * 1000.0])
 	check(cut == 0, "%s: and the camera never cuts into it (%d times)" % [name_, cut])
 	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])
 	if how in ["crawl", "dodge"]:

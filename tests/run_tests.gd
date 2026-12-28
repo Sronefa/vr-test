@@ -1005,7 +1005,7 @@ func _kept() -> void:
 		await physics_frame
 		if c.time > 4.0:
 			lowest = minf(lowest, fr.body.feet[1].y - pl.head().y)
-	check(lowest > 0.3 and lowest < 0.6, "her foot stops just above your head (%.2f m)" % lowest)
+	check(lowest > 0.05 and lowest < 0.4, "her foot stops right above your head (%.2f m)" % lowest)
 	check(c.teasing._caught < 0.0 and not pl.is_pinned, "and stays off you while you stay where you are")
 	pl.camera.rotation = Vector3.ZERO
 	c = await _capture()
@@ -1085,6 +1085,8 @@ func _kept() -> void:
 		if what != "wipe":
 			check(_face_to_face(), "%s: up at her face" % what)
 		await wait(10.5)
+		for i in 40 if what == "wipe" else 0:  # both feet, and all of each
+			await wait(1.0 if c.act == what else 0.0)
 		check(c.act == "" and pl.active and not pl.is_pinned and not pl.health.dead, "%s ends and she lets go" % what)
 	var m := pl.marks
 	check(m.saliva > 0.7 and m.snot > 0.9 and m.dirt > 0.5, "three kinds of filth on you (%.2f, %.2f, %.2f)" % [m.saliva, m.snot, m.dirt])

@@ -662,6 +662,8 @@ func _clutch(dt: float) -> void:
 	_put_hand(dt)
 	if room < SNUG:
 		_rise += (SNUG - room) * minf(1.0, dt * 30.0)
+	if steps[0] == "hook" and _rise > 1.1 and _low > 0.03 and room > SNUG:
+		_rise = move_toward(_rise, 1.1, dt * 2.0)  # or her palm is in the wall over the hole
 	_aim()
 
 

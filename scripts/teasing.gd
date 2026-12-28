@@ -48,6 +48,7 @@ var _foot_home := Vector3.ZERO
 var _ground := Vector3.ZERO
 var _caught := -1.0
 var _was := Vector3.ZERO
+var _waits := Vector3.ZERO  # where she holds you while she takes her other foot
 var _down := 0.0
 var press: SolePress  # keeps her skin out of your eyes while it is right on them
 var _pad_at := Vector3.ZERO
@@ -435,11 +436,12 @@ func _put_leg(i: int, up: float) -> void:
 
 
 ## Her back is bent over the foot in her lap, her eyes are on what she does, and her other
-## hand keeps that foot where it is.
-func _sit_over(dt: float, hold := true) -> void:
-	_f.body.bow = move_toward(_f.body.bow, BENT, dt * 0.5)
+## hand keeps that foot where it is. `under` is how far you are on your way down there: her
+## face only comes down after you, never onto you.
+func _sit_over(dt: float, hold := true, under := 1.0) -> void:
+	_f.body.bow = move_toward(_f.body.bow, maxf(_f.body.bow, BENT * smoothstep(0.4, 1.0, under)), dt * 0.5)
 	_f.body.look_at_point = _f.body.feet[rag].lerp(_p.head(), 0.4)
-	_f.body.lean_on = _on_sole(0.0, 2.3, 1.0) + Vector3.UP * 0.9 * Kitchen.K if hold else null
+	_f.body.lean_on = _on_sole(0.0, 2.3, 1.0) + Vector3.UP * 0.9 * Kitchen.K if hold and (under > 0.6 or _f.body.lean_on != null) else null
 
 
 ## In her hand, and face first along the sole: heel, arch, ball, and between her toes.
@@ -458,7 +460,7 @@ func _run_rag(dt: float) -> void:
 	if t - dt <= 0.0:
 		_was = hand.head_now()
 		rag = 1
-	_sit_over(dt)
+	_sit_over(dt, true, smoothstep(0.0, THERE, t))
 	hand.aside = turn_for(rag) * smoothstep(0.0, THERE * 0.8, t)
 	var before := THERE + _wiped
 	var away := _show_off([5.6, 11.6, STROKES - 0.1], dt) if t > THERE else 0.0
@@ -563,7 +565,7 @@ func _run_harsh(hand: InHand, dt: float) -> void:
 	if t - dt <= 0.0:
 		_was = hand.head_now()
 		_deep = -0.6
-	_sit_over(dt)
+	_sit_over(dt, true, smoothstep(0.0, THERE, t))
 	if rag == 1:
 		hand.aside = turn_for(rag) * smoothstep(0.0, THERE * 0.9, t)
 	var ends := THERE + _route.size() * STROKE
@@ -647,15 +649,17 @@ func _swap_feet(hand: InHand, dt: float) -> void:
 	_put_leg(1, 1.0 - smoothstep(0.08 * SWAP, 0.5 * SWAP, _other))
 	_put_leg(0, smoothstep(0.42 * SWAP, 0.92 * SWAP, _other))
 	_sit_over(dt, _other < 0.05 * SWAP or _other > 0.85 * SWAP)
-	_f.body.look_at_point = _p.head() if _other < SWAP * 0.5 else _f.body.feet[0]
 	var part := _other / SWAP
+	_f.body.look_at_point = _p.head().lerp(_f.body.feet[0], smoothstep(0.45, 0.7, part))
 	_f.body.grasp_low = true
 	_f.body.grasp_thumb = 0.0
 	_c.tasting.throw_head(Basis.IDENTITY)
 	hand.aside = turn_for(1) * (1.0 - smoothstep(0.02, 0.28, part)) + turn_for(0) * smoothstep(0.45, 1.0, part)
 	var fwd := _f._forward()
 	var up := _f.body.eye() + (fwd * 4.8 + Vector3.DOWN * 3.0) * Kitchen.K
-	hand.put_head(_was.lerp(up, smoothstep(0.0, 0.4, part)))
+	# Smoothly, however quickly she moves her head.
+	_waits = up if _other <= dt * 1.5 else _waits.lerp(up, 1.0 - exp(-8.0 * dt))
+	hand.put_head(_was.lerp(_waits, smoothstep(0.0, 0.4, part)))
 	_p.fx.set_layer("goo", 0.25, Color(0.12, 0.09, 0.07))
 	_p.fx.set_layer("shadow", 0.0)
 	_game.sfx.muffle(0.0)

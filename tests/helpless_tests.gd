@@ -168,19 +168,20 @@ func _check_under_her() -> void:
 	check(not pl.is_pinned, "free")
 
 	Captivity.hurry = true
-	for act: String in ["crush", "wipe"]:
+	# How she wipes her feet on you is in foot_tests.gd.
+	for act: String in ["crush"]:
 		await fresh(Friend.Mode.HUNTER, Vector3(-28, 0, 16))
 		game._on_captured()
 		game.captivity.trip.arrive()
 		game.captivity.trip_over()
 		await wait(0.6)
 		game.captivity.start(act)
-		await wait(6.0 if act == "wipe" else 11.0)
+		await wait(11.0)
 		check(pl.fx.blackout < 0.1, "you see it")
 		# With your face in the crease, in_the_crease() looks at the room for it.
-		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1, 0.0 if act == "crush" else Player.OVERHEAD)
+		on_your_body("captive, " + act, fr.body.feet[1], fr.body.foot_yaw[1], 1, 0.0)
 		rests_on_you("captive, " + act)
-		if act == "crush" and Footprint.soles[1] != null:
+		if Footprint.soles[1] != null:
 			in_the_crease()
 	Captivity.hurry = false
 

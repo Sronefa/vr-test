@@ -129,23 +129,6 @@ Let's go round the block. The block is the table.
 [1] If you fall, I won't notice for a while. So don't fall.
 [1 leg] I know, the leg. Then you'll slide. It's a smooth floor.
 [2] Dogs that can't keep up get left on the motorway. I'd never do that. I'd just keep walking.
-# good walk
-= Good pet. You heel nicely.
-Not one stumble! Good legs. I'll remember those.
-You kept up! I went faster on purpose, too.
-That was nice. We should do it daily.
-Look at you puffing.
-Who's a good little runner?
-[1] You ran after me. Think about that. You ran AFTER me.
-# dragged
-= You make a good mop.
-You've got half the kitchen on you.
-That was more of a drag than a walk.
-Look, a clean stripe! That was you.
-I wondered why the lead was so heavy.
-You left bits. All along there.
-[1] Your knees are gone. You weren't using them for much.
-[1] I heard you shouting. I thought it was the floorboards.
 # plays nurse
 = You're broken. Let me play nurse.
 = Hold still. I've seen this done. Once.
@@ -578,7 +561,7 @@ In. Further. FURTHER.
 Head first, mop.
 Right in the middle. Where it's black.
 # rag other
-That's one. I've got two.
+That's one clean. Guess what I have another one of.
 Don't go limp yet. That was the clean one.
 Other foot. Same rag.
 There's still a dry spot on you. Good.

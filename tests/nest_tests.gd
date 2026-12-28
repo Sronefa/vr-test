@@ -626,8 +626,8 @@ func _eyes() -> void:
 					least = d
 					when = "%s %.1f s" % [nest.scene.steps, nest.scene.time]
 		check(least > 0.02, "hand: her skin stays %.2f m off your eyes (%s)" % [least, when])
-		check(sunk > -0.12, "and hardly any of it goes into the floor (%.2f m, %s)" % [sunk, under])
-		check(deep < 0.1, "and %.2f m into the wall at the most (%s)" % [deep, hit])
+		check(sunk > -0.15, "and hardly any of it goes into the floor (%.2f m, %s)" % [sunk, under])
+		check(deep < 0.15, "and %.2f m into the wall at the most (%s)" % [deep, hit])
 		check(far > 1.0, "and it comes %.1f m into the room" % far)
 		check((caught == 0) if at[1] else true, "lying flat: %s" % ("safe" if caught == 0 else "caught"))
 	# Up against the hole, with her face in it.

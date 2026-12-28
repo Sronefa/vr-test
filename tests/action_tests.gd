@@ -260,7 +260,7 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"scrub", "lick": return c.posture == way or c.act == "visit" and c._last_posture == way
 		"rag": return c.teasing.harsh == (way == "harsh")
 		"crush": return c.trample.way == way
-		"nail": return c.under_sole.way == way
+		"nail", "ceiling": return c.under_sole.way == way
 		"taste": return c.tasting.legs == (way == "legs") and seen.has("fate " + (way if way in ["swallowed", "finished"] else "spat"))
 		"leash": return c.owning.tied_to == way
 		"slop": return c.owning._meal == way

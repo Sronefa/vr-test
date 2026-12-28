@@ -272,6 +272,24 @@ func nearest(i: int, eyes: Vector3) -> float:
 	return out
 
 
+## How far the skin that is drawn around those eyes is from where all of this takes it to be. As
+## slow, and for the tests as well. Only for a foot that keeps off them.
+func drawn_off(i: int, eyes: Vector3) -> float:
+	const NEAR := 0.5
+	if not _f.body.toes_still[i]:
+		return 0.0
+	var foot := foot_of(_f.body, i)
+	var rig := _f.body.rig
+	var drawn := rig.skin_of(["leftFoot", "rightFoot"][i], PackedInt32Array(), PackedFloat32Array(), true)
+	var skin := _f.body.foot_skin[i]
+	var out := 0.0
+	for n in skin.size():
+		var at := foot * (skin[n] * Kitchen.K)
+		if at.distance_to(eyes) < NEAR:
+			out = maxf(out, at.distance_to(rig.global_transform * drawn[n]))
+	return out
+
+
 ## Whether that place is inside of that foot. As slow, and for the tests as well.
 func inside(i: int, at: Vector3) -> bool:
 	var foot := foot_of(_f.body, i)

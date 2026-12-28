@@ -5,6 +5,7 @@ extends SceneTree
 ## out of the floor. Names of acts after -- run only those, "all" runs every one.
 
 const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
+const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
 	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
@@ -157,7 +158,7 @@ func _check_cleaning(what: String, way: String, lazy := false) -> void:
 	near = 9.0
 	var fingers := 9.0
 	var was := pl.head()
-	while t < 220.0 and c.act != "":
+	while t < 220.0 and c.act != "" and game.phase == game.Phase.KEPT:
 		await physics_frame
 		t += 1.0 / 72
 		if OS.has_environment("DBG") and (was.distance_to(pl.head()) > 0.6 or _under_sole(1) < 0.1):
@@ -174,7 +175,9 @@ func _check_cleaning(what: String, way: String, lazy := false) -> void:
 	if lazy:
 		check(rubbed > 12.0 and not pl.health.dead, "%s: miss one, and she rubs her sole with you (%.0f s)" % [label, rubbed])
 		check(pl.marks.dirt > 0.4, "%s: which leaves its marks (%.2f)" % [label, pl.marks.dirt])
-	check(c.act == "" and pl.origin.basis.y.y > 0.999, "%s: you get home, with your head on straight (%.0f s)" % [label, t])
+		check(game.phase == game.Phase.ENDING, "%s: until you pass out (%.0f s)" % [label, t])
+	else:
+		check(c.act == "" and pl.origin.basis.y.y > 0.999, "%s: you get home, with your head on straight (%.0f s)" % [label, t])
 	check(fastest < JUMP, "%s: without a jump (%.2f m in a frame)" % [label, fastest])
 	check(near > 0.05 and fingers > 0.005, "%s: nothing goes through your eyes (sole %.2f m, fingers %.2f m)" % [label, near, fingers])
 
@@ -205,11 +208,13 @@ func _check_visit(what: String) -> void:
 	var held := 0.0
 	var near := 9.0
 	var nearest := ""
+	var face := 9.0  # layout units from between her eyes to yours
+	var faced := ""
 	# One loser goes into a box and the other under her foot. PRICE picks something else.
 	c.games.owed = OS.get_environment("PRICE") if OS.has_environment("PRICE") else ("ice" if what == "redlight" else "crush")
 	var short := 0.0
 	var price := ""
-	while t < 260.0 and c.act != "" and not pl.health.dead:
+	while t < 260.0 and c.act != "" and not pl.health.dead and game.phase == game.Phase.KEPT:
 		await physics_frame
 		t += 1.0 / 72
 		if c._fate in ["swallowed", "finished"]:
@@ -238,10 +243,15 @@ func _check_visit(what: String) -> void:
 				kicked = fr.body.feet[i].distance_to(feet[i])
 				kick = here
 			feet[i] = fr.body.feet[i]
-			if fr.body.foot_lay[i] != null:
+			# A foot that is up across her leg, or on its way there, has its shin beside it.
+			if fr.body.foot_lay[i] != null and (what != "rag" or fr.body.feet[i].y < 1.5):
 				sunk = maxf(sunk, fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y)
 		if pl.held:
 			held += 1.0 / 72
+			var off_face := fr.body.eye().distance_to(pl.head()) / Kitchen.K
+			if off_face < face and c.tasting.maw == null:
+				face = off_face
+				faced = here
 			turned = maxf(turned, view.angle_to(pl.facing()))
 			if c.tasting.maw == null or not c.tasting.maw.inside:
 				var room: float = fr.body.eye_room(pl.eyes())
@@ -262,7 +272,9 @@ func _check_visit(what: String) -> void:
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
-	check(away < 0.75, "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
+	check(face > (0.75 if what == "taste" else FACE), "%s: her face doesn't come down over you (%.1f, %s)" % [what, face, faced])
+	# Her sole is between the two of you there.
+	check(away < (1.0 if what == "rag" else 0.75), "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
 	if near < 9.0:
 		check(near > 0.005, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
 	# Her hand gives way for your eyes, so it is not always tight round you.

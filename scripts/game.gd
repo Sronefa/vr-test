@@ -1336,8 +1336,11 @@ func _get_away() -> void:
 
 func _end_captivity() -> void:
 	if captivity != null:
-		captivity.queue_free()
+		var over := captivity
 		captivity = null
+		# It lets go of you now, not when the next one has you already.
+		over.get_parent().remove_child(over)
+		over.queue_free()
 	kitchen.push_aside(false)
 	kitchen.spare_jar.away(false)
 	friend.body.lounge = 0.0
