@@ -50,3 +50,11 @@ Look at that. Everything broken, and still looking up at me.
 [1] I counted. I know exactly how many you have left. It's one.
 [2] I wanted to know where the edge is. That's the edge.
 [3] Next time I won't stop. I want you to think about that tonight.
+# wipe other
+That's one. I've got two.
+Turn over? No. You're fine like that. Other foot.
+Now the left. It's the worse one.
+Don't get up. You're only half used.
+[1] You've still got a clean spot. Somewhere under the chin.
+[2] The left one has been in more things today.
+[3] Mats don't get breaks.

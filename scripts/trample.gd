@@ -246,8 +246,15 @@ func lay(spot: Vector3, yaw: float, tilt: float, height := 0.0) -> void:
 ## For other scenes: her foot over you, or on you with `height` 0. `tilted` is 0 while it still
 ## stands somewhere else.
 func press_on(spot: Vector3, yaw: float, height: float, sink := 0.12, tilted := 1.0) -> void:
+	if _p.trampled and Footprint.soles[1] != null:
+		# Not only on your chest: the pad of her big toe comes down on your face.
+		var toe := SolePress.over(1, Basis(Vector3.UP, yaw), SoleRoll.under_toes(_f.body), _p.head(), 0.0)
+		spot += (toe - on_chest(yaw)) * Vector3(1, 0, 1)
 	measure(spot, yaw)
-	lay(spot, yaw, (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
+	var flat := (1.0 - smoothstep(0.0, 1.0, height)) * float(_p.trampled)
+	lay(spot, yaw, (leans(sink) * (1.0 - flat) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
+	if _p.trampled:
+		_close_over(height < 1.2)
 
 
 ## Where the middle of her foot goes so that her toes are on your chest and you see her above.

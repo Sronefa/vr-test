@@ -14,12 +14,11 @@ const ANGRY := ["Useless. Then YOU are the sponge.", "Fine. I'll do it myself. W
 const STROKE := 1.0  # seconds from one place on her sole to the next, when she is angry
 const SKIN := 0.2  # metres between your eyes and her skin, at the least
 const FAR := 1.5  # layout units you may go before her foot comes after you
-const LOW := 0.4  # metres between your head and her sole, at the lowest
+const LOW := 0.13  # metres between your eyes and her sole, at the lowest: it brushes your hair
 const FALLS := 12.0  # seconds until she lets it drop, almost
 const HOVERS := 17.0
 const NUDGES := 3
 const PUSH := 0.9  # metres you slide each time
-const OVER_YOU := 0.75  # metres further up you than a foot that crushes
 const ON_YOU := 7.0  # seconds under her toes
 const STROKES := 17.0  # seconds along her sole
 const SHOW := 4.6  # seconds that she holds you away from it, so that you see what you are wiping
@@ -41,6 +40,9 @@ var _ground := Vector3.ZERO
 var _caught := -1.0
 var _was := Vector3.ZERO
 var _down := 0.0
+var press: SolePress  # keeps her skin out of your eyes while it is right on them
+var _pad_at := Vector3.ZERO
+var near := INF  # metres between you and her toes when she last pushed you, for tests
 
 
 func acts() -> Array:
@@ -68,6 +70,9 @@ func start(what: String) -> void:
 			_plan_rubbing()
 	else:
 		harsh = false
+	if press == null:
+		press = SolePress.new(_p, _f)
+	near = INF
 	_step = 0
 	_caught = -1.0
 	_down = 0.0
@@ -92,6 +97,9 @@ func mock(_dt: float) -> void:
 func clear() -> void:
 	super()
 	harsh = false
+	if press != null:
+		press.clear()
+	_f.in_your_face = false
 	_c.tasting.throw_head(Basis.IDENTITY)
 	_f.body.toe_grip = [0.0, 0.0]
 	_p.fx.set_layer("shadow", 0.0)
@@ -100,8 +108,14 @@ func clear() -> void:
 
 func run(what: String, dt: float) -> void:
 	match what:
-		"hover": _run_hover(dt)
-		"nudge": _run_nudge(dt)
+		"hover", "nudge":
+			press.fresh()
+			if what == "hover":
+				_run_hover(dt)
+			else:
+				_run_nudge(dt)
+			if _c.act == what:
+				press.send()
 		"rag": _run_rag(dt)
 
 
@@ -161,9 +175,11 @@ func _run_hover(dt: float) -> void:
 	if t > FALLS and off < 1.0:
 		_f.body.feet[1].y = over.y
 	_f.body.toe_grip[1] = 0.5 + 0.5 * sin(t * 2.2)
-	var near := smoothstep(6.0, 0.5, _f.body.feet[1].y - least) * smoothstep(3.0, 0.5, off)
-	_p.fx.set_layer("shadow", 0.42 * near)
-	_game.sfx.muffle(0.4 * near)
+	if t > 3.0 and off < 1.5:
+		press.spare_eyes(Vector3.UP)
+	var near_ := smoothstep(6.0, 0.5, _f.body.feet[1].y - least) * smoothstep(3.0, 0.5, off)
+	_p.fx.set_layer("shadow", 0.42 * near_)
+	_game.sfx.muffle(0.4 * near_)
 	_c._be_drawn_in(dt)
 	if _step == 0 and t > 3.0:
 		_step = 1
@@ -212,55 +228,86 @@ func _pay(dt: float) -> void:
 
 # --- Under her toes -------------------------------------------------------
 
-## Flat in front of you, and it doesn't stop there. Three pushes, and you are under it.
+## How far the front of her toes is from the middle of her foot, right where you stand, in
+## metres. `at` is where you are.
+func _toes_reach(at: Vector3) -> float:
+	const HALF := 0.16  # metres of you to either side
+	var skin := _f.body.sole_skin(1)
+	var out := -INF
+	if skin != null:
+		var foot := press.now(1)
+		var here := foot.affine_inverse() * at / Kitchen.K
+		for high: float in [0.12, 0.3, 0.55, 0.85]:
+			for side: float in [-HALF, 0.0, HALF]:
+				var far := skin.meets(Vector3(here.x + side / Kitchen.K, high / Kitchen.K, -3.5), Vector3.BACK, 0.0, 3.5)
+				if far < 3.4:
+					out = maxf(out, 3.5 - far)
+	return out * Kitchen.K if out > 0.0 else Footprint.HALF.y
+
+
+## Her toes come up against you and go on, and you go along. Three pushes, and you are under them.
 func _run_nudge(dt: float) -> void:
 	const FIRST := 5.0
 	const EACH := 1.9
 	const OVER := FIRST + EACH * NUDGES
+	const THICK := 0.17  # metres from the middle of you to your stomach
+	const CLOSE := 0.03
 	var t := _c.time
 	if t < 2.5:
 		return
 	_f.body.look_at_point = _p.head()
 	var yaw: float = _f.body.foot_yaw[1]
 	var ahead := Footprint.heel_way(yaw) * -1.0
-	var toes := Footprint.HALF.y + 0.25
+	var side := ahead.cross(Vector3.UP)
 	# Her weight comes with her foot.
 	_f.body.ground = _ground + ahead * 1.5 * smoothstep(2.5, 3.8, t) * (1.0 - smoothstep(5.0 + ON_YOU, 7.6 + ON_YOU, t - OVER))
 	if t < OVER:
+		var you := _p.global_position * Vector3(1, 0, 1)
+		# Her big toe is the one that does it.
+		var toe := SoleRoll.under_toes(_f.body).x * Kitchen.K
 		if t < FIRST:
-			var before := _p.global_position * Vector3(1, 0, 1) - ahead * (toes + 0.9)
-			_foot_to(before, dt)
+			_foot_to(you - side * toe - ahead * (_toes_reach(you) + 0.9), dt)
 			_was = _f.body.feet[1]
 			return
 		var n := int((t - FIRST) / EACH)
 		var part := fmod(t - FIRST, EACH) / EACH
 		if _step <= n:
 			_step = n + 1
-			_was = _f.body.feet[1] * Vector3(1, 0, 1)
 			_down = 0.0
 			if n == 1:
 				_f.say("Move. Or don't.", 2.5)
-		# Toes up a little, against you, and on.
-		var go := (0.9 if n == 0 else 0.45) + PUSH
-		var to := _was + ahead * go * smoothstep(0.1, 0.7, part)
-		var step := (to - _f.body.feet[1]) * Vector3(1, 0, 1)
-		step = step.limit_length(8.0 * Kitchen.K * dt)
-		var at := _f.body.feet[1] * Vector3(1, 0, 1) + step
-		_pitch(0.05 * sin(minf(1.0, part / 0.7) * PI), at)
-		var gap := (_p.global_position - at).dot(ahead) - toes
-		if gap < 0.3 and part < 0.8:
-			var by := ahead * minf(0.3 - gap, 0.12)
-			_p.move_and_collide(by)
-			if _down == 0.0:
+		var at := _f.body.feet[1] * Vector3(1, 0, 1)
+		_pitch(0.05 * sin(minf(1.0, part / 0.75) * PI), at)
+		var gap := (you - at).dot(ahead) - _toes_reach(you) - THICK
+		if part < 0.35:
+			# Right up to you, wherever you have got to.
+			var to := you - side * toe
+			var off := side * (to - at).dot(side)
+			var step := off.limit_length(3.0 * dt) + ahead * clampf(gap - CLOSE, -2.0 * dt, 7.0 * dt)
+			at += step
+		elif part < 0.8:
+			var by := PUSH / (0.45 * EACH) * sin((part - 0.35) / 0.45 * PI) * PI * 0.5 * dt
+			at += ahead * by
+			gap -= by
+			if gap < CLOSE:
+				_p.move_and_collide(ahead * minf(CLOSE - gap, 0.12))
+			near = maxf(0.0, gap)
+			if _down == 0.0 and gap < 0.1:
 				_down = 1.0
 				_game.sfx.play("thud", _p.global_position, -4.0, 1.5)
 				_p.health.damage(BodyHealth.Part.L_LEG + randi() % 2, 1.5, "her toes, in your stomach")
 				for h in _p.hands:
 					h.buzz(0.8, 0.25)
+		_f.body.feet[1] = Vector3(at.x, _f.body.feet[1].y, at.z)
+		if _p.head().y < 1.2:
+			press.spare_eyes(-ahead, 0.4, 0.05)
+		_was = _f.body.feet[1] * Vector3(1, 0, 1)
 		return
 	if t - dt < OVER:
 		_c._hold()
 		_p.lie_back(-ahead)
+		_p.active = true
+		_f.in_your_face = true
 		_was = _f.body.feet[1] * Vector3(1, 0, 1)
 		_f.say("There. Under my toes. Where you belong.", 4.0)
 	var since := t - OVER
@@ -271,10 +318,20 @@ func _run_nudge(dt: float) -> void:
 	var back := smoothstep(5.0 + ON_YOU, 7.6 + ON_YOU, since)
 	var wriggle := 0.5 + 0.5 * sin(since * 2.6)
 	var lift := maxf(up, off * (1.0 - smoothstep(0.75, 1.0, back)))
-	var spot := _p.under_foot(yaw) * Vector3(1, 0, 1) + ahead * OVER_YOU
-	_pitch(lerpf(lerpf(0.0, 0.012 + 0.014 * wriggle * (1.0 - _c._struggle * 0.5), on), 0.24, lift) * (1.0 - smoothstep(0.75, 1.0, back)), _was.lerp(spot, smoothstep(0.8, 2.6, since)).lerp(_foot_home, back))
+	# The pad of her big toe on your face. It strokes over it, up and down.
+	var pad := SoleRoll.under_toes(_f.body)
+	pad.y += 0.1 * sin(since * 1.7) * on
+	var lay := Basis(Vector3.UP, yaw)
+	if since < 1.0 or _pad_at == Vector3.ZERO:
+		_pad_at = SolePress.over(1, lay, pad, _p.head() * Vector3(1, 0, 1), 0.0) * Vector3(1, 0, 1)
+	elif off <= 0.0:
+		_pad_at = SolePress.over(1, lay, pad, _p.head() * Vector3(1, 0, 1), 0.0) * Vector3(1, 0, 1)
+	_pitch(lerpf(lerpf(0.0, 0.05 * wriggle * (1.0 - _c._struggle * 0.5), on), 0.24, lift) * (1.0 - smoothstep(0.75, 1.0, back)), _was.lerp(_pad_at, smoothstep(0.8, 2.6, since)).lerp(_foot_home, back))
+	if since > 0.8 and back < 0.5:
+		press.spare_you(Vector3.UP, 0.9)
+	_p.squashed = lerpf(Player.PRONE_RANGE.y, 0.27, on * (1.0 - off))
 	_f.body.toe_grip[1] = on * (1.0 - off) * wriggle
-	_p.fx.set_layer("shadow", 0.35 * on * (1.0 - off))
+	_p.fx.set_layer("shadow", 0.2 * on * (1.0 - off))
 	_game.sfx.muffle(0.5 * on * (1.0 - off))
 	if on >= 1.0 and off <= 0.0 and int(since / 1.2) != int((since - dt) / 1.2):
 		_p.health.damage(BodyHealth.Part.THORAX, lerpf(1.5, 4.0, _c._struggle), "her toes")
@@ -287,9 +344,12 @@ func _run_nudge(dt: float) -> void:
 		return
 	if _step < 9:
 		_step = 9
+		_p.squashed = INF
 		_f.say("You wriggle like a worm." if _c._struggle > 0.4 else "Flat as a crumb.", 3.5)
 	if back >= 1.0:
 		_f.body.foot_lay[1] = null
+		_p.squashed = INF
+		_pad_at = Vector3.ZERO
 		_c._finish(-0.35, -0.2)
 
 

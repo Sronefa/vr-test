@@ -36,6 +36,7 @@ const BUSY := ["snot", "bell", "collar", "dress", "slop", "nurse"]  # she talks 
 
 var tied_to := "ankle"
 var walkies: Walkies
+var doormat: Doormat
 var _c: Captivity
 var _p: Player
 var _f: Friend
@@ -93,6 +94,8 @@ func start(what: String) -> void:
 	_bruising = 0.0
 	if what == "leash":
 		_begin_walk()
+	elif what == "wipe":
+		doormat = Doormat.new(_c, _game)
 
 
 func run(what: String, dt: float) -> void:
@@ -110,6 +113,9 @@ func clear() -> void:
 	if walkies != null:
 		walkies.stop()
 		walkies = null
+	if doormat != null:
+		doormat.stop()
+		doormat = null
 	for n: Node3D in [_tool]:
 		if n != null:
 			n.queue_free()
@@ -118,8 +124,6 @@ func clear() -> void:
 		_sneeze.leave()
 		_sneeze = null
 	_f.body.gape = 0.0
-	if _c.act == "wipe":
-		_f.body.foot_lay[1] = null
 	_f.body.neck_speed = 5.0
 	_game.sfx.set_loop(_game.sfx.hum, false)
 	_p.fx.set_layer("goo", 0.0)
@@ -311,30 +315,9 @@ func swallowed(kind: String) -> void:
 
 ## You are the doormat.
 func _run_wipe(dt: float) -> void:
-	if _c.time < 3.0:
-		return
-	if _c.time - dt < 3.0:
-		_c._hold()
-		if Captivity.hurry:
-			_c._stand_over()
-	var down := smoothstep(4.0, 6.0, _c.time)
-	var stroke := (_c.time - 6.0) * 2.4
-	_c._foot_down(lerpf(6.0, 0.0, down))
-	if _c.time > 6.0:
-		var along := Footprint.heel_way(_f.body.foot_yaw[1]) * (0.5 - 0.5 * cos(stroke)) * 1.4 * Kitchen.K
-		_f.body.feet[1] += along + Vector3(0, 0.03 * (1.0 + cos(stroke * 2.0)), 0)
-	_p.fx.set_layer("goo", 0.5 * down * (0.7 + 0.3 * sin(stroke)), Color(0.12, 0.09, 0.07))
-	if _c.time > 6.0 and int(stroke / PI) != _step:
-		_step = int(stroke / PI)
-		_game.sfx.play("slap", _p.head(), -6.0, 0.5)
-		_p.marks.smear("dirt", minf(0.35 + 0.65 * _f.dirt, 0.15 * _step))
-		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.0, "her feet, wiped on you")
-		for h in _p.hands:
-			h.buzz(0.7, 0.3)
-	if _c.time > 15.0:
-		# It goes home to the floor, and lies flat on that.
-		_f.body.foot_lay[1] = null
-		_f.dirt *= 0.75
+	doormat.run(dt)
+	if doormat.done:
+		_f.dirt *= 0.7
 		_f.say("Much cleaner. Me, I mean.", 3.5)
 		_game.hint("The dirt of her feet is all over you.\nIt smells worse every hour. Only water helps.", 6.0)
 		_c._finish(-0.2, -0.4)
