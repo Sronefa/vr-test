@@ -352,6 +352,8 @@ func part_curtain(part: String, by: float) -> void:
 # --- Every moment ----------------------------------------------------------
 
 func show_things() -> void:
+	scale.y = car.low()  # all of it goes down with the roof
+	position.y = 0.12 * (1.0 - scale.y)
 	(_wheel.get_node("Turn") as Node3D).rotation.z = turned
 	_stick.rotation.x = -0.5 * (gear - 1)
 	_lever.rotation.x = 0.75 * brake
@@ -382,6 +384,7 @@ func look_back(yes: bool) -> void:
 ## How far your eyes may move from where they belong, in metres.
 func room() -> AABB:
 	match car.place:
+		"wreck": return AABB(Vector3(-0.25, -0.05, -0.2), Vector3(0.5, 0.07, 0.4))
 		"bed": return AABB(Vector3(-0.22, -0.18, -0.9), Vector3(0.40, 0.75, 1.2))
 		"bench": return AABB(Vector3(-0.8, -0.5, -0.30), Vector3(1.5, 0.75, 0.55))
 	match car.kind:
@@ -418,6 +421,8 @@ func nearest(at: Vector3, reach := HOLDS) -> String:
 
 ## Takes hold. True if the hand is busy with this now.
 func take(h: Hand) -> bool:
+	if car.place == "wreck":
+		return false
 	var what := nearest(h.global_position, 0.34 if car._p.flat else HOLDS)
 	if what == "":
 		return false

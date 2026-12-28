@@ -93,7 +93,7 @@ func reset() -> void:
 		c.fixed_glass()
 		var home: Array = HOMES[c.kind]
 		c.from_dict({"at": Transform3D(Basis(Vector3.UP, home[1]), home[0] * Kitchen.K + Vector3(0, 0.02, 0)), "hangs": _fast(c), "paint": Color(1, 1, 1, 0),
-			"charge": 1.0, "motor": true, "wires": 3, "bolted": [1.0, 1.0, 1.0, 1.0]})
+			"seen": home[0] * Kitchen.K, "charge": 1.0, "motor": true, "wires": 3, "bolted": [1.0, 1.0, 1.0, 1.0]})
 		c.model.turn_wipers(0.0)
 	_wreck(one("race"), [0.0, 1.0, 0.0, 0.4])
 	_wreck(one("van"), [1.0, 0.0, 1.0, 1.0])

@@ -473,7 +473,7 @@ func _sit(player: Player, head: Vector3, head_turn: Basis, floor_y: float) -> vo
 
 ## In the seat of a toy car, or stretched out on the bed of the van.
 func _sit_in(car: Car, player: Player, head: Vector3, head_turn: Basis) -> void:
-	if car.place == "bed":
+	if car.place in ["bed", "wreck"]:
 		_lie_back(head, head_turn, car.bed_top())
 		return
 	var hip := car.global_transform * car.hip()
@@ -485,7 +485,7 @@ func _sit_in(car: Car, player: Player, head: Vector3, head_turn: Basis) -> void:
 
 
 func _drive(car: Car, player: Player) -> void:
-	if car.place == "bed":
+	if car.place in ["bed", "wreck"]:
 		_stretch_legs(player, car.bed_top())
 		return
 	var side := heading.cross(Vector3.UP)

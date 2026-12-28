@@ -68,7 +68,7 @@ void fragment() {
 	float grey = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(c, paint.rgb * (0.25 + 1.1 * grey), paint.a * (1.0 - max(lamp.r, lamp.g)));
 	vec3 n = normalize(world_n);
-	if (scratched > 0.02) {
+	if (scratched > 0.02 && gloss > 0.5) {  // not on what is inside, that has no paint
 		// In a dent the surface is flat pieces, and the paint is off its edges.
 		vec3 flat_n = normalize(cross(dFdy(world_pos), dFdx(world_pos)));
 		flat_n *= sign(dot(flat_n, n) + 0.0001);

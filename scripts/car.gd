@@ -20,6 +20,7 @@ const HURTS := 9.0  # metres a second lost at once: from here on your chest hits
 const THROWS := 23.0  # and from here on you go through the windscreen
 const BENDS := 3.0  # leaves a dent
 const LIVES := 3  # times she can tread on it
+const BENDS_IN := 9.0  # seconds of work until you are out of a wreck
 const TIPPED := 0.45  # how upright it still is, 1 is standing
 
 var kind := ""
@@ -27,7 +28,8 @@ var model := CarModel.new()
 var cockpit: Cockpit
 var game: Node3D
 var _p: Player
-var place := "front"  # where you sit: "front" or "bed" or "bench"
+var place := "front"  # where you sit: "front", "bed" or "bench", or "wreck" when she has flattened it on you
+var bent := 0.0  # how far you have worked yourself free of that
 var on := false
 var charge := 1.0
 var lights := false
@@ -196,6 +198,7 @@ func eye() -> Vector3:
 	match place:
 		"bed": return Cockpit.BED + Vector3(0, 0.36, 0.45)
 		"bench": return Cockpit.BENCH + Vector3(-0.06, 0.74, 0.0)
+		"wreck": return Vector3(-0.10, 0.12 + (model.size().size.y - 0.12) * low() - 0.16, 0.45)
 	return cockpit.p.eye
 
 
@@ -203,17 +206,25 @@ func hip() -> Vector3:
 	match place:
 		"bed": return Cockpit.BED + Vector3(0, 0.18, -0.15)
 		"bench": return Cockpit.BENCH + Vector3(-0.10, 0.05, 0.0)
+		"wreck": return Vector3(-0.10, 0.14, -0.25)
 	return cockpit.p.hip
+
+
+## What her foot has left of its height, as a share.
+func low() -> float:
+	return 1.0 - 0.74 * model.crush
 
 
 ## How high the mattress in the van is.
 func bed_top() -> float:
+	if place == "wreck":
+		return to_global(Vector3(0, 0.05, 0)).y
 	return (global_transform * Vector3(Cockpit.BED.x, cockpit.p.floor + 0.36, Cockpit.BED.z)).y
 
 
 ## The way you face: ahead, or across the van from its bench.
 func seat_yaw() -> float:
-	return {"front": 0.0, "bench": -PI / 2.0, "bed": 0.0}[place]
+	return {"front": 0.0, "bench": -PI / 2.0, "bed": 0.0, "wreck": 0.0}[place]
 
 
 func click(at: Vector3, pitch: float) -> void:
@@ -249,6 +260,9 @@ func enter(where := "front") -> void:
 
 
 func leave_by_hand() -> void:
+	if held:
+		game.hint("She holds it shut.", 1.5)
+		return
 	if speed() > 6.0:
 		game.hint("Not at this speed!", 1.5)
 		return
@@ -267,6 +281,44 @@ func leave(throw := Vector3.ZERO) -> void:
 	if jammed == null:
 		cockpit.brake = 1.0 if speed() < 3.0 else 0.0
 	say_sound("car_door", global_position, -4.0, 0.9)
+
+
+# --- Stuck in the wreck ---------------------------------------------------
+
+## Flat on your back under what is left of the roof.
+func pin_you() -> void:
+	place = "wreck"
+	bent = 0.0
+	_seat_low()
+	game.hint("The roof has come down on you.\nSqueeze, and push the metal away.", 5.0)
+
+
+func _seat_low() -> void:
+	_p.sit_in(self)
+	cockpit.visible = true
+
+
+## With your hands, bit by bit. It creaks, and she hears that.
+func _bend_free(dt: float) -> void:
+	_p.skin_near(0.05)
+	var works := _p.flat and Input.is_key_pressed(KEY_E)
+	for h in _p.hands:
+		if h.gripping and h.velocity.length() > 0.4:
+			works = true
+	if not works:
+		return
+	var before := bent
+	bent += dt / BENDS_IN
+	_p.health.use_stamina(5.0 * dt)
+	for h in _p.hands:
+		h.buzz(0.4, 0.03)
+	if int(before * 6.0) != int(bent * 6.0):
+		say_sound("car_bump", global_position, -4.0, randf_range(0.5, 0.75))
+		_p.noise.emit(global_position, 0.3)
+	if bent >= 1.0 and not held:
+		leave()
+		_p._set_prone(true, _p.facing())
+		game.hint("You are out.", 2.0)
 
 
 ## She has you, or you have died: nothing moves you any more but that.
@@ -319,6 +371,9 @@ func ride(dt: float) -> void:
 		at = next * Vector3(0, model.size().size.y * 0.5, eye().z)  # you fall into the middle
 	_p.sit_at(at)
 	_p.velocity = linear_velocity
+	if place == "wreck":
+		_bend_free(dt)
+		return
 	cockpit.tick(dt, _p.hands)
 	if place != "front":
 		return

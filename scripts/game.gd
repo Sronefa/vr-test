@@ -167,6 +167,7 @@ func _ready() -> void:
 	nest.setup(self)
 	add_child(cars)
 	cars.setup(self)
+	friend.tricks.append(CarTrick.new(self))
 	kitchen.living.snacks.add = _add_item
 	add_child(blood)
 	player.bled.connect(blood.burst)

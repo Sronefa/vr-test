@@ -108,6 +108,7 @@ var gap := Vector3.ZERO  # in metres: what `gap_part` of her face comes up to
 var gap_part := "eye"  # her lower one; or "mouth", "chin", or "away" to look past her own arm
 var gap_way := Vector3.LEFT  # where her face points down there
 var cheek := 1.0  # 1 with her left cheek on the floor, 0 with her head upright
+var brush_hair := false  # out of that eye, for something small right in front of it
 var gap_haste := 1.0  # how fast her face gets there
 var clear_of = null  # your eyes, when her hair and coat mustn't swing through them
 var gap_wall := NAN  # how far her hair may come through the wall, along x
@@ -587,7 +588,7 @@ func pose(dt: float, moving: bool) -> void:
 			_settle_low(dt)
 		else:
 			_gap_by = Vector3.ZERO
-		_parting = move_toward(_parting, float(lie > 0.5 / gap_haste and gap_part in ["eye", "mouth"]), dt * 0.8 * gap_haste * gap_haste)
+		_parting = move_toward(_parting, float(brush_hair or lie > 0.5 / gap_haste and gap_part in ["eye", "mouth"]), dt * 0.8 * gap_haste * gap_haste)
 		rig.part_hair(smoothstep(0.0, 1.0, _parting), Basis(_head.quaternion), K)
 		rig.clear_view(clear_of if clear_of != null else Vector3.ZERO, SWEPT if clear_of != null else 0.0, K)
 		_show_face(dt)
