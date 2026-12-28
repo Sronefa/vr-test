@@ -358,8 +358,8 @@ func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> Packed
 ## The visible skin that hangs on a bone or on any bone below it, three points for every
 ## triangle, as the model stands at rest, in this node's space.
 ## `owners` is filled with the bone that each point follows most, `shares` with how much it
-## follows this limb. The rest of it follows the bones above.
-func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32Array()) -> PackedVector3Array:
+## follows this limb. The rest of it follows the bones above. `posed` is as she is right now.
+func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32Array(), posed := false) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var under := {}
 	for i in skeleton.get_bone_count():
@@ -377,7 +377,7 @@ func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32
 			names.append(b)
 			if under.get(b, false):
 				mine[i] = true
-			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+			turn.append(_to_rig * (skeleton.get_bone_global_pose(b) if posed else skeleton.get_bone_global_rest(b)) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
 		if mine.is_empty():
 			continue
 		for s in m.mesh.get_surface_count():

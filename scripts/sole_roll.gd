@@ -101,7 +101,7 @@ func tick(dt: float) -> bool:
 			var was := on.y
 			on.y = lerpf(_from, _stops[n], smoothstep(0.0, 1.0, part))
 			var by := (on.y - was) * Kitchen.K
-			on.x = _middle(on.y)
+			on.x = lerpf(on.x, _middle(on.y), minf(1.0, dt * 5.0))
 			# Your feet lie to the side of her foot, so toward her heel you turn one way.
 			var back := foot.basis.z * Vector3(1, 0, 1)
 			_p.global_position -= back * by * (1.0 - _slip)
@@ -158,13 +158,26 @@ func _hit(n: int) -> void:
 		_p.mind.hurt(4.0)
 
 
-## The middle of her sole there, a bit off the edge.
+## The middle of her sole there. At her toes it is the middle of the big one: with your face
+## between two of them there would be nothing to press on it.
 func _middle(z: float) -> float:
 	var sole: Footprint.Sole = Footprint.soles[1]
 	if sole == null:
 		return 0.0
 	var row := sole.across(z)
-	return clampf(on.x, lerpf(row.x, row.y, 0.3), lerpf(row.x, row.y, 0.7)) if row.y > row.x else on.x
+	if row.y <= row.x:
+		return on.x
+	var toes := smoothstep(SolePress.spot(1, 0.7).y, SolePress.spot(1, 0.8).y, z)
+	return lerpf((row.x + row.y) * 0.5, under_toes(_f.body).x, toes)
+
+
+## The pad of her right big toe.
+static func under_toes(body: FriendBody) -> Vector2:
+	var on := SolePress.spot(1, TOES)
+	var skin := body.sole_skin(1)
+	if skin != null and Footprint.soles[1] != null:
+		on.x = ((Footprint.soles[1] as Footprint.Sole).across(on.y).x + skin.cleft(on.y, -1.0)) * 0.5
+	return on
 
 
 func _put(turned: Basis, off: float) -> void:

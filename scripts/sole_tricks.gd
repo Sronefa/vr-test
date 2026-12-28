@@ -24,6 +24,7 @@ class OnYou extends Trick:
 	const LOCKS := 1.5  # seconds before it lands her foot no longer follows you
 	const BRUSH := 0.9  # metres from the edge of her foot where it still throws you over
 	const FOLLOWS := 3.0  # m/s
+	const ROLLS := 0.4  # how often she rolls you, in the scenes that have the room for it
 
 	var press: SolePress
 	var clock := {left = INF}  # until the next of these, shared by all
@@ -46,6 +47,9 @@ class OnYou extends Trick:
 	var _k := Kitchen.K
 	var _count := 0
 	var _free := 0.0  # how far you have wriggled out, 1 is out
+	var way := ""  # roll: at some point she rolls you to her heel or her toes. plain: she doesn't
+	var _roll: SoleRoll
+	var _much := 1.0  # how much of it gets to you: twice as much under her heel, half under her toes
 
 	func _init(game: Node3D) -> void:
 		_game = game
@@ -73,6 +77,10 @@ class OnYou extends Trick:
 		_count = 0
 		_free = 0.0
 		_holds = false
+		_roll = null
+		_much = 1.0
+		if way == "":
+			way = "roll" if randf() < ROLLS else "plain"
 		_go("")
 
 	func deaf() -> bool:
@@ -90,13 +98,19 @@ class OnYou extends Trick:
 			return over
 		if _holds and not _p.health.dead:
 			her.suspicion.calm()
+			if _much < 1.0:
+				her.sniffed = 1.0
 		press.send()
 		return false
 
 	func stop(her: Friend) -> void:
+		if _roll != null:
+			_roll.stop()
+			_roll = null
 		press.clear()
 		_let_you()
 		asked = false
+		way = ""
 		her.body.reach_point = null
 		her.body.perch = 0.0
 		her.body.ground.y = 0.0
@@ -157,6 +171,9 @@ class OnYou extends Trick:
 		var foot := SolePress.over(1, lay, _on, at * Vector3(1, 0, 1), 0.0)
 		if not _f.kitchen.can_stand((foot - lay.x * 1.9 * _k) * Vector3(1, 0, 1)):
 			return false
+		return _clear(foot, lay)
+
+	func _clear(foot: Vector3, lay: Basis) -> bool:
 		var ask := PhysicsShapeQueryParameters3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(2.4, 1.0, 5.4) * _k
@@ -227,6 +244,32 @@ class OnYou extends Trick:
 			_brush()
 		_f.body.ground = _ground.lerp(_over(_foot.origin), 0.55 * smoothstep(0.1, 1.0, t))
 		return t >= 1.0
+
+	## Without a thought she rolls you under her foot, as anybody would a pencil. True while she
+	## does, and from then on you lie under her heel or her toes. `slip` as in SoleRoll.
+	func _rolling(dt: float, slip := 0.0) -> bool:
+		if way != "roll" or not _holds or _p.health.dead:
+			return false
+		if _roll == null:
+			_roll = SoleRoll.new(press, _game)
+			var ends := ["heel", "toes"]
+			ends.shuffle()
+			var free := func(at: Vector3) -> bool: return _clear(at, _foot.basis)
+			if slip < 1.0 and not _roll.fits(_foot, _on, ends[0], free):
+				ends.reverse()
+				if not _roll.fits(_foot, _on, ends[0], free):
+					slip = 1.0  # not there, so you only spin on the spot
+			_roll.begin(press.now(1), _on, ends[0], slip)
+			_p.fx.set_layer("sole", 0.0)
+		if _roll.phase == "done":
+			return false
+		_f.body.ground = _f.body.ground.lerp(_ground - _right() * 0.6 * _k, minf(1.0, dt * 3.0))
+		if _roll.tick(dt):
+			_on = _roll.on
+			_foot = _roll.lies()
+			_much = SoleRoll.HURTS[_roll.end]
+			_ground = _f.body.ground
+		return true
 
 	func _under_it(p: Vector3, foot := _foot, i := 1) -> bool:
 		return Footprint.contains(p * Vector3(1, 0, 1), foot.origin * Vector3(1, 0, 1), foot.basis.get_euler().y, i)
@@ -324,6 +367,7 @@ class OnYou extends Trick:
 
 	## Hurts, but this is not what kills you.
 	func _hurt(part: int, amount: float, source: String) -> void:
+		amount *= _much
 		_p.health.damage(part, minf(amount, _p.health.hp[part] - 6.0), source)
 
 	func _creak(hard: float) -> void:
@@ -517,6 +561,10 @@ class PhoneCall extends OnYou:
 	## The whole call, on top of you.
 	func stands(dt: float) -> bool:
 		var body := _f.body
+		if _count >= 2 and _t - _due < -3.0 and _rolling(dt):
+			_due += dt  # that does not count as standing
+			_chat("phone chat", dt)
+			return false
 		var since := _t - _due
 		var hard := clampf(float(_count) / (SHIFTS - 1), 0.0, 1.0)
 		# Between two shifts she stands on the other leg, and her toes play with what is there.
@@ -928,6 +976,8 @@ class Arch extends OnYou:
 		if _passes(8.0):
 			_say("arch waits")
 		if _t > STILL:
+			if _rolling(_dt):
+				return false
 			_go("rocks")
 		return false
 
@@ -939,8 +989,8 @@ class Arch extends OnYou:
 		# Back onto her heels and flat, which presses the hollow down, then up onto her toes.
 		var down := smoothstep(0.0, 0.18, part) * (1.0 - smoothstep(0.42, 0.55, part))
 		var up := smoothstep(0.5, 0.68, part) * (1.0 - smoothstep(0.86, 1.0, part))
-		_tilt(0.3 * up - 0.07 * smoothstep(0.0, 0.1, part) * (1.0 - smoothstep(0.1, 0.25, part)))
-		_f.body.ground = _ground + _f._forward() * _k * (1.3 * up - 0.7 * down)
+		_tilt(_heel_up() * (0.3 * up - 0.07 * smoothstep(0.0, 0.1, part) * (1.0 - smoothstep(0.1, 0.25, part))))
+		_f.body.ground = _ground + _f._forward() * _k * _heel_up() * (1.3 * up - 0.7 * down)
 		_f.body.toe_grip[1] = 0.8 * up
 		var deep := lerpf(0.15, 0.75, hard) * down + 0.1 * hard
 		_p.squashed = lerpf(0.34, 0.2, clampf(deep / 0.7, 0.0, 1.0))
@@ -951,7 +1001,7 @@ class Arch extends OnYou:
 			if n == 0 or n == 3 or n == 5:
 				_say("arch rocks")
 			if n == 1:
-				_game.hint("When her heel is up, wriggle.", 4.0)
+				_game.hint("When her %s up, wriggle." % ("heel is" if _heel_up() > 0.0 else "toes are"), 4.0)
 		if down > 0.9 and int(_t / 0.7) != int((_t - dt) / 0.7):
 			_creak(hard)
 			_hurt(BodyHealth.Part.THORAX, lerpf(1.0, 6.0, hard), CAUSE)
@@ -977,6 +1027,10 @@ class Arch extends OnYou:
 				_go("after")
 		return false
 
+	## Rolled to her toes you lie at the other end, so there it is her toes that come up.
+	func _heel_up() -> float:
+		return -1.0 if _roll != null and _roll.end == "toes" else 1.0
+
 	## Out between her heel and the floor, on your back, before it comes down again.
 	func slips(dt: float) -> bool:
 		var t := clampf(_t / 1.1, 0.0, 1.0)
@@ -984,7 +1038,7 @@ class Arch extends OnYou:
 		if _t <= dt:
 			_game.sfx.play("scrape", _p.head(), -4.0, 1.2)
 		var side := _right()
-		_tilt(0.3)
+		_tilt(0.3 * _heel_up())
 		press.spare_you(Vector3.UP, 1.5)
 		_p.global_position += side * 2.1 * _k / 1.1 * dt * (1.0 if t < 1.0 else 0.0)
 		if t >= 1.0:
@@ -995,7 +1049,7 @@ class Arch extends OnYou:
 
 	func puts_down(_dt2: float) -> bool:
 		_look_out()
-		_tilt(0.3 * (1.0 - smoothstep(0.0, 0.35, _t)))
+		_tilt(0.3 * _heel_up() * (1.0 - smoothstep(0.0, 0.35, _t)))
 		if _t > 2.5:
 			_say("arch goes")
 			_go("leaves")
@@ -1384,6 +1438,10 @@ class Ticklish extends OnSofa:
 		body.look_at_point = Vector3(75 + 3.0 * sin(_t * 0.4), 16, 40) * _k
 		if _kicking >= 0.0:
 			_kicks(dt)
+			return false
+		# It itched there, so she rubs that foot over whatever it is. Only so far, she is sitting.
+		if (_count > 0 or _rested > 18.0) and _rolling(dt, 1.0):
+			_itch = 0.0
 			return false
 		# What she feels: your hands, your head, and every sound that shakes you.
 		var moves := maxf(_p.hand_speed(), _p.struggle_speed() * 0.5)

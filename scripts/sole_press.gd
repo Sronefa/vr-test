@@ -109,6 +109,7 @@ func send() -> void:
 	for i in 2:
 		var at: Vector3 = _f.body.feet[i]
 		var on := _rules.any(func(r: Dictionary) -> bool: return i in r.feet)
+		_f.body.toes_still[i] = on
 		centres.append(Vector4(at.x, at.y, at.z, 1.0 if on else 0.0))
 		ways.append(Vector4(_way[i].x, _way[i].y, _way[i].z, 0.0))
 	_f.body.rig._look.give({follow_at = centres, follow_way = ways, follow_eye = _p.camera.global_position, sag_at = sag_at, sag_way = sag_way,
@@ -126,6 +127,7 @@ func clear() -> void:
 	_high.clear()
 	for h in _p.hands:
 		h.pushed = Vector3.ZERO
+	_f.body.toes_still = [false, false]
 	if _f.body.rig != null:
 		_f.body.rig._look.give({})
 	if _p.own != null:
@@ -162,12 +164,12 @@ func _in_the_way(i: int, to: Vector3, deep: float, far: float) -> float:
 		return 0.0
 	var side := to.cross(Vector3.UP if absf(to.y) < 0.8 else Vector3.RIGHT).normalized()
 	var over := to.cross(side)
-	var out := 0.0
+	var out := -INF
 	for eye in _p.eyes():
 		out = maxf(out, far + 0.002 - skin_from(i, foot, eye, to, deep, far + 0.1))
 		for rim: Vector3 in [side, -side, over, -over]:
 			out = maxf(out, far * 0.6 - skin_from(i, foot, eye + rim * (RIM + far * 0.6), to, deep, far + 0.1))
-	return out
+	return out + sag_at.w * maxf(0.0, to.dot(_v(sag_way))) if out > -INF else 0.0
 
 
 ## Metres from there to the skin of that foot along `to`, below 0 if it is already past it.
@@ -268,6 +270,22 @@ func nearest(i: int, eyes: Vector3) -> float:
 		var c := bent(foot * (skin[t + 2] * Kitchen.K), n)
 		out = minf(out, eyes.distance_to(_closest(eyes, a, b, c)))
 	return out
+
+
+## Whether that place is inside of that foot. As slow, and for the tests as well.
+func inside(i: int, at: Vector3) -> bool:
+	var foot := foot_of(_f.body, i)
+	var skin := _f.body.foot_skin[i]
+	var most := 0
+	# Toward her sole and her toes, since her skin ends open at her ankle.
+	for way: Vector3 in [foot.basis * Vector3(0.1, -1.0, 0.13), foot.basis * Vector3(0.31, -0.7, -0.6), foot.basis * Vector3(-0.35, -0.8, -0.41)]:
+		var times := 0
+		for t in range(0, skin.size(), 3):
+			var n := foot.basis * (skin[t + 2] - skin[t]).cross(skin[t + 1] - skin[t]).normalized()
+			if Geometry3D.ray_intersects_triangle(at, way.normalized(), bent(foot * (skin[t] * Kitchen.K), n), bent(foot * (skin[t + 1] * Kitchen.K), n), bent(foot * (skin[t + 2] * Kitchen.K), n)) != null:
+				times += 1
+		most += times % 2
+	return most >= 2
 
 
 static func _closest(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:

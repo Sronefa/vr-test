@@ -1,7 +1,7 @@
 extends SceneTree
 ## Every scene with her bare sole right on you: her skin never gets into your eyes, you die in
 ## those that can kill and in no others, and there is a way out where there should be one.
-## godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- MODEL [IDS]
+## godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- MODEL [IDS, or ID:WAY]
 
 const CLEAR := 0.005  # metres from either eye to her skin
 const ON_YOU := 0.03  # and this is how close it gets where she is right on your face
@@ -10,13 +10,14 @@ const CRUSHED := 0.005
 const JUMP := 0.45  # metres your view may move in a tick, as you are thrown on your back
 ## [action, way, what you do, seconds at most, whether it kills you]
 const SCENES := [
-	["ceiling", "", "", 85.0, false], ["ceiling", "", "shake", 60.0, true], ["book", "", "", 90.0, false], ["toes", "", "", 75.0, false],
+	["ceiling", "lid", "", 85.0, false], ["ceiling", "roll", "", 95.0, false], ["ceiling", "lid", "shake", 60.0, true], ["book", "", "", 90.0, false], ["toes", "", "", 75.0, false],
 	["nail", "hand", "", 30.0, false], ["nail", "leg", "", 30.0, false], ["nail", "neck", "", 30.0, false], ["nail", "neck", "shake", 30.0, true],
-	["free phone", "", "", 115.0, true], ["free scale", "", "", 80.0, true], ["free scale", "", "crawl", 80.0, false],
-	["free arch", "", "", 80.0, true], ["free arch", "", "shake", 60.0, false], ["free arch", "", "dodge", 30.0, false],
+	["free phone", "plain", "", 115.0, true], ["free phone", "roll", "", 125.0, true], ["free scale", "", "", 80.0, true], ["free scale", "", "crawl", 80.0, false],
+	["free arch", "plain", "", 80.0, true], ["free arch", "roll", "", 90.0, true], ["free arch", "plain", "shake", 60.0, false],
+	["free arch", "roll", "shake", 75.0, false], ["free arch", "plain", "dodge", 30.0, false],
 	["free asleep", "", "", 130.0, false], ["free asleep", "", "slow", 90.0, false],
 	["crush", "flat", "", 60.0, false], ["end crush", "", "", 90.0, true],
-	["free ticklish", "", "", 90.0, false], ["free ticklish", "", "shake", 90.0, false],
+	["free ticklish", "plain", "", 90.0, false], ["free ticklish", "roll", "", 100.0, false], ["free ticklish", "roll", "shake", 100.0, false],
 ]
 
 var game: Node3D
@@ -48,7 +49,7 @@ func _run() -> void:
 	fr = game.friend
 	_check_skin()
 	for scene: Array in SCENES:
-		if args.size() < 2 or scene[0] in args:
+		if args.size() < 2 or scene[0] in args or "%s:%s" % [scene[0], scene[1]] in args:
 			seed(5)
 			await _play(scene[0], scene[1], scene[2], scene[3], scene[4])
 	print("%d failed" % failed)
@@ -59,9 +60,9 @@ func _run() -> void:
 func _check_skin() -> void:
 	var press := SolePress.new(pl, fr)
 	press.fresh()
-	press.spare(Vector3.ZERO, 0.15, Vector3.UP)
-	check(absf(press.bent(Vector3(0, -0.3, 0)).y - 0.15) < 0.03, "skin that is past you comes back to 15 cm")
-	check(press.bent(Vector3(0, 2, 0)) == Vector3(0, 2, 0) and press.bent(Vector3(3, 0, 0)).is_equal_approx(Vector3(3, 0, 0)), "and stays where it is elsewhere")
+	press.sag(Vector3.ZERO, 9.0, Vector3.UP, 1.0)
+	check(press.bent(Vector3.ZERO).length() <= SolePress.MOST_SAG + 0.001, "her sole is firm: it never gives more than %.1f cm" % (SolePress.MOST_SAG * 100.0))
+	press.fresh()
 	# Kafka's soles are flat as modelled (under 2 cm). There the skin that gives makes the hollow.
 	var least := 0.05 if Character.chosen == "evelyn" else 0.0
 	for i in 2:
@@ -95,6 +96,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	var was := pl.head()
 	var n := 0
 	var cut := 0
+	var within := 0
 	while t < most and _on() and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
@@ -110,6 +112,8 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 			if SolePress.foot_of(fr.body, i).origin.distance_to(pl.head()) < 9.0:
 				for eye in pl.eyes():
 					gap = minf(gap, _press().nearest(i, eye))
+				if n % 72 == 0:
+					within += int(_press().inside(i, pl.head()))
 		last = gap
 		cut += int(gap < pl.camera.near * CORNER)
 		# The last few seconds of a scene that kills are not for the eyes any more.
@@ -119,7 +123,10 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	check(kills or not _on(), "%s comes to an end" % name_)
 	check(near > CLEAR, "%s: never in your eyes (%.3f m, %.3f at the end)" % [name_, near, last])
 	if (id in ["book", "toes", "crush", "end crush", "free phone", "free arch", "free asleep", "free ticklish"] or id == "ceiling" and kills or way == "neck") and how in ["", "shake"]:
-		check(near < ON_YOU, "%s: but right in front of them" % name_)
+		# The nail and her toes leave you room to see them, and her face.
+		var room: float = {"nail": 0.6, "toes": 0.12}.get(id, ON_YOU)
+		check(near < room, "%s: but right in front of them" % name_)
+	check(within == 0, "%s: you are never inside of her foot (%d times)" % [name_, within])
 	check(cut == 0, "%s: and the camera never cuts into it (%d times)" % [name_, cut])
 	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])
 	if how in ["crawl", "dodge"]:

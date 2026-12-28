@@ -86,6 +86,7 @@ var lounge := 0.0  # 1 when she sits on the floor with her legs out
 var knees_out := 0.0  # 1 when they fall open to both sides as she sits on the floor
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
+var toes_still: Array[bool] = [false, false]  # somebody's eyes are at that foot, so its toes stay where its skin is known
 
 ## Lying in bed: 1 all the way down, how far across it, and which way her front points
 ## (0 is up, positive is toward the nightstand). Places in here are in layout units.
@@ -981,6 +982,9 @@ func _move_digits(dt: float) -> void:
 			* float(foot_lay[i] == null)  # not with somebody under them
 		# On the floor there is little room to curl them, least of all with you in between.
 		var bend_by := 0.066 if foot_lay[i] != null and (foot_lay[i] as Basis).y.y > 0.97 else 0.22
+		if toes_still[i]:
+			bend_by = 0.03
+			_toe_lift[i] = 0.0
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * bend_by + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 

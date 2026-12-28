@@ -51,7 +51,7 @@ const SEES := 0.15  # metres from your eyes to each of them while you can see he
 const LONG := 0.7  # layout units from the tips to where the two of them begin
 
 # The nail.
-const PITCH := 1.68  # radians her heel is up: more than straight, so that the nail leans over your face
+const PITCH := 1.5  # radians her heel is up: nearly straight, so that you look at the whole nail
 const ROLL := 0.16
 const LANDS := 4.2
 const THICK := {"hand": Vector2(0.1, 0.02), "leg": Vector2(0.2, 0.05), "neck": Vector2(0.24, 0.1)}  # metres from the floor to her nail, before and after
@@ -271,7 +271,8 @@ func _build_box() -> void:
 ## Whatever you let out up there she hears, and answers with her foot.
 func _on_noise(_pos: Vector3, loudness: float) -> void:
 	if _c.act == "ceiling" and _t > OVER and _over < 0.0:
-		_sink(loudness * LOUD)
+		# That you pant after being rolled is her own doing, so it counts for less.
+		_sink(loudness * LOUD * (0.3 if _roll != null and loudness < 0.13 else 1.0))
 
 
 func _sink(by: float) -> void:
@@ -302,7 +303,7 @@ func _run_ceiling(dt: float) -> void:
 		if _roll.phase == "done":
 			_on = _roll.on
 			lid = 0.0
-			_goal = LID * 0.6  # a little air again
+			_goal = LID  # some air again
 			_f.say(Talk.pick("roll " + _roll.end), 4.0)
 		return
 	if _over >= 0.0:
@@ -368,7 +369,7 @@ func _run_ceiling(dt: float) -> void:
 		_over = _t
 		_f.say(Talk.pick("ceiling end"), 4.0)
 		_game.sfx.play("crush_slow", _p.head(), 4.0)
-	elif _t - _rolled > LASTS:
+	elif _t - _rolled > (LASTS - 9.0 if way == "roll" else LASTS):
 		_over = _t
 		_f.past.note("quiet_in_box")
 		_f.say(Talk.pick("ceiling quiet"), 4.5)
@@ -736,7 +737,7 @@ func _under_nail() -> Vector3:
 		"leg":
 			var leg: PackedVector3Array = parts[_limb()]
 			return leg[1].lerp(leg[2], 0.7)
-	return _p.head() - _p.prone_dir * maxf(0.27, _front - 0.05)
+	return _p.head() - _p.prone_dir * maxf(0.55, _front - 0.05)
 
 
 func _run_nail(dt: float) -> void:
@@ -792,7 +793,7 @@ func _run_nail(dt: float) -> void:
 	_p.fx.set_layer("sole", (0.3 if way == "neck" else 0.15) * pressing * (0.85 + 0.15 * sin(_t * 7.0)), Color(0.3, 0.0, 0.03))
 	if way == "neck":
 		_game.sfx.muffle(0.8 * pressing)
-		_p.air = minf(_p.air, Player.AIR * (1.0 - pressing))
+		_p.air = minf(_p.air, Player.AIR * (1.0 - pressing * pressing * pressing))
 	if int(_t / 0.9) != int((_t - dt) / 0.9):
 		_game.sfx.play("grind", there, lerpf(-10.0, -2.0, pressing), 1.1 - 0.3 * pressing)
 		_buzz(0.3 + 0.6 * pressing, 0.4)
