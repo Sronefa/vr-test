@@ -39,6 +39,7 @@ var _flap := Node3D.new()
 var _glass: MeshInstance3D
 var _back_eye := Camera3D.new()
 var _lamps := {}
+var parted := {}  # curtains that she has moved aside, 0 to 1. See VanTrick.
 var _drapes: Array[Node3D] = []
 var _grab_from := [0.0, 0.0]
 var _touch := {}
@@ -341,14 +342,6 @@ func _hang_curtains() -> void:
 		_drapes.append(node)
 
 
-## The one that she moves aside, 0 to 1. See VanScenes.
-func part_curtain(part: String, by: float) -> void:
-	for d in _drapes:
-		if d.get_meta("part") == part:
-			(d.get_node("Cloth") as Node3D).scale.x = maxf(0.12, curtains * (1.0 - by))
-			(d.get_node("Cloth") as Node3D).position.x = by * 0.3
-
-
 # --- Every moment ----------------------------------------------------------
 
 func show_things() -> void:
@@ -365,8 +358,9 @@ func show_things() -> void:
 	(_lamps.wipers as StandardMaterial3D).albedo_color = Color("e9ecf2") if car.wiping else Color("5b6070")
 	get_node("Boost").visible = car.extras.get("boost", false)
 	for d in _drapes:
-		(d.get_node("Cloth") as Node3D).scale.x = lerpf(0.12, 1.0, curtains)
-		(d.get_node("Cloth") as Node3D).position.x = lerpf(-0.45, 0.0, curtains) * ((d.get_child(1) as MeshInstance3D).mesh.get_aabb().size.y)
+		var shut: float = curtains * (1.0 - parted.get(d.get_meta("part"), 0.0))
+		(d.get_node("Cloth") as Node3D).scale.x = lerpf(0.12, 1.0, shut)
+		(d.get_node("Cloth") as Node3D).position.x = lerpf(-0.45, 0.0, shut) * ((d.get_child(1) as MeshInstance3D).mesh.get_aabb().size.y)
 	if _lamps.has("lamp"):
 		(_lamps.lamp as StandardMaterial3D).albedo_color = Color("ffdf9e") if car.charge > 0.0 and car.cosy else Color("6e6258")
 

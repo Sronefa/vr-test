@@ -29,6 +29,7 @@ const FLOATING := ["Look, it floats!", "Aww. Don't look at me like that."]
 static var last := ""  # never twice in a row
 
 var how := ""
+var doom := "swallowed"  # what her mouth does with you
 var steps: Array[String] = []
 var _base := Vector3.ZERO  # where her foot rests on you
 var _pivot := Vector3.ZERO
@@ -67,16 +68,7 @@ static func pick(game: Node3D) -> String:
 func begin(end: String, held := false) -> void:
 	how = end
 	last = end
-	_p.free_from_pin()
-	_p.active = false
-	_p.is_pinned = true
-	_p.fx.clear()
-	_game.sfx.muffle(0.0)
-	_game.sfx.set_loop(_game.sfx.heart, true, -4.0, 1.2)
-	_f.enabled = false
-	_f.pin = null
-	_f._path.clear()
-	_f._set_state(Friend.State.IDLE)
+	_quieten()
 	steps.assign(["look"])
 	match how:
 		"crush": steps.append_array(["over you", "foot"])
@@ -89,6 +81,34 @@ func begin(end: String, held := false) -> void:
 	else:
 		say(FOUND)
 	_next()
+
+
+## From the middle of it: something else has brought you there already.
+func go_on(step: String, fate: String) -> void:
+	how = "toilet" if step == "drop" else "eat"
+	last = how
+	var head := _p.head()
+	_quieten()
+	_p.held = false
+	_eyes = _f.body.eye().y
+	take_hold()
+	put_head(head)
+	doom = fate
+	steps.assign(["drop", "float", "flush"] if step == "drop" else ["taste"])
+	_next()
+
+
+func _quieten() -> void:
+	_p.free_from_pin()
+	_p.active = false
+	_p.is_pinned = true
+	_p.fx.clear()
+	_game.sfx.muffle(0.0)
+	_game.sfx.set_loop(_game.sfx.heart, true, -4.0, 1.2)
+	_f.enabled = false
+	_f.pin = null
+	_f._path.clear()
+	_f._set_state(Friend.State.IDLE)
 
 
 func run(dt: float) -> void:
@@ -137,7 +157,7 @@ func _next() -> void:
 			_base = _c.trample.on_chest(_yaw)
 			_pivot = _p.head() * Vector3(1, 0, 1) - _p.prone_dir * 1.5
 		"taste":
-			_c.tasting.doom = "swallowed"
+			_c.tasting.doom = doom
 			_c.begin_act("taste")
 		"there":
 			_f._path = _route(_f.body.ground, AT_TOILET * Kitchen.K)

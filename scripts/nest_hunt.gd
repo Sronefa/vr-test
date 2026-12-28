@@ -38,6 +38,7 @@ var times := 0
 var plug := NestPlug.new()
 var guard := DenGuard.new()
 var scene: AtNest
+var lurk: Lurk
 var _p: Player
 var _her: Friend
 var _since := 0.0
@@ -58,6 +59,7 @@ func setup(g: Node3D) -> void:
 	add_child(guard)
 	guard.setup(g)
 	scene = AtNest.new(self)
+	lurk = Lurk.new(self)
 	plug.tugged.connect(scene.heard)
 	plug.opened.connect(_way_out)
 	var blots := MeshInstance3D.new()
@@ -78,6 +80,8 @@ func setup(g: Node3D) -> void:
 func reset() -> void:
 	leave()
 	found = false
+	lurk.saw = null
+	lurk.gave_up = false
 	for c: String in clues:
 		clues[c] = 0.0
 	warned = 0
@@ -169,8 +173,23 @@ func tick(dt: float) -> void:
 		_notice(dt)
 	if scene.on or not _free():
 		return
+	if lurk.saw != null:
+		var car := lurk.saw
+		lurk.saw = null
+		var chase: VanTrick = game.van_trick
+		chase.sure = true
+		chase.come(car, ["chase"])
+		return
 	if found:
 		if now() >= next:
+			if game.cars.garage.holds(_p.global_position):
+				# In there you are safe from her. She doesn't tell you that she is here.
+				if lurk.gave_up:
+					lurk.gave_up = false
+					next = now() + 0.15
+				else:
+					_her.perform(lurk)
+				return
 			come(scene.choose(at_home()))
 	elif warned < WARNS.size():
 		if sum() >= WARNS[warned] and _since > PAUSE:

@@ -36,7 +36,7 @@ const WAITING := ["Knock knock~ Come out, or I'll shake you out.", "All upside d
 const PEEKS := [["There you are. All buckled up? No? Silly.", "Hello, driver~", "Look at your face. So small behind that glass."],
 	["...wait. That's not a doll."], ["Aww, there's even a little driver in it."]]
 const VROOM := [["Vrrrrm~ Again!", "Faster, faster!", "Don't be sick in there~"], ["Vrrrm. Vrrrm."], ["Vrrrm~ Beep beep!", "Hihi, like when I was little."]]
-const CLIMBS := ["Up the mountain~", "All the way up my arm.", "Can you see my face from there?"]
+const CLIMBS := ["Up the mountain~", "All the way up to my elbow.", "Can you see my face from there?"]
 const SMASHES := ["And now... CRASH!", "Let's see how safe it is.", "Ready? Hold on tight~"]
 const SHAKES := ["Everybody out~", "Out you come!", "Last stop."]
 const PALMS := ["There. Much better than a car, isn't it?", "Got you. No more driving for you.", "Did you really think you could outrun ME?"]
@@ -288,6 +288,7 @@ func stop(_f: Friend) -> void:
 	b.grasp_above = false
 	b.brush_hair = false
 	if car != null:
+		car.shifted = null
 		if car.held:
 			_let_go()
 		car.parked_at = car.global_position
@@ -362,6 +363,9 @@ func _let_go(at := Vector3.ZERO) -> void:
 func _carry(to: Transform3D) -> void:
 	car.global_transform = to
 	if car.driven():
+		if car.shifted != null:
+			_p.sit_at(to * (car.shifted as Vector3))
+			return
 		_p.sit_at(to * car.eye() if car.upright() > Car.TIPPED else to * Vector3(0, car.model.size().size.y * 0.5, car.eye().z))
 
 
@@ -864,6 +868,9 @@ func _kick_step(dt: float) -> bool:
 	const HIT := 0.75
 	var b := _her.body
 	b.look_at_point = car.global_position
+	if _said:
+		_her._walk(dt, 0.0)
+		return time > HIT + 1.6
 	if _foot < 0:
 		if not _arrive(car.global_position, 7.0, dt):
 			return false
@@ -901,7 +908,8 @@ func _kick_step(dt: float) -> bool:
 	if time < HIT + 0.3:
 		return false
 	_foot = -1
-	return time > HIT + 1.6
+	_said = true
+	return false
 
 
 # --- Picked up ------------------------------------------------------------
@@ -1029,8 +1037,10 @@ func _shake_step(dt: float) -> bool:
 			_p.health.damage(BodyHealth.Part.L_ARM + _her.rng.randi() % 4, 2.0, "being shaken about in a car")
 	if time < OUT:
 		return false
-	_fall_from = car.global_position - Vector3(0, 1.2, 0)
+	# Below the door, all of you: your head must not start inside the car.
+	_fall_from = car.global_position - Vector3(0, 3.4, 0)
 	car.vacate()
+	_p._blink = 0.12
 	_p.get_out(_fall_from, b.yaw + PI)
 	_hands.take_hold()
 	return true
@@ -1179,21 +1189,19 @@ func _roll_step(dt: float) -> bool:
 	return time > LONG
 
 
-## Her left arm as a road: over the back of her hand, past her elbow and up toward her shoulder.
+## Her left arm as a road: over the back of her hand and up to her elbow.
 func _road(t: float) -> Transform3D:
 	var b := _her.body
 	var points: Array[Vector3] = []
 	var hand := b.rig.joint("leftHand") * Kitchen.K if b.rig != null else b.ground
 	var elbow := b.rig.joint("leftLowerArm") * Kitchen.K if b.rig != null else b.ground
-	var shoulder := b.rig.joint("leftUpperArm") * Kitchen.K if b.rig != null else b.ground
 	var out := (hand - elbow).normalized() * Vector3(1, 0, 1)
 	points.append(hand + out * 5.0 * Kitchen.K * Vector3(1, 0, 1))
 	points[0].y = 0.05
 	points.append(hand + out * 2.4 * Kitchen.K)
 	points[1].y = 0.05
 	points.append(hand + Vector3(0, ROAD.x * Kitchen.K, 0))
-	points.append(elbow + Vector3(0, ROAD.y * Kitchen.K, 0))
-	points.append(elbow.lerp(shoulder, 0.4) + Vector3(0, ROAD.z * Kitchen.K, 0))
+	points.append(hand.lerp(elbow, 0.85) + Vector3(0, ROAD.y * Kitchen.K, 0))
 	var at := t * (points.size() - 1.001)
 	var i := int(at)
 	var line := func(k: int) -> Vector3: return points[clampi(k, 0, points.size() - 1)]
@@ -1203,7 +1211,7 @@ func _road(t: float) -> Transform3D:
 	return Transform3D(Basis.looking_at(way), pos)
 
 
-const ROAD := Vector3(0.75, 0.75, 0.95)  # layout units from the bones of her arm to the skin on top of them
+const ROAD := Vector2(0.75, 0.75)  # layout units from the bones of her arm to the skin on top of them
 
 
 func _over_step(dt: float) -> bool:

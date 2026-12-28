@@ -28,6 +28,7 @@ var model := CarModel.new()
 var cockpit: Cockpit
 var game: Node3D
 var _p: Player
+var shifted: Variant = null  # your eyes, in the car, when something moves you about in it
 var place := "front"  # where you sit: "front", "bed" or "bench", or "wreck" when she has flattened it on you
 var bent := 0.0  # how far you have worked yourself free of that
 var on := false
@@ -243,6 +244,7 @@ func told_curtains() -> void:
 
 func enter(where := "front") -> void:
 	place = where
+	shifted = null
 	if frozen_still():
 		wake()
 	_p.sit_in(self)
@@ -325,6 +327,7 @@ func _bend_free(dt: float) -> void:
 func vacate() -> void:
 	if _p.driving == self:
 		_p.driving = null
+	shifted = null
 	cockpit.held = ["", ""]
 	throttle = 0.0
 
@@ -369,8 +372,12 @@ func ride(dt: float) -> void:
 	var at := next * eye()
 	if upright() < TIPPED:
 		at = next * Vector3(0, model.size().size.y * 0.5, eye().z)  # you fall into the middle
+	if shifted != null:
+		at = next * (shifted as Vector3)
 	_p.sit_at(at)
 	_p.velocity = linear_velocity
+	if place == "bed" and _p.motion() < 0.05:
+		_p.still_time += dt
 	if place == "wreck":
 		_bend_free(dt)
 		return
