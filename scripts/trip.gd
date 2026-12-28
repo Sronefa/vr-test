@@ -41,6 +41,9 @@ var _woke := false
 func begin(woke: bool) -> void:
 	_woke = woke
 	stops = 2 + randi() % 2
+	if _p.held:
+		_carry_on()
+		return
 	_p.free_from_pin()
 	_c._hold()
 	_p.fx.clear()
@@ -81,6 +84,30 @@ func begin(woke: bool) -> void:
 	_go(Step.BACK)
 
 
+## She has you between her fingers already, on her knees: up from here.
+func _carry_on() -> void:
+	var head := _p.head()
+	_p.free_from_pin()
+	_p.is_pinned = true
+	_p.active = false
+	_p.held = false
+	_game.sfx.muffle(0.0)
+	_game.sfx.set_loop(_game.sfx.heart, true, -4.0, 1.2)
+	_game.kitchen.bars.visible = false
+	take_hold()
+	put_head(head)
+	_chest = _chest_now()
+	_f.enabled = false
+	_f.pin = null
+	_f._path.clear()
+	_f._set_state(Friend.State.IDLE)
+	_f._crouch_goal = _f.body.crouch
+	_spot = _f.body.ground
+	hold(0.0)
+	say(PICKED_UP)
+	_go(Step.LIFT)
+
+
 ## Never mind the way: she does this now, and then takes you home.
 func stop_for(what: String) -> void:
 	stops = 1
@@ -109,6 +136,8 @@ func run(dt: float) -> void:
 				say(PICKED_UP)
 				_go(Step.LIFT)
 		Step.LIFT:
+			if time > 2.0:
+				_f.body.grasp_thumb = move_toward(_f.body.grasp_thumb, 1.0, dt * 0.5)
 			if lift(dt):
 				_set_off()
 		Step.WALK: _walk(dt)

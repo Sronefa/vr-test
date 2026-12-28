@@ -39,6 +39,8 @@ var reach_point = null  # Vector3 while her right hand is reaching
 var grasp = null
 var grasp_close := 0.0  # 0 fingers open, 1 on you
 var grasp_thumb := 1.0  # 0 keeps her thumb off you: only her fingertips press you against something
+var grasp_low := false  # she keeps holding you from the side, also up at her face
+var grasp_yaw := 0.0  # radians her hand is turned round you, off from facing her
 var grasp_turn := Vector3.ZERO  # how that hand is turned to fit in somewhere, from above, as Euler angles
 var grasp_above := false  # her hand comes from above, however high up: she has a roof between her fingers
 var lid = null  # Vector3 in metres: the ridge of a roof between the fingers of her left hand, from above
@@ -83,9 +85,11 @@ var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
 var _strain := 0.0  # and how much further than that, sliding forward, for an arm that is too short
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
+var crossed: Array[float] = [0.0, 0.0]  # 1 for a foot that lies across her other leg as she sits there, its knee out to the side
 var knees_out := 0.0  # 1 when they fall open to both sides as she sits on the floor
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
+var toes_still: Array[bool] = [false, false]  # somebody's eyes are at that foot, so its toes stay where its skin is known
 
 ## Lying in bed: 1 all the way down, how far across it, and which way her front points
 ## (0 is up, positive is toward the nightstand). Places in here are in layout units.
@@ -135,6 +139,7 @@ var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a
 var stride := 0.0  # how far the last step went
 var who: Character
 var rig: Rig
+var _sole_skin: Array = [null, null]
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
 var spares: Node3D  # your eyes, while she handles you
@@ -244,6 +249,7 @@ func _ready() -> void:
 		if rig.bones.has("rightToes"):
 			_ball = 1.1 + rig._rest.rightToes.origin.z - rig._rest.rightFoot.origin.z
 		rig.barefoot(true)  # she leaves her boots at the front door
+		rig.firm_heels()
 		rig.learn_prints()
 		rig.learn_grip(THICK / K)
 	_measure_skin()
@@ -272,6 +278,7 @@ func arm_length() -> float:
 func _measure_skin() -> void:
 	Footprint.soles.fill(null)
 	foot_skin = [PackedVector3Array(), PackedVector3Array()]
+	_sole_skin = [null, null]
 	_hand_skin.clear()
 	if rig == null:
 		return
@@ -388,6 +395,13 @@ func fingertips() -> PackedVector3Array:
 		for pad: Array in rig.grip.pads:
 			out.append(rig._skin_at(pad) * K)
 	return out
+
+
+## The skin of a foot, ready to be asked where a line meets it. Null for the simple body.
+func sole_skin(i: int) -> SoleSkin:
+	if _sole_skin[i] == null and not foot_skin[i].is_empty():
+		_sole_skin[i] = SoleSkin.new(foot_skin[i])
+	return _sole_skin[i]
 
 
 ## How high the middle of a foot is when it lies on the floor turned by `lay`.
@@ -540,7 +554,7 @@ func pose(dt: float, moving: bool) -> void:
 			target = target.lerp(_reached, smoothstep(0.0, 1.0, _reaching))
 		target = _hold_out(i, _rest(i, target, dt), dt)
 		if i == 0:
-			_lean = move_toward(_lean, _over() if lean_on != null else 0.0, dt * 2.0)
+			_lean = move_toward(_lean, maxf(_over(), lounge) if lean_on != null else 0.0, dt * 2.0)
 			if lean_on != null:
 				_lean_at = lean_on / K
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
@@ -623,7 +637,7 @@ func _uppermost(i: int) -> float:
 func _bed_ankle(i: int) -> Vector3:
 	if couch:
 		if i == 1 and foot_lay[1] != null:
-			return Transform3D(foot_lay[1], feet[1] / K) * Vector3(0, ANKLE, 1.1)
+			return Transform3D(foot_lay[1], feet[1] / K) * Vector3(0, rig.ankle_height if rig != null else ANKLE, 1.1)
 		return Vector3(61.6, 14.4, 84.8)
 	var front := lying_front()
 	var side := front.cross(lying_up()) * (1.0 if i == 1 else -1.0)
@@ -713,7 +727,7 @@ func _pose_in_bed(dt: float) -> void:
 		rig.shrug = 0.0
 		for i in 2:
 			rig.press(i, 0.0)
-			rig.curl(["leftFoot", "rightFoot"][i], 0.1)
+			rig.curl(["leftFoot", "rightFoot"][i], 0.0 if toes_still[i] else 0.1)
 		rig.curl("leftHand", 0.05 if slap != null else 0.35)
 		rig.curl("rightHand", 0.35)
 		rig.palms = [Vector3.ZERO, Vector3.ZERO]
@@ -765,7 +779,8 @@ func foot_frame(i: int) -> Transform3D:
 ## Her weight has come down on a foot.
 func jolt(i: int, force: float) -> void:
 	_shake_speed += 9.0 * force
-	_press[i] = maxf(_press[i], 0.7 + 0.6 * force)
+	if not toes_still[i]:
+		_press[i] = maxf(_press[i], 0.7 + 0.6 * force)
 
 
 ## Everything that makes a body look heavy: feet that roll, hips that carry the weight
@@ -801,8 +816,11 @@ func _move_weight(dt: float) -> void:
 		var lift := 0.0 if (_f[i].y - perch) < 0.1 else (0.32 * clampf((_f[i].y - perch) / 2.0, 0.0, 1.0))
 		_toe_lift[i] = lerpf(_toe_lift[i], lift, minf(1.0, dt * 14.0))
 	for i in 2:
-		var on := 0.0 if (_f[i].y - perch) > 0.1 or lounge > 0.5 else clampf(0.5 + (0.5 if i == 1 else -0.5) * (up[0] - up[1]) + 0.6 * _sway * (1.0 if i == 1 else -1.0), 0.15, 1.0)
+		# Nor does a foot flatten into the eyes that are right under it.
+		var on := 0.0 if (_f[i].y - perch) > 0.1 or lounge > 0.5 or toes_still[i] else clampf(0.5 + (0.5 if i == 1 else -0.5) * (up[0] - up[1]) + 0.6 * _sway * (1.0 if i == 1 else -1.0), 0.15, 1.0)
 		_press[i] = lerpf(_press[i], on, minf(1.0, dt * (30.0 if on < _press[i] and on == 0.0 else 7.0)))
+		if on == 0.0 and _press[i] < 0.02:
+			_press[i] = 0.0
 	_shake_speed += (-170.0 * _shake - 13.0 * _shake_speed) * minf(dt, 0.02)
 	_shake += _shake_speed * minf(dt, 0.02)
 	if dt >= 1.0:
@@ -972,6 +990,10 @@ func _move_digits(dt: float) -> void:
 			* float(foot_lay[i] == null)  # not with somebody under them
 		# On the floor there is little room to curl them, least of all with you in between.
 		var bend_by := 0.066 if foot_lay[i] != null and (foot_lay[i] as Basis).y.y > 0.97 else 0.22
+		if toes_still[i]:
+			rig.curl(side + "Foot", move_toward(rig.curled(side + "Foot"), 0.0, dt * 4.0))
+			_toe_lift[i] = 0.0
+			continue
 		rig.curl(side + "Foot", lerpf(rig.curled(side + "Foot"), idle + toe_grip[i] * bend_by + 0.1 * maxf(0.0, _roll[i]) - _toe_lift[i], minf(1.0, dt * 14.0)))
 
 
@@ -1065,10 +1087,11 @@ func _hold_you(dt: float, shoulder: Vector3, free: Vector3) -> Vector3:
 	# From the floor she picks you up like a crumb, from above. Up at her face she holds you
 	# like a flower: her hand below you on her right, her fingers behind you and only the tip
 	# of her thumb in front, so that you see her. In between her hand goes round your side.
-	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above) * (1.0 - _over())
+	var high := smoothstep(-6.5, -1.5, at.y - shoulder.y) * smoothstep(4.0, 12.0, at.y) * float(not grasp_above and not grasp_low) * (1.0 - _over())
 	var pitch := -1.35 if grasp_above else lerpf(lerpf(-1.0, -1.2, _over()), 1.05, high)
 	var fingers := _forward() * lerpf(0.35, 0.1, high) - _side() * cos(pitch) + Vector3.UP * sin(pitch)
 	var want := Quaternion(_side(), -0.45 * high) * rig.hand_turn(-_forward(), fingers).get_rotation_quaternion()
+	want = Quaternion(Vector3.UP, grasp_yaw) * want
 	if grasp_above:
 		want = Quaternion.from_euler(grasp_turn) * want
 	if _holds < 0.05 or dt >= 1.0:
@@ -1393,6 +1416,9 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		if knees_out > 0.0:
 			var out := _side() * (1.0 if i == 1 else -1.0) + Vector3.UP * 0.25
 			rig.knee_ways[i] = (rig.knee_ways[i] as Vector3).lerp(out, knees_out * lounge).normalized()
+		if crossed[i] > 0.0:
+			var aside := _side() * (1.0 if i == 1 else -1.0)
+			rig.knee_ways[i] = (rig.knee_ways[i] as Vector3).lerp(aside, crossed[i] * lounge).normalized()
 	hip = _bridge(hip, hands, dt)
 	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes, balls,
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), _elbows)
@@ -1579,7 +1605,7 @@ func _reach_in(target: Vector3, dt: float) -> Vector3:
 	rig.firm[1] = maxf(t, rig.firm[1] if _holds > 0.0 else 0.0)
 	if lie <= 0.0:
 		return _over_edge(target, wrist, t)
-	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t), 0)
+	return target.lerp(wrist, t) + Vector3(0, 1.0 * sin(PI * t) * (1.0 - _holds), 0)
 
 
 ## The end of her right hand with its fingers straight, in the world.

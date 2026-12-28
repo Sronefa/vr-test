@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
 
@@ -46,13 +46,15 @@ jobs:
         run: |
           godot --headless --import
           timeout 120 godot --headless --path . -s tools/pack_check.gd
-          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
+          timeout 1200 godot --headless --path . --fixed-fps 72 -s tests/run_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/headset_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/pause_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/menu_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/detail_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
-          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+          timeout 900 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/foot_tests.gd -- evelyn
+          timeout 450 godot --headless --path . --fixed-fps 72 -s tests/walkies_tests.gd -- evelyn
           timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- evelyn
           timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- kafka
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd

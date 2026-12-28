@@ -353,7 +353,7 @@ func follow(player: Player, dt: float) -> void:
 	# Picked up from the floor, your legs swing down under you.
 	_hang_lean = move_toward(_hang_lean, lerpf(0.12, 1.5, player.dive) - 0.75 * player.legs_up, dt * 2.6) if player.held else (1.35 if player.prone else 0.12)
 	_kick = move_toward(_kick, player.legs_up if player.held else 0.0, dt * 1.6)
-	if grounded and not player.prone and not player.is_pinned and not sits:
+	if grounded and not player.prone and not player.crouched and not player.is_pinned and not sits:
 		_measure(eye.origin.y - floor_y, dt)
 	if player.trampled:
 		_lie_back(head, head_turn, floor_y)
@@ -544,7 +544,7 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	var broken := player.health.fractured[BodyHealth.Part.L_ARM + k]
 	var grip := hand.fingers()  # columns: along the fingers, to the thumb, their cross product
 	var palm := grip.z * (1.0 if k == 0 else -1.0)
-	var at: Vector3 = hand.global_position if hand.trapped == null else hand.trapped
+	var at: Vector3 = hand.global_position + hand.pushed if hand.trapped == null else hand.trapped
 	var wrist := at - grip.x * _palm[k] - palm * _palm[k] * 0.22
 	if player.tremor > 0.0:
 		var t := Time.get_ticks_msec() * 0.001 + k * 7.0

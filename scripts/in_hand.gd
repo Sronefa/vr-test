@@ -15,6 +15,7 @@ const CHIN := 0.95  # how far your eyes are below hers
 const UP := 5.0  # seconds from the floor to her face
 const DRAG := 6.0  # layout units a second, out from under something
 const TURN_YOU := 0.8  # seconds to turn you round to face her
+const OFF_LIPS := 1.15  # layout units from between her eyes to yours, when you are right in front of her mouth
 
 var time := 0.0
 var _c: Captivity
@@ -37,6 +38,8 @@ var _off := 0.0  # radians you still have to turn
 var _off_all := 0.0
 var _off_time := 0.0
 var _chest := Vector3(0, -0.45, 0)  # from your eyes to where her fingers are
+var aside := 0.0  # radians she turns you away from her, to face something else of hers
+var _aside_was := 0.0
 var apart := 0.0  # layout units her hand is away from you, while something else of hers has you
 
 
@@ -100,6 +103,9 @@ func hold(dt: float, close := 1.0) -> void:
 		var head := _p.global_position + _above()
 		var turn := angle_difference(_her_yaw, _f.body.yaw)
 		_her_yaw = _f.body.yaw
+		turn += aside - _aside_was
+		_aside_was = aside
+		_f.body.grasp_yaw = aside
 		if _off != 0.0:
 			_off_time += dt
 			var left := _off_all * (1.0 - smoothstep(0.0, 1.0, _off_time / TURN_YOU))
@@ -111,7 +117,7 @@ func hold(dt: float, close := 1.0) -> void:
 			put_head(head)
 		_chest = _chest.lerp(_chest_now(), minf(1.0, dt * 6.0))
 		# Without her thumb, her fingertips have to come right up to your back.
-		_hand = _p.head() + _chest - _forward() * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
+		_hand = _p.head() + _chest - _forward().rotated(Vector3.UP, aside) * 0.6 * (1.0 - pow(_f.body.grasp_thumb, 12.0))
 		_hand += (_forward() - Vector3.UP * 0.5) * apart * Kitchen.K
 	_f.body.grasp = _hand
 	_f.body.grasp_close = move_toward(_f.body.grasp_close, close, dt * 3.0)
@@ -129,6 +135,10 @@ func let_go() -> void:
 	_f.body.grasp_thumb = 1.0
 	_f.body.grasp_above = false
 	_f.body.grasp_turn = Vector3.ZERO
+	_f.body.grasp_yaw = 0.0
+	_f.body.grasp_low = false
+	aside = 0.0
+	_aside_was = 0.0
 	_f.body.probe = null
 	_f.body.probe_one = false
 	_f.body.probe_pads = false
@@ -366,7 +376,8 @@ func set_down(dt: float, to: Vector3, seconds := 4.6) -> bool:
 	var out := lerpf(_p_ahead(_from), _p_ahead(to) if _far == 0.0 else APART * Kitchen.K, smoothstep(0.0, 0.55, t))
 	var aside := lerpf((_from - _f.body.ground).dot(_right()), (to - _f.body.ground).dot(_right()), t)
 	var at := _f.body.ground + _forward() * out + _right() * aside
-	at.y = lerpf(_from.y, to.y, t)
+	# Her hand goes first, or her face would come down onto you.
+	at.y = lerpf(_from.y, to.y, smoothstep(0.5, seconds - 1.2, time))
 	_p.global_position = at + _f.body.out_of_reach(at + _chest_now() + _p.head() - _p.global_position) * 0.7 * sin(t * PI)
 	hold(dt, 1.0 - smoothstep(seconds - 0.6, seconds - 0.2, time))
 	if time < seconds:
@@ -396,7 +407,13 @@ func window(dt: float, inward: bool, bend := 4.0, through := 2.2) -> bool:
 	var inside := Kitchen.DOLLHOUSE + Vector3(0, sill, 0.9) if inward else _from
 	var far := _from if inward else _carried() - _above()
 	var in_t := smoothstep(0.0, 1.0, (t - bend) / through)
-	_p.global_position = far.lerp(outside, b) if t < bend else outside.lerp(inside, in_t)
+	# Your way there is the shorter one, so that her face stays behind you.
+	var ahead := smoothstep(0.0, 1.0, t / bend / 0.75) if inward else b
+	_p.global_position = far.lerp(outside, ahead) if t < bend else outside.lerp(inside, in_t)
+	if inward:
+		# If she had you at her lips, they don't catch up with you.
+		var off := head_now() - _f.body.eye()
+		_p.global_position += _forward() * maxf(0.0, OFF_LIPS * Kitchen.K - off.length())
 	hold(dt)
 	# Her hand is bigger than the window, so the last bit is only her fingertips.
 	_hand.z = maxf(_hand.z, Kitchen.DOLLHOUSE.z + 1.5)

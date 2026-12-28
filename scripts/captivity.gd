@@ -438,7 +438,7 @@ func smell(pos: Vector3) -> Dictionary:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
 	if act in UnderSole.LIST:
-		return {strength = minf(_f.foot_smell(pos), 0.42), from = Vector3.INF}
+		return {strength = minf(_f.foot_smell(pos), lerpf(0.42, 0.95, _f.sniffed)), from = Vector3.INF}
 	if act in ["scrub", "lick"]:
 		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
 		return {strength = minf(_f.foot_smell(pos), 0.6), from = Vector3.INF}
@@ -892,7 +892,7 @@ func wake() -> void:
 		visit = null
 	act = ""
 	filth.slept()
-	if place == "sock":
+	if place in ["sock", "hand"]:
 		go_to("dollhouse")
 	_let_go()
 	_leave()
@@ -1103,6 +1103,8 @@ func shown_foot(i: int, on_side: bool) -> Transform3D:
 		return _postured(i)
 	if visit != null and visit.what == "book":
 		return under_sole.shown(i)
+	if visit != null and visit.what == "rag":
+		return teasing.leg(i, float(i == 1))
 	var at := LAY * Kitchen.K
 	var upright := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, 0.1 if i == 1 else -0.1) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)
 	var lay := Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD) if on_side and i == 1 else upright

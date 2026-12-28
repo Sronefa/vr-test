@@ -1005,7 +1005,7 @@ func _kept() -> void:
 		await physics_frame
 		if c.time > 4.0:
 			lowest = minf(lowest, fr.body.feet[1].y - pl.head().y)
-	check(lowest > 0.3 and lowest < 0.6, "her foot stops just above your head (%.2f m)" % lowest)
+	check(lowest > 0.05 and lowest < 0.4, "her foot stops right above your head (%.2f m)" % lowest)
 	check(c.teasing._caught < 0.0 and not pl.is_pinned, "and stays off you while you stay where you are")
 	pl.camera.rotation = Vector3.ZERO
 	c = await _capture()
@@ -1085,6 +1085,8 @@ func _kept() -> void:
 		if what != "wipe":
 			check(_face_to_face(), "%s: up at her face" % what)
 		await wait(10.5)
+		for i in 40 if what == "wipe" else 0:  # both feet, and all of each
+			await wait(1.0 if c.act == what else 0.0)
 		check(c.act == "" and pl.active and not pl.is_pinned and not pl.health.dead, "%s ends and she lets go" % what)
 	var m := pl.marks
 	check(m.saliva > 0.7 and m.snot > 0.9 and m.dirt > 0.5, "three kinds of filth on you (%.2f, %.2f, %.2f)" % [m.saliva, m.snot, m.dirt])
@@ -1109,16 +1111,14 @@ func _kept() -> void:
 	calm = pl.mind.level
 	await wait(0.2)
 	check(calm - pl.mind.level > Marks.MOCKERY * 0.8, "her laughing at you hurts more")
-	for knot: String in ["ankle", "toe"]:
-		c.start("leash")
-		c.owning.tied_to = knot
-		await wait(16.0)
-		check(c.act == "leash" and c.owning.dragged > 1.0, "tied to her %s, you are dragged along (%.1f)" % [knot, c.owning.dragged])
-		var apart := (c.owning.anchor() - pl.global_position) * Vector3(1, 0, 1)
-		check(apart.length() < Owning.ROPE[knot] + 2.5, "the thread doesn't stretch (%.1f)" % apart.length())
-		check(pl.global_position.y > -0.1, "and you stay above the floor (%.2f)" % pl.global_position.y)
-		await wait(14.0)
-		check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
+	# The rest of it takes minutes: see walkies_tests.gd.
+	c.start("leash")
+	await wait(14.0)
+	check(c.act == "leash" and c.owning.walkies.swung > 5.0, "tied to her %s, you go where her foot goes (%.0f m)" % [c.owning.tied_to, c.owning.walkies.swung])
+	check(pl.global_position.y > -0.1, "and you stay above the floor (%.2f)" % pl.global_position.y)
+	c.owning.walkies.over = c.owning.walkies._t
+	await wait(8.0)
+	check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
 	pl.health = BodyHealth.new()
 	pl.health.fractured[P.L_LEG] = true
 	pl.health.wounded[P.L_LEG] = true

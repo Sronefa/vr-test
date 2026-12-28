@@ -16,6 +16,10 @@ signal drew(drawing: Drawing)  # and left it lying on the floor
 const EYE_PRONE := 0.35
 const PRONE_RANGE := Vector2(0.2, 0.5)  # how low and high your eyes can go while lying down
 const EYES := 1.6  # height of your eyes when you stand
+const EYE_CROUCHED := 1.02
+const CROUCH_RANGE := Vector2(0.72, 1.14)
+const HOLD_TO_CROUCH := 0.3  # seconds on the B button
+const CROUCHED := 1.3  # metres a second
 const LIFTS := Vector2(-0.8, 1.6)  # how far the height option goes down and up
 const WALK := 2.2
 const SPRINT := 5.5
@@ -33,6 +37,7 @@ var rest := Rest.new(self)  # sitting down
 var flat := true
 var active := false
 var prone := false
+var crouched := false  # knees bent, between standing and lying
 var prone_dir := Vector3.FORWARD  # from the feet towards the head
 const SKIN := 0.01  # metres between her skin and the nearest of your eyes: it may come this close
 const EYE := 0.032  # from the middle of your head to one eye
@@ -42,6 +47,8 @@ var is_pinned := false
 var trampled := false  # on your back with her foot on you, so that you see what it does
 const OVERHEAD := 0.75  # toes may reach over your face if they are this high above the floor
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
+var spin := Basis.IDENTITY  # something rolls you over: your whole view turns around your eyes
+var close_up := 0.0  # 1 while her skin is right in front of you: then you get to see it
 var squashed := INF  # how high your eyes can get with her foot over your face
 var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
@@ -105,6 +112,7 @@ var ground_layer := Layers.WORLD:
 var _shape := CollisionShape3D.new()
 var _stand := CapsuleShape3D.new()
 var _low := SphereShape3D.new()
+var _bent := CapsuleShape3D.new()
 var _fall_speed := 0.0
 var _step_distance := 0.0
 var _blink := 0.0
@@ -146,6 +154,7 @@ const CLOSING := 0.2  # seconds in which a fist that closed a little too early s
 var _closing := [0.0, 0.0]
 var _sunk := 0.0  # how far lying down lowers the view
 var _was_low := false
+var _b_held := -1.0  # seconds that B is down, or -1
 var _hold_view := 0.0  # seconds left of keeping your place after the headset was recentred
 var _hold_yaw := 0.0
 
@@ -163,6 +172,8 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	_stand.radius = 0.22
 	_stand.height = 1.6
 	_low.radius = 0.22
+	_bent.radius = 0.22
+	_bent.height = 1.1
 	add_child(_shape)
 	add_child(neck)
 	neck.add_child(origin)
@@ -231,6 +242,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	trampled = false
 	squashed = INF
 	flattened = 0.0
+	spin = Basis.IDENTITY
 	sticky = 0.0
 	mire = 0.0
 	burrow = 0.0
@@ -248,10 +260,12 @@ func put(pos: Vector3, yaw: float) -> void:
 		h.drop(Vector3.ZERO)
 	for h in hands:
 		h.trapped = null
+		h.pushed = Vector3.ZERO
 	free_from_pin()
 	limp = false
 	dread = 0.0
 	prone = false
+	crouched = false
 	_apply_shape()
 	if flat:
 		_pitch = 0.0
@@ -513,8 +527,14 @@ func _physics_process(dt: float) -> void:
 		rest.leave()
 	if not active or is_pinned or glued or floored > 0.0:
 		gadgets.loose()
+	if crouched and (not active or prone or rest.on or held or is_pinned or riding or sliding or glued or limp or floored > 0.0):
+		crouched = false
+		_was_low = false
+		_apply_shape()
 	if not active:
+		_b_held = -1.0
 		return
+	_hold_b(dt)
 	if _limber > 0.0:
 		_limber -= dt
 		if _limber <= 0.0:
@@ -622,9 +642,9 @@ func _update_height(dt: float) -> void:
 	var low := is_low()
 	if low:
 		if not _was_low:
-			_sunk = (rest.eye() if rest.low() else EYE_PRONE) - camera.position.y
+			_sunk = (rest.eye() if rest.low() else (EYE_CROUCHED if crouched else EYE_PRONE)) - camera.position.y
 		var eye := camera.position.y + _sunk
-		var most := rest.eyes() if rest.low() else PRONE_RANGE
+		var most := rest.eyes() if rest.low() else (CROUCH_RANGE if crouched else PRONE_RANGE)
 		_sunk += clampf(eye, minf(most.x, squashed), minf(most.y, squashed)) - eye
 		target = _sunk
 	_was_low = low
@@ -632,7 +652,7 @@ func _update_height(dt: float) -> void:
 
 
 func is_low() -> bool:
-	return (prone or is_pinned or rest.low()) and not held
+	return (prone or crouched or is_pinned or rest.low()) and not held
 
 
 ## More stamina for a while.
@@ -713,7 +733,7 @@ func _wants_sprint(stick: Vector2) -> bool:
 func _too_much() -> String:
 	if health.locomotion() != BodyHealth.Move.NORMAL:
 		return "Your legs are too hurt to run"
-	if prone:
+	if prone or crouched:
 		return "Stand up to run"
 	if health.faint() > 0.5:
 		return "You have lost too much blood to run"
@@ -827,7 +847,7 @@ func _real_pitch() -> float:
 ## horizon stays level. Lying down it stays put, or the room would swing with every turn of the head.
 func _tilt() -> void:
 	if _look == 0.0:
-		neck.transform = Transform3D.IDENTITY
+		neck.transform = _spun()
 		return
 	var turn := _look_way.signed_angle_to(_real_way(_look_way), Vector3.UP)
 	_look_way = _look_way.rotated(Vector3.UP, turn * _upright()).normalized()
@@ -837,7 +857,14 @@ func _tilt() -> void:
 	var side := (origin.basis * _look_way).cross(Vector3.UP).normalized()
 	var eyes := _eyes()
 	var turned := Basis(side, angle)
-	neck.transform = Transform3D(turned, eyes - turned * eyes)
+	neck.transform = _spun() * Transform3D(turned, eyes - turned * eyes)
+
+
+func _spun() -> Transform3D:
+	if spin == Basis.IDENTITY:
+		return Transform3D.IDENTITY
+	var eyes := _eyes()
+	return Transform3D(spin, eyes - spin * eyes)
 
 
 ## Where the pause menu's eyes start from. Standing, they are level, so the cards are
@@ -856,6 +883,9 @@ func _walk(dt: float) -> void:
 	if prone:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
+	elif crouched:
+		speed = CROUCHED if health.locomotion() == BodyHealth.Move.NORMAL else 0.8
+		step_noise = 0.06
 	elif health.locomotion() == BodyHealth.Move.LIMP:
 		# With something to lean on it is almost a walk.
 		var stick_ := hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "wand")
@@ -1044,6 +1074,9 @@ func jump() -> void:
 	if rest.on:
 		rest.rise()
 		return
+	if crouched and active:
+		toggle_crouch()
+		return
 	if not active or playing or not is_on_floor() or is_pinned:
 		return
 	if health.locomotion() != BodyHealth.Move.NORMAL:
@@ -1087,7 +1120,58 @@ func toggle_prone() -> void:
 		_set_prone(true, facing())
 
 
+## Down on bent knees, or back up. From the floor it is the first half of getting up.
+func toggle_crouch() -> void:
+	if not active or is_pinned or held or riding or glued or limp or floored > 0.0:
+		return
+	if rest.on:
+		rest.rise()
+		return
+	if crouched:
+		if not _room_to_stand():
+			refuse("There is no room to stand here")
+			return
+	else:
+		if health.locomotion() == BodyHealth.Move.CRAWL:
+			refuse("Your legs won't hold you")
+			return
+		if prone and not _room_for(_bent, 0.6):
+			refuse("There is no room to crouch here")
+			return
+		if prone:
+			_set_prone(false, prone_dir)
+		for h in hands:
+			if h.climbing != null:
+				h.let_go()
+	crouched = not crouched
+	_was_low = false
+	_running = false
+	_apply_shape()
+
+
+## A short press of B lies you down or gets you up. Held a moment, it bends your knees.
+func _hold_b(dt: float) -> void:
+	if _b_held < 0.0:
+		return
+	_b_held += dt
+	if not hands[1].is_button_pressed("by_button"):
+		_b_held = -1.0
+		toggle_prone()
+	elif _b_held >= HOLD_TO_CROUCH:
+		_b_held = -1.0
+		hands[1].buzz(0.3, 0.05)
+		toggle_crouch()
+
+
+## How easily you are seen by the way you hold yourself.
+func shows() -> float:
+	return 0.5 if prone else (0.72 if crouched else rest.shows())
+
+
 func _set_prone(on: bool, dir: Vector3) -> void:
+	if crouched:
+		_was_low = false  # your view goes down from here as if you stood
+	crouched = false
 	prone = on
 	trampled = false
 	squashed = INF
@@ -1100,14 +1184,18 @@ func _set_prone(on: bool, dir: Vector3) -> void:
 
 func _apply_shape() -> void:
 	var low := prone or rest.low()
-	_shape.shape = _low if low else _stand
-	_shape.position.y = 0.24 if low else 0.82
+	_shape.shape = _low if low else (_bent if crouched else _stand)
+	_shape.position.y = 0.24 if low else (0.57 if crouched else 0.82)
 
 
 func _room_to_stand() -> bool:
+	return _room_for(_stand, 0.87)
+
+
+func _room_for(shape: Shape3D, up: float) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _stand
-	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, 0.87, 0))
+	q.shape = shape
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, up, 0))
 	q.collision_mask = ground_layer
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
@@ -1546,7 +1634,7 @@ func _on_button(button: String, hand: int) -> void:
 	elif hand == 1 and button == "ax_button":
 		jump()
 	elif hand == 1 and button == "by_button":
-		toggle_prone()
+		_b_held = 0.0
 	elif hand == 1 and button == "primary_click":
 		look_level()
 
@@ -1571,7 +1659,9 @@ func _update_effects(dt: float) -> void:
 	fx.set_layer("blood", blood_loss * 0.75)
 	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
 	fx.set_layer("pain", health.pain() * 0.55 * beat, Color(0.45, 0.0, 0.03))
-	fx.set_layer("pin", 0.35 if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
+	close_up = move_toward(close_up, 0.0, dt * 2.0)
+	var hides := lerpf(1.0, 0.3, minf(1.0, close_up))
+	fx.set_layer("pin", 0.35 * hides if is_pinned else 0.0, Color(0.25, 0.0, 0.02))
 	fx.set_layer("thirst", clampf(1.0 - needs.level.water / 25.0, 0.0, 1.0) * 0.35, Color(0.35, 0.25, 0.1))
 	fx.set_layer("sick", 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.002) if needs.sick > 0.0 else 0.0, Color(0.2, 0.3, 0.05))
 	fx.set_layer("fever", health.fever() * (0.4 + 0.1 * sin(Time.get_ticks_msec() * 0.0015)), Color(0.4, 0.12, 0.02))
@@ -1580,7 +1670,7 @@ func _update_effects(dt: float) -> void:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
 	# Green from the edges in: just there when something smells, and closer the worse it is.
-	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell), Color(0.2, 0.62, 0.1))
+	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell) * hides, Color(0.2, 0.62, 0.1))
 	fx.set_layer("mind", clampf(1.0 - mind.share() * 2.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)
@@ -1722,6 +1812,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_C:
 				toggle_prone()
+			KEY_CTRL:
+				toggle_crouch()
 			KEY_SPACE:
 				if hands[0].climbing == null and hands[1].climbing == null:
 					jump()

@@ -287,6 +287,87 @@ func barefoot(on: bool) -> void:
 	fit(_height)
 
 
+const HEEL := Vector2(0.4, 1.1)  # up to where a heel is all foot, and from where it follows her shin as it was made
+
+
+## The models let some of each heel follow the shin, which drags its skin about as her knee
+## bends. A heel is bone: here it stays with the foot. Comes after `fit`.
+func firm_heels() -> void:
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if m.skin == null or m.mesh == null or m.mesh.get_blend_shape_count() > 0:
+			continue
+		var foot := {}  # bind on a leg: the bind of that foot
+		var turn: Array[Transform3D] = []
+		for i in m.skin.get_bind_count():
+			var b := _bound(m.skin, i)
+			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+			for side: String in ["left", "right"]:
+				if b >= 0 and _is_under(b, bones[side + "UpperLeg"]) and not _is_under(b, bones[side + "Foot"]):
+					for n in m.skin.get_bind_count():
+						if _bound(m.skin, n) == bones[side + "Foot"]:
+							foot[i] = n
+		if foot.is_empty():
+			continue
+		var made := ArrayMesh.new()
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			var format := 0
+			if a[Mesh.ARRAY_BONES] != null:
+				if a[Mesh.ARRAY_BONES].size() == a[Mesh.ARRAY_VERTEX].size() * 8:
+					format = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+				_to_foot(a, foot, turn)
+			made.add_surface_from_arrays(m.mesh.surface_get_primitive_type(s), a, [], {}, format)
+			made.surface_set_material(s, m.mesh.surface_get_material(s))
+			made.surface_set_name(s, m.mesh.surface_get_name(s))
+		made.custom_aabb = m.mesh.custom_aabb
+		m.mesh = made
+
+
+func _bound(skin: Skin, i: int) -> int:
+	var b := skin.get_bind_bone(i)
+	return b if b >= 0 else skeleton.find_bone(skin.get_bind_name(i))
+
+
+static func _to_foot(a: Array, foot: Dictionary, turn: Array[Transform3D]) -> void:
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var each := on.size() / points.size()
+	for i in points.size():
+		var from := i * each
+		var high := 0.0
+		var legs := 0.0
+		for n in range(from, from + each):
+			if weights[n] > 0.0:
+				high += (turn[on[n]] * points[i]).y * weights[n]
+				legs += weights[n] if foot.has(on[n]) else 0.0
+		if legs == 0.0 or high >= HEEL.y:
+			continue
+		var stays := smoothstep(HEEL.x, HEEL.y, high)
+		var to := -1
+		var given := 0.0
+		for n in range(from, from + each):
+			if weights[n] > 0.0 and foot.has(on[n]):
+				to = foot[on[n]]
+				given += weights[n] * (1.0 - stays)
+				weights[n] *= stays
+		# Onto what it has of the foot already, or in place of what it has least of.
+		var least := from
+		for n in range(from, from + each):
+			if on[n] == to and weights[n] > 0.0:
+				least = n
+				break
+			if weights[n] < weights[least]:
+				least = n
+		if on[least] != to:
+			given += weights[least]
+			weights[least] = 0.0
+			on[least] = to
+		weights[least] += given
+	a[Mesh.ARRAY_BONES] = on
+	a[Mesh.ARRAY_WEIGHTS] = weights
+
+
 ## Tells every point of her feet where it lies over the floor as she stands, so that the maps of
 ## her soles stay on her skin however her toes bend. Comes after `fit`.
 func learn_prints() -> void:
@@ -358,8 +439,8 @@ func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> Packed
 ## The visible skin that hangs on a bone or on any bone below it, three points for every
 ## triangle, as the model stands at rest, in this node's space.
 ## `owners` is filled with the bone that each point follows most, `shares` with how much it
-## follows this limb. The rest of it follows the bones above.
-func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32Array()) -> PackedVector3Array:
+## follows this limb. The rest of it follows the bones above. `posed` is as she is right now.
+func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32Array(), posed := false) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var under := {}
 	for i in skeleton.get_bone_count():
@@ -377,7 +458,7 @@ func skin_of(bone: String, owners := PackedInt32Array(), shares := PackedFloat32
 			names.append(b)
 			if under.get(b, false):
 				mine[i] = true
-			turn.append(_to_rig * skeleton.get_bone_global_rest(b) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
+			turn.append(_to_rig * (skeleton.get_bone_global_pose(b) if posed else skeleton.get_bone_global_rest(b)) * m.skin.get_bind_pose(i) if b >= 0 else Transform3D.IDENTITY)
 		if mine.is_empty():
 			continue
 		for s in m.mesh.get_surface_count():
@@ -922,7 +1003,7 @@ func _facing_of(pad: Array) -> Vector3:
 
 ## Bends the fingers or toes of "leftHand", "rightHand", "leftFoot" or "rightFoot", in radians per joint.
 func curl(group: String, amount: float) -> void:
-	if not _curls.has(group) or absf(_curled.get(group, 0.0) - amount) < 0.004:
+	if not _curls.has(group) or absf(_curled.get(group, 0.0) - amount) < 0.004 and (amount != 0.0 or _curled.get(group, 0.0) == 0.0):
 		return
 	_curled[group] = amount
 	for c: Array in _curls[group]:
@@ -945,7 +1026,7 @@ static func squash(weight: float) -> Vector3:
 
 ## Weight on a foot, 0 left or 1 right: the sole flattens and the toes spread.
 func press(i: int, weight: float) -> void:
-	if absf(_pressed[i] - weight) < 0.01:
+	if absf(_pressed[i] - weight) < 0.01 and (weight != 0.0 or _pressed[i] == 0.0):
 		return
 	_pressed[i] = weight
 	var side: String = ["left", "right"][i]
@@ -1569,6 +1650,29 @@ func _dress(model: Node3D) -> void:
 			mat.emission_texture = _shrink(mat.emission_texture)
 			done[mat] = _look.convert(mat)
 			node.mesh.surface_set_material(i, done[mat])
+		for i in node.mesh.get_surface_count():
+			if _on_right_hand(node, i):
+				_look.reaches_in(node.get_active_material(i))
+
+
+## True when some of this surface moves with her right hand.
+func _on_right_hand(m: MeshInstance3D, surface: int) -> bool:
+	if m.skin == null:
+		return false
+	var mine := {}
+	for i in m.skin.get_bind_count():
+		var b := m.skin.get_bind_bone(i)
+		if _is_under(b if b >= 0 else skeleton.find_bone(m.skin.get_bind_name(i)), bones.rightHand):
+			mine[i] = true
+	var a := m.mesh.surface_get_arrays(surface)
+	if a[Mesh.ARRAY_BONES] == null:
+		return false
+	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in on.size():
+		if weights[i] > 0.5 and mine.has(on[i]):
+			return true
+	return false
 
 
 static func _shrink(texture: Texture2D) -> Texture2D:

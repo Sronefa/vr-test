@@ -26,7 +26,8 @@ const TURNS := 0.34  # radians to either side
 const LIFTS := 2.0  # seconds until her whole foot hangs over you, at the very end
 const TOUCHES := 4.6  # and until it is on you
 const GIVES := 3.4  # seconds later you give way
-const NOSE := 0.1  # metres between your eyes and her skin then
+const NOSE := 0.1  # metres around your eyes where her skin counts for that
+const NEAR := 0.012  # and between your eyes and her skin then
 const RARE := 0.1  # her heel
 const OFTEN := 0.45  # her spit
 const SPITS := ["Eyes open. Look at me.", "You look thirsty down there.", "Hold still. I want to hit your face."]
@@ -245,8 +246,15 @@ func lay(spot: Vector3, yaw: float, tilt: float, height := 0.0) -> void:
 ## For other scenes: her foot over you, or on you with `height` 0. `tilted` is 0 while it still
 ## stands somewhere else.
 func press_on(spot: Vector3, yaw: float, height: float, sink := 0.12, tilted := 1.0) -> void:
+	if _p.trampled and Footprint.soles[1] != null:
+		# Not only on your chest: the pad of her big toe comes down on your face.
+		var toe := SolePress.over(1, Basis(Vector3.UP, yaw), SoleRoll.under_toes(_f.body), _p.head(), 0.0)
+		spot += (toe - on_chest(yaw)) * Vector3(1, 0, 1)
 	measure(spot, yaw)
-	lay(spot, yaw, (leans(sink) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
+	var flat := (1.0 - smoothstep(0.0, 1.0, height)) * float(_p.trampled)
+	lay(spot, yaw, (leans(sink) * (1.0 - flat) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * tilted, height)
+	if _p.trampled:
+		_close_over(height < 1.2)
 
 
 ## Where the middle of her foot goes so that her toes are on your chest and you see her above.
@@ -256,9 +264,12 @@ func on_chest(yaw: float) -> Vector3:
 
 func _aim() -> void:
 	if way != "heel":
-		# The ball of her foot is on your chest, her toes close over your head.
-		# The simple body has a plain box for a foot, with no crease to be under.
-		_spot = on_chest(_yaw) if Footprint.soles[1] == null else Footprint.over_crease(_p.head() * Vector3(1, 0, 1), _yaw)
+		# The ball of her foot is on your chest, her big toe on your face.
+		# The simple body has a plain box for a foot, with no toes.
+		if Footprint.soles[1] == null:
+			_spot = on_chest(_yaw)
+		else:
+			_spot = SolePress.over(1, Basis(Vector3.UP, _yaw), SoleRoll.under_toes(_f.body), _p.head() * Vector3(1, 0, 1), 0.0) * Vector3(1, 0, 1)
 		measure(_spot, _yaw)
 		return
 	# Low on your shin: nearer to you, her sole would be in your eyes.
@@ -277,12 +288,12 @@ func _shin() -> Vector3:
 func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var beat := 0.5 - 0.5 * cos(maxf(0.0, t) / PULSE * TAU)
 	var sink := lerpf(SOFT.x, SOFT.y, beat)
-	var tilt := (_press_face(leans(sink), on) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
+	# Once it is on you, it is you who gives way under it.
+	_p.squashed = lerpf(Player.PRONE_RANGE.y, FLAT, on) if on > 0.0 else INF
+	var tilt := (lerpf(leans(sink), 0.05 * (1.0 - beat), on) + TILT * smoothstep(1.0, 4.0, height / Kitchen.K)) * smoothstep(0.0, 0.3, there)
 	lay(_from.lerp(_spot, there), _yaw, tilt, height)
-	# Her toes curl around your head. Where the crease is too shallow for that, they keep still.
-	_close_over(on > 0.0, 0.4 * on)
-	var room := smoothstep(0.0, 0.3, _over_face().x + tilt * _over_face().y - _p.head().y)
-	_f.body.toe_grip[1] = on * beat * room
+	_close_over(on > 0.0, 0.4 * on * beat)
+	_f.body.toe_grip[1] = on * beat
 	if t < 0.0 or on < 1.0:
 		return
 	_p.fx.set_layer("grip", 0.3 + 0.3 * beat, Color(0.25, 0.0, 0.03))
@@ -315,7 +326,7 @@ func _close_over(near: bool, bulge := 0.0) -> void:
 	var up := (_f.body.foot_lay[1] as Basis).y.normalized()
 	if bulge > 0.0:
 		_soft.sag(_p.head() + up * 0.4, bulge, up, 1.4)
-	_soft.spare_eyes(up, 0.5)
+	_soft.spare_you(up, 0.6)
 	_soft.send()
 
 
@@ -350,7 +361,7 @@ func crush_whole(t: float, dt: float, cause: String) -> void:
 		skin = minf(skin, Footprint.under((_p.head() + Vector3(out, 0, 0).rotated(Vector3.UP, i * TAU / 8.0)) * Vector3(1, 0, 1), _f.body.feet[1] * Vector3(1, 0, 1), _yaw))
 	_close_over(over >= 1.0)
 	# Your head gives way before she gets there.
-	_p.squashed = _comes_down(t + 0.15) + skin - NOSE - _p.global_position.y if over >= 1.0 else INF
+	_p.squashed = _comes_down(t + 0.15) + skin - NEAR - _p.global_position.y if over >= 1.0 else INF
 	_p.flattened = sinks
 	_p.fx.set_layer("shadow", 0.5 * smoothstep(LIFTS, TOUCHES, t))
 	_p.fx.set_layer("grip", 0.6 * sinks, Color(0.3, 0.0, 0.03))

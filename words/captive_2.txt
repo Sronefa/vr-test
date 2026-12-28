@@ -129,23 +129,6 @@ Let's go round the block. The block is the table.
 [1] If you fall, I won't notice for a while. So don't fall.
 [1 leg] I know, the leg. Then you'll slide. It's a smooth floor.
 [2] Dogs that can't keep up get left on the motorway. I'd never do that. I'd just keep walking.
-# good walk
-= Good pet. You heel nicely.
-Not one stumble! Good legs. I'll remember those.
-You kept up! I went faster on purpose, too.
-That was nice. We should do it daily.
-Look at you puffing.
-Who's a good little runner?
-[1] You ran after me. Think about that. You ran AFTER me.
-# dragged
-= You make a good mop.
-You've got half the kitchen on you.
-That was more of a drag than a walk.
-Look, a clean stripe! That was you.
-I wondered why the lead was so heavy.
-You left bits. All along there.
-[1] Your knees are gone. You weren't using them for much.
-[1] I heard you shouting. I thought it was the floorboards.
 # plays nurse
 = You're broken. Let me play nurse.
 = Hold still. I've seen this done. Once.
@@ -577,6 +560,25 @@ Think about that while you spit it out.
 In. Further. FURTHER.
 Head first, mop.
 Right in the middle. Where it's black.
+# rag other
+That's one clean. Guess what I have another one of.
+Don't go limp yet. That was the clean one.
+Other foot. Same rag.
+There's still a dry spot on you. Good.
+One down. You look worse than it did.
+Up you come. And straight back down.
+[1] I walked on both of them today. It's only fair.
+[1] You thought that was it? How sweet.
+[2] I saved the bad one for when you're tired.
+[3] I'll stop when there's nothing left to wipe with.
+# rag fading
+You've stopped wriggling. That's better. Rags don't wriggle.
+Are you still breathing down there? Don't answer. Keep wiping.
+Your head's gone all floppy. That makes it easier.
+Hey. Not yet. I'm nearly done.
+[1] You're getting heavier. No. You're just hanging.
+[2] Go on, pass out. I don't need you awake for this.
+[3] You don't have to be awake. You only have to be wet.
 # trample
 = You need to remember where you belong.
 = Down. Under. That's your place.

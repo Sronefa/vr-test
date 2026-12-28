@@ -547,7 +547,7 @@ func visibility() -> float:
 	if Kitchen.in_hole(player.global_position):
 		# It's dark in there. She has to come close to make you out.
 		near *= smoothstep(16.0 * K, 7.0 * K, eye.distance_to(player.head()))
-	var stance := 0.5 if player.prone else player.rest.shows()
+	var stance := player.shows()
 	return minf(1.0, seen * near * stance * lerpf(0.4, 1.0, player.motion()) * player.marks.bright() * player.gadgets.bright() * player.lit)
 
 
@@ -1449,6 +1449,7 @@ func _come_home(dt: float) -> void:
 ## Her foot is over you for minutes, and you have to be able to see what it does. So neither its
 ## smell nor its shadow closes your view.
 var in_your_face := false
+var sniffed := 0.0  # how much of the smell between her toes gets to you all the same
 
 
 ## How strongly her feet smell at `pos`, from 0 to 1. Dirt makes it worse and carries it further.
@@ -1456,7 +1457,7 @@ func foot_smell(pos: Vector3) -> float:
 	if away:
 		return 0.0
 	var gap := maxf(0.0, pos.distance_to(nearest_foot(pos)) - Footprint.HALF.y)
-	return Mind.fade(minf(0.42 if in_your_face else 1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
+	return Mind.fade(minf(lerpf(0.42, 0.95, sniffed) if in_your_face else 1.0, lerpf(0.3, 1.0, dirt) * body.who.smell), gap, lerpf(4.0, 14.0, dirt) * K)
 
 
 func nearest_foot(pos: Vector3) -> Vector3:
@@ -1740,7 +1741,7 @@ func _seen_under_table() -> float:
 	var ray := PhysicsRayQueryParameters3D.create(eye, player.head(), Layers.WORLD)
 	if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		return 0.0
-	return (0.5 if player.prone else 1.0) * lerpf(0.15, 1.0, player.motion()) * alertness
+	return player.shows() * lerpf(0.15, 1.0, player.motion()) * alertness
 
 
 func _crumbs_left() -> Array:

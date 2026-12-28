@@ -221,27 +221,28 @@ func _snack(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 
 # --- Under her sole, and she doesn't know ----------------------------------
 
-func _tread_on(her: Friend, id: String) -> void:
+func _tread_on(her: Friend, id: String, way := "") -> void:
 	var trick: SoleTricks.OnYou = _trick(her, id)
 	trick.asked = true
+	trick.way = way
 	her.perform(trick)
 
 
-func _phone(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
-	_tread_on(her, "phone")
+func _phone(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
+	_tread_on(her, "phone", way)
 
 
 func _scale(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 	_tread_on(her, "scale")
 
 
-func _arch(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
-	_tread_on(her, "arch")
+func _arch(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
+	_tread_on(her, "arch", way)
 
 
 func _asleep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 	_tread_on(her, "asleep")
 
 
-func _ticklish(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
-	_tread_on(her, "ticklish")
+func _ticklish(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
+	_tread_on(her, "ticklish", way)

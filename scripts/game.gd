@@ -893,6 +893,14 @@ func _live_with_scars(dt: float) -> void:
 		_phantom = randf_range(40.0, 120.0)
 
 
+## You pass out in her hands: there was no air left in whatever she did to you. It counts like
+## any other blackout. `inside` is the thing of hers you were in.
+func faint(inside: String) -> void:
+	_lost_in = inside
+	_begin_ending("mind gave out")
+	_ending = 2.0  # your sight has been going for a while
+
+
 func _check_sleep() -> void:
 	if player.mind.passing_out() and not player.is_pinned:
 		player.active = false
@@ -1328,8 +1336,11 @@ func _get_away() -> void:
 
 func _end_captivity() -> void:
 	if captivity != null:
-		captivity.queue_free()
+		var over := captivity
 		captivity = null
+		# It lets go of you now, not when the next one has you already.
+		over.get_parent().remove_child(over)
+		over.queue_free()
 	kitchen.push_aside(false)
 	kitchen.spare_jar.away(false)
 	friend.body.lounge = 0.0
@@ -1460,9 +1471,9 @@ func _build_menu() -> void:
 	var title := _label("SHRUNK\nVersion %s\n%s" % [version(), help], 0.0011, Kitchen.HOME + Vector3(0.8, 1.55, 0))
 	title.rotation.y = START_YAW
 	_menu.add_child(title)
-	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nTrigger: grappling hook and suction gloves\nMenu or Y: pause, and options here"
+	var keys := "Left stick: move   Click it once, or hold the trigger: sprint\nRight stick: turn, look up and down   Click it: look straight again\nA: jump   B: lie down or stand   Hold B: crouch\nGrips: climb and grab, let go to throw\nEat and drink: hold it to your mouth\nOut of breath: empty hand over your mouth keeps you quiet\nFirst aid: wrap, rub or hold it on the wound\nBelt: let go of small things at your hips\nBag: hold a tissue and a thread together\nTrigger: grappling hook and suction gloves\nMenu or Y: pause, and options here"
 	if player.flat:
-		keys = "WASD: move   Shift: sprint   C: lie down   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nF: grappling hook and suction gloves\nEsc: pause"
+		keys = "WASD: move   Shift: sprint   C: lie down   Ctrl: crouch   Space: jump\nMouse buttons: left and right hand\nHold a grip on a towel, then Space: pull up\nE: eat or drink what you hold   Q: cover your mouth\nE: also first aid, or a bag from tissue and thread\nF: grappling hook and suction gloves\nEsc: pause"
 	var controls := _label(keys, 0.0009, Kitchen.HOME + Vector3(0.65, 0.85, 0))
 	controls.rotation.y = START_YAW
 	_menu.add_child(controls)
