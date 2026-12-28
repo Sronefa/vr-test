@@ -17,6 +17,8 @@ const WORDS := {
 
 var _head_materials: Array[ShaderMaterial] = []
 var _parted := false
+var _low := false
+var _clear := false
 var _outlines: Array[ShaderMaterial] = []
 var _sole_materials: Array[ShaderMaterial] = []
 var _all: Array[ShaderMaterial] = []
@@ -109,15 +111,31 @@ func absorb(other: AnimeLook) -> void:
 ## With her face at a hole in the wall, no strand of hair or tip of her nose comes through
 ## further than `wall`, in metres along x. NAN once she is gone from there.
 ## `hole` lets a hand through: where along the wall, half its width and its height.
-func at_gap(wall: float, hole := Vector3.ZERO) -> void:
-	if (wall == _wall or is_nan(wall) and is_nan(_wall)) and hole == _way:
+## `low` spreads her cheek and hair on the floor.
+func at_gap(wall: float, hole := Vector3.ZERO, low := false) -> void:
+	if (wall == _wall or is_nan(wall) and is_nan(_wall)) and hole == _way and low == _low:
 		return
 	_wall = wall
 	_way = hole
+	_low = low
 	for m: ShaderMaterial in _all + _outlines:
 		m.set_shader_parameter("gap_wall", -1e6 if is_nan(wall) else wall)
-		m.set_shader_parameter("gap_floor", -1e6 if is_nan(wall) else 0.03)
+		m.set_shader_parameter("gap_floor", 0.03 if low else -1e6)
 		m.set_shader_parameter("gap_hole", hole)
+
+
+## Hair and cloth keep this many metres away from the line between your eyes and hers.
+func clear_view(yours: Vector3, hers: Vector3, room: float) -> void:
+	if room <= 0.0 and not _clear:
+		return
+	_clear = room > 0.0
+	for m: ShaderMaterial in _all:
+		if m.get_shader_parameter("kind") in [Kind.SKIN, Kind.FACE, Kind.EYES]:
+			continue
+		for one: ShaderMaterial in [m, m.next_pass]:
+			if one != null:
+				one.set_shader_parameter("view_from", Vector4(yours.x, yours.y, yours.z, room))
+				one.set_shader_parameter("view_to", hers)
 
 
 ## Brushes the hair away from one eye. `amount` goes from 0 to 1, and `out` points from her

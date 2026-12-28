@@ -12,6 +12,7 @@ const SCENES := {
 	"stare": {you = Vector3(-4, 0, 8), her = Vector3(-22, 0, -8)},
 	"search": {you = UNDER, her = Vector3(-14, 0, -8)},
 	"sweep": {you = UNDER, her = Vector3(-24, 0, 24)},
+	"startle": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8)},
 	"ambush": {you = UNDER, her = Vector3(20, 0, 22)},
 	"double": {you = UNDER, her = Vector3(-20, 0, 2)},
 	"bait": {you = UNDER, her = Vector3(20, 0, 22)},
@@ -120,6 +121,12 @@ func _search(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 func _sweep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 	her.sweep.at = Vector3(-36, 0.5, -24) * Kitchen.K
 	her.perform(her.sweep)
+
+
+## You sit there breathing. She has seen you.
+func _startle(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
+	her.startle.sits = true
+	her.startle.dare(her)
 
 
 func _ambush(_game: Node3D, her: Friend, you: Player, _way: String) -> void:

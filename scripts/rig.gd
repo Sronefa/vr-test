@@ -246,14 +246,19 @@ func soil(amount: float) -> void:
 	_look.soil(amount)
 
 
-func at_gap(wall: float, hole := Vector3.ZERO) -> void:
-	_look.at_gap(wall, hole)
+func at_gap(wall: float, hole := Vector3.ZERO, low := false) -> void:
+	_look.at_gap(wall, hole, low)
 
 
 ## Her hair out of the way of her lower eye, from 0 to 1.
 func part_hair(amount: float, turn: Basis, unit: float) -> void:
 	if has_eyes():
 		_look.part_hair(eye(1) * unit, amount, turn, eye(1) - eye(0), unit)
+
+
+## Nothing loose of hers between your eyes and hers, `room` metres around that line.
+func clear_view(yours: Vector3, room: float, unit: float) -> void:
+	_look.clear_view(yours, eye(1) * unit if has_eyes() else yours + Vector3.UP, room)
 
 
 ## Clean patches on her sole: position in the world and radius.

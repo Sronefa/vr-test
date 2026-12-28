@@ -77,11 +77,14 @@ var bed_turn := PI / 2.0
 var slap = null  # Vector3 while her left hand goes for the alarm
 ## From all fours (`crouch` 1, `by_knees`) further down, until her face is on the floor: 1 is all
 ## the way. Her knees stay where they are, and her hips follow wherever her head goes.
+const SWEPT := 3.2  # metres
 var lie := 0.0
 var gap := Vector3.ZERO  # in metres: what `gap_part` of her face comes up to
 var gap_part := "eye"  # her lower one; or "mouth", "chin", or "away" to look past her own arm
 var gap_way := Vector3.LEFT  # where her face points down there
 var cheek := 1.0  # 1 with her left cheek on the floor, 0 with her head upright
+var gap_haste := 1.0  # how fast her face gets there
+var clear_of = null  # your eyes, when her hair and coat mustn't swing through them
 var gap_wall := NAN  # how far her hair may come through the wall, along x
 var gap_hole := Vector3.ZERO  # where a hand comes through it: along the wall, half its width, its height
 var plant: Array = [null, null]  # where each palm lies flat on the floor, in metres, or null
@@ -434,7 +437,7 @@ func pose(dt: float, moving: bool) -> void:
 		rig.lie_down(bed > 0.2)
 		rig.droop(smoothstep(0.45, 0.9, crouch) if by_knees else 0.0)
 		# Only her face stops at the wall. A hand that comes in is let through.
-		rig.at_gap(gap_wall if lie > 0.0 or by_knees and _probes > 0.0 else NAN, gap_hole if _probes > 0.0 else Vector3.ZERO)
+		rig.at_gap(gap_wall if lie > 0.0 or by_knees and _probes > 0.0 else NAN, gap_hole if _probes > 0.0 else Vector3.ZERO, lie > 0.0)
 	if bed > 0.0:
 		_pose_in_bed(dt)
 		return
@@ -518,8 +521,9 @@ func pose(dt: float, moving: bool) -> void:
 			_settle_low(dt)
 		else:
 			_gap_by = Vector3.ZERO
-		_parting = move_toward(_parting, float(lie > 0.5 and gap_part in ["eye", "mouth"]), dt * 0.8)
+		_parting = move_toward(_parting, float(lie > 0.5 / gap_haste and gap_part in ["eye", "mouth"]), dt * 0.8 * gap_haste * gap_haste)
 		rig.part_hair(smoothstep(0.0, 1.0, _parting), Basis(_head.quaternion), K)
+		rig.clear_view(clear_of if clear_of != null else Vector3.ZERO, SWEPT if clear_of != null else 0.0, K)
 		_show_face(dt)
 		_move_digits(dt)
 		# Her eyes are where the model has them.
@@ -1203,7 +1207,7 @@ func _go_down(dt: float, hip: Vector3, up: Vector3, knees: Vector3, fwd: Vector3
 	var pitch := 0.03 * stir * sin(_clock * 0.83 + 1.0)
 	var face := Basis(way, roll) * Basis.looking_at(way) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.UP, 0.04 * stir * sin(_clock * 0.47))
 	_face_low = face.get_rotation_quaternion()
-	_head_low = face.get_rotation_quaternion() if dt >= 1.0 or lie < 0.02 else _head_low.slerp(face.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0))
+	_head_low = face.get_rotation_quaternion() if dt >= 1.0 or lie < 0.02 else _head_low.slerp(face.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0 * gap_haste))
 	var seen := _head.quaternion
 	_head.quaternion = _head.quaternion.slerp(_head_low, t)
 	var goal := gap / K
@@ -1214,7 +1218,7 @@ func _go_down(dt: float, hip: Vector3, up: Vector3, knees: Vector3, fwd: Vector3
 		_neck_speed = Vector3.ZERO
 	for n in 3:
 		var was := _neck_low[n]
-		_neck_low[n] = _spring(was, _neck_speed[n], neck_at[n], 4.2, dt)
+		_neck_low[n] = _spring(was, _neck_speed[n], neck_at[n], 4.2 * gap_haste, dt)
 		_neck_speed[n] = (_neck_low[n] - was) / dt if dt < 1.0 else 0.0
 	var at := high.lerp(_neck_low, t)
 	at.y += 0.35 * sin(PI * t) * float(lie < 1.0)
