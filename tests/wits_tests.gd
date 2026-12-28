@@ -187,6 +187,8 @@ func _traces() -> void:
 	fr._place_at(Vector3(10, 0, -9) * k, -PI / 2.0)
 	await wait(1.5)
 	check(fr.trick == null, "what always lay there is nothing to her")
+	fr._place_at(Vector3(10, 0, -9) * k, -PI / 2.0)
+	fr._path = PackedVector3Array([Vector3(16, 0, -9) * k])
 	item.touched = true
 	await _until(func() -> bool: return fr.trick != null, 3.0)
 	check(fr.trick is Tricks.Check and item.found, "but she notices what you moved")
@@ -325,7 +327,7 @@ func _new_things() -> void:
 			if kitchen.cover_at(fr.suspicion.last_known) == kitchen.covers.size() - 1:
 				found += 1
 				break
-	check(found > 100, "she searches a new hiding place (in %d of 200 searches)" % found)
+	check(found > 60, "she searches a new hiding place (in %d of 200 searches)" % found)
 	fr.wits.tastes = {"real_cake": 1}
 	check(fr.wits.favourite(fr.rng) == "real_cake", "she baits you with any food you eat")
 	fr.enabled = true

@@ -119,6 +119,8 @@ func favourite(rng: RandomNumberGenerator) -> String:
 
 ## A noise that made her prick up her ears.
 func heard(pos: Vector3) -> void:
+	if Kitchen.in_hole(pos):
+		return  # behind the wall, which is no room of hers
 	var there: Array = _noises.get_or_add(Kitchen._between_walls(pos), [])
 	if there.is_empty() or there[-1] > APART:
 		there.append(0.0)
