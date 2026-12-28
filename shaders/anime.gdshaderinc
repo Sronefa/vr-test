@@ -38,6 +38,7 @@ uniform float head_size = 1.0;
 uniform float gap_wall = -1e6;
 uniform vec3 gap_way = vec3(0.0);  // how high and where along the wall a finger comes through, and how much room it has
 
+#include "sole_give.gdshaderinc"
 varying vec3 world_pos;
 varying vec3 ball;
 varying vec4 l_rim_;
@@ -50,9 +51,16 @@ void vertex() {
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - world_pos.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		world_pos.x = gap_wall;
 	}
+	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (give_on) {
+		vec3 from = world_pos;
+		k_give_vertex(world_pos, world_n);
+		mat3 back = transpose(mat3(MODEL_MATRIX)) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		VERTEX += back * (world_pos - from);
+		NORMAL = normalize(back * world_n);
+	}
 	ball = (world_pos - head_centre) / head_size;
 	vec3 place = world_pos / house_unit;
-	vec3 world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	K_LOOSE_VERTEX(place, world_n, vec3(0.0, 0.5, 0.0))
 	if (gap_wall > -1e5) {
 		r_lit.w = -1.0;

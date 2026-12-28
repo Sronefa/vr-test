@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled, fog_disabled;
 
 #include "house_light.gdshaderinc"
+#include "sole_give.gdshaderinc"
 
 // Ink lines tinted by the surface they surround. They get thinner up close, so a
 // foot next to your face doesn't grow a thick black border.
@@ -19,6 +20,11 @@ void vertex() {
 	if (place.x < gap_wall && (gap_way.z == 0.0 || (place.x > gap_wall - 1.6 && distance(place.yz, gap_way.xy) > gap_way.z))) {
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * vec3(gap_wall - place.x, 0.0, 0.0) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
 		place.x = gap_wall;
+	}
+	if (give_on) {
+		vec3 to = k_give(place);
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * (to - place) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);
+		place = to;
 	}
 	place /= house_unit;
 	dim = vec3(1.0);

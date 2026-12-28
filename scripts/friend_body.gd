@@ -66,6 +66,7 @@ var smug := 0.0  # enjoying the hunt
 var bow := 0.0  # 1 when she leans forward over her legs as she sits on the floor
 var _strain := 0.0  # and how much further than that, sliding forward, for an arm that is too short
 var lounge := 0.0  # 1 when she sits on the floor with her legs out
+var knees_out := 0.0  # 1 when they fall open to both sides as she sits on the floor
 var foot_lay: Array = [null, null]  # a Basis for a foot that isn't flat on the floor
 var toe_grip: Array[float] = [0.0, 0.0]  # 1 while toes press down on something
 
@@ -1174,6 +1175,9 @@ func _pose_rig(hip: Vector3, neck: Vector3, fwd: Vector3, hands: Array, ankles: 
 		# Each knee bends forward from the line between her hip and her ankle.
 		var line: Vector3 = ankles[i] - hip - _side() * (1.7 if i == 1 else -1.7)
 		rig.knee_ways[i] = _side().cross(line.normalized())
+		if knees_out > 0.0:
+			var out := _side() * (1.0 if i == 1 else -1.0) + Vector3.UP * 0.25
+			rig.knee_ways[i] = (rig.knee_ways[i] as Vector3).lerp(out, knees_out * lounge).normalized()
 	hip = _bridge(hip, hands, dt)
 	rig.pose(hip, up, _flat_forward(up), Basis(_head.quaternion), hands, ankles, toes, balls,
 		fwd.lerp(Vector3.DOWN + fwd * 0.3, kneel), _elbows)
