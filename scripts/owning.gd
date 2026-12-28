@@ -33,17 +33,15 @@ const MOCKERY := {
 }
 const AGAIN := 7.0  # seconds between jokes
 const BUSY := ["snot", "bell", "collar", "dress", "slop", "nurse"]  # she talks you through these
-const ROPE := {"ankle": 3.2, "toe": 1.9}
 
 var tied_to := "ankle"
-var dragged := 0.0
+var walkies: Walkies
 var _c: Captivity
 var _p: Player
 var _f: Friend
 var _game: Node3D
 var _wait := 5.0
 var _sneeze: Sneeze  # what she sneezed, until it has dried
-var _rope: MeshInstance3D
 var _tool: Node3D
 var _bruising := 0.0
 var _step := 0
@@ -92,7 +90,6 @@ func start(what: String) -> void:
 		_meal = SLOP.keys().pick_random()
 	_swallowed.clear()
 	_wait = 5.0
-	dragged = 0.0
 	_bruising = 0.0
 	if what == "leash":
 		_begin_walk()
@@ -102,7 +99,7 @@ func run(what: String, dt: float) -> void:
 	match what:
 		"snot": _run_snot(dt)
 		"wipe": _run_wipe(dt)
-		"leash": _run_leash(dt)
+		"leash": walkies.run(dt)
 		"nurse": _run_nurse(dt)
 		"slop": _run_slop(dt)
 		_: _run_gift(what, dt)
@@ -110,10 +107,12 @@ func run(what: String, dt: float) -> void:
 
 ## The visit is over, or cut short.
 func clear() -> void:
-	for n: Node3D in [_rope, _tool]:
+	if walkies != null:
+		walkies.stop()
+		walkies = null
+	for n: Node3D in [_tool]:
 		if n != null:
 			n.queue_free()
-	_rope = null
 	_tool = null
 	if _sneeze != null:
 		_sneeze.leave()
@@ -122,8 +121,6 @@ func clear() -> void:
 	if _c.act == "wipe":
 		_f.body.foot_lay[1] = null
 	_f.body.neck_speed = 5.0
-	for foot in _f._foot_bodies:
-		_p.remove_collision_exception_with(foot)
 	_game.sfx.set_loop(_game.sfx.hum, false)
 	_p.fx.set_layer("goo", 0.0)
 
@@ -347,72 +344,14 @@ func _begin_walk() -> void:
 	tied_to = _c.asked_for()
 	if tied_to == "":
 		tied_to = "toe" if randf() < 0.25 + 0.5 * _c.anger else "ankle"
-	var k := Kitchen.K
 	if Captivity.hurry:
+		var k := Kitchen.K
 		var from := (Captivity.LAY - Vector3(15, 0, 0)) * k
 		_c._clear_walls()
 		_f.stage(from, from + Vector3(10, 0, 0) * k, 0.0)
-		_p.put(anchor() * Vector3(1, 0, 1) + Vector3(1.0, 0.05, 1.2), -PI / 2.0)
-	_f._path = PackedVector3Array([(Captivity.LAY + Vector3(12, 0, 0)) * k, (Captivity.LAY + Vector3(-12, 0, 1)) * k, (Captivity.LAY + Vector3(12, 0, 0)) * k])
-	for foot in _f._foot_bodies:
-		# The thread pulls you around her foot. Against it, you would be pressed into the floor.
-		_p.add_collision_exception_with(foot)
-	_rope = Toon.mesh(null, Toon.mat(Color("e0405a"), 0.002))
-	_c.add_child(_rope)
-	_game.hint("Tied to her %s. Run along, or be dragged." % tied_to, 5.0)
-
-
-## Where the thread is tied to her right foot.
-func anchor() -> Vector3:
-	var foot := _f.body.feet[1]
-	var ahead := Vector3.FORWARD.rotated(Vector3.UP, _f.body.foot_yaw[1])
-	return foot + (ahead * 2.0 + Vector3(0, 0.35, 0) if tied_to == "toe" else -ahead * 1.3 + Vector3(0, 1.3, 0)) * Kitchen.K
-
-
-## She strolls, stops, and strolls on. Your legs are very short.
-func _run_leash(dt: float) -> void:
-	_f._grace = 1.0  # she watches where she steps, this once
-	var going := _c.time > 4.0 and fmod(_c.time - 4.0, 7.0) < 4.5 and _c.time < 27.0
-	_f._walk(dt, 0.8 * Kitchen.K if going else 0.0)
-	_f.body.look_at_point = _p.head()
-	var to := (anchor() - _p.global_position) * Vector3(1, 0, 1)
-	var over := to.length() - float(ROPE[tied_to])
-	if over > 0.0:
-		var before := _p.global_position
-		var hit := _p.move_and_collide(to.normalized() * minf(over, 7.0 * dt))
-		if hit != null:
-			_p.move_and_collide(hit.get_remainder().slide(hit.get_normal()))
-			if over > 4.0:
-				# Caught on something: the thread yanks you past it.
-				_p.global_position += to.normalized() * 12.0 * dt
-		var moved := (_p.global_position - before).length()
-		dragged += moved
-		_bruising += moved
-		if over > 0.5 and not _p.prone:
-			_p.knock_down()
-			_game.sfx.play("slap", _p.global_position, -4.0, 0.9)
-		if _bruising > 1.5:
-			_bruising = 0.0
-			_p.health.damage(BodyHealth.Part.THORAX + randi() % 6, 2.5, "dragged along on her thread")
-			for h in _p.hands:
-				h.buzz(0.8, 0.2)
-	_draw_rope(maxf(0.0, -over))
-	if _c.time > 29.0:
-		_f._path.clear()
-		_f.say("Good pet. You heel nicely." if dragged < 4.0 else "You make a good mop.", 4.0)
-		_c._finish(0.05 if dragged < 4.0 else -0.35, -0.2)
-
-
-func _draw_rope(slack: float) -> void:
-	var a := _p.head() - Vector3(0, 0.3, 0) + _p.front() * 0.08
-	var b := anchor()
-	var line := PackedVector3Array()
-	for i in 13:
-		var t := i / 12.0
-		var at := a.lerp(b, t)
-		at.y = maxf(0.02, at.y - sin(t * PI) * minf(slack, 1.4) * 0.8)
-		line.append(at)
-	_rope.mesh = Carry.tube(line, 0.007)
+		_p.put(from + Vector3(6.0, 0.05, 1.9) * k, -PI / 2.0)
+	walkies = Walkies.new(_c, _game)
+	walkies.begin(tied_to)
 
 
 # --- The bad nurse --------------------------------------------------------

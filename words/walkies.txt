@@ -1,0 +1,52 @@
+// Tied to her foot while she goes about her day. See scripts/walkies.gd.
+# walkies ankle
+Hold on. I've got things to do, and you're coming with me.
+There. Like a little charm on an ankle chain.
+I have the whole kitchen to do today. You'll see all of it. From down there.
+Don't bother walking. You couldn't keep up anyway.
+A knot, and another knot. If you come off, I'll hear it. Probably.
+You wanted to go out. This is out.
+[1] I walk about six thousand steps a day. Count them for me.
+[1] I'll forget you're there in a minute. That's not a joke, I really will.
+[2] If you hit something, that's between you and the something.
+[3] The last thing I tied there wore through in an hour. The thread was fine.
+# walkies ankle ends
+There. That was my morning. How was yours?
+Oh! You're still on there. Good knot.
+All done. You look a bit green.
+That's everything on my list. You weren't even on it.
+Look at you, dangling. I got so much done.
+[1] I felt you hit the table leg. Twice. I didn't stop.
+[2] Still breathing? You swung very quietly at the end.
+[3] I'll leave the thread on. It suits your neck.
+# walkies toe
+This one's shorter. You'll go wherever my toe goes. All the way down, too.
+There's no room under there, I know. You'll have to make some.
+I'm not going to walk differently because of you.
+Tight enough? You'll want it to be loose in a second.
+[1] Every step. That's the whole game. Every single step.
+[1] I put you where the most of me comes down.
+[2] I weigh what I weigh. Off we go.
+[2] Let's see which one of us gets tired of this first.
+[3] Some people put coins in their shoes for luck.
+# walkies toe on
+You're very quiet between steps.
+Left, right. Left, you.
+Was that a rib? I've got more steps.
+I keep feeling a bump. Oh. Right. You.
+You're flatter than you were in the kitchen.
+Mm. Something gave.
+[1] I only notice you every second step.
+[1] It's getting softer. Is that you getting softer?
+[2] Don't hold on to my toe. It doesn't help you.
+[2] Hm hm hm~ Step. And step.
+[3] You're wearing in nicely.
+[3] I could stop. I just don't see why.
+# walkies toe stops
+Hm. One more and you'd be a stain. I'll stop there.
+Oh. You're still moving. Barely. That'll do.
+That's enough. I like you better with something left in you.
+Look at that. Everything broken, and still looking up at me.
+[1] I counted. I know exactly how many you have left. It's one.
+[2] I wanted to know where the edge is. That's the edge.
+[3] Next time I won't stop. I want you to think about that tonight.

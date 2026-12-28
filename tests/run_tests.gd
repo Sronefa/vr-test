@@ -1109,16 +1109,14 @@ func _kept() -> void:
 	calm = pl.mind.level
 	await wait(0.2)
 	check(calm - pl.mind.level > Marks.MOCKERY * 0.8, "her laughing at you hurts more")
-	for knot: String in ["ankle", "toe"]:
-		c.start("leash")
-		c.owning.tied_to = knot
-		await wait(16.0)
-		check(c.act == "leash" and c.owning.dragged > 1.0, "tied to her %s, you are dragged along (%.1f)" % [knot, c.owning.dragged])
-		var apart := (c.owning.anchor() - pl.global_position) * Vector3(1, 0, 1)
-		check(apart.length() < Owning.ROPE[knot] + 2.5, "the thread doesn't stretch (%.1f)" % apart.length())
-		check(pl.global_position.y > -0.1, "and you stay above the floor (%.2f)" % pl.global_position.y)
-		await wait(14.0)
-		check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
+	# The rest of it takes minutes: see walkies_tests.gd.
+	c.start("leash")
+	await wait(14.0)
+	check(c.act == "leash" and c.owning.walkies.swung > 5.0, "tied to her %s, you go where her foot goes (%.0f m)" % [c.owning.tied_to, c.owning.walkies.swung])
+	check(pl.global_position.y > -0.1, "and you stay above the floor (%.2f)" % pl.global_position.y)
+	c.owning.walkies.over = c.owning.walkies._t
+	await wait(8.0)
+	check(c.act == "" and pl.active and not pl.health.dead, "and back home alive")
 	pl.health = BodyHealth.new()
 	pl.health.fractured[P.L_LEG] = true
 	pl.health.wounded[P.L_LEG] = true

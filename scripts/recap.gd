@@ -16,6 +16,7 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 
 ## The first word that is part of the cause decides what she talks about.
 const KINDS := [
+	["one step after the other", "walkies"], ["after rolling you", "rolled"],
 	["never left", "mind"],
 	["musical feet", "game"], ["red light", "game"], ["Simon", "game"], ["ice tray", "game"], ["shaker", "game"], ["flypaper", "game"], ["peeled", "game"],
 	["thread", "game"],
@@ -34,6 +35,8 @@ const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"walkies": ["I told you I wouldn't walk differently for you.", "You were flat by the time I got to the sink.", "The thread held. You didn't.", "I got all my steps in today. All of them on you."],
+	"rolled": ["You make a terrible rolling pin.", "Round and round, and then just flat."],
 	"sock": ["You chose the sock. I only wore it.", "I could feel you wriggle. And then I couldn't.", "That one goes in the wash now. Thanks."],
 	"mind": ["You stopped looking at the door. That's how I knew.", "See? Staying isn't so hard.", "I told you you'd like it here."],
 	"game": ["You were so bad at that game.", "I didn't say it was a FAIR game.", "Best of three? ...Hello?"],
@@ -58,6 +61,7 @@ const KNOWING := {
 }
 ## If you were never more to her than a noise, or a bug.
 const CLUELESS := {
+	"rolled": ["Something was rolling around under my foot. It stopped.", "There's a pencil under there somewhere. Was."],
 	"sock": ["There's something stuck in my sock. Ew.", "Why is my sock wet on the inside?"],
 	"foot": ["Eww. What did I just step in?", "Something went crunch. Please let it be cereal.", "Ugh, is that a raisin?"],
 	"sat on": ["There's a stain on here. When did THAT happen?", "Did something just pop?"],

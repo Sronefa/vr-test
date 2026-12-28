@@ -285,7 +285,7 @@ func inside(i: int, at: Vector3) -> bool:
 			if Geometry3D.ray_intersects_triangle(at, way.normalized(), bent(foot * (skin[t] * Kitchen.K), n), bent(foot * (skin[t + 1] * Kitchen.K), n), bent(foot * (skin[t + 2] * Kitchen.K), n)) != null:
 				times += 1
 		most += times % 2
-	return most >= 2
+	return most == 3  # her leggings have an open band around the arch, which can fool one of them
 
 
 static func _closest(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:

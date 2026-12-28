@@ -76,7 +76,7 @@ const SECTIONS := [
 		{id = "free arch", name = "THE ARCH", changed = "0.72.0", note = "You fit in the hollow of her foot, until she rocks.\nWriggle when her heel is up.", ways = [["plain", "SHE STANDS THERE"], ["roll", "SHE ROLLS YOU"]]},
 		{id = "free asleep", name = "SHE FELL ASLEEP", changed = "0.72.0", note = "Her heel hangs over your face and slips.\nWork yourself loose slowly."},
 		{id = "free ticklish", name = "TICKLISH", changed = "0.72.0", note = "Her foot rests on you.\nEvery move you make ends in a kick.", ways = [["plain", "SHE STANDS THERE"], ["roll", "SHE ROLLS YOU"]]},
-		{id = "leash", name = "WALKIES", changed = "0.70.0", note = "You are tied to her by a thread, and she goes for a walk.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
+		{id = "leash", name = "WALKIES", changed = "0.72.0", note = "You are tied to her foot while she goes about her day.\nUnder her toe, every step is on you.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
 	]},
 	{name = "GAMES", note = "Losing one costs you", color = Color("6fa8ff"), actions = [
 		{id = "music", name = "MUSICAL FEET", changed = "0.70.0", note = "When the music stops, find your square\nbefore her foot comes down."},
