@@ -501,7 +501,7 @@ func _start(step: String) -> void:
 
 func _go_step(dt: float) -> bool:
 	_her.body.look_at_point = car.global_position
-	if car.speed() > 4.0 and _her.body.crouch < 0.1:
+	if car.speed() > 4.0 and _her.body.crouch < 0.1 and asked == "":
 		_follow(["chase"])
 		return false
 	_repath -= dt

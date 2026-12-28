@@ -263,7 +263,7 @@ func _car(game: Node3D, her: Friend, you: Player, kind: String, plan: String, pl
 	var c: Car = game.cars.one(kind)
 	c.whole()
 	c.freeze = true
-	c.global_transform = Transform3D(Basis(Vector3.UP, yaw), you.global_position + Vector3(0, 0.03, 0))
+	c.global_transform = Transform3D(Basis(Vector3.UP, yaw), you.global_position * Vector3(1, 0, 1) + Vector3(0, 0.03, 0))
 	c.enter(place)
 	var t: VanTrick = game.van_trick
 	t.asked = plan
@@ -283,7 +283,7 @@ func _carpick(game: Node3D, her: Friend, you: Player, _way: String) -> void:
 
 func _cartipped(game: Node3D, her: Friend, you: Player, _way: String) -> void:
 	var c := _car(game, her, you, "city", "wait")
-	c.global_transform = Transform3D(Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 2.9), c.global_position + Vector3(0, 1.7, 0))
+	c.global_transform = Transform3D(Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 2.9), c.global_position + Vector3(0, 1.5, 0))
 
 
 func _carplay(game: Node3D, her: Friend, you: Player, _way: String) -> void:

@@ -324,10 +324,10 @@ func _whole_house() -> void:
 	check(rooms.size() == 5 and rooms.values().min() > 50.0, "she uses all five rooms (%s s)" % [rooms.values().map(func(s: float) -> int: return int(s))])
 	check(gap < 600.0, "and leaves none of them alone for long (%.0f s)" % gap)
 	# The sock and the console need somebody who moves in there or jumps on the button, and her
-	# soles somebody to come down on. tests/sole_tests.gd plays those.
+	# soles somebody to come down on. tests/sole_tests.gd plays those, tests/car_tests.gd the cars.
 	# Looking for shoes is rare, so in 25 minutes one of the two may still be to come.
 	const RARE := ["shoes", "old boot"]
-	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console"] and t is not SoleTricks.OnYou)
+	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console", "car"] and t is not SoleTricks.OnYou)
 	check(never.size() <= 1 and never.all(func(t: Trick) -> bool: return t.id in RARE and t.appeal(fr) > 0.0) \
 		and "sock" not in tricks and "console" not in tricks, "she has tried every trick (%s, never %s)" % [tricks, never.map(func(t: Trick) -> String: return "%s %.1f" % [t.id, t.appeal(fr)])])
 	check(busy > 0.1 * LONG and busy < 0.65 * LONG, "but does her chores as well (%.0f %% tricks)" % (100.0 * busy / LONG))

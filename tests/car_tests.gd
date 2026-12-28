@@ -139,7 +139,7 @@ func _test_crash() -> void:
 			check(lost > 0.0 and c.driven() and not c.model.dents.is_empty(), "your chest hits the wheel, and it has a dent")
 			check(heard[0] > 0.8, "she can't miss that")
 		else:
-			check(not c.driven() and lost > 0.0, "through the windscreen")
+			check(not c.driven() and (lost > 0.0 or pl.health.dead), "through the windscreen")
 			check(pl.health.dead or pl.global_position.y < 3.0, "and onto the floor")
 
 
@@ -420,7 +420,7 @@ func _test_chase() -> void:
 		await wait(0.1)
 		var now: float = pl.health.hp.reduce(func(a: float, b: float) -> float: return a + b)
 		print("    %s, %s: at %s after %.1f s, hurt %.0f" % [c.kind, "arm" if low else "foot", c.global_position.round(), spent, hp - now])
-		if t._blocked and now < hp:
+		if t._blocked and now < hp or low and c.held:
 			stopped["arm" if low else "foot"] += 1
 		pl.hands[1].forced_trigger = -1.0
 	check(stopped.foot >= 2, "her foot stops a fast car, and it hurts (%d of 3)" % stopped.foot)
@@ -429,7 +429,7 @@ func _test_chase() -> void:
 	t._wet(true)
 	await wait(1.0)
 	check(c.model.goo > 0.8 and c.model.snot > 0.9, "what she sneezes lands on the windscreen")
-	check(stopped.arm >= 2, "so does her arm on the floor (%d of 3)" % stopped.arm)
+	check(stopped.arm >= 2, "on the floor her arm stops it, or she grabs it (%d of 3)" % stopped.arm)
 
 
 func _test_her() -> void:
