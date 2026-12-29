@@ -68,7 +68,7 @@ class Stuck extends SoleTricks.OnYou:
 	var _places: Array = []  # layout units, where she goes with you
 	var _rest := 0.0
 	var _homeward := false  # on her way to where she sits down
-	var _carried := Transform3D()  # where that foot was when it last took you along
+	var _carried := Vector3.ZERO  # where your eyes are on that foot, as it takes you along
 	var _carried_at := -9
 	var _line := 0.0
 	var _talk := ""  # what she says on the way
@@ -356,6 +356,7 @@ class Stuck extends SoleTricks.OnYou:
 		_p._apply_shape()
 		_p._blink = maxf(_p._blink, 1.0)
 		_p._tilt()
+		_p.origin.position.y = _p.lift  # at once, or your view creeps up into her skin
 		_eyes(eyes)
 
 	## `off` metres before her sole, which stays out of your eyes.
@@ -363,10 +364,10 @@ class Stuck extends SoleTricks.OnYou:
 		var foot := press.now(1)
 		# You go along with that foot, and only drift over its skin.
 		var frame := Engine.get_physics_frames()
-		var eyes := _p.head() if _carried_at < frame - 1 else foot * (_carried.affine_inverse() * _p.head())
-		_carried = foot
-		_carried_at = frame
+		var eyes := _p.head() if _carried_at < frame - 1 else foot * _carried
 		_eyes(eyes.move_toward(_skin(foot, off), 9.0 * _dt))
+		_carried = foot.affine_inverse() * _p.head()
+		_carried_at = frame
 		_p.skin_near(off * 0.8)
 		press.spare_eyes(foot.basis.y, 0.6, SolePress.EYES, [1])
 		press.spare_between(_p.head(), foot.basis.y)
@@ -1378,18 +1379,30 @@ class Splinter extends Stuck:
 	func sits(_dt2: float) -> bool:
 		var over := _sit_down()
 		if _holds:
-			var at := _skin(press.now(1), 0.03)
-			at.y = maxf(at.y, Walkies.LIES)
-			_eyes(at)
-			press.spare_you(Vector3.UP)
+			_lies_under(0.03)
 		if over:
-			_stand_you_up()
 			_go("crosses")
 		return false
 
-	func crosses(_dt2: float) -> bool:
+	func _lies_under(off: float) -> void:
+		var at := _skin(press.now(1), off)
+		at.y = maxf(at.y, Walkies.LIES)
+		_eyes(at)
+		press.spare_you(Vector3.UP)
+
+	## Her foot comes up into her lap with you. There is no room to be upright before it is high.
+	func _comes_up(off: float) -> void:
+		const ROOM := 2.2
 		_hold_lap(smoothstep(0.0, 1.0, _t / LAPS))
-		_at_sole(lerpf(0.05, 0.16, smoothstep(0.0, 1.0, _t / LAPS)))
+		if _p.prone and _skin(press.now(1)).y < ROOM:
+			_lies_under(0.03)
+			return
+		if _p.prone:
+			_stand_you_up()
+		_at_sole(off)
+
+	func crosses(_dt2: float) -> bool:
+		_comes_up(lerpf(0.03, 0.16, smoothstep(0.0, 1.0, _t / LAPS)))
 		if _t > LAPS + 0.6:
 			_after_lap()
 		return false
@@ -1641,8 +1654,7 @@ class Plaster extends Splinter:
 		_game.hint(["The plaster stays on. It gets warmer in here.", "She slept with it on. You did not.", "Another day under there. You have lost count."][_count - 1], 5.0)
 
 	func crosses(_dt2: float) -> bool:
-		_hold_lap(smoothstep(0.0, 1.0, _t / LAPS))
-		_at_sole(lerpf(0.03, 0.05, smoothstep(0.0, 1.0, _t / LAPS)))
+		_comes_up(lerpf(0.03, 0.05, smoothstep(0.0, 1.0, _t / LAPS)))
 		if _t > LAPS + 0.6:
 			_say("plaster counts", 3.6)
 			_go("counts")
