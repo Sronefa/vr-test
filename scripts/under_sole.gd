@@ -529,6 +529,8 @@ func _run_book(dt: float) -> void:
 	if since >= CLOSES and since - dt < CLOSES:
 		_game.sfx.play("press", _p.head(), -8.0, 0.7)
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.12 * _f.dirt))
+	if (rolling > 0.3 or shut > 0.5) and int(since / 1.7) != int((since - dt) / 1.7):
+		_game.sfx.play("soles_rub", _p.head(), -2.0, Sfx.vary(0.85, 1.0))
 	if rolling > 0.5 and int(since / 0.27) != int((since - dt) / 0.27):
 		_game.sfx.play(["crawl", "slap", "rustle"].pick_random(), _p.head(), 0.0, randf_range(0.7, 0.95))
 		_buzz(0.7, 0.12)
@@ -663,7 +665,10 @@ func _run_toes(dt: float) -> void:
 	if _t >= SLIDES.y and _t - dt < SLIDES.y:
 		_f.say(Talk.pick("toes in"), 4.0)
 		_game.sfx.play("press", _p.head(), -4.0, 0.8)
+		_game.sfx.play("toes", _p.head(), 0.0, 0.9)
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.2 * _f.dirt))
+	if _t > SLIDES.y and part >= 0.1 and part - dt / EACH < 0.1:
+		_game.sfx.play("skull_press", _p.head(), lerpf(-6.0, 1.0, hard), Sfx.vary(0.92, 1.05))
 	if bite > 0.6 and int(_t / 0.8) != int((_t - dt) / 0.8):
 		_creak(hard)
 		_hurt(BodyHealth.Part.HEAD, lerpf(0.4, 1.4, hard), "between her toes")
@@ -795,7 +800,7 @@ func _run_nail(dt: float) -> void:
 		_game.sfx.muffle(0.8 * pressing)
 		_p.air = minf(_p.air, Player.AIR * (1.0 - pressing * pressing * pressing))
 	if int(_t / 0.9) != int((_t - dt) / 0.9):
-		_game.sfx.play("grind", there, lerpf(-10.0, -2.0, pressing), 1.1 - 0.3 * pressing)
+		_game.sfx.play("nail_dig", there, lerpf(-8.0, 0.0, pressing), 1.1 - 0.3 * pressing)
 		_buzz(0.3 + 0.6 * pressing, 0.4)
 		_hurt(BodyHealth.Part.THORAX if way == "neck" else limb, lerpf(1.0, 5.0, pressing), "her toenail")
 	if pressing >= 0.62 and _count == 0:

@@ -792,6 +792,7 @@ func _walk_step(dt: float) -> bool:
 	if not sock.rider:
 		return back
 	_p.fx.set_layer("grip", move_toward(_p.fx.narrow_of("grip"), 0.2, dt * 0.5), Color(0.3, 0.06, 0.28))
+	_game.sfx.rub(0.0 if up else -6.0)
 	_feels_you(dt)
 	_line_in -= dt
 	if _line_in <= 0.0 and _her.quiet():

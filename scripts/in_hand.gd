@@ -26,6 +26,7 @@ var _spot := Vector3.ZERO  # where she stands to pick you up, or to put you in
 var _from := Vector3.ZERO
 var _open := Vector3.ZERO  # where nothing is above you any more
 var _crouch_from := 0.0
+var _off_lips := 0.0  # metres her hand has moved you out of the way of her lips
 var _bend_from := Vector2.ZERO
 var _hand := Vector3.ZERO  # where her fingers meet
 var _speed := 0.0
@@ -250,6 +251,7 @@ static func swing_doors(game: Node3D, dt: float) -> void:
 
 func _fresh() -> void:
 	time = 0.0
+	_off_lips = 0.0
 	_speed = 0.0
 	_from = _p.global_position
 	_crouch_from = _f.body.crouch
@@ -413,7 +415,8 @@ func window(dt: float, inward: bool, bend := 4.0, through := 2.2) -> bool:
 	if inward:
 		# If she had you at her lips, they don't catch up with you.
 		var off := head_now() - _f.body.eye()
-		_p.global_position += _forward() * maxf(0.0, OFF_LIPS * Kitchen.K - off.length())
+		_off_lips = lerpf(_off_lips, maxf(0.0, OFF_LIPS * Kitchen.K - off.length()), 1.0 - exp(-dt * 16.0))
+		_p.global_position += _forward() * _off_lips
 	hold(dt)
 	# Her hand is bigger than the window, so the last bit is only her fingertips.
 	_hand.z = maxf(_hand.z, Kitchen.DOLLHOUSE.z + 1.5)

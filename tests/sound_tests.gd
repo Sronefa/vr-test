@@ -66,11 +66,17 @@ func _files() -> void:
 	for file in ResourceLoader.list_directory("res://scripts"):
 		if file.ends_with(".gd"):
 			for m in used.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
-				if not sfx.sounds.has(m.get_string(1)):
+				if not sfx.sounds.has(m.get_string(1)) and not Sfx.ONLY_RECORDED.has(m.get_string(1)):
 					missing.append(m.get_string(1))
 	check(missing.is_empty(), "every sound the code asks for exists %s" % [missing])
-	check(Sfx.LOOPS.all(func(s: String) -> bool: return sfx.sounds.has(s) and sfx.sounds[s].loop_mode == AudioStreamWAV.LOOP_FORWARD), "every loop exists and loops")
-	check(sfx.sounds.step_tile is AudioStreamRandomizer and sfx.sounds.step_tile.streams_count == 3, "a step has three takes")
+	check(Sfx.LOOPS.all(func(s: String) -> bool: return not sfx.sounds.has(s) and Sfx.ONLY_RECORDED.has(s) or sfx.sounds[s].loop_mode == AudioStreamWAV.LOOP_FORWARD), "every loop exists and loops")
+	check(sfx.sounds.step_wood is AudioStreamRandomizer and sfx.sounds.step_wood.streams_count == 3, "a step has three takes")
+	var stand_ins := Sfx.ONLY_RECORDED.values().filter(func(s: String) -> bool: return s != "" and not sfx.sounds.has(s))
+	check(stand_ins.is_empty(), "without the recordings there is something else to hear %s" % [stand_ins])
+	if DirAccess.dir_exists_absolute("res://recorded"):
+		var gone := Sfx.ONLY_RECORDED.keys().filter(func(s: String) -> bool: return not sfx.sounds.has(s))
+		check(gone.is_empty(), "every recording is there %s" % [gone])
+		check(sfx.sounds.step_wood.get_stream(0).resource_path.begins_with(Sfx.RECORDED), "and takes the place of the old one")
 
 
 func _places() -> void:

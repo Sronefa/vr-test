@@ -63,6 +63,8 @@ var _last_v := Vector3.ZERO
 var _yaw := 0.0
 var _voice := AudioStreamPlayer3D.new()
 var _skid := AudioStreamPlayer3D.new()
+var _rug := AudioStreamPlayer3D.new()  # the motor again, as it sounds on a carpet
+var _on_rug := 0.0
 var _slip := 0.0
 var _said := 0.0
 var _boost := 0.0
@@ -117,7 +119,7 @@ func _ready() -> void:
 	add_child(cockpit)
 	cockpit.setup(self)
 	cockpit.visible = false
-	for s: Array in [[_voice, "engine_" + kind], [_skid, "skid"]]:
+	for s: Array in [[_voice, "engine" if game.sfx.sounds.has("engine") else "engine_" + kind], [_skid, "skid"], [_rug, "engine_rug"]]:
 		s[0].stream = game.sfx.sounds.get(s[1])
 		s[0].unit_size = (4.0 if kind == "city" else 9.0) * Kitchen.K / 2.85
 		s[0].max_distance = 158.0 * Kitchen.K
@@ -674,9 +676,19 @@ func _sound(dt: float) -> void:
 		if not _voice.playing:
 			_voice.play()
 		_voice.pitch_scale = clampf(0.62 + 0.95 * v / float(KINDS[kind].fast) + 0.18 * throttle, 0.4, 2.2)
+		if game.sfx.sounds.has("engine"):
+			_voice.pitch_scale *= {"race": 1.12, "van": 0.82, "city": 1.25}[kind]  # one recording for all three
 		_voice.volume_db = linear_to_db(clampf((0.35 + 0.65 * throttle) * lerpf(0.4, 1.0, _quiet()), 0.05, 1.0)) + {"race": 2.0, "van": 0.0, "city": -9.0}[kind]
+		if _rug.stream != null:
+			_on_rug = move_toward(_on_rug, float(on_carpet()), dt * 4.0)
+			_rug.pitch_scale = _voice.pitch_scale
+			_rug.volume_db = _voice.volume_db + linear_to_db(maxf(_on_rug, 0.001))
+			_voice.volume_db += linear_to_db(maxf(1.0 - _on_rug, 0.001))
+			if (_on_rug > 0.0) != _rug.playing:
+				_rug.playing = _on_rug > 0.0
 	elif _voice.playing:
 		_voice.stop()
+		_rug.stop()
 	if _slip > 0.25 and v > 3.0 and _skid.stream != null:
 		if not _skid.playing:
 			_skid.play()

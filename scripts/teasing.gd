@@ -324,6 +324,8 @@ func _run_nudge(dt: float) -> void:
 		_was = _f.body.feet[1] * Vector3(1, 0, 1)
 		_f.say("There. Under my toes. Where you belong.", 4.0)
 	var since := t - OVER
+	if since >= 2.8 and since - dt < 2.8:
+		_game.sfx.play("sole_press", _p.head(), -2.0)
 	# Up on her heel, forward over you, and down.
 	var up := smoothstep(0.0, 1.2, since) * (1.0 - smoothstep(2.4, 4.0, since))
 	var on := smoothstep(3.0, 4.0, since)
@@ -350,6 +352,7 @@ func _run_nudge(dt: float) -> void:
 		_p.health.damage(BodyHealth.Part.THORAX, lerpf(1.5, 4.0, _c._struggle), "her toes")
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.12 * _f.dirt))
 		_p.mind.hurt(3.0)
+		_game.sfx.play("toes", _p.head(), -2.0, Sfx.vary(0.85, 1.0))
 		_game.sfx.play("squelch", _p.head(), -8.0, 0.7)
 		for h in _p.hands:
 			h.buzz(0.7, 0.4)
@@ -496,7 +499,7 @@ func _run_rag(dt: float) -> void:
 		return
 	if rub > 0.5 and int(since * PACE / PI + 0.5) != _step:
 		_step = int(since * PACE / PI + 0.5)
-		_game.sfx.play("wipe", _p.head(), 0.0, 0.7)
+		_game.sfx.play("foot_rag", _p.head(), 1.0, 0.85)
 		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.0, "being a rag")
 		_p.mind.hurt(3.0)
 		for h in _p.hands:
@@ -613,7 +616,7 @@ func _run_harsh(hand: InHand, dt: float) -> void:
 	_game.sfx.muffle(0.45 * push * on)
 	if t > THERE and t < ends and n + 1 != _step:
 		_step = n + 1
-		_game.sfx.play("wipe", _p.head(), 1.0, randf_range(0.6, 0.85))
+		_game.sfx.play("foot_rag", _p.head(), 1.0, randf_range(0.8, 1.0))
 		if to.z > 0.0:
 			_game.sfx.play("squelch", _p.head(), -4.0, 0.8)
 		_p.health.damage(BodyHealth.Part.L_ARM + randi() % 4, 1.0, "being a rag")

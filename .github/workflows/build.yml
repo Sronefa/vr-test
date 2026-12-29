@@ -42,6 +42,15 @@ jobs:
           unzip -qj /tmp/templates.zip 'templates/android*' templates/version.txt -d $dir
           rm /tmp/templates.zip
 
+      # Without the key the app is built with the sounds in sounds/ only.
+      - name: Unlock the recorded sounds
+        env:
+          SOUNDS_KEY: ${{ secrets.SOUNDS_KEY }}
+        run: |
+          python3 -m venv /tmp/unlock
+          /tmp/unlock/bin/pip install -q soundfile==0.14.0
+          /tmp/unlock/bin/python tools/unlock_sounds.py
+
       - name: Import and test
         run: |
           godot --headless --import
@@ -54,7 +63,7 @@ jobs:
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/cloth_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/foot_tests.gd -- evelyn
-          timeout 700 godot --headless --path . --fixed-fps 72 -s tests/walkies_tests.gd -- evelyn
+          printf '%s\n' "evelyn lucky 5" "evelyn unlucky 5" "evelyn hurt 5" "evelyn ankle 5" "evelyn ankle 7" "evelyn ankle 9" "evelyn ankle 16" "evelyn ankle 22" "kafka ankle 7" "kafka ankle 27" | timeout 1500 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'set -- {}; XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/walkies_tests.gd -- "$@"'
           timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- evelyn
           timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- kafka
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd

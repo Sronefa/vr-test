@@ -299,6 +299,8 @@ func _squish(dt: float) -> bool:
 	if _said < 3 and time > 1.0 + _said * 3.4:
 		_f.say(SQUEEZING[_said], 3.0)
 		_said += 1
+	if time > 1.0 and t < 1.0 and int(t * 4.0) != int((time - dt - 1.0) / SQUISH * 4.0):
+		_game.sfx.play("fist", _p.head(), 0.0, Sfx.vary(0.85, 0.95))
 	if wave > 0.6 and int(time / 0.45) != int((time - dt) / 0.45):
 		_count += 1
 		_hurt(BodyHealth.Part.STOMACH + _count % 5, lerpf(5.0, 24.0, t), "her fingers")

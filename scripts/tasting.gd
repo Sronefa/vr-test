@@ -144,6 +144,8 @@ func _run_licks(dt: float) -> void:
 	const EVERY := 2.5
 	var t := _c.time
 	_eyes_to(Vector3(0, 0.12, lerpf(1.35, 0.92, smoothstep(1.5, 3.5, t))), dt)
+	if t >= 1.0 and t - dt < 1.0:
+		_sound("lick_lips", -2.0)
 	maw.gape = 0.85 * smoothstep(2.6, 3.4, t) * (1.0 - smoothstep(3.5 + LICKS * EVERY, 4.2 + LICKS * EVERY, t))
 	var since := t - 3.5
 	var n := int(since / EVERY)
@@ -206,6 +208,9 @@ func _put_in(t: float, dt: float) -> void:
 	var inside := clampf((t - IN) / 0.8, 0.0, 1.0)
 	if t < 2.6:
 		# She runs it along her lips first.
+		for one: Array in [[0.3, "tongue_click"], [1.0, "lick_lips"], [2.3, "lips"]]:
+			if t >= one[0] and t - dt < one[0]:
+				_sound(one[1], 0.0)
 		maw.lick(Vector3(0.16 * sin(t * 4.0), 0.05 + 0.05 * cos(t * 4.0), 0.06) if t > 1.0 else Vector3(0, -0.2, -0.25), Vector3(sin(t * 4.0), 0.4, 0.5), 6.0)
 	elif t < 4.6:
 		_stroke_up((t - 2.6) / 2.0)
@@ -233,7 +238,7 @@ func _put_in(t: float, dt: float) -> void:
 	maw.gape = lerpf(1.0, 0.62 if legs else 0.7, inside * (0.5 + 0.5 * absf(suck)))
 	if int((t - dt) / 1.6) != int(t / 1.6):
 		_bites += 1
-		_sound(["squelch", "lick"][_bites % 2], -1.0, randf_range(0.8, 1.05))
+		_sound(["squelch" if legs else "candy", "lick"][_bites % 2], -1.0, randf_range(0.8, 1.05))
 		var part: int = [BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG][_bites % 2] if legs else BodyHealth.Part.L_ARM + randi() % 2
 		_p.health.damage(part, 5.0, "her teeth")
 		_p.marks.smear("saliva", _p.marks.saliva + 0.25)

@@ -4,6 +4,7 @@ extends Node3D
 ## and every landing can crush. When hostile she looks, listens, hunts, stomps
 ## and grabs.
 
+signal posed  # she is where she is going to be drawn
 signal captured
 signal found_helpless  # she stands over someone who can't get up any more
 signal stepped(pos: Vector3, weight: float)
@@ -165,6 +166,8 @@ var _fell_wait := 0.0
 var crumbs: Array = []
 var _meal := 0.0  # seconds since she sat down, negative while walking there
 var _bite := 0.0
+var _knife := 0.0  # seconds until her fork scrapes over the plate again
+var _chews := 0.0  # and until she chews on what she has just bitten off
 var _fidget := 0.0
 var _glance := 0.0
 var _bug_stomps := 0
@@ -620,6 +623,7 @@ func _physics_process(dt: float) -> void:
 	if not enabled:
 		body.smug = 0.0  # a scene asks for it again every tick
 	body.show_blood(soles)
+	posed.emit()
 	_update_feet_nodes()
 	_speak(dt)
 
@@ -1502,7 +1506,9 @@ func _snack(dt: float) -> void:
 	_bite -= dt
 	if _bite <= 0.0:
 		_bite = rng.randf_range(2.5, 5.0)
+		_mouthful(["tear_meat", "munch", "gulps", "big_bite"])
 		dropped_crumb.emit(body.ground + (Vector3(rng.randf_range(-6, 6), 12, rng.randf_range(-6, 3))) * K)
+	_chewing(dt)
 	if _meal > SNACK_TIME:
 		body.reach_point = null
 		say("...bed...")
@@ -1607,6 +1613,7 @@ func _eat(dt: float) -> void:
 		if _path.is_empty() and _speed < 1.0 and _swing_foot < 0:
 			_meal = 0.0
 			_bite = 3.0
+			_knife = 0.0
 			_fidget = 6.0
 			_glance = rng.randf_range(12.0, 20.0)
 			_seat_from = [body.feet[0], body.feet[1], body.ground]
@@ -1644,11 +1651,34 @@ func _eat(dt: float) -> void:
 			_path = PackedVector3Array([STAND, KNEEL])
 		else:
 			say("So good~")
+			sfx.play("lick_fingers", body.eye(), 0.0, 0.95)
 			_set_state(State.ROUTINE)
 			_path = PackedVector3Array([STAND])  # leave the way she came
 
 
+const FOODS := ["big_bite", "slurp", "tear_meat", "gulps", "bite_hard", "munch", "sip"]
+
+
+## Something goes into her mouth, and then you hear her chew. She has no manners when she is alone.
+func _mouthful(from: Array) -> void:
+	var what: String = from[Sfx.dice.randi() % from.size()]
+	sfx.play(what, body.eye(), 0.0, 0.8 if what == "munch" else 0.95)
+	_chews = 0.0 if what in ["gulps", "sip"] else 1.4
+
+
+func _chewing(dt: float) -> void:
+	if _chews > 0.0:
+		_chews -= dt
+		if _chews <= 0.0:
+			sfx.play("chew_open" if state != State.MEAL or Sfx.dice.randf() < 0.5 else "chew_shut", body.eye(), -3.0, Sfx.vary(0.9, 1.0))
+
+
 func _chew(dt: float) -> void:
+	_chewing(dt)
+	_knife -= dt
+	if _knife <= 0.0 and _meal < MEAL_TIME - 4.0:
+		_knife = Sfx.vary(5.0, 11.0)
+		sfx.play("fork", Vector3(18, 16.5, 11) * K, 0.0, Sfx.vary(0.9, 1.0))
 	# The hand goes from plate to mouth and back.
 	var plate := Vector3(18, 16.5, 11) * K
 	var mouth := body.eye() + (Vector3(0, -1.6, -3.4)) * K
@@ -1660,7 +1690,7 @@ func _chew(dt: float) -> void:
 	_bite -= dt
 	if _bite <= 0.0 and _meal < MEAL_TIME - 4.0:
 		_bite = rng.randf_range(4.0, 8.0)
-		sfx.play("munch", body.eye(), 0.0, 0.8)
+		_mouthful(FOODS)
 		var fall := Vector3(rng.randf_range(-6.0, 6.0), 8.0, rng.randf_range(-3.5, 3.5)) * K
 		dropped_crumb.emit(UNDER_TABLE + fall)
 

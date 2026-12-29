@@ -366,6 +366,8 @@ func crush_whole(t: float, dt: float, cause: String) -> void:
 	_p.fx.set_layer("shadow", 0.5 * smoothstep(LIFTS, TOUCHES, t))
 	_p.fx.set_layer("grip", 0.6 * sinks, Color(0.3, 0.0, 0.03))
 	_game.sfx.muffle(0.8 * smoothstep(LIFTS + 0.8, TOUCHES, t))
+	if t >= TOUCHES - 1.2 and t - dt < TOUCHES - 1.2:
+		_game.sfx.play("sole_press", _p.head(), -4.0, 0.9)
 	if since < 0.0:
 		return
 	if since - dt < 0.0:
@@ -474,7 +476,7 @@ func _spit(t: float, dt: float) -> void:
 	elif t < LANDS:
 		if t - dt < LETS_GO:
 			_f.cut_in("Ptoo.", 1.2)
-			_game.sfx.play("wipe", _f.body.eye(), 0.0, 1.6)
+			_game.sfx.play("spit", _f.body.eye(), 2.0)
 		var part := (t - LETS_GO) / (LANDS - LETS_GO)
 		var at := (from + Vector3.DOWN * 1.3 * Kitchen.K).lerp(face, part)
 		at.y = lerpf(from.y - 1.3 * Kitchen.K, face.y, part * part)

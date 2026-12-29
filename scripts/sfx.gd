@@ -3,16 +3,31 @@ extends Node3D
 ## Plays every sound, and works out how it gets to your ears. Walls and closed doors
 ## dull it, and through an open doorway it comes from the doorway. The files in sounds/
 ## are made by tools/make_sounds.py. What the house and she sound like is in soundscape.gd.
+##
+## recorded/ holds real recordings, with all takes of a sound as name_1, name_2 and so on. Each
+## replaces everything of the same name in sounds/. They are locked in sounds/recorded.bin, see
+## tools/lock_sounds.py, and without the key the game has only the sounds in sounds/.
 
 const FOLDER := "res://sounds"
-const VOICES := 16
+const RECORDED := "res://recorded"
+## Sounds that exist only as recordings, and what you hear instead where there are none.
+const ONLY_RECORDED := {
+	kneel = "", heel_turn = "", foot_peel = "", spit = "squelch", lips = "", in_sock = "", toes = "", sole_press = "press",
+	scrub = "", foot_rag = "wipe", nail_scratch = "", fist = "", drag_legs = "crawl", land = "slap", crackle = "",
+	weight = "", scale = "springs", soles_rub = "", skull_press = "", nail_dig = "grind", tooth = "", arm_bite = "",
+	engine = "", engine_rug = "", roof_off = "car_door", big_bite = "munch", chew_open = "munch", chew_shut = "munch",
+	slurp = "munch", sip = "", gulps = "munch", tear_meat = "munch", lick_fingers = "", lick_lips = "", candy = "squelch",
+	bite_hard = "munch", tongue_click = "", fork = ""}
+const VOICES := 24
 const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living",
-	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat", "engine_race", "engine_van", "engine_city", "skid"]
+	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat", "engine_race", "engine_van", "engine_city", "skid",
+	"in_sock", "crackle", "engine", "engine_rug"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
 const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
-	joint = 4.0, sniff = 5.0, sigh = 6.0, munch = 6.0, door_open = 8.0, drip = 3.5}
+	joint = 4.0, sniff = 5.0, sigh = 6.0, munch = 6.0, door_open = 8.0, drip = 3.5,
+	foot_peel = 4.0, heel_turn = 5.0, lips = 6.0, lick_lips = 6.0, tongue_click = 6.0, sip = 6.0, chew_shut = 6.0, fork = 6.0}
 const SIDES := 1.8  # how far a sound leans to one ear; Godot's own 1 is hard to place
 const FULL := 3.0  # dB, the most that a sound may gain by being asked for loudly
 
@@ -26,7 +41,9 @@ const FRAME := 7.0  # layout units; so close to a door, a sound counts as being 
 const LISTEN := 5.0  # this close to a closed door you hear more of what is behind it
 const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
-const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "strain", "press", "chew", "groan", "gag"]  # nothing ever comes between you and these
+const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "strain", "press", "chew", "groan", "gag",
+	"toes", "sole_press", "fist", "skull_press", "candy"]  # nothing ever comes between you and these
+const PEELS := 9.0  # layout units; so near you hear her bare sole come off the floor
 const ARM := 1.9  # metres; so near, a sound is in there with you
 const CLEAR := 20500.0  # Hz
 const WRAP_TIME := 0.25  # seconds
@@ -44,6 +61,7 @@ const AROUND := {
 	"laundry": {top = 2400.0, ring = 0.5, loud = -2.0, low = 1.0, echo = 0.0, size = 0.1, damp = 1.0},
 }
 
+static var dice := RandomNumberGenerator.new()  # its own, so that no sound changes what happens
 static var _made := {}
 static var _single := {}
 static var _veil := AudioEffectLowPassFilter.new()
@@ -57,6 +75,8 @@ var _snapped := -1000  # when a bone was last heard, in ms
 var _filter := AudioEffectLowPassFilter.new()
 var _limiter := AudioEffectHardLimiter.new()
 var _kitchen: Kitchen
+var _stepped := Vector3.INF  # where she stepped last
+var _rubbed := 0.0  # seconds until the wool around you lies still
 var _doors := {}  # room: [its door, the middle of the frame in layout units]
 var _ears := Vector3.ZERO
 var _around := ""
@@ -69,6 +89,7 @@ var focus := 0.0:
 		_apply()
 var heart := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
+var wool := AudioStreamPlayer.new()  # the sock that you are in, on her foot
 var hum := AudioStreamPlayer3D.new()
 var motor := AudioStreamPlayer3D.new()  # the vacuum cleaner
 var fan := AudioStreamPlayer3D.new()  # on the bedroom floor
@@ -96,6 +117,8 @@ func _ready() -> void:
 	breath.stream = sounds.breath
 	heart.bus = CLOSE
 	breath.bus = CLOSE
+	wool.stream = sounds.get("in_sock")
+	wool.bus = CLOSE
 	room.bus = WALLS[0]
 	hum.stream = sounds.hum_a
 	hum.unit_size = 14.0 * Kitchen.K
@@ -106,7 +129,7 @@ func _ready() -> void:
 	fan.unit_size = 7.0 * Kitchen.K
 	tune.stream = sounds.tune
 	tune.unit_size = 12.0 * Kitchen.K
-	for p: Node in [heart, breath, hum, room, motor, fan, tune]:
+	for p: Node in [heart, breath, wool, hum, room, motor, fan, tune]:
 		add_child(p)
 		if p is AudioStreamPlayer3D:
 			p.panning_strength = SIDES
@@ -116,16 +139,8 @@ func _ready() -> void:
 
 ## Only once, because the world is built again when a setting changes.
 static func _load() -> Dictionary:
-	var takes := {}
-	for file in ResourceLoader.list_directory(FOLDER):
-		var sound := file.get_basename()
-		var stream := load(FOLDER.path_join(file)) as AudioStreamWAV
-		if sound in LOOPS:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
-		if sound.right(1).is_valid_int():
-			sound = sound.left(-2)
-		takes.get_or_add(sound, []).append(stream)
+	var takes := _takes(FOLDER)
+	takes.merge(_takes(RECORDED), true)
 	var out := {}
 	for sound: String in takes:
 		if takes[sound].size() == 1:
@@ -137,6 +152,23 @@ static func _load() -> Dictionary:
 			several.add_stream(-1, stream)
 		out[sound] = several
 	return out
+
+
+## {sound: [every take of it]}
+static func _takes(folder: String) -> Dictionary:
+	var takes := {}
+	for file in ResourceLoader.list_directory(folder):
+		var stream := load(folder.path_join(file)) as AudioStreamWAV
+		if stream == null:
+			continue  # recorded.bin
+		var sound := file.get_basename()
+		if sound in LOOPS:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		if sound.right(1).is_valid_int():
+			sound = sound.left(-2)
+		takes.get_or_add(sound, []).append(stream)
+	return takes
 
 
 ## Everything outside of what you are in goes through World. Wall and Walls are what you
@@ -188,6 +220,10 @@ func listen(ears: Vector3) -> void:
 
 
 func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
+	if not sounds.has(sound) and ONLY_RECORDED.has(sound):
+		sound = ONLY_RECORDED[sound]
+		if sound == "":
+			return
 	# A silent voice if there is one, otherwise the one that started first.
 	for i in VOICES:
 		if not _pool[(_next + i) % VOICES].playing:
@@ -203,6 +239,10 @@ func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
 	if sound in OWN:
 		p.bus = CLOSE
 	p.play()
+
+
+static func vary(low: float, high: float) -> float:
+	return dice.randf_range(low, high)
 
 
 ## Some sounds are made to go round and round. Played like this they end.
@@ -228,6 +268,9 @@ func snap(at: Vector3) -> void:
 ## One of her steps. The floor tells you which room she is in.
 func step(pos: Vector3, heavy: bool, hush: bool, volume := 0.0) -> void:
 	var wood := place_of(pos) in [BEDROOM, LIVING]
+	if not wood and not heavy and _stepped.distance_to(_ears) < PEELS * Kitchen.K and _stepped.distance_to(pos) < 12.0 * Kitchen.K:
+		play("foot_peel", _stepped, volume - 6.0, vary(0.9, 1.1))  # the other foot comes off the tiles
+	_stepped = pos
 	if heavy:
 		play("stomp", pos, 6.0, randf_range(0.92, 1.05))
 	elif hush:
@@ -319,7 +362,19 @@ func wrap(what: String) -> void:
 	_around = what
 
 
+## You are in there with her foot. Call it every tick for as long as it moves.
+func rub(volume := 0.0) -> void:
+	if wool.stream == null:
+		return
+	_rubbed = 0.25
+	set_loop(wool, true, volume)
+
+
 func _process(dt: float) -> void:
+	if _rubbed > 0.0:
+		_rubbed -= dt
+		if _rubbed <= 0.0:
+			wool.stop()
 	var to: Dictionary = AROUND[_around]
 	if _now == to:
 		return
