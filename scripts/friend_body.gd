@@ -143,6 +143,7 @@ var rig: Rig
 const SHIN_UP := 5.0  # as much of her shins as you can get near, in layout units
 var _sole_skin: Array = [null, null]
 var _foot_zone: Array = [null, null, null, null, null, null]  # her shins, and her ankles in between
+var _skin_near: Array = [null, null]
 var _shin_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
@@ -284,6 +285,7 @@ func _measure_skin() -> void:
 	foot_skin = [PackedVector3Array(), PackedVector3Array()]
 	_sole_skin = [null, null]
 	_foot_zone.fill(null)
+	_skin_near = [null, null]
 	_shin_skin = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	_hand_skin.clear()
 	if rig == null:
@@ -423,8 +425,14 @@ func foot_zone(i: int) -> FootZone:
 	var skin := foot_skin[i] if i < 2 else _shin_skin[i - 2]
 	if _foot_zone[i] == null and not skin.is_empty():
 		_foot_zone[i] = FootZone.new(skin)
-		_foot_zone[i].soft = 0.0 if i < 2 else 0.03
 	return _foot_zone[i]
+
+
+## The skin of a foot and its shin around a place, as it is drawn. Null for the simple body.
+func skin_near(i: int) -> SkinNear:
+	if _skin_near[i] == null and rig != null:
+		_skin_near[i] = SkinNear.new(rig, ["left", "right"][i])
+	return _skin_near[i]
 
 
 ## Where that is once she has moved in this tick, in metres.

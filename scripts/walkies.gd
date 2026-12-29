@@ -20,10 +20,12 @@ const LASTS := 88.0  # seconds, at her ankle
 const REACH := Vector3(0.42, 1.12, 1.1)  # where the knot is on her foot, in layout units, if there is no skin to measure
 const COLLAR := 0.22  # metres from your eyes down to your collar
 const TOUCHES := 1.44  # metres from the floor to your collar with your feet just on it
-const OUTSIDE := 0.5  # metres you stay off her foot
+const OUTSIDE := 0.24  # metres from her foot to the middle of you: your shoulder is on her skin
 const STEPS_OF := 6  # small steps in every tick, so that you slide along her feet
 const COMES_DOWN := 0.2  # layout units under her sole from where on you get out of its way
 const COMES_NEAR := 0.1  # and beside it
+const SKIN := 0.01  # metres from either eye to her skin when you are up against it
+const REACHES := 0.07  # layout units around you in which that has to be known
 const KNOCKED := 1.2  # metres in a tick, where both her feet have you between them
 const LAG := 0.045  # how much of what her foot does you are too late for
 const SWAY := 2.5  # radians a second
@@ -111,6 +113,8 @@ func begin(how: String) -> void:
 	_measure()
 	for i in 6:
 		_f.body.foot_zone(i)  # so that they are there in time
+	for i in 2:
+		_f.body.skin_near(i)
 	_take()
 	if way == "toe":
 		_p.lie_back(Footprint.heel_way(_f.body.foot_yaw[1]))
@@ -283,8 +287,46 @@ func _stay_out() -> void:
 	var zones := _solids(feet)
 	var eyes := _p.head()
 	_p.global_position += FootZone.beside(eyes, zones, feet) - eyes
+	_touch(zones, feet)
+	for h in _p.hands:
+		if h.trapped == null:
+			var there: Vector3 = h.global_position
+			h.pushed = FootZone.beside(there, zones, feet, 0.0, SolePress.HAND / Kitchen.K) - there
 	if _p.head().distance_to(_came_from) > KNOCKED:
 		_p._blink = maxf(_p._blink, 1.0)  # everything goes black for a moment, it hit you that hard
+
+
+## And to the centimetre: her skin as it is drawn, right up to your eyes but not into them.
+func _touch(zones: Array, feet: Array) -> void:
+	var at := _p.head()
+	if FootZone.free_at(at, zones, feet, FootZone.HEAD * 0.5, REACHES):
+		return
+	var rig := _f.body.rig
+	var here := rig.global_transform.affine_inverse() * at
+	var skins := []
+	for i in 2:
+		if not _f.body.skin_near(i).done():
+			continue
+		var skin := rig.global_transform * _f.body.skin_near(i).around(here)
+		if not skin.is_empty():
+			skins.append(skin)
+	var near := INF
+	for n in 8:
+		near = INF
+		var push := Vector3.ZERO
+		for eye in _p.eyes():
+			for skin: PackedVector3Array in skins:
+				var out := SkinNear.out_of(eye, skin)
+				near = minf(near, out.w)
+				if out.w < SKIN:
+					var by := Vector3(out.x, out.y, out.z) * (SKIN + 0.001 - out.w)
+					if by.length_squared() > push.length_squared():
+						push = by
+		if push == Vector3.ZERO:
+			break
+		_p.global_position += push
+	if near < 1.0:
+		_p.skin_near(maxf(near, 0.0))
 
 
 ## Out around her other leg with that foot, since you are on it.
@@ -385,6 +427,11 @@ func _foot() -> Transform3D:
 
 ## How far out her foot reaches there, in layout units.
 func _edge(z: float) -> float:
+	var zone := _f.body.foot_zone(1)
+	if zone != null and zone.done():
+		var there := zone.edge(z, OUTSIDE / Kitchen.K, (TOUCHES + COLLAR) / Kitchen.K)
+		if there > -INF:
+			return there
 	var sole: Footprint.Sole = Footprint.soles[1]
 	if sole == null:
 		return Footprint.HALF.x

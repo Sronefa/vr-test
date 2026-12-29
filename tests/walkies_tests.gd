@@ -147,6 +147,7 @@ func _play(case_: String) -> void:
 	check(low > 0.15, "%s: your eyes stay above the floor (%.2f m)" % [case_, low])
 	match case_:
 		"ankle":
+			check(near < 0.15, "ankle: and yet right up against her skin (%.3f m)" % near)
 			check(t > 60.0 and places.size() >= 4, "ankle: she does half of her chores with you there (%.0f s, %d places)" % [t, places.size() - 1])
 			check(float(floor_) / n > 0.3, "ankle: your feet are on the floor much of the time (%d%%)" % (100 * floor_ / n))
 			check(not pl.health.dead, "ankle: you live")
