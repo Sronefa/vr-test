@@ -183,7 +183,12 @@ func sticks(foot: int, stomp: bool) -> bool:
 func glue(foot: int) -> void:
 	player.free_from_pin()
 	player.collision_mask = Layers.WORLD
+	if not player.trampled:
+		player.lie_back(Footprint.heel_way(friend.body.foot_yaw[foot]))
 	player.glued = true
+	if friend.underfoot == null:
+		friend.underfoot = Underfoot.new(player, friend)
+	friend.underfoot.begin(foot, true)
 	player.stuck = 1.0
 	glued = foot
 	_steps = 0
@@ -199,15 +204,15 @@ func _stay_glued() -> void:
 		_tear_off()
 		return
 	var f := friend.body.feet[glued]
-	var side := Basis(Vector3.UP, friend.body.foot_yaw[glued]) * Vector3(Footprint.HALF.x * 1.05, 0, -Footprint.HALF.y * 0.55)
-	player.global_position = Vector3(f.x, maxf(0.05, f.y - 0.3), f.z) + side
-	player.velocity = Vector3.ZERO
 	# Dark edges, so that being carried is easier on the stomach.
 	player.fx.set_layer("step", clampf(0.8 - f.y / (4.0 * Kitchen.K), 0.35, 0.8))
 
 
 func _tear_off() -> void:
 	glued = -1
+	if friend.underfoot != null:
+		friend.underfoot.sticks = false
+	player.squashed = INF
 	player.glued = false
 	player.stuck = 0.0
 	player.in_gum = false

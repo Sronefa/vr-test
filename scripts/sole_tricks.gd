@@ -104,6 +104,8 @@ class OnYou extends Trick:
 			her.suspicion.calm()
 			if _much < 1.0:
 				her.sniffed = 1.0
+			if _roll == null or _roll.phase == "done":
+				press.turn_along(1)
 		press.send()
 		return false
 

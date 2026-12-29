@@ -7,9 +7,10 @@ extends RefCounted
 ## You lie across her foot for it. As something round between two plates you go half as far as
 ## her foot does, and all of you turns with it, your view as well.
 
-const TURNS := 0.8  # seconds until you lie across
-const EACH := 0.8  # seconds for one stroke
-const ROUND := 0.42  # metres; a real pencil as thick as you would turn even faster
+const TURNS := 1.4  # seconds until you lie across
+const PACE := 1.15  # radians a second that you turn: slow enough to see her skin go by
+const SHORTEST := 1.2  # seconds for one stroke
+const ROUND := 0.42  # metres; how thick you are. She turns you once at most and drags you the rest of the way
 const PRESSES := 2.4
 const HEEL := 0.13  # along her sole, from 0 at her heel to 1 at her toes
 const TOES := 0.86
@@ -36,6 +37,8 @@ var _way := Vector3.FORWARD  # where your feet point before
 var _to := Vector3.RIGHT  # and after
 var _turned := 0.0
 var _whole := 0.0
+var _grips := 0.0
+var _ends: Array[float] = []  # when each stroke is over
 
 
 func _init(press: SolePress, game: Node3D) -> void:
@@ -59,11 +62,20 @@ func begin(from: Transform3D, there: Vector2, where := "", slip := 0.0) -> void:
 	var goal := SolePress.spot(1, HEEL if end == "heel" else TOES).y
 	var far := goal - there.y
 	# A run-up the other way, once back, and all the way.
-	_stops = [there.y - far * 0.3, there.y + far * 0.45, there.y - far * 0.1, goal]
+	_stops = [there.y - far * 0.25, there.y + far * 0.5, there.y + far * 0.15, goal]
 	_whole = 0.0
 	var was := there.y
 	for z in _stops:
 		_whole += (z - was) * Kitchen.K / ROUND
+		was = z
+	# So much of that you really turn: once around, or not at all if it is no way to speak of.
+	_grips = TAU / absf(_whole) if absf(_whole) > PI else 0.0
+	_ends = []
+	was = there.y
+	var till := 0.0
+	for z in _stops:
+		till += maxf(SHORTEST, absf(z - was) * Kitchen.K / ROUND * _grips / PACE)
+		_ends.append(till)
 		was = z
 	_began = _p.head()
 	_way = -_p.prone_dir
@@ -94,8 +106,11 @@ func tick(dt: float) -> bool:
 				_from = on.y
 				_at = _p.head()
 		"rolls":
-			var n := mini(int(_t / EACH), _stops.size() - 1)
-			var part := clampf(_t / EACH - n, 0.0, 1.0)
+			var n := 0
+			while n < _stops.size() - 1 and _t >= _ends[n]:
+				n += 1
+			var since := _ends[n - 1] if n > 0 else 0.0
+			var part := clampf((_t - since) / (_ends[n] - since), 0.0, 1.0)
 			if n > 0:
 				_from = _stops[n - 1]
 			var was := on.y
@@ -106,15 +121,15 @@ func tick(dt: float) -> bool:
 			var back := foot.basis.z * Vector3(1, 0, 1)
 			_p.global_position -= back * by * (1.0 - _slip)
 			_turned += by / ROUND
-			_spin(_turned * TAU * roundf(_whole / TAU) / _whole if absf(_whole) > 1.0 else 0.0)
+			_spin(_turned * _grips)
 			_put(Basis.IDENTITY, LOOSE * 0.4)
 			_press.spare_you(Vector3.UP)
 			_p.fx.set_layer("sides", 0.35 * sin(part * PI), Color(0.05, 0.0, 0.02))
-			if int(_t / 0.27) != int((_t - dt) / 0.27):
+			if int(_t / 0.6) != int((_t - dt) / 0.6):
 				_game.sfx.play(["crawl", "slap", "rustle"].pick_random(), _p.head(), 0.0, randf_range(0.7, 0.95))
 				for h in _p.hands:
 					h.buzz(0.8, 0.12)
-			if _t >= EACH * _stops.size():
+			if _t >= _ends[-1]:
 				_spin(0.0)
 				_p.fx.set_layer("sides", 0.0)
 				_next("presses")

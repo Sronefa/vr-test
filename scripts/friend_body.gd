@@ -836,6 +836,14 @@ func foot_frame(i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, foot_yaw[i]), _f[i]) * Transform3D(Basis(Vector3.RIGHT, -_roll[i]), over) * Transform3D(Basis.IDENTITY, -over)
 
 
+## The same in metres, and from where that foot is told to be right now.
+func foot_there(i: int) -> Transform3D:
+	var lay := Basis(Vector3.UP, foot_yaw[i])
+	var at := lay * Basis(Vector3.RIGHT, -_roll[i])
+	var over := Vector3(0, 0, _ball if _roll[i] > 0.0 else 2.2) * K
+	return Transform3D(at, feet[i] + lay * over - at * over)
+
+
 ## Her weight has come down on a foot.
 func jolt(i: int, force: float) -> void:
 	_shake_speed += 9.0 * force

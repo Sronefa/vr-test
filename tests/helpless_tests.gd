@@ -158,7 +158,8 @@ func _check_under_her() -> void:
 	fr._land_foot(1, Friend.STOMP_FORCE, "stomp")
 	await wait(1.0)
 	check(pl.is_pinned and pl.fx.blackout < 0.1, "pinned, and you can see")
-	on_your_body("pinned by a stomp", fr.body.feet[1], fr.body.foot_yaw[1], 1)
+	# With your head under it, where it caught you: more of that in underfoot_tests.gd.
+	on_your_body("pinned by a stomp", fr.body.feet[1], fr.body.foot_yaw[1], 1, 0.0)
 	check(fr.soles[1].size() == 1 and fr.soles[1][0].w <= Friend.MOST_BLOOD, "a little of your blood is on her sole")
 	var most: float = fr.soles[1][0].w
 	for i in 12:

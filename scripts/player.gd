@@ -49,6 +49,10 @@ const OVERHEAD := 0.75  # toes may reach over your face if they are this high ab
 const UNDER := 0.62  # metres from your eyes to where the foot on you ends
 var spin := Basis.IDENTITY  # something rolls you over: your whole view turns around your eyes
 var close_up := 0.0  # 1 while her skin is right in front of you: then you get to see it
+var leaning := Basis.IDENTITY  # the foot you stick to tilts, and all of you with it. See go_with()
+var _with := Basis.IDENTITY
+var _with_at := -9
+var _leans_at := -9
 var squashed := INF  # how high your eyes can get with her foot over your face
 var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
@@ -250,6 +254,8 @@ func put(pos: Vector3, yaw: float) -> void:
 	squashed = INF
 	flattened = 0.0
 	spin = Basis.IDENTITY
+	leaning = Basis.IDENTITY
+	_with_at = -9
 	sticky = 0.0
 	mire = 0.0
 	burrow = 0.0
@@ -424,7 +430,9 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 	for h in hands:
 		h.let_go()
 	if not prone:
-		# Thrown clear as it lands: near the edge only the legs are caught.
+		# You throw yourself aside, so near the edge only your legs are caught. But you don't
+		# get anywhere: down you go, where you stood.
+		var stood := global_position
 		var out := Footprint.way_out(global_position, centre, yaw, side)
 		_blink = 1.0
 		_set_prone(true, out.normalized())
@@ -432,6 +440,9 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 		move_and_collide(out.normalized() * minf(Footprint.DIVE, out.length() + Footprint.CLEAR))
 		# The body you see only gets there on the next frame.
 		cover = Footprint.coverage(_guess_points(), centre, yaw, side)
+		global_position = stood
+	# Whatever is left of you lies along her foot, with your head at her toes.
+	lie_back(Footprint.heel_way(yaw))
 	sfx.play("crush", head(), 3.0, randf_range(0.92, 1.06))
 	for h in hands:
 		h.buzz(1.0, 0.5)
@@ -446,7 +457,7 @@ func take_foot(centre: Vector3, yaw: float, force: float, source: String, side :
 			health.compressed[i] = true
 	if not pinned_parts.is_empty():
 		is_pinned = true
-		lie_back(-prone_dir)
+		squashed = 0.3
 		velocity = Vector3.ZERO
 		collision_mask = ground_layer
 		pinned.emit()
@@ -503,6 +514,7 @@ func under_middle() -> Vector3:
 func free_from_pin() -> void:
 	is_pinned = false
 	held = false
+	squashed = INF
 	legs_up = 0.0
 	dive = 0.0
 	pinned_parts.clear()
@@ -513,6 +525,7 @@ func free_from_pin() -> void:
 func _physics_process(dt: float) -> void:
 	_read_flat_input(dt)
 	_bring_near(dt)
+	_come_level(dt)
 	_tilt()
 	for h in hands:
 		h.track(dt)
@@ -953,10 +966,46 @@ func _tilt() -> void:
 
 
 func _spun() -> Transform3D:
-	if spin == Basis.IDENTITY:
+	if spin == Basis.IDENTITY and leaning == Basis.IDENTITY:
 		return Transform3D.IDENTITY
 	var eyes := _eyes()
-	return Transform3D(spin, eyes - spin * eyes)
+	var turned := leaning * spin
+	return Transform3D(turned, eyes - turned * eyes)
+
+
+## You are stuck to that: as it turns, so do you, around your eyes. `tilt` says how much of the
+## way it leans you lean as well. Call it every tick; when nobody does you come level again.
+func go_with(there: Basis, tilt := 0.0) -> void:
+	var now := Engine.get_physics_frames()
+	if _with_at >= now - 1:
+		var by := (there * _with.inverse()).get_rotation_quaternion()
+		var angle := wrapf(2.0 * atan2(by.y, by.w), -PI, PI)
+		if absf(angle) > 0.00001:
+			var pivot := _eyes()
+			origin.rotate_y(angle)
+			var shift := pivot - _eyes()
+			origin.position += Vector3(shift.x, 0, shift.z)
+			prone_dir = prone_dir.rotated(Vector3.UP, angle)
+	_with = there
+	_with_at = now
+	if tilt > 0.0 or leaning != Basis.IDENTITY:
+		var level := Basis(Vector3.UP, there.get_euler().y)
+		leaning = Basis(Quaternion.IDENTITY.slerp((there * level.inverse()).get_rotation_quaternion(), tilt))
+		_leans_at = now
+	_tilt()
+
+
+## Whether something has turned you with it in this tick already.
+func goes_along() -> bool:
+	return _with_at == Engine.get_physics_frames()
+
+
+func _come_level(dt: float) -> void:
+	if leaning == Basis.IDENTITY or _leans_at >= Engine.get_physics_frames() - 1:
+		return
+	leaning = Basis(leaning.get_rotation_quaternion().slerp(Quaternion.IDENTITY, minf(1.0, dt * 6.0)))
+	if leaning.get_rotation_quaternion().get_angle() < 0.005:
+		leaning = Basis.IDENTITY
 
 
 ## Where the pause menu's eyes start from. Standing, they are level, so the cards are

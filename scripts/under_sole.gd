@@ -33,13 +33,14 @@ const GONE := 3.6  # seconds that takes
 
 # The book.
 const PAGES := 7
-const PAGE := Vector2(8.5, 5.0)  # seconds between two of them, at first and at last
+const PAGE := Vector2(7.0, 4.5)  # seconds between two of them, at first and at last
 const SHUT := Vector2(0.28, 0.03)  # metres from your eyes to each sole when she turns a page
 const OPEN := 0.75
 const SPREAD := 0.2  # radians to either side
 const CLOSES := 0.8
 const ROLLS_AT := 0.1  # metres from your eyes to each sole while they roll you
-const ROUND := 0.3  # metres; you are thinner than that and would turn even faster
+const SPINS := Vector2(1.3, 2.2)  # radians you turn to either side, at first and at last
+const STROKE := Vector2(6.0, 9.0)  # seconds that takes: slow enough to see what goes by
 
 # Between her toes.
 const DEEP := 0.38  # layout units from the tips of her toes to your eyes
@@ -77,6 +78,8 @@ var _due := 0.0
 var _middle := Vector3.ZERO
 var _slid: Array[float] = [0.0, 0.0]  # layout units that each foot has gone forward
 var _spun := 0.0
+var _lifted := 0.0  # metres they carry you up on the way: the middle of her heel is far over your head
+var _floor := 0.0
 var _end := "heel"  # or toes: where she rolls you with this page
 var _first := 0
 var _wide := Vector2.ZERO  # how far her big toe and the others are spread
@@ -477,6 +480,8 @@ func _run_book(dt: float) -> void:
 		_count = 0
 		_slid = [0.0, 0.0]
 		_spun = 0.0
+		_lifted = 0.0
+		_floor = _p.global_position.y
 		_c._clear_walls()
 	_f.body.knees_out = smoothstep(0.0, 1.5, _t)
 	if _over >= 0.0:
@@ -499,7 +504,7 @@ func _run_book(dt: float) -> void:
 	# against each other, and then the page is held shut under both her heels or all her toes.
 	var since := _t - _due
 	var hard := clampf(float(_count) / (PAGES - 1), 0.0, 1.0)
-	var rolls := lerpf(1.6, 2.8, hard)
+	var rolls := lerpf(STROKE.x, STROKE.y, hard)
 	var holds := lerpf(1.1, 2.2, hard)
 	var lets := CLOSES + rolls + holds
 	var shut := smoothstep(0.0, CLOSES, since) * (1.0 - smoothstep(lets, lets + 0.9, since))
@@ -534,7 +539,7 @@ func _run_book(dt: float) -> void:
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.12 * _f.dirt))
 	if (rolling > 0.3 or shut > 0.5) and int(since / 1.7) != int((since - dt) / 1.7):
 		_game.sfx.play("soles_rub", _p.head(), -2.0, Sfx.vary(0.85, 1.0))
-	if rolling > 0.5 and int(since / 0.27) != int((since - dt) / 0.27):
+	if rolling > 0.5 and int(since / 0.6) != int((since - dt) / 0.6):
 		_game.sfx.play(["crawl", "slap", "rustle"].pick_random(), _p.head(), 0.0, randf_range(0.7, 0.95))
 		_buzz(0.7, 0.12)
 	if int(since / 0.7) != int((since - dt) / 0.7) and pressed > 0.6:
@@ -564,18 +569,23 @@ func _roll_page(t: float, takes: float, hard: float, shut: float, dt: float) -> 
 	var on := SolePress.spot(1, 0.7).y
 	var goal := SolePress.spot(1, SoleRoll.HEEL if _end == "heel" else 0.88).y - on
 	var part := clampf(t / takes, 0.0, 1.0)
-	var strokes := 1.0 + roundf(hard)  # there and back
-	var against := lerpf(0.55, 0.75, hard) * sin(part * TAU * strokes) * float(part < 1.0)
+	# There and back, with a soft start and end.
+	var swing := sin(lerpf(part, smoothstep(0.0, 1.0, part), 0.5) * TAU) * float(part < 1.0)
+	var against := lerpf(0.55, 0.75, hard) * swing
 	var along := goal * smoothstep(0.25, 1.0, part)
 	# Back where they were while they are open.
 	if shut <= 0.0 or t < 0.0:
 		along = 0.0
 	elif part >= 1.0:
 		along = goal * smoothstep(0.0, 0.6, shut)
-	var was := _slid[1] - _slid[0]
-	_slid = [along - against, along + against]
+	# Neither goes past its heel, or you would be looking at her trouser leg.
+	var far := [SolePress.spot(1, 0.92).y - on, SolePress.spot(1, 0.12).y - on]
+	_slid = [clampf(along - against, far[0], far[1]), clampf(along + against, far[0], far[1])]
+	var up := maxf(0.0, _height(_end) - Player.EYES) * clampf(along / goal, 0.0, 1.0)
+	_p.global_position.y = _floor + up
+	_lifted = up
 	if t > 0.0 and part < 1.0:
-		var by := (_slid[1] - _slid[0] - was) * Kitchen.K / (2.0 * ROUND) * (0.8 + 0.5 * hard)
+		var by := lerpf(SPINS.x, SPINS.y, hard) * swing - _spun
 		_spun += by
 		_turn_you(-by)
 	elif _spun != 0.0:
@@ -583,6 +593,16 @@ func _roll_page(t: float, takes: float, hard: float, shut: float, dt: float) -> 
 		var left := lerpf(_spun, 0.0, minf(1.0, dt * 8.0))
 		_turn_you(_spun - left)
 		_spun = left if absf(left) > 0.002 else 0.0
+
+
+## Metres from the floor to the middle of her heels, or of her toes, with her feet on their edge.
+func _height(end: String) -> float:
+	var sum := 0.0
+	for i in 2:
+		var at := page(i, 0.0, 0.0, Vector3.ZERO)
+		var on := SolePress.spot(i, SoleRoll.HEEL if end == "heel" else 0.88)
+		sum += (at * (Vector3(on.x, 0, on.y) * Kitchen.K)).y * 0.5
+	return sum
 
 
 ## Around your own length, eyes and all.
@@ -603,7 +623,7 @@ func _guard_page(far: float) -> void:
 	for i in 2:
 		var to := _now(i).basis.y
 		press.spare_eyes(to, 0.6, SolePress.EYES, [i])
-	press.spare_between(_middle, _now(1).basis.y)
+	press.spare_between(_middle + Vector3.UP * _lifted, _now(1).basis.y)
 
 
 # --- Between her toes -----------------------------------------------------
