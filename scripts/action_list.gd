@@ -76,6 +76,13 @@ const SECTIONS := [
 		{id = "free arch", name = "THE ARCH", changed = "0.72.0", note = "You fit in the hollow of her foot, until she rocks.\nWriggle when her heel is up.", ways = [["plain", "SHE STANDS THERE"], ["roll", "SHE ROLLS YOU"]]},
 		{id = "free asleep", name = "SHE FELL ASLEEP", changed = "0.72.0", note = "Her heel hangs over your face and slips.\nWork yourself loose slowly."},
 		{id = "free ticklish", name = "TICKLISH", changed = "0.72.0", note = "Her foot rests on you.\nEvery move you make ends in a kick.", ways = [["plain", "SHE STANDS THERE"], ["roll", "SHE ROLLS YOU"]]},
+		{id = "free wetfloor", name = "WET FLOOR", changed = "0.76.0", note = "Fresh out of the shower. You stick to her wet sole, a bit flatter with every step.\nPull yourself off while her foot is up."},
+		{id = "free flipflop", name = "FLIP-FLOP", changed = "0.76.0", note = "You lie on her sandal, under her heel. Light, slap, light, slap.\nCrawl to the edge while it hangs open."},
+		{id = "free pebble", name = "PEBBLE", changed = "0.76.0", note = "You are the pebble in her slipper, and she can't be bothered to stop.\nCrawl back to its open end while her heel is up."},
+		{id = "free file", name = "FOOT FILE", changed = "0.76.0", note = "You stick to her foot file. Long, slow strokes.\nTear yourself loose while she looks at her heel."},
+		{id = "free splinter", name = "SPLINTER", changed = "0.76.0", note = "You are stuck in the hard skin of her heel. She limps, sits down and takes a needle.\nHold still."},
+		{id = "free plaster", name = "PLASTER", changed = "0.76.0", note = "You are under the plaster on her blister, for a long time.\nThen she rips it off."},
+		{id = "free cream", name = "NIGHT CREAM", changed = "0.76.0", note = "You stick in the cream on her sole, inside her sock, until morning.\nPull at the wool for air."},
 		{id = "leash", name = "WALKIES", changed = "0.72.0", note = "You are tied to her foot while she goes about her day.\nUnder her toe, every step is on you.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
 	]},
 	{name = "TOY CARS", note = "You drive, or you sleep in the back", color = Color("ffd35c"), actions = [

@@ -79,6 +79,8 @@ var _toes_at := Vector2(0, -1.4)  # the line through her left foot, x and z in l
 var _heel_at := Vector2(0, 1.15)
 var _wide_of := 0.7  # and how far her skin is from it
 var _full: Array[float] = []
+var hangs := HANGS  # for whoever sticks to her foot without a thread, see stuck_tricks.gd
+var floor_at := 0.0  # metres, if there is something under you
 
 
 func _init(c: Captivity, game: Node3D) -> void:
@@ -609,7 +611,8 @@ func _off_you() -> float:
 
 
 func _under(skin: Vector3, foot: Transform3D, dt: float) -> void:
-	var free := skin.y - LIES
+	var low := LIES + floor_at
+	var free := skin.y - low
 	var eyes := skin
 	# Behind her toe while it flies, and right under it when it lands.
 	if _was == Vector3.INF:
@@ -622,13 +625,13 @@ func _under(skin: Vector3, foot: Transform3D, dt: float) -> void:
 	_off = (_off + _speed * dt).limit_length(0.55)
 	var loose := smoothstep(0.1, 1.2, free)
 	eyes += _off * loose
-	eyes.y = maxf(LIES, skin.y - lerpf(0.02, HANGS, smoothstep(0.0, HANGS, free)))
+	eyes.y = maxf(low, skin.y - lerpf(0.02, hangs, smoothstep(0.0, hangs, free)))
 	if _t < TIES:
 		eyes = _from.lerp(eyes, smoothstep(1.0, TIES, _t))
-		eyes.y = maxf(eyes.y, LIES)
+		eyes.y = maxf(eyes.y, low)
 	_p.squashed = lerpf(0.24, LIES, smoothstep(0.0, 0.5, free))
 	_eyes_to(eyes, dt)
-	var touches := eyes.y <= LIES + 0.005
+	var touches := eyes.y <= low + 0.005
 	if touches and not _lies and _t > TIES:
 		# First the floor.
 		_game.sfx.play("slap", _p.head(), -6.0, randf_range(0.85, 1.0))

@@ -135,6 +135,7 @@ var _lay_t: Array[float] = [1.0, 1.0]
 var edge_feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # in metres, on the floor beside it
 var lumps: Array[Array] = []  # her body as capsules: from, to, radius. Torso, head, legs.
 
+var loose_feet := false  # in bed, a scene moves her feet itself
 var perch := 0.0  # layout units; how high what she stands on is
 var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a walk
 var stride := 0.0  # how far the last step went
@@ -684,6 +685,13 @@ func _bed_ankle(i: int) -> Vector3:
 		if i == 1 and foot_lay[1] != null:
 			return Transform3D(foot_lay[1], feet[1] / K) * Vector3(0, rig.ankle_height if rig != null else ANKLE, 1.1)
 		return Vector3(61.6, 14.4, 84.8)
+	if loose_feet and foot_lay[i] != null:
+		return Transform3D(foot_lay[i], feet[i] / K) * Vector3(0, rig.ankle_height if rig != null else ANKLE, 1.1)
+	return bed_ankle(i)
+
+
+## Where an ankle lies while she sleeps, in layout units.
+func bed_ankle(i: int) -> Vector3:
 	var front := lying_front()
 	var side := front.cross(lying_up()) * (1.0 if i == 1 else -1.0)
 	var s := _on_side()
@@ -745,10 +753,17 @@ func _pose_in_bed(dt: float) -> void:
 			if i == 1 and foot_lay[1] != null:
 				sole = Basis(floor_foot.basis.get_rotation_quaternion().slerp((foot_lay[1] as Basis).get_rotation_quaternion(), t))
 				bend = chest.lerp(OVER_EDGE, t).normalized()
+		elif loose_feet and foot_lay[i] != null:
+			_f[i] = feet[i] / K
+			sole = Basis(floor_foot.basis.get_rotation_quaternion().slerp((foot_lay[i] as Basis).get_rotation_quaternion(), t))
 		var knee := Rig.bend(hip + side, ankle, THIGH, SHIN, bend)
 		_place(_thighs[i], hip + side, knee, THIGH)
 		_place(_shins[i], knee, ankle, SHIN)
 		_feet[i].transform = Transform3D(sole, ankle - sole * Vector3(0, ANKLE, 1.1))
+		if loose_feet and not couch:
+			# On the way there it is somewhere else than where the scene wants it in the end.
+			_f[i] = ankle - sole * Vector3(0, rig.ankle_height if rig != null else ANKLE, 1.1)
+			foot_lay[i] = sole
 		var shoulder := neck - spine * 1.2 + across * (3.0 if i == 1 else -3.0)
 		var target: Vector3 = (shoulder + Vector3(0, -7.5, 0) + chest * 5.0).lerp(sleeping_hand(i), t)
 		if i == 0 and slap != null:

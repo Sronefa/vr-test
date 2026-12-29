@@ -32,6 +32,13 @@ const SCENES := {
 	"arch": {you = Vector3(-12, 0, -3), her = Vector3(2, 0, -14), calm = true},
 	"asleep": {you = Vector3(70.4, 0, 76.3), her = Vector3(64, 0, 52), calm = true},
 	"ticklish": {you = Vector3(71.2, 0, 76.0), her = Vector3(64, 0, 52), calm = true},
+	"wetfloor": {you = Vector3(63, 0, 13), her = Vector3(54, 0, 10), calm = true},
+	"flipflop": {you = Vector3(27, 0, 53), her = Vector3(27, 0, 70), calm = true},
+	"pebble": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8), calm = true},
+	"file": {you = Vector3(-17, 0, -8.5), her = Vector3(-4, 0, 8), calm = true},
+	"splinter": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8), calm = true},
+	"plaster": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8), calm = true},
+	"cream": {you = Vector3(-2, 0, 52), her = Vector3(0, 0, 38), calm = true},
 	"carchase": {you = Vector3(-33, 0, 0), her = Vector3(4, 0, 8)},
 	"carpick": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
 	"cartipped": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
@@ -66,7 +73,10 @@ static func rehearse(game: Node3D, what: String, way := "") -> bool:
 		at = _ground(game, scene.you * Kitchen.K)
 	_come(her, scene.her * Kitchen.K, at)
 	_put(you, at, her.body.ground)
-	OutThere.new().call("_" + what, game, her, you, way)
+	if what in UNDERFOOT:
+		OutThere.new()._tread_on(her, what, way)
+	else:
+		OutThere.new().call("_" + what, game, her, you, way)
 	return true
 
 
@@ -254,6 +264,10 @@ func _asleep(_game: Node3D, her: Friend, _you: Player, _way: String) -> void:
 
 func _ticklish(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
 	_tread_on(her, "ticklish", way)
+
+
+## Every other one of those begins the same way.
+const UNDERFOOT := ["wetfloor", "flipflop", "pebble", "file", "splinter", "plaster", "cream"]
 
 
 # --- Toy cars --------------------------------------------------------------

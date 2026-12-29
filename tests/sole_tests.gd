@@ -18,7 +18,16 @@ const SCENES := [
 	["free asleep", "", "", 130.0, false], ["free asleep", "", "slow", 90.0, false],
 	["crush", "flat", "", 60.0, false], ["end crush", "", "", 90.0, true],
 	["free ticklish", "plain", "", 90.0, false], ["free ticklish", "roll", "", 100.0, false], ["free ticklish", "roll", "shake", 100.0, false],
+	["free wetfloor", "", "", 90.0, true], ["free wetfloor", "", "shake", 60.0, false],
+	["free flipflop", "", "", 110.0, false], ["free flipflop", "", "shake", 60.0, false],
+	["free pebble", "", "", 160.0, true], ["free pebble", "", "shake", 90.0, false],
+	["free file", "", "", 130.0, true], ["free file", "", "shake", 80.0, false],
+	["free splinter", "", "", 110.0, false], ["free plaster", "", "", 160.0, false],
+	["free cream", "", "", 120.0, false],
 ]
+## Here her foot takes you along with it, as fast as it goes.
+const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream"]
+const SWUNG := 0.95
 
 var game: Node3D
 var pl: Player
@@ -81,6 +90,10 @@ func _on() -> bool:
 	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
 
 
+func _part() -> String:
+	return "in %s" % (fr.trick as SoleTricks.OnYou).phase if fr.trick is SoleTricks.OnYou else "at %.1f s" % (game.captivity.time if game.captivity != null else 0.0)
+
+
 func _play(id: String, way: String, how: String, most: float, kills: bool) -> void:
 	var name_ := "%s%s" % [ActionList.title(id, way), "" if how == "" else ", " + how]
 	game.rehearse(id, way)
@@ -98,12 +111,15 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	var cut := 0
 	var within := 0
 	var off := 0.0
+	var when := []  # in which part of the scene something was wrong
 	while t < most and _on() and not pl.health.dead:
 		await physics_frame
 		t += 1.0 / 72
 		n += 1
 		_do(how, t)
 		held = held or pl.is_pinned or game.captivity != null
+		if pl.head().distance_to(was) > (SWUNG if id in CARRIED else JUMP):
+			when.append("jump " + _part())
 		jump = maxf(jump, pl.head().distance_to(was))
 		was = pl.head()
 		if n % 18 != 0 or _press() == null or not _on():
@@ -115,11 +131,18 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 					gap = minf(gap, _press().nearest(i, eye))
 				if n % 72 == 0:
 					off = maxf(off, _press().drawn_off(i, pl.head()))
-					within += int(_press().inside(i, pl.head()))
+					var there := _press().inside(i, pl.head())
+					within += int(there)
+					if there:
+						when.append("inside %s, %.2f m from her skin" % [_part(), _press().nearest(i, pl.head())])
 		last = gap
 		cut += int(gap < pl.camera.near * CORNER)
+		if gap < pl.camera.near * CORNER or gap < CLEAR and not kills:
+			when.append("near %.3f " % gap + _part())
 		# The last few seconds of a scene that kills are not for the eyes any more.
 		near = minf(near, gap if gap > CLEAR or not kills else gap + CLEAR - CRUSHED)
+	if not when.is_empty():
+		print("  (%s)" % ", ".join(when.slice(0, 8)))
 	check(t > 3.0, "%s begins" % name_)
 	check(pl.health.dead == kills, "%s %s (%.0f s, %s)" % [name_, "kills you" if kills else "leaves you alive", t, pl.health.cause if pl.health.dead else "alive"])
 	check(kills or not _on(), "%s comes to an end" % name_)
@@ -131,7 +154,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	check(within == 0, "%s: you are never inside of her foot (%d times)" % [name_, within])
 	check(off < 0.015, "%s: and her foot is drawn where it is (%.1f mm)" % [name_, off * 1000.0])
 	check(cut == 0, "%s: and the camera never cuts into it (%d times)" % [name_, cut])
-	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])
+	check(jump < (SWUNG if id in CARRIED else JUMP), "%s: your view doesn't jump (%.2f m)" % [name_, jump])
 	if how in ["crawl", "dodge"]:
 		check(pl.health.hp[BodyHealth.Part.THORAX] > 80.0, "%s: you get away unharmed" % name_)
 	elif not kills or how == "":

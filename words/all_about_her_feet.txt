@@ -1,0 +1,144 @@
+// Update 5: all about her feet. See scripts/stuck_tricks.gd and scripts/foot_chores.gd (she
+// doesn't know) and scripts/foot_play.gd (she does).
+# wet comes
+Brr. Who took my towel?
+Cold, cold, cold. Towel, towel, towel.
+That was a good shower. Now, where's my towel?
+Ugh, I'm dripping all over the floor again.
+# wet walks
+My feet are still soaking.
+I keep leaving puddles everywhere.
+Did I step on a leaf? Hm. It'll dry off.
+Squish, squish. These tiles are slippery.
+Something's stuck to my foot. A bit of soap, probably.
+I should really buy a bath mat for every room.
+# wet off
+There. That's the wet leaf gone.
+Oh, it came off by itself.
+# wet flat
+Whatever it was, it's flat now.
+Dry at last. And look, a little stain.
+Hm. I should mop here.
+# flip comes
+Flip-flops, best shoes in the world.
+Off to the kitchen. I want something cold.
+These things are so loud. I love it.
+# flip walks
+Slap, slap, slap. Like a duck.
+Is there sand in here? In THIS house?
+There's a crumb under my heel. Never mind.
+I could walk in these all day.
+Something keeps poking my heel.
+# flip off
+Oh, now it's gone. Good.
+There. That's better.
+# flip shakes
+All right, what IS in there? Out with you.
+Shake, shake. Whatever you are, bye.
+# pebble comes
+Where was I going again? Slippers on, brain off.
+These slippers are so worn. So comfy.
+# pebble walks
+There's a pebble in my slipper. Ugh, later.
+I should stop and shake it out. I'm not going to.
+It moved. Do pebbles move?
+It's right under the ball of my foot now. Typical.
+Almost there. It can wait. Everything can wait.
+# pebble stamps
+Get out of there. Stamp, stamp.
+Go flat already, you stupid little stone.
+Ow. Maybe if I stamp on it.
+# pebble out
+Finally. There it goes.
+Out you go, little stone.
+# pebble end
+That's it. I'm going to grind it to dust.
+Turn, turn, and... crunch. Much better.
+# file comes
+My heels are like sandpaper. Time for the file.
+Foot day. I've been putting this off for weeks.
+# file sits
+Now, where did I put the... ah, there it is.
+Right. Let's make them soft again.
+# file begins
+Long, slow strokes. That's how you do it.
+From the heel to the toes, and back again.
+# file on
+Look at all that dust. That's all me.
+It's scratchier than usual today. Good.
+Mm. That's exactly the spot.
+A bit harder. The old skin has to go.
+# file blows
+Let's see. Pff.
+Getting smoother. Pff.
+# file off
+Oh, a flake fell off. A big one.
+Eww. That was a big piece of skin.
+# file dust
+There. Smooth as silk. And what a mess on the file.
+Done! I should have changed that file ages ago. It's all red.
+# splinter ow
+Ow! What was THAT?
+Ow, ow. I stepped on something.
+# splinter walks
+Ow. Ow. Ow. Stupid floor.
+I've got something in my heel. It'll come out.
+Every single step. It's like walking on a tack.
+It's getting deeper, I can feel it.
+# splinter sits
+That's it. I'm getting the needle.
+Sit down, foot up, needle. Come on.
+# splinter needle
+Let's see. Where are you, you little beast?
+Now hold still, foot. This might sting.
+# splinter digs
+It's in deep. I'll have to dig a little.
+Almost. I can see one end of it.
+Is it wriggling? No. That's my hand.
+# splinter jab
+Ow! It jerked.
+Hold STILL. Why am I talking to a splinter?
+# splinter out
+Got it! Look at that. It almost has arms.
+There. Such a small thing, and all that fuss.
+# splinter seen
+Got it... wait. That's not a splinter. Hello, you.
+You were in my HEEL? All this time?
+# plaster comes
+New shoes, new blister. Where's my plaster?
+I'll just stick this back on. It still holds.
+# plaster on
+There. All covered up.
+Press it on well. And forget about it.
+# plaster walks
+That blister is throbbing again.
+It feels all lumpy under there.
+Two days, it says on the box. I can do two days.
+It's getting hot under there. That means it heals, right?
+# plaster sits
+Time for that plaster to come off. Quick and brave.
+Ugh, it's gone all grey. Off it comes.
+# plaster counts
+On three. One...
+Quick is better. One...
+# plaster off
+OW! Two. Look at that. What's all that stuck to it?
+Ouch! Gross. I'm not looking at it. Okay, I am.
+# cream comes
+Cream on, socks on, bed. Baby feet by tomorrow.
+My poor dry feet. A whole handful of cream tonight.
+# cream walks
+Slippery. Don't fall, don't fall.
+I used far too much again.
+# cream sock
+Now the socks, so it can soak in all night.
+Thick wool socks. The thicker, the better.
+# cream night
+Mmh. Warm. Good night, feet.
+There. Nothing gets out of there until morning.
+# cream morning
+Mmh... morning already?
+Oh, that was a good night.
+# cream off
+So soft! And... a lump. Of cream. Probably.
+Look at them! Like new. Eww, what's that?

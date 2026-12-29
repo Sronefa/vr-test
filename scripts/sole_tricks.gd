@@ -12,6 +12,7 @@ const FIRST := Vector2(200.0, 500.0)
 static func all(game: Node3D) -> Array[Trick]:
 	var clock := {left = randf_range(FIRST.x, FIRST.y)}
 	var out: Array[Trick] = [PhoneCall.new(game), Weighing.new(game), Arch.new(game), Nap.new(game), Ticklish.new(game)]
+	out.append_array(StuckTricks.all(game))
 	for t: OnYou in out:
 		t.clock = clock
 	return out
@@ -49,6 +50,8 @@ class OnYou extends Trick:
 	var _free := 0.0  # how far you have wriggled out, 1 is out
 	var way := ""  # roll: at some point she rolls you to her heel or her toes. plain: she doesn't
 	var _roll: SoleRoll
+	var _low_at := 0.7  # metres her skin is above your eyes when it takes you down
+	var _level := 0.0  # metres, the floor that both of you are on
 	var _much := 1.0  # how much of it gets to you: twice as much under her heel, half under her toes
 
 	func _init(game: Node3D) -> void:
@@ -148,7 +151,7 @@ class OnYou extends Trick:
 	## In the open, where she can put a foot on you.
 	func _in_reach() -> bool:
 		var p := _p.global_position
-		return p.y < 0.5 and not _f.kitchen.is_covered(p) and not _p.held and _p.active and not _p.in_water
+		return p.y < _level + 0.5 and not _f.kitchen.is_covered(p) and not _p.held and _p.active and not _p.in_water
 
 	## A step with one foot, over `takes` seconds. True once it is down.
 	func _step(i: int, to: Transform3D, since: float, takes: float, high := 1.0) -> bool:
@@ -158,7 +161,7 @@ class OnYou extends Trick:
 			_f.body.jolt(i, 0.25)
 			_f.sfx.step(to.origin, false, false)
 			_f.stepped.emit(to.origin, 0.5)
-			if to.origin.y < 0.3:
+			if to.origin.y < _level + 0.3:
 				_brush(to, i)
 			_from[i] = to
 		return t >= 1.0
@@ -219,7 +222,7 @@ class OnYou extends Trick:
 		if _t < takes - LOCKS:
 			_at = _at.move_toward(_p.head(), FOLLOWS * _dt) if _t > 0.3 else _p.head()
 		var land := SolePress.over(1, lay, _on, _at * Vector3(1, 0, 1), 0.0)
-		land.y = 0.02
+		land.y = _level + 0.02
 		_foot = Transform3D(lay, land)
 		var t := clampf(_t / takes, 0.0, 1.0)
 		if t < 1.0:
@@ -230,13 +233,13 @@ class OnYou extends Trick:
 			there.y = land.y + 1.5 * _k * smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.45, 1.0, t))
 			var tip := 0.22 * smoothstep(0.2, 0.5, t) * (1.0 - smoothstep(0.8, 1.0, t))
 			var tilted := lay * Basis(Vector3.RIGHT, tip)
-			there.y = maxf(there.y, _f.body.lying_height(1, tilted) + 0.02)
+			there.y = maxf(there.y, _level + _f.body.lying_height(1, tilted) + 0.02)
 			press.put(1, Transform3D(tilted, there))
 		else:
 			press.put(1, _foot)
-		if not _holds and t > 0.5 and _p.global_position.y < 0.5 and not _p.held and _under_it(_p.head()):
+		if not _holds and t > 0.5 and _p.global_position.y < _level + 0.5 and not _p.held and _under_it(_p.head()):
 			var skin := _f.body.feet[1].y - (_p.head().y - _p.global_position.y)
-			if skin < 0.7:
+			if skin < _low_at:
 				_hold_you(Footprint.heel_way(yaw) * _lies)
 		if _holds:
 			press.spare_you(Vector3.UP)
@@ -277,7 +280,7 @@ class OnYou extends Trick:
 	## A foot that comes down on you or right next to you, without staying there: it knocks you
 	## off your feet and out of its way.
 	func _brush(foot := _foot, i := 1) -> void:
-		if _holds or _p.global_position.y > 0.5 or _p.held or not _p.active or _p.health.dead:
+		if _holds or _p.global_position.y > _level + 0.5 or _p.held or not _p.active or _p.health.dead:
 			return
 		var hit := _under_it(_p.head(), foot, i)
 		var near := hit
@@ -300,7 +303,7 @@ class OnYou extends Trick:
 		_f.body.ground = _ground.lerp(goal, smoothstep(0.0, 1.0, t))
 		press.put(1, _foot)
 		var beside := _foot.origin - _right() * 3.8 * _k
-		beside.y = 0.0
+		beside.y = _level
 		return _step(0, Transform3D(_foot.basis, beside), _t, takes, 0.6)
 
 	## And off you again: her right foot goes on, as if there had been nothing.
