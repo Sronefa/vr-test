@@ -3,6 +3,7 @@ extends RefCounted
 ## Per-limb health. Pure simulation with no scene access, so tests can run it.
 
 signal died(cause: String)
+signal hit(part: int, amount: float)
 signal part_crushed(part: int)
 signal part_fractured(part: int)
 
@@ -86,6 +87,7 @@ func damage(part: int, amount: float, source: String, full_speed := false) -> vo
 	if dead or amount <= 0.0:
 		return
 	last_source = source
+	hit.emit(part, amount)
 	adrenaline = ADRENALINE_TIME
 	var was_alive := hp[part] > 0.0
 	hp[part] = maxf(0.0, hp[part] - amount)

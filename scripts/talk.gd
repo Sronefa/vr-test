@@ -22,6 +22,8 @@ extends RefCounted
 const FOLDER := "res://words"
 const KEPT := "user://said.cfg"
 const NOTHING := 0.07  # chance that she only looks at you
+const OUT_LOUD := 0.55  # chance that she looks for a line that was recorded
+const REST := 8  # and how many others come before she says the same one again
 const NUMBERS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
 
 ## The lines as they are in the scripts, for tests that wait for one of them.
@@ -31,12 +33,16 @@ static var cruelty := -1
 static var her: Friend
 static var moments := {}  # name: {lines: Array[Dictionary], silent: bool}
 static var _of := {}  # line in the scripts: name of its moment
+static var moment := ""  # what the last line was for, or "" if it had no moment
+static var loud := true  # lines that she can say with her own voice come more often
 static var _said := {}  # moment: {hash of a line: true}. Kept from one run to the next
+static var _picked := ""  # the line that was chosen last
 static var _fresh := false  # something was said since the file was written
 
 
 static func instead(text: String) -> String:
 	read()
+	moment = _of.get(text, moment if _picked == text else "")
 	if fixed or not _of.has(text) or her == null:
 		return text
 	var out := pick(_of[text])
@@ -44,8 +50,9 @@ static func instead(text: String) -> String:
 
 
 ## A line for this moment, "" if she says nothing, or "?" if there is none.
-static func pick(moment: String) -> String:
+static func pick(what: String) -> String:
 	read()
+	moment = what
 	var m: Dictionary = moments[moment]
 	if m.silent and randf() < NOTHING:
 		return ""
@@ -57,13 +64,16 @@ static func pick(moment: String) -> String:
 	var said: Dictionary = _said.get_or_add(moment, {})
 	var left := fits.filter(func(l: Dictionary) -> bool: return not said.has(l.id))
 	if left.is_empty():
-		# All of them. She starts again, but not with the one she said last.
-		var last: int = said.keys().back()
+		# All of them. She starts again, but not with what she said last.
+		var last := said.keys().slice(-REST if fits.size() > REST * 2 else -1)
 		for l: Dictionary in fits:
-			said.erase(l.id)
-		left = fits.filter(func(l: Dictionary) -> bool: return l.id != last)
+			if not l.id in last:
+				said.erase(l.id)
+		left = fits.filter(func(l: Dictionary) -> bool: return not l.id in last)
 		if left.is_empty():
 			left = fits
+	if loud and Voice.any() and Sfx.dice.randf() < OUT_LOUD:
+		left = _loud_ones(fits, said, left)
 	var total := 0.0
 	for l: Dictionary in left:
 		total += _weight(l, most)
@@ -74,9 +84,25 @@ static func pick(moment: String) -> String:
 		if at <= 0.0:
 			line = l
 			break
+	said.erase(line.id)  # to the end of the row
 	said[line.id] = true
 	_fresh = true
-	return _fill(line.text, facts)
+	_picked = _fill(line.text, facts)
+	return _picked
+
+
+## Of those that were recorded the ones she hasn't said, or else what she said longest ago.
+static func _loud_ones(fits: Array, said: Dictionary, left: Array) -> Array:
+	var mine := fits.filter(func(l: Dictionary) -> bool: return Voice.recorded(l.text))
+	var fresh := mine.filter(func(l: Dictionary) -> bool: return not said.has(l.id))
+	if not fresh.is_empty():
+		return fresh
+	var order := said.keys()
+	var old := mine.filter(func(l: Dictionary) -> bool: return order.find(l.id) < order.size() - REST)
+	if old.is_empty():
+		return left
+	old.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return order.find(a.id) < order.find(b.id))
+	return [old[0]]
 
 
 ## How cruel she may be by now.

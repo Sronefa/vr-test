@@ -65,7 +65,7 @@ func _run() -> void:
 	Captivity.hurry = true
 	if part in ["all", "rooms"]:
 		await _rooms()
-		await _sizes()
+		await _spots()
 	if part in ["all", "outside"]:
 		await _outside()
 	if part in ["all", "filth"]:
@@ -188,16 +188,10 @@ func _outside() -> void:
 		var off := (pl.global_position - jar.position) * Vector3(1, 0, 1)
 		if off.length() < Jar.OUTER or off.length() > 3.1:
 			check(false, "you reach the jar but don't get in (%.2f)" % off.length())
-	# It doesn't stand in anything, however big you are.
-	var before := Kitchen.size_cm
-	for cm: float in game.SIZES:
-		Kitchen.size_cm = cm
-		var at := Kitchen.house_stands("kitchen") / Kitchen.K
-		var left := at.x - 6.9 / Kitchen.K
-		var right := at.x + 6.3 / Kitchen.K
-		check(left > -40.1 and right < Sink.AT.x - Sink.HOLE.x + 0.01 and at.z + 2.4 / Kitchen.K < -17.8 and at.z - 5.0 / Kitchen.K > -30.0,
-			"at %.1f cm it stands beside the sink" % cm)
-	Kitchen.size_cm = before
+	# It doesn't stand in anything.
+	var stands := Kitchen.house_stands("kitchen") / Kitchen.K
+	check(stands.x - 6.9 / Kitchen.K > -40.1 and stands.x + 6.3 / Kitchen.K < Sink.AT.x - Sink.HOLE.x + 0.01 and stands.z + 2.4 / Kitchen.K < -17.8 and stands.z - 5.0 / Kitchen.K > -30.0,
+		"it stands beside the sink")
 	# She puts you in the jar: the house makes room, and there is only one jar.
 	var c := await capture()
 	check(h.visible and h.out_there.collision_layer == 0, "inside, the walls of its rooms take over")
@@ -1020,32 +1014,26 @@ func _housewarming() -> void:
 	check(not h.coat.any(func(b: Node3D) -> bool: return b.visible), "nothing of it is left for the next one")
 
 
-## Wherever it stands, and however small you are, it fits, and there is a way out.
-func _sizes() -> void:
-	for cm: float in [1.5, 8.5, 3.0]:
-		Kitchen.size_cm = cm
-		game.free()
-		game = load("res://scenes/main.tscn").instantiate()
-		root.add_child(game)
+## Wherever it stands it fits, and there is a way out.
+func _spots() -> void:
+	for where: String in Kitchen.HOUSE_SPOTS:
+		var c := await capture()
+		game.kitchen.house_to(where)
+		c.go_to("dollhouse")
+		await wait(0.3)
+		var pl: Player = game.player
+		var h: Dollhouse = game.kitchen.dollhouse
+		var pose: Dictionary = game.window_pose()
+		check(h.room_at(pl.global_position) == "bedroom" and absf(pl.global_position.y - h.position.y) < 0.2, "%s: you stand in it" % [where])
+		game.stage_at_window()
 		await wait(0.2)
-		for where: String in Kitchen.HOUSE_SPOTS:
-			var c := await capture()
-			game.kitchen.house_to(where)
-			c.go_to("dollhouse")
-			await wait(0.3)
-			var pl: Player = game.player
-			var h: Dollhouse = game.kitchen.dollhouse
-			var pose: Dictionary = game.window_pose()
-			check(h.room_at(pl.global_position) == "bedroom" and absf(pl.global_position.y - h.position.y) < 0.2, "%.1f cm, %s: you stand in it" % [cm, where])
-			game.stage_at_window()
-			await wait(0.2)
-			var eye: Vector3 = game.friend.body.eye() - h.position
-			check(absf(eye.y - 1.95) < 2.2 * Kitchen.K and eye.z > 2.4 and eye.z < 13.0 * Kitchen.K, "%.1f cm, %s: her eye is at the window (%s, bent %.2f)" % [cm, where, eye, pose.crouch])
-			check(game.kitchen.can_stand(pose.at) or where != "kitchen", "%.1f cm, %s: there is room for her" % [cm, where])
-			c.free = true
-			await wait(1.5)
-			var top := Kitchen.house_stands(where).y
-			check(game.captivity == null and absf(pl.global_position.y - top) < 0.4, "%.1f cm, %s: out, you stand beside it (%.1f)" % [cm, where, pl.global_position.y - top])
+		var eye: Vector3 = game.friend.body.eye() - h.position
+		check(absf(eye.y - 1.95) < 2.2 * Kitchen.K and eye.z > 2.4 and eye.z < 13.0 * Kitchen.K, "%s: her eye is at the window (%s, bent %.2f)" % [where, eye, pose.crouch])
+		check(game.kitchen.can_stand(pose.at) or where != "kitchen", "%s: there is room for her" % [where])
+		c.free = true
+		await wait(1.5)
+		var top := Kitchen.house_stands(where).y
+		check(game.captivity == null and absf(pl.global_position.y - top) < 0.4, "%s: out, you stand beside it (%.1f)" % [where, pl.global_position.y - top])
 
 
 func _until(done: Callable, seconds: float) -> float:

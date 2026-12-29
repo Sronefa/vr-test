@@ -32,7 +32,7 @@ func wait(seconds: float) -> void:
 func _run() -> void:
 	load("res://scripts/game.gd").SETTINGS = "user://test_slide_settings.cfg"
 	var asked := OS.get_cmdline_user_args()
-	for cm: float in [1.5, 3.0, 8.5] if asked.is_empty() else [float(asked[0])]:
+	for cm: float in [3.0] if asked.is_empty() else [float(asked[0])]:
 		Kitchen.size_cm = cm
 		game = load("res://scenes/main.tscn").instantiate()
 		game.SAVE = "user://test_slide_%.1f.cfg" % cm

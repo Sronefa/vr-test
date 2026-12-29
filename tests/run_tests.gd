@@ -266,7 +266,7 @@ func _run_scene() -> void:
 	if part in ["", "j"]:
 		await _carried()
 	if part in ["", "c"]:
-		await _sizes()
+		await _looks()
 	if part in ["", "d"]:
 		await _gear()
 	if part in ["", "f"]:
@@ -702,79 +702,31 @@ func _life() -> void:
 	pl.flat = true
 
 
-## The same kitchen for players of other sizes.
-func _sizes() -> void:
-	for cm: float in [1.5, 6.0, 8.5]:
-		game.queue_free()
-		await process_frame
-		Kitchen.size_cm = cm
-		game = load("res://scenes/main.tscn").instantiate()
-		root.add_child(game)
-		Kitchen.size_cm = cm  # whatever the settings file says
-		await wait(0.3)
-		var pl: Player = game.player
-		var fr: Friend = game.friend
-		var k: Kitchen = game.kitchen
-		var big := Kitchen.K
-		var open := Vector3(-10 * big, 0.05, 0)
-		await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
-		check(pl.is_on_floor() and k.is_covered(pl.head()), "%.1f cm: home is a safe floor" % cm)
-		var ahead := Kitchen.HOME
-		var low := minf(1.0, Kitchen.GAP * 0.8)  # the tallest players have to crawl
-		var params := PhysicsRayQueryParameters3D.create(ahead + Vector3.UP * low, Vector3(-HALF_IN * big, low, ahead.z), Layers.WORLD)
-		check(game.get_world_3d().direct_space_state.intersect_ray(params).is_empty(), "%.1f cm: the way out of home is open" % cm)
-		await fresh(Friend.Mode.HUNTER, open)
-		check(pl.is_on_floor() and not k.is_covered(pl.head()), "%.1f cm: stands in the open" % cm)
-		fr.reset(Friend.Mode.HUNTER)
-		fr.pretend_chance = 0.0
-		fr.suspicion.hear(1.0, open)
-		var t := 0.0
-		while t < 60.0 and not pl.is_pinned and not pl.health.dead:
-			await physics_frame
-			t += 1.0 / 72
-		check(t < 60.0, "%.1f cm: she finds and stomps a player in the open (%.1f s)" % [cm, t])
-		await fresh(Friend.Mode.HUNTER, Kitchen.HOME)
-		fr.reset(Friend.Mode.HUNTER)
-		fr.hungry = true
-		t = 0.0
-		while t < 40.0 and not (fr.state == Friend.State.MEAL and fr._meal > 2.1):
-			await physics_frame
-			t += 1.0 / 72
-		check(fr.body.sit == 1.0 and fr.body.ground.distance_to(Friend.SEAT) < big, "%.1f cm: she sits at the table" % cm)
-		await fresh(Friend.Mode.HUNTER, open)
-		game._on_captured()
-		await wait(0.2)
-		game.captivity.trip.arrive()
-		await wait(1.0)
-		check(pl.global_position.distance_to(Kitchen.DOLLHOUSE) < 1.5, "%.1f cm: capture leads to the dollhouse" % cm)
-		var face := fr.body.eye() - pl.head()
-		check(absf(rad_to_deg(atan2(face.y, Vector2(face.x, face.z).length()))) < 25.0,
-			"%.1f cm: her eye is level with the dollhouse window (%s)" % [cm, face])
-
-	# Changing the size rebuilds the world and is remembered.
+## Everyone is 3 cm tall, whatever was chosen when you still could. Then the cards that change the looks.
+func _looks() -> void:
 	var had := FileAccess.get_file_as_bytes(game.SETTINGS)
+	var old := ConfigFile.new()
+	old.set_value("player", "size_cm", 8.5)
+	old.save(game.SETTINGS)
+	game.queue_free()
+	await process_frame
+	game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await wait(0.3)
+	check(Kitchen.size_cm == 3.0 and is_equal_approx(Kitchen.K, 2.85), "a size chosen in an older version no longer counts")
+	var cards := game.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
+	check(not cards.any(func(t: String) -> bool: return "CM TALL" in t), "and no card offers one")
 	current_scene = game
-	game.set_size(4.5)
-	await wait(0.5)
-	game = current_scene
-	check(Kitchen.size_cm == 4.5 and is_equal_approx(Kitchen.K, 1.9) and game.phase == game.Phase.MENU,
-		"choosing a size rebuilds the kitchen for it")
-	var kept := ConfigFile.new()
-	kept.load(game.SETTINGS)
-	check(kept.get_value("player", "size_cm") == 4.5, "the chosen size is remembered")
 	await _swap_looks()
 	if had.is_empty():
 		DirAccess.remove_absolute(game.SETTINGS)
 	else:
 		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
-	# Back to the main size for whatever runs next.
-	game.set_size(3.0)
+	Character.chosen = ""
+	Character.outfit = ""
+	reload_current_scene()
 	await wait(0.5)
 	game = current_scene
-	if had.is_empty():
-		DirAccess.remove_absolute(game.SETTINGS)
-	else:
-		FileAccess.open(game.SETTINGS, FileAccess.WRITE).store_buffer(had)
 
 
 ## The boots and the sock by the door, and what they do to you in the end.
@@ -1365,7 +1317,7 @@ func _shape_of_a_foot() -> void:
 	Footprint.soles.assign(had)
 
 
-## Her hand has to arrive before it grabs.
+## Her hand has to arrive before it grabs. This is the simple body, whose hand is a ball without fingers.
 func _reach_and_touch() -> void:
 	await fresh(Friend.Mode.HUNTER, Vector3(-28, 0.05, 0))
 	var pl: Player = game.player
@@ -1382,7 +1334,7 @@ func _reach_and_touch() -> void:
 			break
 		gap = pl.gap_to(fr.body.hand_skin())
 		await physics_frame
-	check(fr.state == Friend.State.GRAB and gap < 1.0, "she grabs once her hand is on you (%.2f away, %d)" % [gap, fr.state])
+	check(fr.state == Friend.State.GRAB and gap < 0.6 * Kitchen.K, "she grabs once her hand is on you (%.2f away, %d)" % [gap, fr.state])
 
 
 ## A stick figure as the player's own body: it has to follow head, hands and floor.

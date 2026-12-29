@@ -277,7 +277,10 @@ func sneeze() -> void:
 func burp() -> void:
 	stink = 1.0
 	friend.say("*burp* ...Nobody heard that.")
-	sfx.play("burp", friend.body.eye(), 4.0)
+	if friend.voice.has("burp"):
+		friend.voice.utter("burp", 2.0)
+	else:
+		sfx.play("burp", friend.body.eye(), 4.0)
 
 
 ## Moving air at `pos`, in metres a second.

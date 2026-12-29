@@ -43,6 +43,7 @@ const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
 const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "strain", "press", "chew", "groan", "gag",
 	"toes", "sole_press", "fist", "skull_press", "candy"]  # nothing ever comes between you and these
+const BONES := {bone = 5.0, crack = 4.0, crush = 5.0, crush_slow = 5.0, grind = 5.0, skull = 5.0, skull_press = 3.0, strain = 3.0}  # dB more: you hear them through your own body
 const PEELS := 9.0  # layout units; so near you hear her bare sole come off the floor
 const ARM := 1.9  # metres; so near, a sound is in there with you
 const CLEAR := 20500.0  # Hz
@@ -67,6 +68,7 @@ static var _single := {}
 static var _veil := AudioEffectLowPassFilter.new()
 static var _boom := AudioEffectLowShelfFilter.new()
 static var _echo := AudioEffectReverb.new()
+static var _hush := AudioEffectLowPassFilter.new()
 
 var sounds := {}
 var _pool: Array[AudioStreamPlayer3D] = []
@@ -75,6 +77,7 @@ var _snapped := -1000  # when a bone was last heard, in ms
 var _filter := AudioEffectLowPassFilter.new()
 var _limiter := AudioEffectHardLimiter.new()
 var _kitchen: Kitchen
+var trod := -1000  # the physics frame in which a foot of hers was last heard
 var _stepped := Vector3.INF  # where she stepped last
 var _rubbed := 0.0  # seconds until the wool around you lies still
 var _doors := {}  # room: [its door, the middle of the frame in layout units]
@@ -180,7 +183,7 @@ static func _make_buses() -> void:
 		_echo.dry = 1.0
 		_echo.hipass = 0.2
 		_echo.spread = 0.6
-		for made: Array in [[WALLS[0], [_boom, _veil]], [CLOSE, [_echo]]]:
+		for made: Array in [[WALLS[0], [_boom, _veil, _hush]], [CLOSE, [_echo]]]:
 			var at := AudioServer.bus_count
 			AudioServer.add_bus(at)
 			AudioServer.set_bus_name(at, made[0])
@@ -235,7 +238,9 @@ func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
 	p.stream = _once(sound)
 	p.unit_size = float(REACHES.get(sound, REACH)) * Kitchen.K
 	p.pitch_scale = pitch
-	carry(p, pos, volume)
+	carry(p, pos, volume + BONES.get(sound, 0.0))
+	if BONES.has(sound):
+		p.max_db = clampf(p.volume_db, -24.0, FULL + BONES[sound])
 	if sound in OWN:
 		p.bus = CLOSE
 	p.play()
@@ -271,6 +276,7 @@ func step(pos: Vector3, heavy: bool, hush: bool, volume := 0.0) -> void:
 	if not wood and not heavy and _stepped.distance_to(_ears) < PEELS * Kitchen.K and _stepped.distance_to(pos) < 12.0 * Kitchen.K:
 		play("foot_peel", _stepped, volume - 6.0, vary(0.9, 1.1))  # the other foot comes off the tiles
 	_stepped = pos
+	trod = Engine.get_physics_frames()
 	if heavy:
 		play("stomp", pos, 6.0, randf_range(0.92, 1.05))
 	elif hush:
@@ -279,6 +285,13 @@ func step(pos: Vector3, heavy: bool, hush: bool, volume := 0.0) -> void:
 			play("creak", pos, -8.0, randf_range(0.8, 1.1))  # so much for tiptoeing
 	else:
 		play("step_wood" if wood else ("step_bath" if place_of(pos) == BATH else "step_tile"), pos, volume, randf_range(0.94, 1.04))
+
+
+## Her bare foot comes down on you, or right beside you, with all that is above it.
+func tread(pos: Vector3, volume := 0.0, pitch := 0.8) -> void:
+	trod = Engine.get_physics_frames()
+	play("stomp", pos, volume, pitch * vary(0.95, 1.05))
+	play("sole_press", pos, volume - 2.0, vary(0.8, 0.95))
 
 
 ## Puts a player where its sound seems to come from. Its volume is what you hear up close.
@@ -411,7 +424,8 @@ func _apply() -> void:
 
 ## 0 is clear, 1 is as if a foot were over your ears.
 func muffle(amount: float) -> void:
-	_filter.cutoff_hz = lerpf(20500.0, 260.0, sqrt(clampf(amount, 0.0, 1.0)))
+	_hush.cutoff_hz = lerpf(CLEAR, 260.0, sqrt(clampf(amount, 0.0, 1.0)))
+	_filter.cutoff_hz = lerpf(CLEAR, 260.0, sqrt(smoothstep(0.8, 1.0, amount)))
 
 
 func set_loop(player: Node, on: bool, volume := 0.0, pitch := 1.0) -> void:

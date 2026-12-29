@@ -197,6 +197,7 @@ func _run_music(dt: float) -> void:
 	match _phase:
 		"wait":
 			if _done():
+				_game.sfx.hum.stream = _game.sfx.sounds.hum_a  # the one without a pause
 				_enter("music", randf_range(4.0, 8.0))
 				_game.hint("Keep moving while she hums.\nWhen it stops, run to the square she names.", 5.0)
 		"music":
@@ -310,6 +311,7 @@ func _run_light(dt: float) -> void:
 			_look_away()
 			if _done():
 				_game.hint("Reach her toes. When the humming stops, freeze:\nhead, hands and feet.", 6.0)
+				_game.sfx.hum.stream = _game.sfx.sounds.hum_a
 				_enter("green", 3.0)
 		"green":
 			called = "green"

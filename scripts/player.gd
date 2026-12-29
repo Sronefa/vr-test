@@ -63,6 +63,7 @@ var camera := XRCamera3D.new()
 var fx := VisionFx.new()
 var goo := FaceGoo.new()
 var sfx: Sfx
+var voice := OwnVoice.new(self)
 var own: OwnBody  # your own character model, if there is a file for it
 var model_error := ""
 var dread := 0.0  # set by the game from what she is doing
@@ -203,6 +204,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 			h.position = Vector3(-0.25 + 0.5 * i, 1.3, -0.4)
 		else:
 			h.button_pressed.connect(_on_button.bind(i))
+	add_child(voice)
 	add_child(carry)
 	add_child(gadgets)
 	gadgets.setup(self)
@@ -1128,6 +1130,8 @@ func _land(speed: float) -> void:
 	sfx.play("land", global_position, clampf(speed - 11.0, -8.0, 2.0))
 	var before := health.hp[BodyHealth.Part.L_LEG]
 	health.fall(speed)
+	if speed > 5.0:
+		voice.cry("land_hurt" if health.hp[BodyHealth.Part.L_LEG] < before else ("land" if speed > 7.5 else "land_soft"), 0.0, 1.5)
 	if speed > BodyHealth.LONG_FALL and not health.dead:
 		for h in hands:
 			h.let_go()
@@ -1180,6 +1184,7 @@ func jump() -> void:
 	else:
 		health.use_stamina(8.0)
 		velocity.y = JUMP
+		voice.cry("effort", -3.0, 5.0)
 
 
 ## Says why something doesn't work. The same reason only once in a while.
@@ -1189,6 +1194,7 @@ func refuse(why: String) -> void:
 		return
 	_refused = why
 	_refused_at = now
+	voice.cry("no", 0.0, 45.0)
 	hinted.emit(why)
 
 
@@ -1358,6 +1364,10 @@ func _try_grab(h: Hand) -> void:
 		h.item = item
 		h.buzz(0.4, 0.05)
 		sfx.play("pop", pos, -8.0)
+		if item.is_heavy():
+			voice.cry("effort", 0.0, 6.0)
+		elif item.is_food() and Sfx.dice.randf() < 0.4:
+			voice.cry("found", 0.0, 60.0)
 		return
 	if is_pinned or rest.on or driving != null:
 		return
@@ -1410,6 +1420,7 @@ func _craft(dt: float) -> void:
 			h.drop(Vector3.ZERO).queue_free()
 			h.buzz(0.7, 0.2)
 		sfx.play("pop", head(), -4.0, 0.5)
+		voice.cry("done")
 		hinted.emit("A bag! Reach over your shoulder to use it.")
 
 
@@ -1562,7 +1573,8 @@ func _breathe(dt: float) -> void:
 		if air <= 0.0:
 			_gasping = true
 			noise.emit(global_position, 0.5)
-			sfx.play("slap", head(), 0.0, 0.5)
+			if not voice.cry("gasp"):
+				sfx.play("slap", head(), 0.0, 0.5)
 	else:
 		air = minf(AIR, air + dt * 2.0)
 		if air >= AIR:
@@ -1586,7 +1598,9 @@ func _retch(dt: float) -> void:
 	_queasy = lerpf(15.0, 6.0, mind.smell) * randf_range(0.75, 1.3)
 	var bad := randf() < smoothstep(0.45, 0.85, mind.smell)
 	var quiet := 0.3 if mouth_covered else 1.0
-	sfx.play("gag" if bad else "groan", head(), (-3.0 if bad else -7.0) - (9.0 if mouth_covered else 0.0), randf_range(0.96, 1.05))
+	var pitch := randf_range(0.96, 1.05)
+	if not voice.cry(("gag_shut" if mouth_covered else "gag") if bad else "groan"):
+		sfx.play("gag" if bad else "groan", head(), (-3.0 if bad else -7.0) - (9.0 if mouth_covered else 0.0), pitch)
 	noise.emit(global_position, (0.32 if bad else 0.15) * quiet)
 	retched.emit(bad)
 	for h in hands:
@@ -1712,6 +1726,7 @@ func _hop(p: Vector3) -> bool:
 	for other in hands:
 		other.let_go()
 	_blink = 0.9
+	voice.cry("effort", 0.0, 4.0)
 	velocity = Vector3.ZERO
 	global_position = p
 	var off := _eyes()
@@ -1736,6 +1751,8 @@ func _on_button(button: String, hand: int) -> void:
 # --- Feedback -------------------------------------------------------------
 
 func _update_effects(dt: float) -> void:
+	if active and (scrolling or carry.crafting()):
+		voice.cry("think" if Sfx.dice.randf() < 0.5 else "busy", 0.0, 60.0)
 	if _turning and not health.dead:
 		fx.blackout = _blink
 		_turning = _blink > 0.0
@@ -1775,8 +1792,9 @@ func _update_effects(dt: float) -> void:
 		dread * 5.0 - (9.0 if mind.broken else 0.0) - 30.0 * lost, 1.0 + maxf(health.adrenaline * 0.05, dread * 0.35))
 	var wheeze := health.wheeze()
 	var puffed := _puffed(60.0)
-	sfx.set_loop(sfx.breath, maxf(wheeze, puffed) > 0.1 and not mouth_covered, linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0,
-		1.0 + wheeze * 0.4)
+	voice.breathe(maxf(wheeze, puffed) > 0.1 and not mouth_covered,
+		"hurt" if wheeze > 0.1 else ("scared" if dread > 0.4 else ("spent" if puffed > 0.6 else "run")),
+		linear_to_db(maxf(maxf(wheeze, puffed), 0.05)) - 4.0, 1.0 + wheeze * 0.4)
 
 
 func _build_body() -> void:

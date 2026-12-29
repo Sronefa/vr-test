@@ -146,6 +146,8 @@ func _run_licks(dt: float) -> void:
 	_eyes_to(Vector3(0, 0.12, lerpf(1.35, 0.92, smoothstep(1.5, 3.5, t))), dt)
 	if t >= 1.0 and t - dt < 1.0:
 		_sound("lick_lips", -2.0)
+	if t >= 2.7 and t - dt < 2.7:
+		_f.voice.utter("breath_out")
 	maw.gape = 0.85 * smoothstep(2.6, 3.4, t) * (1.0 - smoothstep(3.5 + LICKS * EVERY, 4.2 + LICKS * EVERY, t))
 	var since := t - 3.5
 	var n := int(since / EVERY)
@@ -176,6 +178,8 @@ func _run_licks(dt: float) -> void:
 
 func _run_bite(dt: float) -> void:
 	var t := _c.time
+	if t - dt < IN + 0.9 and t >= IN + 0.9 and doom == "":
+		_f.say(Talk.pick("you in her mouth"), 2.5)
 	if t - dt < 0.5 and t >= 0.5 and _c._fate == "" and doom != "":
 		_c._fate = doom
 	elif t - dt < 0.5 and t >= 0.5 and _c._fate == "":
@@ -206,6 +210,8 @@ func _put_in(t: float, dt: float) -> void:
 		_p.dive = smoothstep(4.0, 5.2, t)
 	maw.gape = smoothstep(2.0, 2.8, t)
 	var inside := clampf((t - IN) / 0.8, 0.0, 1.0)
+	if t - dt < 2.7 and t >= 2.7:
+		_f.voice.utter(["wide", "breath_out", "growl", "sniffs_you"][Sfx.dice.randi() % 4])
 	if t < 2.6:
 		# She runs it along her lips first.
 		for one: Array in [[0.3, "tongue_click"], [1.0, "lick_lips"], [2.3, "lips"]]:
@@ -361,6 +367,8 @@ func _spit_out(t: float, dt: float) -> void:
 			_drop()
 		return
 	_f.cut_in("Pfeh! Salty.", 3.0)
+	if not _f.voice.talking():
+		_f.voice.utter("spits")
 	if _p.goo.covered() > 0.2:
 		_game.hint("You can hardly see.\nWipe her spit off your face with your hand.", 6.0)
 	_c._finish(-0.5, 0.0)
@@ -373,6 +381,7 @@ func _swallow(t: float, dt: float) -> void:
 		_f.body.grasp_close = 0.0
 		_c.pinching = 0.0
 		_sound("squelch", 2.0, 0.7)
+		_f.cut_in(Talk.pick("swallows you"), 3.5)
 	_c.pinching = 0.0
 	maw.bite = 0.0
 	_p.fx.set_layer("grip", 0.0)

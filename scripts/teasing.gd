@@ -684,7 +684,7 @@ func _go_under(t: float) -> void:
 		_f.say("Next time you do it right.", 4.5)
 	_p.fx.set_layer("smell", gone * 0.6, Color(0.36, 0.38, 0.08))
 	_game.sfx.muffle(gone * 0.8)
-	_game.sfx.set_loop(_game.sfx.breath, true, lerpf(-2.0, -14.0, gone), lerpf(1.0, 0.55, gone))
+	_p.voice.breathe(true, "spent", lerpf(-2.0, -14.0, gone), lerpf(1.0, 0.55, gone))
 	if t >= SINKS:
 		_game.faint("")
 

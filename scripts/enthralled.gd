@@ -52,7 +52,7 @@ func run(dt: float, letting_go: bool) -> bool:
 	fx.blackout = maxf(fx.blackout, held / HOLD)
 	fx.set_layer("smell", 0.35 + 0.08 * sin(_time * 0.8), COMFORT)
 	_game.sfx.muffle(0.85 if in_sock else 0.45)
-	_game.sfx.set_loop(_game.sfx.breath, true, -14.0, 0.7)
+	_game.player.voice.breathe(true, "dying", -14.0, 0.7)
 	if in_sock:
 		_foot_comes_in(dt, t)
 	if last < 9.0 and t >= 9.0 or last < 32.0 and t >= 32.0:
