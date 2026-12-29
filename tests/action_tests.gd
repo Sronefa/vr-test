@@ -8,6 +8,7 @@ const PATIENCE := 45.0  # seconds from her hand to the start of it
 const RUNS := 14.0  # and how long it is watched after that
 const WINDOW := ["order", "gift", "slop", "spit", "simon", "fists", "housewarming", "move"]
 const JUMP := 0.95  # metres in one frame
+const KICKED := 1.25  # at her ankle, where one of her feet can hit you while the other one pulls, as in walkies_tests.gd
 
 var _failed := 0
 var _count := 0
@@ -240,7 +241,7 @@ func _check_action(id: String, way: String) -> void:
 		if began < 0.0 and _begun(c, id):
 			began = t
 	check(began >= 0.0, "%s: it begins (%.0f s)" % [name_, began])
-	check(worst < JUMP, "%s: you never jump (%.2f m, %s)" % [name_, worst, where])
+	check(worst < (KICKED if id == "leash" and way == "ankle" else JUMP), "%s: you never jump (%.2f m, %s)" % [name_, worst, where])
 	check(not is_instance_valid(c) or c._asked == "", "%s: she knows which variant" % name_)
 	if way != "":
 		check(_right_way(c, id, way, seen), "%s: and it is the one you chose" % name_)
