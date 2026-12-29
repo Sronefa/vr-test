@@ -1937,8 +1937,9 @@ func _walk(dt: float, speed: float) -> void:
 	_both_down += dt
 	var i := 1 - _last_foot
 	var off := _foot_home(i).distance_to(body.feet[i])
-	if _speed <= K and off < 1.2 * K:
-		# The other foot may be the one out of place.
+	if (_speed <= K or _pace < 0.2) and off < 1.2 * K:
+		# The other foot may be the one out of place. After a sharp corner she waits for it,
+		# and would wait forever.
 		i = _last_foot
 		off = _foot_home(i).distance_to(body.feet[i])
 	if off <= 1.2 * K:

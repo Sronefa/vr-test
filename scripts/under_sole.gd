@@ -273,7 +273,7 @@ func _build_box() -> void:
 func _on_noise(_pos: Vector3, loudness: float) -> void:
 	if _c.act == "ceiling" and _t > OVER and _over < 0.0:
 		# That you pant after being rolled is her own doing, so it counts for less.
-		_sink(loudness * LOUD * (0.3 if _roll != null and loudness < 0.13 else 1.0))
+		_sink(loudness * LOUD * (0.2 if _roll != null and loudness < 0.13 else 1.0))
 
 
 func _sink(by: float) -> void:

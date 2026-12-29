@@ -158,9 +158,14 @@ func _check_cleaning(what: String, way: String, lazy := false) -> void:
 	near = 9.0
 	var fingers := 9.0
 	var was := pl.head()
-	while t < 220.0 and c.act != "" and game.phase == game.Phase.KEPT:
+	# She waits 100 seconds for a clean foot, however early you stopped. What comes after that is `t`.
+	var waits := 0.0
+	while t < 150.0 and waits < 100.0 and c.act != "" and game.phase == game.Phase.KEPT:
 		await physics_frame
-		t += 1.0 / 72
+		if lazy and c.act == what:
+			waits += 1.0 / 72
+		else:
+			t += 1.0 / 72
 		if OS.has_environment("DBG") and (was.distance_to(pl.head()) > 0.6 or _under_sole(1) < 0.1):
 			print("SCRIPT %s t=%.2f d=%.2f sole=%.2f deep=%.2f held=%s step=%s at=%s" % [c.act, c.time, was.distance_to(pl.head()), _under_sole(1), c.teasing._deep, pl.held, c.visit.steps[0][0] if c.visit != null and not c.visit.steps.is_empty() else "", ((Transform3D(fr.body.foot_lay[1], fr.body.feet[1]).affine_inverse() * pl.camera.global_position / Kitchen.K).snappedf(0.01) if fr.body.foot_lay[1] != null else null)])
 		fastest = maxf(fastest, was.distance_to(pl.head()))
@@ -175,7 +180,7 @@ func _check_cleaning(what: String, way: String, lazy := false) -> void:
 	if lazy:
 		check(rubbed > 12.0 and not pl.health.dead, "%s: miss one, and she rubs her sole with you (%.0f s)" % [label, rubbed])
 		check(pl.marks.dirt > 0.4, "%s: which leaves its marks (%.2f)" % [label, pl.marks.dirt])
-		check(game.phase == game.Phase.ENDING, "%s: until you pass out (%.0f s)" % [label, t])
+		check(game.phase == game.Phase.ENDING, "%s: until you pass out (%.0f s, after waiting for %.0f s)" % [label, t, waits])
 	else:
 		check(c.act == "" and pl.origin.basis.y.y > 0.999, "%s: you get home, with your head on straight (%.0f s)" % [label, t])
 	check(fastest < JUMP, "%s: without a jump (%.2f m in a frame)" % [label, fastest])
