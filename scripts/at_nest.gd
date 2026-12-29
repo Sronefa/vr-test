@@ -498,7 +498,9 @@ func _put_hand(dt: float) -> void:
 		_low = INF
 		for p in _her.body.hand_skin():
 			_low = minf(_low, p.y - Kitchen.HOME.y)
-	_rise = clampf(_rise + clampf(SKIMS - _low, -0.5, 1.0) * minf(1.0, dt * (18.0 if _low < 0.0 else 6.0)), 0.0, 1.3 if _tip.x < DenRoom.EAST + 0.8 else 2.0)
+	# On its way out it has more room over it as soon as her palm is through the hole.
+	var most := lerpf(1.3, 2.0, smoothstep(DenRoom.EAST - 1.4, DenRoom.EAST, _tip.x))
+	_rise = clampf(_rise + clampf(SKIMS - _low, -0.5, 1.0) * minf(1.0, dt * (18.0 if _low < 0.0 else 6.0)), 0.0, most)
 	if _low < -0.02:
 		_her.body.probe_hook = move_toward(_her.body.probe_hook, 0.0, dt * 1.2)
 	_her.body.probe = Kitchen.HOME + _tip + Vector3(0, _rise, OFF)
