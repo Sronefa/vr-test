@@ -140,7 +140,10 @@ var step: Array[float] = [-1.0, -1.0]  # 0 to 1 while a foot swings forward in a
 var stride := 0.0  # how far the last step went
 var who: Character
 var rig: Rig
+const SHIN_UP := 5.0  # as much of her shins as you can get near, in layout units
 var _sole_skin: Array = [null, null]
+var _foot_zone: Array = [null, null, null, null, null, null]  # her shins, and her ankles in between
+var _shin_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 var foot_skin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]  # triangles, around the middle of each sole
 var _hand_skin: Array[Array] = []  # bone of her right hand, point on its skin
 var spares: Node3D  # your eyes, while she handles you
@@ -280,6 +283,8 @@ func _measure_skin() -> void:
 	Footprint.soles.fill(null)
 	foot_skin = [PackedVector3Array(), PackedVector3Array()]
 	_sole_skin = [null, null]
+	_foot_zone.fill(null)
+	_shin_skin = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	_hand_skin.clear()
 	if rig == null:
 		return
@@ -291,6 +296,13 @@ func _measure_skin() -> void:
 		for n in skin.size():
 			skin[n] += to
 		foot_skin[i] = skin
+		var leg := rig.skin_of(["leftLowerLeg", "rightLowerLeg"][i])
+		for n in range(0, leg.size(), 3):
+			var low := minf(leg[n].y, minf(leg[n + 1].y, leg[n + 2].y))
+			if low > rig.ankle_height * 0.62 and low < SHIN_UP:
+				_shin_skin[i].append_array([leg[n], leg[n + 1], leg[n + 2]])
+			if low > rig.ankle_height * 0.4 and low < rig.ankle_height * 1.4:
+				_shin_skin[i + 2].append_array([leg[n], leg[n + 1], leg[n + 2]])
 		Footprint.soles[i] = Footprint.Sole.from(skin, shares, Vector3(0, rig.ankle_height, 1.1))
 	# Her right hand does the grabbing. One point for every bit of skin is enough.
 	var taken := {}
@@ -403,6 +415,30 @@ func sole_skin(i: int) -> SoleSkin:
 	if _sole_skin[i] == null and not foot_skin[i].is_empty():
 		_sole_skin[i] = SoleSkin.new(foot_skin[i])
 	return _sole_skin[i]
+
+
+## Her feet as something solid for a head to run into, and from 2 on her shins, and from 4 on
+## her ankles. Null for the simple body.
+func foot_zone(i: int) -> FootZone:
+	var skin := foot_skin[i] if i < 2 else _shin_skin[i - 2]
+	if _foot_zone[i] == null and not skin.is_empty():
+		_foot_zone[i] = FootZone.new(skin)
+		_foot_zone[i].soft = 0.0 if i < 2 else 0.03
+	return _foot_zone[i]
+
+
+## Where that is once she has moved in this tick, in metres.
+func zone_frame(i: int) -> Transform3D:
+	var foot := i % 2
+	var frame := sole_frame(foot).affine_inverse()
+	if i >= 2:
+		var side: String = ["leftLowerLeg", "rightLowerLeg"][foot]
+		var way := rig.moved(side)
+		if i >= 4:  # where her skin goes half with her foot and half with her shin
+			way = way.interpolate_with(rig.moved(["leftFoot", "rightFoot"][foot]), 0.5)
+		frame = (rig.global_transform * way).scaled_local(Vector3.ONE / K)
+	frame.origin += feet[foot] - _f[foot] * K
+	return frame
 
 
 ## How high the middle of a foot is when it lies on the floor turned by `lay`.

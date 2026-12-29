@@ -595,6 +595,12 @@ func pose(hips: Vector3, up: Vector3, forward: Vector3, head: Basis, hand_at: Ar
 	_look.follow(global_transform * (joint("head") + head * Vector3(0, size, 0)), global_basis * head, size)
 
 
+## Where a bone has taken whatever is on it, from how it is at rest, in this node's space.
+func moved(bone: String) -> Transform3D:
+	var b: int = bones[bone]
+	return _to_rig * skeleton.get_bone_global_pose(b) * skeleton.get_bone_global_rest(b).affine_inverse() * _to_rig.affine_inverse()
+
+
 func joint(bone: String) -> Vector3:
 	return _to_rig * skeleton.get_bone_global_pose(bones[bone]).origin
 

@@ -4,6 +4,7 @@ extends Node3D
 ## and every landing can crush. When hostile she looks, listens, hunts, stomps
 ## and grabs.
 
+signal posed  # she is where she is going to be drawn
 signal captured
 signal found_helpless  # she stands over someone who can't get up any more
 signal stepped(pos: Vector3, weight: float)
@@ -622,6 +623,7 @@ func _physics_process(dt: float) -> void:
 	if not enabled:
 		body.smug = 0.0  # a scene asks for it again every tick
 	body.show_blood(soles)
+	posed.emit()
 	_update_feet_nodes()
 	_speak(dt)
 
