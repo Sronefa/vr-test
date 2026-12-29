@@ -398,6 +398,7 @@ func _harm() -> void:
 		var stretch := 0.0
 		for i in 72 * 220:  # long walks and long stops can take up 150 s with three places
 			await physics_frame
+			game.clock = minf(game.clock, 0.79 * Needs.DAY)  # bedtime would come after 216 s
 			if fr._path.is_empty():
 				visited[fr._spot] = fr.body.ground.distance_to(Kitchen.SPOTS[fr._spot].pos * Kitchen.K)
 			for f in 2:

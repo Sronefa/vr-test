@@ -9,11 +9,11 @@ const SITTING := ["scrub", "lick", "tease", "book"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0
 const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
-const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail"]
+const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
 ## On the floor with your own legs under you. The others hold you down.
-const LOOSE := ["scrub", "lick", "tease", "book", "hover", "nudge", "leash"]
+const LOOSE := ["scrub", "lick", "tease", "book", "hover", "nudge", "leash", "workout"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
@@ -143,6 +143,8 @@ func _plan() -> void:
 	var lay := Captivity.LAY * k
 	if what in UnderSole.LIST:
 		_c.under_sole.set_stage(what)
+	elif what in FootPlay.PLAY:
+		_c.foot_play.set_stage(what)
 	if what in BOXES:
 		steps.append_array([["swap"], ["top in"]])
 	elif what in SITTING:

@@ -78,7 +78,7 @@ var _middle := Vector3.ZERO
 var _slid: Array[float] = [0.0, 0.0]  # layout units that each foot has gone forward
 var _spun := 0.0
 var _end := "heel"  # or toes: where she rolls you with this page
-var _first := randi() % 2
+var _first := 0
 var _wide := Vector2.ZERO  # how far her big toe and the others are spread
 var _tip := Vector3.ZERO  # what of her toe touches you, in the foot's own metres
 var _front := 0.0  # metres her toe reaches past that
@@ -140,6 +140,7 @@ func start(what: String) -> void:
 	if what == "ceiling" and _box == null:
 		_build_box()
 	if what == "book":
+		_first = randi() % 2
 		_build_book()
 
 
@@ -272,7 +273,7 @@ func _build_box() -> void:
 func _on_noise(_pos: Vector3, loudness: float) -> void:
 	if _c.act == "ceiling" and _t > OVER and _over < 0.0:
 		# That you pant after being rolled is her own doing, so it counts for less.
-		_sink(loudness * LOUD * (0.3 if _roll != null and loudness < 0.13 else 1.0))
+		_sink(loudness * LOUD * (0.2 if _roll != null and loudness < 0.13 else 1.0))
 
 
 func _sink(by: float) -> void:

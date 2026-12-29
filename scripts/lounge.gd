@@ -111,6 +111,12 @@ func tick(dt: float, player: Player, friend: Friend, items: Array, sfx: Sfx) -> 
 	_digest(dt, player, items, sfx)
 
 
+## The same for the heater alone, while something has hold of you and the rest of the house waits.
+func glow_on(dt: float, sfx: Sfx) -> void:
+	_clock += dt
+	_glow(dt, true, sfx)
+
+
 ## 0 to 1: how much of what she would hear is lost in the noise.
 func drowns(at: Vector3) -> float:
 	if not Living.holds(at):
