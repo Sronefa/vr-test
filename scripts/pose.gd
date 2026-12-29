@@ -478,7 +478,8 @@ class Calm extends Pose:
 		if _away <= 0.0:
 			return
 		if _growing() != grew:
-			p.sfx.play("exhale" if grew else "inhale", p.head(), lerpf(-14.0, 0.0, _away))
+			if not p.voice.cry("medout" if grew else "medin", lerpf(-12.0, 0.0, _away)):
+				p.sfx.play("exhale" if grew else "inhale", p.head(), lerpf(-14.0, 0.0, _away))
 		_beat -= dt
 		if _beat <= 0.0:
 			_beat = PULSE

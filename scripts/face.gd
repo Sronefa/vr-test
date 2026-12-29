@@ -34,13 +34,14 @@ var _next_stray := 1.0
 
 
 ## Starts moving her lips to a line, to be done within `time`.
-func say(text: String, time: float) -> void:
+## With `out_loud` they take all of it, because you can hear her.
+func say(text: String, time: float, out_loud := false) -> void:
 	_line = spell(text)
 	_spoken = 0.0
 	if _line.is_empty():
 		return
 	var all: float = _line.back()[2]
-	var by := clampf(0.95 * time / all, QUICKEST, 1.0)
+	var by := clampf(0.95 * time / all, QUICKEST, 2.0 if out_loud else 1.0)
 	for part in _line:
 		part[2] *= by
 

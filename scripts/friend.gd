@@ -182,7 +182,9 @@ var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
 		body.soil(dirt)
 var _foot_bodies: Array[StaticBody3D] = []
 var _bubble := Speech.new()
+var voice := Voice.new()
 var _bubble_time := 0.0
+var _said := 0.0  # seconds her voice takes for it, or 0
 var _shown := 0.0  # seconds you have had for the line she is on
 var _silent := 99.0  # and since her last word
 var _waits: Array = []  # the lines that come after it: words and seconds
@@ -233,6 +235,9 @@ func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 		add_child(foot)
 		_foot_bodies.append(foot)
 	add_child(_bubble)
+	voice.sfx = s
+	voice.her = self
+	add_child(voice)
 
 
 func reset(new_mode: Mode) -> void:
@@ -399,11 +404,12 @@ func cut_in(text: String, time := 3.0) -> void:
 
 func _begin(text: String, time: float) -> void:
 	_bubble.write(text, _bubble_time <= 0.0)
+	_said = voice.tell(text, Talk.moment)
 	time = maxf(time, _reading())
 	_bubble_time = time
 	_shown = 0.0
 	_silent = 0.0
-	body.living.say(text, time)
+	body.living.say(text, time, _said > 0.0)
 
 
 func talking() -> bool:
@@ -417,13 +423,15 @@ func quiet(pause := 1.5) -> bool:
 
 func hush() -> void:
 	_bubble_time = 0.0
+	_said = 0.0
+	voice.quiet()
 	body.living.hush()
 	_waits.clear()
 
 
 ## Seconds it takes to read the line she is on.
 func _reading() -> float:
-	return minf(8.0, 0.9 + _bubble.text.length() * 0.05)
+	return maxf(_said, minf(8.0, 0.9 + _bubble.text.length() * 0.05))
 
 
 func _speak(dt: float) -> void:
@@ -1670,6 +1678,8 @@ func _chewing(dt: float) -> void:
 	if _chews > 0.0:
 		_chews -= dt
 		if _chews <= 0.0:
+			if Sfx.dice.randf() < 0.25 and not talking() and voice.utter(["tasty", "tasty", "tasty", "awful", "hot", "hiccup", "choke"][Sfx.dice.randi() % 7], -3.0):
+				return
 			sfx.play("chew_open" if state != State.MEAL or Sfx.dice.randf() < 0.5 else "chew_shut", body.eye(), -3.0, Sfx.vary(0.9, 1.0))
 
 

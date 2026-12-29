@@ -12,7 +12,7 @@ Every take is cut so that it starts at once, and is as loud as the sound that it
 """
 import io, json, os, re, subprocess, sys, tarfile
 import numpy as np, soundfile as sf
-from scipy.signal import lfilter, resample_poly
+from scipy.signal import butter, lfilter, resample_poly, sosfilt
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD = os.path.join(HERE, "sounds")
@@ -53,6 +53,12 @@ CARDS = {
     226: ["fork", "soft", "cloth", -4],
 }
 BREAKS = 3.4  # seconds into crush_slow, where the scenes let you die
+# Her feet are huge. How much deeper each of their sounds gets, and how much louder, in dB.
+FEET = {"step_tile": [9, 4], "step_wood": [9, 4], "step_bath": [9, 4], "stomp": [10, 4], "creep": [8, 4], "heel_turn": [7, 4], "foot_peel": [6, 4],
+    "kneel": [8, 3], "thud": [6, 2], "toes": [8, 4], "sole_press": [10, 4], "scrub": [6, 3], "foot_rag": [6, 3], "weight": [9, 4],
+    "soles_rub": [7, 4], "scale": [6, 3]}
+# And your bones are your own: louder, but nearly as sharp as before.
+BONES = {"bone": 3, "crack": 3, "crush": 3, "crush_slow": 3, "grind": 3, "skull": 3, "skull_press": 2, "strain": 2}
 PUSH = 6.0  # dB that a peak may be pressed down so that a sound gets loud enough
 
 db = lambda v: 20.0 * np.log10(np.maximum(v, 1e-7))
@@ -88,6 +94,23 @@ def limit(x, top):
     low = np.lib.stride_tricks.sliding_window_view(pad, 2 * n + 1).min(1)
     k = np.hanning(n + 2)[1:-1]
     return np.clip(x * np.convolve(np.pad(low, n // 2, mode="edge"), k / k.sum(), "same")[n // 2:][:len(x)], -top, top)
+
+
+def heavy(x, more):
+    """The same sound an octave deeper under itself, `more` dB above the bass that it had."""
+    low, body = butter(2, 170.0, fs=RATE, output="sos"), butter(2, 28.0, "high", fs=RATE, output="sos")
+    x = np.concatenate([x, np.zeros(int(0.25 * RATE))])  # it rings on for a moment
+    deep = resample_poly(x, 2, 1)[:len(x)]
+    deep[-int(0.2 * RATE):] *= np.linspace(1, 0, int(0.2 * RATE)) ** 2
+    deep = sosfilt(body, sosfilt(low, deep))
+    own = sosfilt(low, x)
+    strong = lambda y: np.sqrt(np.max(np.convolve(y ** 2, np.ones(4000) / 4000, "same")) + 1e-12)
+    # At least as strong as the rest of it is not far from being: a thin sound has hardly any bass to go by.
+    want = max(strong(own) * 10 ** (more / 20), strong(x) * 10 ** ((more - 9.0) / 20))
+    deep *= want / strong(deep)
+    # Small speakers can't play the lowest part. What this adds above it lets you hear it all the same.
+    top = np.abs(deep).max()
+    return x + 0.75 * deep + 0.45 * top * np.tanh(2.0 * deep / top)
 
 
 def envelope(x, seconds=0.01):
@@ -182,13 +205,16 @@ def made(cards, folder, picks):
                 x = rounds(x, each, count, max(0, first - int(0.05 * RATE)), 0.05)
             else:
                 x = cut(x, how)
+                if name in FEET:
+                    x = heavy(x, FEET[name][0])
                 if name == "gust":
                     x = resample_poly(x, 5, 4)  # she blows for as long as the scene does
             takes.append(x)
         if isinstance(how, list):
             takes = [joined(takes, min(0.6, 0.15 * len(takes[0]) / RATE))]
         for i, x in enumerate(takes):
-            gain = min(want - level(x, 0.4 if loop else 0.05), PUSH - 1.0 - db(np.abs(x).max()))
+            louder = FEET[name][1] if name in FEET else BONES.get(name, 0.0)
+            gain = min(want + louder - level(x, 0.4 if loop else 0.05), PUSH + louder - 1.0 - db(np.abs(x).max()))
             x = limit(x * 10 ** (gain / 20), 10 ** (-1.0 / 20))
             out[name + ("_%d" % (i + 1) if len(takes) > 1 else "")] = x
             print("%4d %-14s %5.2f s  gain %5.1f  level %6.1f (want %6.1f)" % (number, name, len(x) / RATE, gain, level(x, 0.4 if loop else 0.05), want))

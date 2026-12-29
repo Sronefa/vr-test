@@ -56,6 +56,8 @@ func _run() -> void:
 	_carrying()
 	await _quiet()
 	await _wrapped()
+	await _voices()
+	await _under_her_foot()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -77,6 +79,72 @@ func _files() -> void:
 		var gone := Sfx.ONLY_RECORDED.keys().filter(func(s: String) -> bool: return not sfx.sounds.has(s))
 		check(gone.is_empty(), "every recording is there %s" % [gone])
 		check(sfx.sounds.step_wood.get_stream(0).resource_path.begins_with(Sfx.RECORDED), "and takes the place of the old one")
+
+
+## Her voice and yours. Without the recordings she stays silent, and you sound as you did before.
+func _voices() -> void:
+	game.start(Friend.Mode.HUNTER)
+	pl.put(at(0, 0, 0.0), 0.0)
+	fr.set_physics_process(false)
+	fr.state = Friend.State.ROUTINE
+	await wait(0.3)
+	fr.hush()
+	pl.voice.hush()
+	Talk.fixed = true
+	if not Voice.any():
+		fr.say("Finally home. My feet are killing me.")
+		check(not fr.voice.talking() and not pl.voice.cry("ouch"), "without the recordings nobody speaks")
+		Talk.fixed = false
+		return
+	check(Voice.key("Hi, 2!") == 193493768, "a line has the same key here as in the tool (%d)" % Voice.key("Hi, 2!"))
+	Talk.read()
+	var known := {Voice.file_of("It has a tiny driver! Out you come."): true}
+	for m: Dictionary in Talk.moments.values():
+		for l: Dictionary in m.lines:
+			known[Voice.file_of(l.text)] = true
+	var left := Voice._files.keys().filter(func(f: String) -> bool: return f.begins_with("line_") and not known.has(f))
+	check(left.size() <= 11, "nearly every line that was recorded can come up (%d can't)" % left.size())
+	fr.say("Finally home. My feet are killing me.")
+	var takes := Voice.stream_of(Voice.file_of("Finally home. My feet are killing me.")).get_length()
+	check(fr.voice.talking() and fr.voice.said.begins_with("line_"), "she says a line out loud")
+	check(fr._bubble_time >= takes, "and you can read it for as long")
+	check(fr.voice.global_position.distance_to(fr.body.eye()) < 3.0 * Kitchen.K, "it comes out of her mouth")
+	fr.hush()
+	check(not fr.voice.talking(), "and she can be cut short")
+	await wait(3.5)
+	fr.say("This is a line nobody has recorded.")
+	check(fr.voice.said.begins_with("her_"), "for any other line she murmurs (%s)" % fr.voice.said)
+	Talk.fixed = false
+	pl.health.damage(BodyHealth.Part.STOMACH, 8.0, "a test")
+	check(pl.voice.last == "ouch" and pl.voice.talking(), "a knock hurts")
+	pl.health.damage(BodyHealth.Part.L_LEG, 40.0, "a test")
+	await wait(0.4)
+	check(pl.voice.last == "broken", "a bone that breaks makes you scream (%s)" % pl.voice.last)
+	pl.voice.cry("bite")
+	check(pl.voice.last == "broken", "and nothing smaller gets in between")
+	for part: String in OwnVoice.RANK.keys() + OwnVoice.AGAIN.keys():
+		if Voice.takes("you_" + part) == 0:
+			check(false, "there is a recording for %s" % part)
+	pl.health.damage(BodyHealth.Part.HEAD, 999.0, "a test")
+	check(not pl.voice.talking(), "the dead are silent")
+
+
+## Her foot comes down on you and you hear it, however the scene moves it.
+func _under_her_foot() -> void:
+	fr.set_physics_process(true)
+	game.rehearse("crush", "flat")
+	var heard := {}
+	var from := sfx._next
+	for i in 72 * 16:
+		await physics_frame
+		while from != sfx._next:
+			for sound: String in ["stomp", "sole_press", "foot_peel", "weight", "crush"]:
+				if sfx.sounds.has(sound) and sfx._pool[from].stream == sfx.sounds[sound]:
+					heard[sound] = true
+			from = (from + 1) % Sfx.VOICES
+	check(heard.has("stomp") and heard.has("crush"), "her foot is heard as it comes down on you %s" % [heard.keys()])
+	check(not DirAccess.dir_exists_absolute("res://recorded") or heard.size() == 5, "and as it lifts, presses and leans")
+	game.to_menu()
 
 
 func _places() -> void:
@@ -139,14 +207,14 @@ func _quiet() -> void:
 	s._hum_in = 0.0
 	s._hum_left = 0.0
 	await wait(0.1)
-	check(sfx.hum.playing and sfx.hum.stream != sfx.sounds.hum_c, "she hums at her chores")
+	check(sfx.hum.playing and sfx.hum.stream != fr.voice.tune("hum_c"), "she hums at her chores")
 	fr.hostile = true
 	fr.state = Friend.State.INVESTIGATE
 	await wait(0.05)
 	check(not sfx.hum.playing, "and stops when she hears something")
 	fr.state = Friend.State.PRETEND
 	await wait(0.05)
-	check(sfx.hum.playing and sfx.hum.stream == sfx.sounds.hum_c, "pretending has a tune of its own")
+	check(sfx.hum.playing and sfx.hum.stream == fr.voice.tune("hum_c"), "pretending has a tune of its own")
 	fr.state = Friend.State.NOTICED
 	await wait(0.05)
 	check(not sfx.room.playing and not s._fridge.playing and not s._clock.playing and not s._outside.playing

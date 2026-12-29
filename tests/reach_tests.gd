@@ -52,7 +52,7 @@ func build(size: float) -> void:
 
 
 func _run() -> void:
-	var sizes: Array[float] = [1.5, 3.0, 6.0, 8.5]
+	var sizes: Array[float] = [3.0]
 	if not OS.get_cmdline_user_args().is_empty():
 		sizes = [float(OS.get_cmdline_user_args()[0])]
 	for size in sizes:

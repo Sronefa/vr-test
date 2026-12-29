@@ -25,6 +25,7 @@ func _run() -> void:
 	game.SAVE = "user://talk_run.cfg"
 	await physics_frame
 	var her: Friend = game.friend
+	Talk.loud = false
 	Talk.forget()
 	print("%d lines for %d moments" % [Talk.count(), Talk.moments.size()])
 	check(Talk.count() >= 6000, "ten times as many lines as she had (%d)" % Talk.count())
@@ -35,6 +36,7 @@ func _run() -> void:
 	_cruelty(her)
 	_truth(her)
 	_kept(her)
+	_out_loud()
 	Talk.forget()
 	her.hush()
 	Talk.cruelty = -1
@@ -81,6 +83,26 @@ func _files() -> void:
 			if "<" in l.text and not l.needs.any(func(n: Array) -> bool: return "<%s>" % n[0] in l.text and n[1] == ">" and n[2] > 0):
 				odd.append(l.text)
 	check(odd.is_empty(), "every condition means something, and a number is never one or none %s" % [odd])
+
+
+## Lines with a recording come up more often, but not the same one again and again.
+func _out_loud() -> void:
+	if not Voice.any():
+		return
+	Talk.loud = true
+	Talk.cruelty = 3
+	Talk.forget()
+	var said := 0
+	var row := []
+	var soon := 0
+	for i in 200:
+		var line := Talk.pick("taste")
+		said += int(Voice.recorded(line))
+		soon += int(line in row.slice(-Talk.REST))
+		row.append(line)
+	check(said > 80, "about every second line is one that she says out loud (%d of 200)" % said)
+	check(soon == 0, "and none of them comes back too soon (%d)" % soon)
+	Talk.loud = false
 
 
 func _no_repeats() -> void:

@@ -277,6 +277,8 @@ func _on_noise(_pos: Vector3, loudness: float) -> void:
 
 func _sink(by: float) -> void:
 	_goal = maxf(TOO_LOW - 0.1, _goal - by)
+	if by > 0.03:
+		_game.sfx.play("sole_press", _p.head(), lerpf(-6.0, 2.0, minf(1.0, by * 5.0)), Sfx.vary(0.75, 0.9))
 	if by > 0.03 and _heard <= 0.0 and _f.quiet(1.0):
 		_heard = randf_range(6.0, 10.0)
 		_f.say(Talk.pick("ceiling heard"), 3.0)

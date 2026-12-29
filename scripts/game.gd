@@ -12,7 +12,6 @@ const TINY_FROM := {  # which of the tiny ones come off what
 	"chocolate": [12, 13],
 	"biscuit": [8, 9, 10, 11, 12, 13],
 }
-const SIZES := [1.5, 2.0, 3.0, 4.5, 6.0, 8.5]  # cm
 const BEADS := 5  # that she has lost around the kitchen
 const RECORD := "user://record.cfg"
 static var made_up_headset := false  # tests move controllers of their own
@@ -52,15 +51,14 @@ var pause := Pause.new()
 var tremor := Tremor.new()
 var friend := Friend.new()
 var testing := false  # an action was chosen from the pause menu: nothing here is saved
+var _found_you := false  # she had, a moment ago
+var _was_home := true
 var survived := 0.0
 var day := 1
 var clock := 0.0  # seconds since waking up
 var best := 0
 
-static var _resuming := false  # the world is being rebuilt to continue a run
-
 var _items: Array[Item] = []
-var _size_button: Node3D
 var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
@@ -103,7 +101,6 @@ var _evening := -1.0  # how dark it was when the light last changed
 func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS) == OK:
-		Kitchen.size_cm = settings.get_value("player", "size_cm", 3.0)
 		Character.chosen = settings.get_value("friend", "character", "")
 		Character.outfit = settings.get_value("player", "outfit", "")
 		HouseLight.shadows = clampi(settings.get_value("graphics", "shadows", HouseLight.shadows), 0, HouseLight.LEVELS.size() - 1)
@@ -153,7 +150,11 @@ func _ready() -> void:
 	friend.found_helpless.connect(_on_found_helpless)
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
+		player.voice.cry("sting" if kind in ["ointment", "water"] else ("better" if player.health.bleed.max() == BodyHealth.Bleed.NONE and kind != "match" else "bandage"))
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
+	player.retched.connect(func(_bad: bool) -> void:
+		if phase == Phase.KEPT and captivity.act in ["scrub", "lick", "tease", "toes", "rag"] and friend.quiet() and randf() < 0.25:
+			friend.say(Talk.pick("you gagged"), 3.0))
 	player.consumed.connect(_on_consumed)
 	player.hinted.connect(hint)
 	add_child(gallery)
@@ -202,10 +203,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_labels()
 	to_menu()
-	if _resuming:
-		_resuming = false
-		resume()
-	elif player.model_error != "" or friend.body.model_error != "":
+	if player.model_error != "" or friend.body.model_error != "":
 		hint((friend.body.model_error + "\n" + player.model_error).strip_edges(), 12.0)
 
 
@@ -256,13 +254,6 @@ func _on_recentred() -> void:
 func _face_menu() -> void:
 	if phase == Phase.MENU:
 		player.reset(Kitchen.HOME, START_YAW)
-
-
-## The whole world depends on the size, so it is built again.
-func set_size(cm: float) -> void:
-	Kitchen.size_cm = cm
-	_remember("player", "size_cm", cm)
-	get_tree().reload_current_scene()
 
 
 ## Who she is. `id` is the name of a folder in models/friends.
@@ -425,6 +416,7 @@ func start(mode: Friend.Mode) -> void:
 	_menu.visible = false
 	player.goo.warm_up()
 	player.active = true
+	player.voice.belong_to(player.health)
 	player.health.died.connect(_on_died)
 	player.health.part_fractured.connect(func(_part: int) -> void:
 		sfx.snap(player.head())
@@ -548,7 +540,18 @@ func _process(dt: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT]:
 		var fear := friend.dread() if phase == Phase.PLAYING else captivity.dread()
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else fear * (1.0 - player.rest.away()), dt * 0.8)
+	player.voice.on = phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead
+	player.voice.shut_in = phase == Phase.KEPT and captivity != null and captivity.act == ""
+	player.voice.squeezed = captivity != null and captivity.act == "squeeze" and captivity.pinching > 0.6
 	if phase == Phase.PLAYING:
+		var after_you := friend.enabled and friend.hostile and friend.state in [Friend.State.NOTICED, Friend.State.HUNT, Friend.State.GRAB]
+		if after_you and not _found_you:
+			player.voice.cry("fright", 0.0, 25.0)
+		_found_you = after_you
+		if at_home() != _was_home:
+			_was_home = not _was_home
+			if _was_home:
+				player.voice.cry("home", 0.0, 120.0)
 		var shade := friend.foot_over_player()
 		player.fx.set_layer("shadow", shade * 0.45)
 		sfx.muffle(0.75 if player.is_pinned else shade * 0.55)
@@ -665,12 +668,19 @@ func _on_consumed(kind: String) -> void:
 		hint("Plastic. Your teeth hurt.", 2.0)
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
+	var dry: bool = player.needs.level.water < 30.0
 	player.needs.consume(kind, player.portion)
 	if phase == Phase.PLAYING and not at_home():
 		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
 		captivity.owning.swallowed(kind)
 	var sick := player.needs.risk(kind, randf())
+	if sick or Mind.VILE.has(kind):
+		player.voice.cry("awful")
+	elif kind == "water":
+		player.voice.cry("refreshed" if dry and player.needs.level.water > 60.0 else "drink", 0.0, 4.0)
+	else:
+		player.voice.cry("tasty" if kind.begins_with("real_") or kind in ["cheese", "grape", "candy", "sugar"] else "bite", 0.0, 6.0)
 	if Mind.VILE.has(kind):
 		player.mind.hurt(Mind.VILE[kind])
 		hint("Grit and sweat. Your stomach turns." if sick else {"leftover": "Soft. Warm. Already chewed.", "solecrumb": "It tastes of her foot.",
@@ -1054,11 +1064,8 @@ func resume() -> void:
 	var f := ConfigFile.new()
 	if f.load(SAVE) != OK:
 		return
-	var size: float = f.get_value("run", "size_cm", 3.0)
-	if size != Kitchen.size_cm:
-		_resuming = true
-		set_size(size)
-		return
+	# Runs from when you could choose your size: every place in the house was elsewhere then.
+	var moved: bool = f.get_value("run", "size_cm", Kitchen.size_cm) != Kitchen.size_cm
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
 	day = f.get_value("run", "day", 1)
 	friend.knows = f.get_value("run", "knows", false)
@@ -1088,7 +1095,7 @@ func resume() -> void:
 		for thing: Array in f.get_value("run", "things"):
 			if not Item.KINDS.has(thing[0]):
 				continue  # no longer in the game
-			var item := _add_item(thing[0], thing[1], thing[3] if thing.size() > 3 else -1)
+			var item := _add_item(thing[0], Kitchen.HOME + Vector3.UP * 0.3 if moved else thing[1], thing[3] if thing.size() > 3 else -1)
 			while item.bites > thing[2]:
 				item.bite()
 			if thing.size() > 4:
@@ -1326,7 +1333,7 @@ func _run_slow_death() -> void:
 	fx.set_layer("dying", lerpf(0.25, 0.95, t * t), Color(0.35, 0.0, 0.02).lerp(Color.BLACK, t))
 	sfx.muffle(lerpf(0.15, 1.0, t))
 	sfx.set_loop(sfx.heart, t < 0.85, lerpf(5.0, -8.0, t), lerpf(1.1, 0.35, t))
-	sfx.set_loop(sfx.breath, t < 0.7, lerpf(0.0, -14.0, t), lerpf(1.2, 0.6, t))
+	player.voice.breathe(t < 0.7, "dying", lerpf(0.0, -14.0, t), lerpf(1.2, 0.6, t))
 	if _ending > AWARE + 1.5:
 		_show_recap(player.health.cause)
 
@@ -1454,6 +1461,8 @@ func _quieten() -> void:
 	friend.enabled = false
 	player.fx.clear()
 	player.goo.clean()
+	player.voice.hush()
+	friend.voice.quiet()
 	for loop: Node in [sfx.hum, sfx.heart, sfx.breath]:
 		sfx.set_loop(loop, false)
 	sfx.muffle(0.0)
@@ -1470,6 +1479,7 @@ func _show_recap(cause: String) -> void:
 	recap.show_run(day, best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
 		friend.body.who.title, "R" if player.flat else "A")
 	recap.hang(player.camera.global_transform, player.facing())
+	friend.voice.tell(recap.comment, "", true)
 
 
 # --- Building -------------------------------------------------------------
@@ -1505,12 +1515,10 @@ func _build_menu() -> void:
 		b.add_child(_label(MODES[i].note, 0.0007, Vector3(0, -0.04, 0.02)))
 		_menu.add_child(b)
 		_buttons.append(b)
-	_size_button = _setting_card(1.2, Color("6fa8ff"), "%s CM TALL" % String.num(Kitchen.size_cm, 1).trim_suffix(".0"),
-		"change\nyour size", 5)
-	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 6)
+	_friend_button = _setting_card(0.88, Color("ffb35c"), friend.body.who.title.to_upper().left(16), "change\nhow she looks", 5)
 	var worn := Character.wearing()
-	_outfit_button = _setting_card(1.52, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 7)
-	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height, shadows,\nvibration", 8)
+	_outfit_button = _setting_card(1.2, Color("c58bff"), worn.title.to_upper().left(16) if worn != null else "", "change\nyour outfit", 6)
+	_options_button = _setting_card(0.88, Color("6fd0c0"), "OPTIONS", "height, shadows,\nvibration", 7)
 	_options_button.position.z = Kitchen.HOME.z + 0.84
 	_outfit_button.visible = Character.outfits().size() > 1
 	var help := "Touch a card to choose how she behaves"
@@ -1567,7 +1575,7 @@ func _build_labels() -> void:
 func _check_menu() -> void:
 	var touched := -1
 	var cards: Array[Node3D] = _buttons.duplicate()
-	cards.append_array([_size_button, _friend_button, _outfit_button, _options_button])
+	cards.append_array([_friend_button, _outfit_button, _options_button])
 	for i in cards.size():
 		if not cards[i].visible:
 			continue
@@ -1585,12 +1593,10 @@ func _check_menu() -> void:
 	_hands_clear = false
 	sfx.play("pop", cards[touched].global_position)
 	if touched == _buttons.size():
-		set_size(SIZES[(SIZES.find(Kitchen.size_cm) + 1) % SIZES.size()])
-	elif touched == _buttons.size() + 1:
 		set_character(Character.after(friend.body.who.id).id)
-	elif touched == _buttons.size() + 2:
+	elif touched == _buttons.size() + 1:
 		set_outfit(Character.outfit_after(Character.wearing().id))
-	elif touched == _buttons.size() + 3:
+	elif touched == _buttons.size() + 2:
 		pause.open()
 	elif MODES[touched].mode < 0:
 		resume()

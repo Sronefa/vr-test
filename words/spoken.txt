@@ -1,0 +1,219 @@
+// Lines that were recorded in her voice and stood in no other file. See scripts/voice.gd.
+
+# home
+Finally home. My feet are killing me.
+
+# yawn to bed
+Okay. Bed. Tomorrow I'll clean. Probably.
+
+# crumbs again
+Ugh, crumbs everywhere. Fine. I'll get the vacuum.
+
+# traces of food, unknowing
+I had three of those. I know I had three.
+
+# stepped in something
+Huh? Did I just step on something? Whatever.
+
+# phone answer
+No, I'm not doing anything. Just standing around in the kitchen.
+
+# phone shift
+Oh, that crunch? I don't know. Probably a crisp.
+
+# scale doubts
+That can't be right. Again.
+
+# noise of a bug
+Eww! Is that a bug? Hold still.
+
+# noise to search for
+There it is again...
+
+# come out
+[1] Come out, come out. I won't hurt you.
+[2] I'm going to count to three. I'm not going to say what happens at three.
+
+# not here
+Let's see... Nothing. Not here, anyway.
+
+# same room again
+That's the third time from this room. So now we look under everything.
+
+# gives up, seen
+Oh well, I must have imagined it. Off I go.
+
+# slipped away
+Oh! You're fast.
+
+# traces of moved things
+What's this? Someone's been living here.
+
+# listens for you
+[1] You're close. You smell scared.
+
+# gives up bored
+Fine. Keep your little hole. I live here. I've got time.
+
+# recognises
+Oh. You're a person.
+
+# there you are
+Are you pretending to be a toy? That's adorable.
+
+# hunting you
+[1] Yes! Run! I like it when you try.
+[2 escaped] Two days. I looked for you for two days.
+
+# hides behind hands
+If you can't see me, I can't see you. Is that it?
+
+# caught you now
+[1] That's a wall. That's a wall, too. And that's me.
+Gotcha. Shh. Don't wriggle. You'll fall.
+
+# carried off
+Look at you. You've got little fingernails and everything.
+[1] I'm keeping you. No, don't cry. I didn't ask.
+
+# squeezed, struggled
+[1] Careful. I squeeze when I'm startled.
+
+# taste
+[1] Ugh. You need a bath. Open wide, I'll do it myself.
+I skipped lunch. Oops.
+[1] I'm not hungry. I only want to feel you panic.
+[2] One day I won't be able to stop. Let's see if it's today.
+Aaaaah... Nope. Your FACE!
+Twenty-eight teeth. Count them. You've got time.
+[1] Look down. That's where the toast went.
+
+# lick smear
+It's only a tongue. It's the teeth you should watch.
+Aah. Ook. Ith bigger than your bed.
+
+# after the lick
+= There. Now everyone can see whose you are.
+Mm. Dust. Sock. And something scared.
+
+# you in her mouth
+Mmf. Don't kick.
+Shorry, I can't talk now. I'm eating.
+Hello? No, no, I'm jusht having a shnack.
+Shtop it, that ticklesh!
+[1] Left shide... or right shide?
+[2] Shhh. Feel that? Thatsh me deshiding.
+Let go of my tooth.
+
+# spits you out
+= Pfeh! Salty.
+[1] Not today. You're not ripe yet.
+Pff. Pfft. Hair. Why is there always hair?
+I'll save the rest for later!
+Now I have to brush my teeth. Because of YOU.
+
+# swallows you
+Say goodbye to the light. There isn't any further down.
+
+# musing
+[1] Aww. You're begging. It doesn't do anything. But go on.
+[2] This is a grape. This is a walnut. Which one do you think you're like?
+I'm bored. Let's play something. You won't like it.
+[2 kept=10] Ten days. Not one person has asked me where you are.
+[2] The last one lasted longer. The last one was funnier, too.
+[3 kept>2] You smiled today. I saw it. Good. Now you have something to miss.
+
+# all of my weight
+Perfect height. Don't move until the film's over.
+
+# missed a spot
+[2] You missed a spot. It's the only thing you're for, and you can't even do that.
+
+# you gagged
+[1] Did you just gag? Do it again.
+
+# wipe on you
+Left one. Right one. There. You're useful.
+
+# toes begins
+Head goes there. Now I squeeze.
+
+# still kicking
+[2 leg] Faster. My shoe's getting bored.
+
+# ceiling lid
+Every sound you make, it comes down a little. So... shh.
+
+# simon says
+Simon says look up. Look down. Oh. Simon didn't say.
+
+# both fists bad
+Left or right? Wrong. They were both wrong.
+
+# ice tray
+In you go. Keep moving, or you'll stick.
+
+# into the jar
+It's just until morning. My sock will keep you company.
+
+# leg snapped
+[2] Do it again. Wait, wait. I want to record it.
+[2] Shh, shh. All done. For today.
+
+# staring contest
+Don't blink. Don't... blink.
+
+# trample
+[2 kept] I was in a good mood this morning. Then you begged. This is what begging gets you.
+[1] Louder. My foot can't hear you.
+
+# mouse hole, her eye
+Hello, neighbour. Are you home?
+
+# mouse hole, siege
+I've got all evening, you know. What have you got? Two crumbs?
+
+# ate it all
+[1] You used to have a favourite restaurant, didn't you? Look at you now.
+[1] You licked my floor clean for a crumb. I didn't even ask.
+
+# got you out of the attic
+[2 kept>3] Oh! You were still in there. Three days. I thought the smell was the bin.
+
+# slop
+[2] Eat. You need your strength. I'm not finished with you.
+
+# bedtime in the sock
+[1] Sleep well. I know exactly how many steps it is to the door.
+
+# gift
+Look what I brought you! It's a strawberry. A whole one!
+
+# plays nurse
+That looks bad. Hold still, I'll be careful. I promise.
+
+# obeyed
+You did that all by yourself? Clever little thing.
+
+# on the way to the end
+[1] I've been thinking about what I'll miss about you. Give me a moment. No. Nothing.
+
+# tease
+[1] Wiggle, wiggle, wiggle. You flinched! You always flinch.
+[1] This little piggy went to market... and this little piggy stepped on you.
+[2] Eyes down. You talk to the foot. The foot decides.
+
+# foot above you
+Shall I? Shan't I? Shall I?
+
+# ha your face
+HA! You thought that was it! Oh, that never gets old.
+
+# brave under there
+You stayed! I'm proud. A bit bored, but proud.
+
+# knows your place
+[1] Did I say up? I didn't say up.
+
+# rag fading
+[1] You smell like the bottom of my foot! Good. Then nobody else will want you.

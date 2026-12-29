@@ -140,6 +140,12 @@ func step_on(t: float, dt: float) -> bool:
 		t -= SPIT
 	if t < RAISE + HANG:
 		_aim()
+	if t - dt <= 0.0:
+		_game.sfx.play("foot_peel", _from, 2.0, Sfx.vary(0.75, 0.85))
+	var lands := RAISE + HANG + LOWER * 0.7
+	if t >= lands and t - dt < lands:
+		_game.sfx.tread(_p.middle(), 0.0, 0.75)
+		_game._on_step(_f.body.feet[1], 0.8)
 	var stays := TWISTS * TWIST + 0.6 if way == "heel" else lerpf(5.5, 11.0, _c._struggle)
 	var down := RAISE + HANG + LOWER
 	if last != "" and t > down + PULSE * 3.0:
@@ -147,6 +153,7 @@ func step_on(t: float, dt: float) -> bool:
 		return false
 	if _leaves < 0.0 and t > down + stays:
 		_leaves = t
+		_game.sfx.play("foot_peel", _p.head(), 2.0, Sfx.vary(0.75, 0.9))
 	var up := smoothstep(0.0, OFF, t - _leaves) if _leaves >= 0.0 else 0.0
 	var on := smoothstep(RAISE + HANG, down, t) * (1.0 - smoothstep(0.0, 0.35, up))
 	# Her weight comes with her foot.
@@ -166,6 +173,7 @@ func step_on(t: float, dt: float) -> bool:
 	_f.body.feet[1] = _from
 	_f.body.foot_yaw[1] = _yaw
 	_f.body.ground = _ground
+	_game.sfx.step(_from, false, false)
 	clear()
 	return true
 
@@ -309,7 +317,9 @@ func _sole(t: float, there: float, height: float, on: float, dt: float) -> void:
 	_p.health.damage(BodyHealth.Part.THORAX, maxf(0.0, ribs), "her bare foot, slowly")
 	_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.1 * _f.dirt))
 	_f.bloody(1, _p.under_middle(), 0.12)
-	_game.sfx.play("crush", _p.head(), -7.0, 0.9)
+	_game.sfx.play("crush", _p.head(), -6.0, 0.9)
+	_game.sfx.play("weight", _p.middle(), lerpf(-3.0, 2.0, hard), Sfx.vary(0.75, 0.9))
+	_game.sfx.play("sole_press", _p.head(), lerpf(-4.0, 1.0, hard), Sfx.vary(0.8, 0.95))
 	_buzz(1.0, 0.5)
 
 
@@ -345,6 +355,7 @@ func crush_whole(t: float, dt: float, cause: String) -> void:
 		_spot = Footprint.landing(_p.under_middle(), _yaw)
 		_said = 0
 		_f.say(ALL_OF_IT.pick_random(), 3.6)
+		_game.sfx.play("foot_peel", _p.head(), 2.0, 0.8)
 	var over := smoothstep(0.0, LIFTS, t)
 	var since := t - TOUCHES
 	var sinks := _sinks(since)
@@ -367,11 +378,12 @@ func crush_whole(t: float, dt: float, cause: String) -> void:
 	_p.fx.set_layer("grip", 0.6 * sinks, Color(0.3, 0.0, 0.03))
 	_game.sfx.muffle(0.8 * smoothstep(LIFTS + 0.8, TOUCHES, t))
 	if t >= TOUCHES - 1.2 and t - dt < TOUCHES - 1.2:
-		_game.sfx.play("sole_press", _p.head(), -4.0, 0.9)
+		_game.sfx.play("sole_press", _p.head(), 0.0, 0.85)
 	if since < 0.0:
 		return
 	if since - dt < 0.0:
 		_game.sfx.play("crush_slow", _p.head(), 4.0)
+		_game.sfx.tread(_p.middle(), 3.0, 0.65)
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.3 * _f.dirt))
 	_buzz(0.3 + 0.7 * sinks, 0.05)
 	# Limb by limb.
@@ -432,6 +444,7 @@ func _heel(t: float, there: float, height: float, on: float, dt: float) -> void:
 	var limb := BodyHealth.Part.L_LEG + leg
 	_buzz(1.0, 0.4)
 	_game.sfx.play("squelch", _shin(), -6.0, 0.6 - 0.1 * hard)
+	_game.sfx.play("heel_turn", _shin(), lerpf(-2.0, 3.0, hard), Sfx.vary(0.7, 0.85))
 	if n == TWISTS - 1 and part > 0.4 and not gone:
 		# That was it.
 		_p.health.damage(limb, 999.0, "her heel")

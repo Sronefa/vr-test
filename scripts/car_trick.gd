@@ -33,7 +33,7 @@ const MISSED := ["Hey! Hold still!", "Fast little thing, aren't you?", "Tch. Mis
 const DOWN := ["Fine. Then I'll use my hands.", "Come here. Come to me."]
 const STOPPED := ["BONK~", "End of the road.", "Watch where you're going~"]
 const WAITING := ["Knock knock~ Come out, or I'll shake you out.", "All upside down. Are you stuck in there?"]
-const PEEKS := [["There you are. All buckled up? No? Silly.", "Hello, driver~", "Look at your face. So small behind that glass."],
+const PEEKS := [["There you are. All buckled up? No? Silly.", "Hello, driver~", "Look at your face. So small behind that glass.", "It has a tiny driver! Out you come."],
 	["...wait. That's not a doll."], ["Aww, there's even a little driver in it."]]
 const VROOM := [["Vrrrrm~ Again!", "Faster, faster!", "Don't be sick in there~"], ["Vrrrm. Vrrrm."], ["Vrrrm~ Beep beep!", "Hihi, like when I was little."]]
 const CLIMBS := ["Up the mountain~", "All the way up to my elbow.", "Can you see my face from there?"]

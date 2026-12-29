@@ -75,11 +75,7 @@ func _run() -> void:
 	await _check_hands()
 	await _check_headset_off()
 	await _check_climbs()
-	for size: float in [1.5, 6.0, 8.5]:
-		await build(size)
-		await _check_climbs()
-		if size > 3.0:
-			await _check_doors()
+	await _check_doors()
 	await _check_bars()
 	for file: String in [game.SAVE, game.SETTINGS]:
 		if FileAccess.file_exists(file):

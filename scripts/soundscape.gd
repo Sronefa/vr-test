@@ -4,6 +4,8 @@ extends Node3D
 ## drips and the street, and her, breathing, humming and shifting her weight. When she
 ## has seen you, all of it stops at once.
 
+const FALLS := 0.5  # metres a second; slower than that a foot isn't coming down
+const TOUCHES := 0.6  # metres; lower than that it stands on the floor, or on you
 const FADE := 40.0  # dB a second
 const SILENT := -60.0
 const AIR_LEVEL := -13.0  # hardly there, so that it never hides a step
@@ -34,6 +36,10 @@ var _music: AudioStreamPlayer3D
 var _time := 0.0
 var _drip := 3.0
 var _settle := 30.0
+var _foot_was := [0.0, 0.0]  # how high they were
+var _falls := [0.0, 0.0]  # metres a second on the way down
+var _down := [0.0, 0.0]  # and how far
+var _rests := [true, true]
 var _hum_in := 12.0  # seconds until she starts to hum
 var _hum_left := 0.0
 var _was_pretending := false
@@ -154,6 +160,8 @@ func _play_her(dt: float, about: bool) -> void:
 		_loop(_her_breath, _her_breath.stream, eye, SILENT, INF)
 	else:
 		_loop(_her_breath, _her_breath.stream, eye, level, dt, 1.35 if hunting else (0.85 if f.quiet_feet else 1.0))
+	if not f.enabled or f.trick != null:
+		_tread(dt)
 	if not f.enabled:
 		return  # a scene of its own, which hums when it wants to
 	_hum(dt, about, pretending)
@@ -173,12 +181,19 @@ func _play_her(dt: float, about: bool) -> void:
 	if _sniff <= 0.0:
 		_sniff = randf_range(6.0, 15.0)
 		if f.hostile and state in [Friend.State.INVESTIGATE, Friend.State.PEEK]:
-			_sfx.play("sniff", eye, 0.0, randf_range(0.85, 0.95))
+			var pitch := randf_range(0.85, 0.95)
+			if f.voice.has("sniff"):
+				f.voice.utter("sniff")
+			else:
+				_sfx.play("sniff", eye, 0.0, pitch)
 	_sigh -= dt
 	if _sigh <= 0.0:
 		_sigh = randf_range(50.0, 120.0)
 		if state in [Friend.State.ROUTINE, Friend.State.SOFA] and not _sfx.hum.playing:
-			_sfx.play("sigh", eye, -4.0, 0.9)
+			if f.voice.has("tired"):
+				f.voice.utter("tired", -2.0)
+			else:
+				_sfx.play("sigh", eye, -4.0, 0.9)
 	# Standing still, she moves her weight from one foot to the other.
 	_shift -= dt
 	if _shift <= 0.0:
@@ -201,16 +216,47 @@ func _hum(dt: float, about: bool, pretending: bool) -> void:
 			if _hum_in <= 0.0:
 				_hum_in = randf_range(30.0, 75.0)
 				_hum_left = randf_range(14.0, 30.0)
-				_sfx.hum.stream = _sfx.sounds[["hum_a", "hum_b"][randi() % 2]]
+				_sfx.hum.stream = f.voice.tune(["hum_a", "hum_b"][randi() % 2])
 	elif not pretending:
 		_hum_left = 0.0
 	if pretending and not _was_pretending:
 		_sfx.hum.stop()
-		_sfx.hum.stream = _sfx.sounds.hum_c
+		_sfx.hum.stream = f.voice.tune("hum_c")
 	_was_pretending = pretending
 	on = on and about and not f.talking()
 	if on != _sfx.hum.playing:
 		_sfx.set_loop(_sfx.hum, on, -2.0)
+
+
+## In a scene her feet go wherever it moves them, and nobody tells when one of them comes down.
+## You hear it all the same: how hard from how fast it came, and on you as well as on the floor.
+func _tread(dt: float) -> void:
+	for i in 2:
+		var at: Vector3 = _friend.body.feet[i]
+		var by: float = (at.y - _foot_was[i]) / maxf(dt, 0.001)
+		_foot_was[i] = at.y
+		if absf(by) > 60.0 or _friend._swing_foot == i:
+			_falls[i] = 0.0  # she was put there, or walks and tells it herself
+			continue
+		if by < -FALLS:
+			_falls[i] = maxf(_falls[i], -by)
+			_down[i] -= by * dt
+			continue
+		var fell: float = _falls[i]
+		var deep: float = _down[i]
+		_falls[i] = 0.0
+		_down[i] = 0.0
+		var heard_it := Engine.get_physics_frames() - _sfx.trod < 0.8 * Engine.physics_ticks_per_second
+		var beside := Vector2(at.x - _sfx._ears.x, at.z - _sfx._ears.z).length() < 1.6 * Kitchen.K
+		if deep > 0.35 and at.y < TOUCHES and not heard_it:
+			var loud := lerpf(-9.0, 2.0, clampf(fell / 12.0, 0.0, 1.0))
+			if beside:
+				_sfx.tread(at, loud)
+			else:
+				_sfx.step(at, fell > 14.0, false, loud)
+		elif by > FALLS and _rests[i] and beside and not heard_it:
+			_sfx.play("foot_peel", at, 0.0, Sfx.vary(0.75, 0.9))
+		_rests[i] = at.y < TOUCHES and absf(by) < 0.2
 
 
 ## Her clothes and her knees, when she goes down or gets up.

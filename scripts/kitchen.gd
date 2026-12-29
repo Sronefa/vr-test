@@ -1,6 +1,7 @@
 class_name Kitchen
 extends Node3D
-## The kitchen, built around a player who is 3 cm tall unless the size changes.
+## The kitchen, built around a player who is 3 cm tall. Everything
+## follows `size_cm`, for players of another size later; the game itself never changes it.
 ## North is -Z. Furniture is laid out in units of 5 cm of real kitchen, and K
 ## turns those into player metres. Things sized for the player use metres.
 

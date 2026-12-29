@@ -131,7 +131,8 @@ func _breathe(dt: float) -> void:
 		breathed = maxf(0.0, breathed - dt * 0.4)
 	if before < SPORES * 0.4 and breathed >= SPORES * 0.4:
 		_game.hint("The mould scratches in your throat.\nCover your mouth, or get out.", 4.0)
-		_game.sfx.play("breath", _p.head(), -6.0, 1.3)
+		if not _p.voice.cry("cough"):
+			_game.sfx.play("breath", _p.head(), -6.0, 1.3)
 	if breathed >= SPORES:
 		breathed = 0.0
 		_p.needs.sick = 75.0
