@@ -6,10 +6,9 @@ extends RefCounted
 ## In layout units, from the middle of her sole on the floor: x across, y up, -z to her toes.
 
 const CELL := 0.025
-const HEAD := 0.035  # around your eyes
+const HEAD := 0.012  # around your eyes. SkinNear does the rest
 
 var ready := false
-var soft := 0.0  # how much further out her skin can be where it bends
 var _low := Vector3.ZERO
 var _tall := 0
 var _long := 0
@@ -65,7 +64,6 @@ func _build(skin: PackedVector3Array) -> void:
 
 ## Whether a head of that size there is in the way of this foot, or `under` below it.
 func hits(p: Vector3, under := 0.0, head := HEAD) -> bool:
-	head += soft
 	if p.y - head > _low.y + _tall * CELL or p.y + maxf(under, head) < _low.y:
 		return false
 	var top := _tall - 1
@@ -83,9 +81,18 @@ func hits(p: Vector3, under := 0.0, head := HEAD) -> bool:
 	return false
 
 
+## How far it reaches to the right around there, from the floor up to `high`.
+func edge(z: float, reach: float, high: float) -> float:
+	var out := -INF
+	for row in range(maxi(0, floori((z - reach - _low.z) / CELL)), mini(_long - 1, floori((z + reach - _low.z) / CELL)) + 1):
+		for y in range(0, mini(_tall, ceili((high - _low.y) / CELL)), 2):
+			out = maxf(out, _to[y * _long + row])
+	return out
+
+
 ## The nearest place on that height where a head has room beside both of her feet.
 static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head := HEAD) -> Vector3:
-	if _is_free(at, zones, feet, under, head):
+	if free_at(at, zones, feet, under, head):
 		return at
 	const WAYS := 20
 	const MORE := 1.35
@@ -93,12 +100,12 @@ static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head :=
 	while r < 2.4 * Kitchen.K:
 		for n in WAYS:
 			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * n / WAYS)
-			if _is_free(at + way * r, zones, feet, under, head):
+			if free_at(at + way * r, zones, feet, under, head):
 				var no := r / MORE
 				var yes := r
 				for i in 5:
 					var mid := (no + yes) * 0.5
-					if _is_free(at + way * mid, zones, feet, under, head):
+					if free_at(at + way * mid, zones, feet, under, head):
 						yes = mid
 					else:
 						no = mid
@@ -107,7 +114,7 @@ static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head :=
 	return at
 
 
-static func _is_free(at: Vector3, zones: Array, feet: Array, under: float, head: float) -> bool:
+static func free_at(at: Vector3, zones: Array, feet: Array, under: float, head: float) -> bool:
 	for i in zones.size():
 		if (zones[i] as FootZone).hits(((feet[i] as Transform3D).affine_inverse() * at) / Kitchen.K, under, head):
 			return false
