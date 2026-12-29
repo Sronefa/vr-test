@@ -287,6 +287,7 @@ func barefoot(on: bool) -> void:
 	fit(_height)
 
 
+const FEET := 3.0  # layout units; what is lower than that belongs to her feet
 const HEEL := Vector2(0.4, 1.1)  # up to where a heel is all foot, and from where it follows her shin as it was made
 
 
@@ -328,6 +329,28 @@ func _bound(skin: Skin, i: int) -> int:
 	return b if b >= 0 else skeleton.find_bone(skin.get_bind_name(i))
 
 
+## A mesh keeps what each bone has of a point in steps, and rounds down. The little that gets
+## lost pulls the skin toward the middle of the house, by a centimetre when she is in a far
+## room. So the steps are dealt out here, and none is lost.
+static func _share_out(weights: PackedFloat32Array, from: int, each: int) -> void:
+	const STEPS := 65535
+	var left := STEPS
+	var most := from
+	var all := 0.0
+	for n in range(from, from + each):
+		all += weights[n]
+		if weights[n] > weights[most]:
+			most = n
+	if all <= 0.0:
+		return
+	for n in range(from, from + each):
+		if n != most and weights[n] > 0.0:
+			var steps := roundi(weights[n] / all * STEPS)
+			left -= steps
+			weights[n] = (steps + 0.3) / STEPS if steps > 0 else 0.0
+	weights[most] = minf(1.0, (left + 0.3) / STEPS)
+
+
 static func _to_foot(a: Array, foot: Dictionary, turn: Array[Transform3D]) -> void:
 	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var on: PackedInt32Array = a[Mesh.ARRAY_BONES]
@@ -342,6 +365,8 @@ static func _to_foot(a: Array, foot: Dictionary, turn: Array[Transform3D]) -> vo
 				high += (turn[on[n]] * points[i]).y * weights[n]
 				legs += weights[n] if foot.has(on[n]) else 0.0
 		if legs == 0.0 or high >= HEEL.y:
+			if high < FEET:
+				_share_out(weights, from, each)
 			continue
 		var stays := smoothstep(HEEL.x, HEEL.y, high)
 		var to := -1
@@ -364,6 +389,7 @@ static func _to_foot(a: Array, foot: Dictionary, turn: Array[Transform3D]) -> vo
 			weights[least] = 0.0
 			on[least] = to
 		weights[least] += given
+		_share_out(weights, from, each)
 	a[Mesh.ARRAY_BONES] = on
 	a[Mesh.ARRAY_WEIGHTS] = weights
 
@@ -426,6 +452,7 @@ func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> Packed
 			which += weights[n] * side.get(on[n], 0.0)
 		if which == 0.0:
 			continue
+		_share_out(weights, i * each, each)
 		var p := Vector3.ZERO
 		for n in range(i * each, (i + 1) * each):
 			if weights[n] > 0.0:
@@ -433,6 +460,7 @@ func _over_floor(a: Array, side: Dictionary, turn: Array[Transform3D]) -> Packed
 		out[i * 3] = (p.x * signf(which) - area.position.x) / area.size.x
 		out[i * 3 + 1] = (p.z - area.position.y) / area.size.y
 		out[i * 3 + 2] = 1.0
+	a[Mesh.ARRAY_WEIGHTS] = weights
 	return out
 
 

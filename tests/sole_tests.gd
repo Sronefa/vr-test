@@ -148,7 +148,10 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 				for eye in pl.eyes():
 					gap = minf(gap, _press().nearest(i, eye))
 				if n % 72 == 0:
-					off = maxf(off, _press().drawn_off(i, pl.head()))
+					var apart := _press().drawn_off(i, pl.head())
+					if apart >= 0.015:
+						when.append("drawn %.1f mm away %s" % [apart * 1000.0, _part()])
+					off = maxf(off, apart)
 					var there := _press().inside(i, pl.head())
 					within += int(there)
 					if there:

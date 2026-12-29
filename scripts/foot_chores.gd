@@ -1489,7 +1489,7 @@ class BedEnd extends StuckTricks.InBed:
 			var was := _kick
 			_kick += dt / KICK
 			# First back a little, then out.
-			out = -0.5 * smoothstep(0.0, 0.3, _kick) + 1.7 * smoothstep(0.32, 0.46, _kick) - 1.2 * smoothstep(0.6, 1.0, _kick)
+			out = -0.5 * smoothstep(0.0, 0.3, _kick) + 1.58 * smoothstep(0.32, 0.46, _kick) - 1.08 * smoothstep(0.6, 1.0, _kick)  # as far as her leg is long
 			if was < 0.45 and _kick >= 0.45 and _holds:
 				_lands_on_you()
 			if _kick >= 1.0:

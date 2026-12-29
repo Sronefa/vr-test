@@ -167,6 +167,7 @@ func _check_free(id: String, way: String) -> void:
 		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
 	const TRICKS := {"search": "check", "sweep": "sweep", "startle": "startle", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console",
 		"phone": "phone", "scale": "scale", "arch": "arch", "asleep": "asleep", "ticklish": "ticklish",
+		"wetfloor": "wetfloor", "flipflop": "flipflop", "pebble": "pebble", "file": "file", "splinter": "splinter", "plaster": "plaster", "cream": "cream", "dance": "dance", "roller": "roller", "drain": "drain", "footbath": "footbath", "radiator": "radiator", "bedend": "bedend",
 		"carchase": "car", "carpick": "car", "cartipped": "car", "carplay": "car", "cartread": "car", "carkick": "car", "van": "car", "lurk": "lurk"}
 	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
 	var what := id.trim_prefix("free ")
@@ -198,6 +199,8 @@ func _check_free(id: String, way: String) -> void:
 				"startle": ok = fr.trick._step == "boo"
 				"search", "sweep": ok = fr.trick._down > 0.0
 				"phone", "scale", "arch", "asleep", "ticklish": ok = fr.trick._holds or what == "scale" and fr.trick.phase == "reads"
+				"wetfloor", "flipflop", "pebble", "file", "splinter", "plaster", "cream", "roller", "drain", "footbath", "radiator", "bedend": ok = fr.trick._holds
+				"dance": ok = fr.trick.phase == "dances"
 				_: ok = fr.trick.get("_time") != null and fr.trick._time > 0.0 or fr.trick.get("_t") != null and fr.trick._t > 0.0 or what == "listen"
 	check(ok, "%s: she does it (%.0f s, %s)" % [ActionList.title(id, way), t, CheatList.doing(game)])
 	game.leave()

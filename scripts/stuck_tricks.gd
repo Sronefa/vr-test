@@ -67,6 +67,9 @@ class Stuck extends SoleTricks.OnYou:
 	var _ride: Ride
 	var _places: Array = []  # layout units, where she goes with you
 	var _rest := 0.0
+	var _homeward := false  # on her way to where she sits down
+	var _carried := Transform3D()  # where that foot was when it last took you along
+	var _carried_at := -9
 	var _line := 0.0
 	var _talk := ""  # what she says on the way
 	var _limp := 0.0
@@ -81,6 +84,7 @@ class Stuck extends SoleTricks.OnYou:
 		way = ""
 		_ride = null
 		_rest = 0.0
+		_homeward = false
 		_line = 4.0
 		_limp = 0.0
 		_sits = 0.0
@@ -298,6 +302,12 @@ class Stuck extends SoleTricks.OnYou:
 
 	## Walks to where she can sit. True when she stands there.
 	func _to_seat(dt: float) -> bool:
+		if not _homeward:
+			# Straight there, wherever else she wanted to go.
+			_homeward = true
+			_places.clear()
+			_f._path.clear()
+			_rest = 0.0
 		if _f._path.is_empty() and _f.body.ground.distance_to(SITS * _k) > 4.0 * _k and _places.is_empty() and _rest <= 0.0:
 			_places = [SITS]
 		if not _wanders(dt, 0.4):
@@ -318,7 +328,7 @@ class Stuck extends SoleTricks.OnYou:
 		for i in 2:
 			var out := smoothstep(0.0, 1.0, clampf((t - 0.3 * i) / 0.7, 0.0, 1.0))
 			var home := body.ground * Vector3(1, 0, 1) + (_towards() * DRAWN_UP + _right() * (1.9 if i == 1 else -1.9)) * _k
-			press.put(i, Transform3D(Basis(Vector3.UP, body.yaw), _from[i].origin.lerp(home, out) + Vector3.UP * sin(out * PI) * 1.2 * _k))
+			press.put(i, Transform3D(_from[i].basis.orthonormalized().slerp(Basis(Vector3.UP, body.yaw), out), _from[i].origin.lerp(home, out) + Vector3.UP * sin(out * PI) * 1.2 * _k))
 		return _t > DOWN + 0.2
 
 	## That foot into her lap, or down again with `up` from 1 to 0.
@@ -351,7 +361,12 @@ class Stuck extends SoleTricks.OnYou:
 	## `off` metres before her sole, which stays out of your eyes.
 	func _at_sole(off: float) -> void:
 		var foot := press.now(1)
-		_eyes(_p.head().move_toward(_skin(foot, off), 34.0 * _dt))
+		# You go along with that foot, and only drift over its skin.
+		var frame := Engine.get_physics_frames()
+		var eyes := _p.head() if _carried_at < frame - 1 else foot * (_carried.affine_inverse() * _p.head())
+		_carried = foot
+		_carried_at = frame
+		_eyes(eyes.move_toward(_skin(foot, off), 9.0 * _dt))
 		_p.skin_near(off * 0.8)
 		press.spare_eyes(foot.basis.y, 0.6, SolePress.EYES, [1])
 		press.spare_between(_p.head(), foot.basis.y)
@@ -1618,7 +1633,8 @@ class Plaster extends Splinter:
 		_night = 0.0
 		_places.clear()
 		_f._path.clear()
-		_round(2)
+		if _count < TIMES:
+			_round(2)  # after the last one she sits down
 		for what: String in ["food", "water"]:
 			_p.needs.level[what] = maxf(minf(_p.needs.level[what], 14.0), _p.needs.level[what] - 16.0)
 		_p.mind.hurt(6.0)
