@@ -6,7 +6,7 @@ extends SceneTree
 ## from for SHOTS. Afterwards run godot --headless --import.
 
 const SIZE := Vector2i(256, 192)
-const PATIENCE := 60.0
+const PATIENCE := 110.0
 const TRY_AT := [0.4, 1.5, 3.0, 5.0, 8.0, 12.0]
 ## For each action, or "id way", the seconds after it has begun and the camera: "you" is what
 ## you see, "mind" the same with your eyes closed, "out" stands beside you both, "low" does so near the floor. Then, for the last
@@ -42,6 +42,9 @@ const SHOTS := {
 	# The cars: the ones in the menu are frames of tools/her_shots.gd, which looks out of the window.
 	"free carchase": [0.9, "you"], "free carpick": [2.4, "you"], "free cartipped": [2.0, "out"], "free carplay": [2.0, "low"], "free cartread": [0.3, "low"], "free carkick": [0.5, "low"],
 	"free van": [3.6, "you"], "free van finger": [6.0, "low"], "free van swallowed": [2.0, "you"], "free van finished": [1.0, "her"], "free van spat": [3.8, "her"], "free van toilet": [2.8, "you"], "free van away": [0.5, "you"], "free lurk": [6.0, "her"],
+	"free wetfloor": [5.0, "low"], "free flipflop": [6.0, "you"], "free pebble": [6.0, "you"], "free file": [6.0, "you"], "free splinter": [4.0, "out"], "free plaster": [6.0, "you"], "free cream": [1.0, "low"],
+	"free dance": [8.0, "low"], "free roller": [4.0, "you"], "free drain": [1.0, "out"], "free footbath": [21.0, "you"], "free radiator": [3.0, "out"], "free bedend": [3.0, "you"],
+	"cramp": [15.0, "you"], "workout": [4.0, "low"], "demo": [8.0, "low"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],
 }
 const USUAL := [1.5, "you"]
@@ -229,6 +232,15 @@ func _begun(id: String, way: String) -> bool:
 		"free snack": return fr.state == Friend.State.SNACK and fr._meal > 0.0
 		"free console": return trick is ConsoleTrick and trick._time > 0.0
 		"free phone", "free arch": return trick is SoleTricks.OnYou and trick.phase in ["stands", "rocks"]
+		"free wetfloor", "free flipflop", "free pebble", "free file", "free plaster": return trick is SoleTricks.OnYou and trick._holds
+		"free splinter": return trick is SoleTricks.OnYou and trick.phase == "needles"
+		"free cream": return trick is SoleTricks.OnYou and trick.phase == "walks"
+		"free dance": return trick is SoleTricks.OnYou and trick.phase == "dances"
+		"free roller": return trick is SoleTricks.OnYou and trick.phase == "rolls"
+		"free drain": return trick is SoleTricks.OnYou and trick.phase == "washes"
+		"free footbath": return trick is SoleTricks.OnYou and trick.phase == "bathes"
+		"free radiator": return trick is SoleTricks.OnYou and trick.phase == "sits"
+		"free bedend": return trick is SoleTricks.OnYou and trick.phase == "night"
 		"free scale": return trick is SoleTricks.OnYou and trick.phase == "reads"
 		"free asleep": return trick is SoleTricks.OnYou and trick.phase == "sleeps"
 		"free ticklish": return trick is SoleTricks.OnYou and trick.phase == "tickles"

@@ -64,8 +64,7 @@ jobs:
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/foot_tests.gd -- evelyn
           printf '%s\n' "evelyn lucky 5" "evelyn unlucky 5" "evelyn hurt 5" "evelyn ankle 5" "evelyn ankle 7" "evelyn ankle 9" "evelyn ankle 16" "evelyn ankle 22" "kafka ankle 7" "kafka ankle 27" | timeout 1500 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'set -- {}; XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/walkies_tests.gd -- "$@"'
-          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- evelyn
-          timeout 1350 godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- kafka
+          printf '%s\n' "evelyn 1/6" "evelyn 2/6" "evelyn 3/6" "evelyn 4/6" "evelyn 5/6" "evelyn 6/6" "kafka 1/6" "kafka 2/6" "kafka 3/6" "kafka 4/6" "kafka 5/6" "kafka 6/6" | timeout 2700 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'set -- {}; XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/sole_tests.gd -- "$@"'
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/action_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/bug_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/talk_tests.gd

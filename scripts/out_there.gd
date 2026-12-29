@@ -39,6 +39,12 @@ const SCENES := {
 	"splinter": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8), calm = true},
 	"plaster": {you = Vector3(-4, 0, 6), her = Vector3(-22, 0, -8), calm = true},
 	"cream": {you = Vector3(-2, 0, 52), her = Vector3(0, 0, 38), calm = true},
+	"dance": {you = Vector3(50, 0, 61), her = Vector3(58, 0, 70), calm = true},
+	"roller": {you = Vector3(70.4, 0, 75.8), her = Vector3(64, 0, 52), calm = true},
+	"drain": {you = Vector3(76.6, 0.4, -3.4), her = Vector3(54, 0, 10), calm = true},
+	"footbath": {you = Vector3(70.6, 0, 75.8), her = Vector3(64, 0, 52), calm = true},
+	"radiator": {you = Vector3(45.6, 0, 50.4), her = Vector3(62, 0, 57), calm = true},
+	"bedend": {you = Vector3(-24, 10.5, 54.4), her = Vector3(0, 0, 44), calm = true},
 	"carchase": {you = Vector3(-33, 0, 0), her = Vector3(4, 0, 8)},
 	"carpick": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
 	"cartipped": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
@@ -267,7 +273,8 @@ func _ticklish(_game: Node3D, her: Friend, _you: Player, way: String) -> void:
 
 
 ## Every other one of those begins the same way.
-const UNDERFOOT := ["wetfloor", "flipflop", "pebble", "file", "splinter", "plaster", "cream"]
+const UNDERFOOT := ["wetfloor", "flipflop", "pebble", "file", "splinter", "plaster", "cream",
+	"dance", "roller", "drain", "footbath", "radiator", "bedend"]
 
 
 # --- Toy cars --------------------------------------------------------------

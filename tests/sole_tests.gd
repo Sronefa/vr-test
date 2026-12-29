@@ -24,9 +24,18 @@ const SCENES := [
 	["free file", "", "", 130.0, true], ["free file", "", "shake", 80.0, false],
 	["free splinter", "", "", 110.0, false], ["free plaster", "", "", 160.0, false],
 	["free cream", "", "", 120.0, false],
+	["cramp", "", "", 75.0, false], ["cramp", "", "shake", 50.0, false],
+	["workout", "", "", 90.0, true], ["workout", "", "leave", 90.0, false],
+	["demo", "grape", "", 60.0, false], ["demo", "walnut", "", 50.0, false],
+	["free dance", "", "", 70.0, true], ["free dance", "", "leave", 90.0, false],
+	["free roller", "", "", 120.0, true], ["free roller", "", "shake", 110.0, false],
+	["free drain", "", "", 70.0, true], ["free drain", "", "shake", 60.0, false],
+	["free footbath", "", "", 150.0, false], ["free footbath", "", "shake", 110.0, false],
+	["free radiator", "", "", 100.0, false], ["free radiator", "", "shake", 80.0, false],
+	["free bedend", "", "", 120.0, false], ["free bedend", "", "slow", 110.0, false],
 ]
 ## Here her foot takes you along with it, as fast as it goes.
-const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream"]
+const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream", "free footbath"]
 const SWUNG := 0.95
 
 var game: Node3D
@@ -48,16 +57,23 @@ func check(ok: bool, what: String) -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	Character.chosen = args[0] if not args.is_empty() else "evelyn"
-	load("res://scripts/game.gd").SETTINGS = "user://test_sole_settings_%s.cfg" % "".join(args).replace(" ", "")
+	load("res://scripts/game.gd").SETTINGS = "user://test_sole_settings_%s.cfg" % "".join(args).replace(" ", "").replace("/", "_")
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
-	game.SAVE = "user://test_sole_run_%s.cfg" % "".join(args).replace(" ", "")
+	game.SAVE = "user://test_sole_run_%s.cfg" % "".join(args).replace(" ", "").replace("/", "_")
 	for i in 20:
 		await physics_frame
 	pl = game.player
 	fr = game.friend
 	_check_skin()
-	for scene: Array in SCENES:
+	var scenes := SCENES.duplicate()
+	if args.size() > 1 and "/" in args[1]:
+		# "2/4" is the second quarter of them.
+		var part := int(args[1].get_slice("/", 0)) - 1
+		var parts := int(args[1].get_slice("/", 1))
+		scenes = range(scenes.size()).filter(func(n: int) -> bool: return n % parts == part).map(func(n: int) -> Array: return SCENES[n])
+		args = args.slice(0, 1)
+	for scene: Array in scenes:
 		if args.size() < 2 or scene[0] in args or "%s:%s" % [scene[0], scene[1]] in args:
 			seed(5)
 			await _play(scene[0], scene[1], scene[2], scene[3], scene[4])
@@ -82,12 +98,14 @@ func _check_skin() -> void:
 
 func _press() -> SolePress:
 	if game.captivity != null:
+		if game.captivity.act in FootPlay.PLAY:
+			return game.captivity.foot_play.press
 		return game.captivity.under_sole.press if game.captivity.trample._soft == null else game.captivity.trample._soft
 	return fr.trick.press if fr.trick is SoleTricks.OnYou else null
 
 
 func _on() -> bool:
-	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
+	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST + FootPlay.PLAY or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
 
 
 func _part() -> String:
@@ -157,7 +175,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	check(jump < (SWUNG if id in CARRIED else JUMP), "%s: your view doesn't jump (%.2f m)" % [name_, jump])
 	if how in ["crawl", "dodge"]:
 		check(pl.health.hp[BodyHealth.Part.THORAX] > 80.0, "%s: you get away unharmed" % name_)
-	elif not kills or how == "":
+	elif how != "leave" and (not kills or how == ""):
 		check(held, "%s: it has you" % name_)
 	if game.captivity == null and not kills:
 		for i in 72 * 3:
@@ -178,6 +196,11 @@ func _do(how: String, t: float) -> void:
 		"crawl":
 			if trick != null and trick.phase not in ["", "comes"] and not pl.is_pinned:
 				pl.global_position.x += 0.9 / 72
+		"leave":
+			if game.captivity != null and game.captivity.act == "workout" and not pl.is_pinned:
+				pl.global_position += ((Captivity.LAY + Vector3(9, 0, 0)) * Kitchen.K - pl.global_position).limit_length(4.0 / 72) * Vector3(1, 0, 1)
+			if trick != null and trick.phase == "dances" and not pl.is_pinned:
+				pl.global_position += (Vector3(47.5, 0, 76) * Kitchen.K - pl.global_position).limit_length(6.0 / 72) * Vector3(1, 0, 1)
 		"dodge":
 			if trick != null and trick.phase == "treads" and not pl.is_pinned:
 				pl.global_position += Vector3(3, 0, 3) / 72

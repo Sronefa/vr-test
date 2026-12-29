@@ -13,6 +13,7 @@ static func all(game: Node3D) -> Array[Trick]:
 	var clock := {left = randf_range(FIRST.x, FIRST.y)}
 	var out: Array[Trick] = [PhoneCall.new(game), Weighing.new(game), Arch.new(game), Nap.new(game), Ticklish.new(game)]
 	out.append_array(StuckTricks.all(game))
+	out.append_array(FootChores.all(game))
 	for t: OnYou in out:
 		t.clock = clock
 	return out

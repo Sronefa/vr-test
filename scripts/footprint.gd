@@ -252,6 +252,14 @@ static func way_out(p: Vector3, centre: Vector3, yaw: float, side := 1) -> Vecto
 	return best * maxf(nearest, 0.01)
 
 
+## Your head may not get up into a foot that stands there: out from under it, fast but not at once.
+static func keep_out(player: Player, foot: Transform3D, side: int, dt: float) -> void:
+	var flat := Vector3(1, 0, 1)
+	var yaw := foot.basis.get_euler().y
+	if contains(player.head() * flat, foot.origin * flat, yaw, side):
+		player.global_position += way_out(player.head() * flat, foot.origin * flat, yaw, side).normalized() * 22.0 * dt
+
+
 ## From her toes to her heel, for a foot facing `yaw`.
 static func heel_way(yaw: float) -> Vector3:
 	return Vector3.BACK.rotated(Vector3.UP, yaw)

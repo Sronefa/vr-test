@@ -250,6 +250,11 @@ class Stuck extends SoleTricks.OnYou:
 			_f._path.clear()
 			_places = [_f.body.ground / _k + _f._forward() * 16.0]
 			_rest = 0.3
+		if not _holds and not _p.is_pinned and not _p.held and _p.global_position.y < 3.0:
+			for i in 2:
+				var foot := SolePress.foot_of(_f.body, i)
+				if foot.origin.y < 3.0:
+					Footprint.keep_out(_p, foot, i, dt)
 		return _wanders(dt, 0.2) or _t > 9.0
 
 	## She has come to a stop, and her foot comes up from you.
@@ -1950,6 +1955,7 @@ class NightCream extends InBed:
 			_sock.visible = _f.body.bed <= 0.0 or _f.body.bed >= 1.0
 		var at := _skin(foot, 0.1 + 0.02 * sin(_t * 1.3))
 		_eyes(_p.head().move_toward(at, 26.0 * _dt))
+		_p.skin_near(SolePress.EYES)
 		if phase in ["perches", "night"]:
 			press.spare_eyes(foot.basis.y, 0.5, SolePress.EYES, [1])
 		if phase != "wakes":
