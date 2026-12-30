@@ -31,6 +31,7 @@ const MOCKERY := {
 	"collar": ["Such a tiny neck. One finger, and...", "Whose are you? Read your collar."],
 	"": ["So tiny. So helpless. So mine.", "Try running. I like it when you try."],
 }
+const HEALS := 0.6  # how often her nursing saves a limb that she has ruined herself
 const AGAIN := 7.0  # seconds between jokes
 const BUSY := ["snot", "bell", "collar", "dress", "slop", "nurse"]  # she talks you through these
 
@@ -345,7 +346,9 @@ func _worst() -> int:
 	var out := -1
 	var need := 0.0
 	for i in h.hp.size():
-		var bad := float(h.fractured[i]) * 2.0 + float(h.wounded[i] and not h.covered[i]) + h.bleed[i] + h.infection[i] * 2.0
+		if h.gone[i]:
+			continue
+		var bad := float(h.fractured[i]) * 2.0 + float(h.ruined[i]) * 2.0 + float(h.wounded[i] and not h.covered[i]) + h.bleed[i] + h.infection[i] * 2.0
 		if bad > need:
 			need = bad
 			out = i
@@ -390,6 +393,12 @@ func _run_nurse(dt: float) -> void:
 ## She does set bones. Not always the way they were.
 func mend(part: int, wrong: bool) -> void:
 	var h := _p.health
+	if h.ruined[part]:
+		# The one thing in the house that can bring it back. If she feels like it.
+		if _c.time < 9.0 or randf() > HEALS:
+			return
+		h.restore(part)
+		_game.hint("She has put it back together.\nYou can use it again.", 6.0)
 	if h.fractured[part]:
 		h.fractured[part] = false
 		h.splinted[part] = true

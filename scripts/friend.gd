@@ -83,6 +83,7 @@ var weak_for := 0.0  # seconds since she saw you bleed or limp, counted down
 var weak_at := Vector3.ZERO
 var _flick := 6.0  # seconds until her eyes go to the place she suspects
 var _flick_to := Vector3.INF
+var quiet_with_you := 0.0  # how often she doesn't bother to talk to you any more
 var _by_hand := false  # you can't run any more, so she picks you up from the open floor
 var _feint := false
 var _re_aim := 0.0
@@ -344,6 +345,7 @@ func forget() -> void:
 	plan = Plan.new()
 	life = HerLife.new()
 	nest_known = false
+	quiet_with_you = 0.0
 	flour.sweep_up()
 
 
@@ -366,6 +368,20 @@ func trick_of(id: String) -> Trick:
 		if t.id == id:
 			return t
 	return null
+
+
+## You have got out where she had made it easy for you, and she has waited for it, far enough
+## away. She goes after you to see where you live.
+func comes_after(you: Vector3, from: Vector3) -> void:
+	var at := you * Vector3(1, 0, 1)
+	for p in kitchen.path(from, Captivity.EXIT * K):
+		at = p
+		if p.distance_to(you * Vector3(1, 0, 1)) > 28.0 * K:
+			break
+	var to := you - at
+	_place_at(at, atan2(-to.x, -to.z))
+	suspicion.last_known = you
+	perform(trick_of("follow"))
 
 
 ## The night has gone by, and she was not in bed all of it.
@@ -467,6 +483,8 @@ func rise() -> void:
 
 ## Her next line. If you have not had time to read the last one, it waits for that.
 func say(text: String, time := 3.0) -> void:
+	if quiet_with_you > 0.0 and randf() < quiet_with_you:
+		return
 	text = Talk.instead(text)
 	if text == "":
 		return  # she only looks at you
@@ -476,6 +494,14 @@ func say(text: String, time := 3.0) -> void:
 			_waits.pop_front()  # too long ago to still make sense
 		return
 	_begin(text, time)
+
+
+## This one she says, however little she talks to you by now.
+func speaks_up(text: String) -> void:
+	var was := quiet_with_you
+	quiet_with_you = 0.0
+	say(text, 4.0)
+	quiet_with_you = was
 
 
 ## Something she can't hold back: a shout, a sneeze, an order in a game.
@@ -1616,7 +1642,7 @@ func _stomp(dt: float) -> void:
 		# Sideways through the air, without coming down in between.
 		_re_aim = maxf(0.0, _re_aim - dt / 0.32)
 		foot = _stomp_from.lerp(_stomp_target, smoothstep(0.0, 1.0, 1.0 - _re_aim))
-		foot.y = 6.5 * K
+		foot.y = 6.5 * K * (1.0 - 0.3 * sin(_re_aim * PI))
 		body.feet[_stomp_foot] = foot
 		return
 	_re_aim = 0.0

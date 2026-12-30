@@ -26,6 +26,7 @@ const SCENES := [
 	["free cream", "", "", 120.0, false],
 	["cramp", "", "", 75.0, false], ["cramp", "", "shake", 50.0, false],
 	["workout", "", "", 90.0, true], ["workout", "", "leave", 90.0, false],
+	["break", "leg", "", 60.0, false], ["break", "arm", "", 60.0, false], ["break", "leg", "shake", 60.0, false], ["break", "arm", "shake", 60.0, false],
 	["demo", "grape", "", 60.0, false], ["demo", "walnut", "", 50.0, false],
 	["free dance", "", "", 70.0, true], ["free dance", "", "leave", 90.0, false],
 	["free roller", "", "", 120.0, true], ["free roller", "", "shake", 110.0, false],
@@ -101,12 +102,14 @@ func _press() -> SolePress:
 	if game.captivity != null:
 		if game.captivity.act in FootPlay.PLAY:
 			return game.captivity.foot_play.press
+		if game.captivity.act == "break":
+			return game.captivity.breaking.press
 		return game.captivity.under_sole.press if game.captivity.trample._soft == null else game.captivity.trample._soft
 	return fr.trick.press if fr.trick is SoleTricks.OnYou else null
 
 
 func _on() -> bool:
-	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST + FootPlay.PLAY or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
+	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST + FootPlay.PLAY + ["break"] or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
 
 
 func _part() -> String:

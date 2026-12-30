@@ -60,6 +60,8 @@ var _leans_at := -9
 var squashed := INF  # how high your eyes can get with her foot over your face
 var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
+var held_by := -1  # the BodyHealth.Part her fingers have you by, or -1 for the middle of you
+var one_leg := -1  # she only holds this one out: 0 left, 1 right
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var wrapped_in := ""  # one of Sfx.AROUND, for a scene that moves what you are inside of
 var held := false  # between her fingers: upright, and nothing under your feet
@@ -384,6 +386,11 @@ func body_points() -> Array:
 
 ## Where her fingers take hold of you.
 func middle() -> Vector3:
+	if held_by >= 0:
+		var limb: PackedVector3Array = body_points()[held_by]
+		var on := limb[0].lerp(limb[1], 0.6) if held_by < BodyHealth.Part.L_LEG or health.gone[held_by] else limb[2]
+		if on.distance_to(head()) < 2.0:
+			return on
 	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
 	var at := waist[0].lerp(waist[waist.size() - 1], 0.3 + 0.7 * dive)
 	return at if at.distance_to(head()) < 1.4 else head() - Vector3(0, 0.6, 0)
@@ -525,6 +532,8 @@ func under_middle() -> Vector3:
 func free_from_pin() -> void:
 	is_pinned = false
 	held = false
+	held_by = -1
+	one_leg = -1
 	squashed = INF
 	legs_up = 0.0
 	dive = 0.0
@@ -1061,7 +1070,7 @@ func _walk(dt: float) -> void:
 		speed *= 0.7
 	speed *= lerpf(1.0, 0.6, health.faint())
 	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
-	if stuck > 0.0:
+	if stuck > 0.0 or health.limbs() == 0:
 		speed = 0.0
 	if speed < SPRINT:
 		health.rest(dt)

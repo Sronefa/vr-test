@@ -4,10 +4,10 @@ extends SceneTree
 ## one place to another, she holds you with her fingertips, you face her, and her feet stay
 ## out of the floor. Names of acts after -- run only those, "all" runs every one.
 
-const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
+const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe", "eat limb", "stuffed", "tongue"]
 const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
-	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe"]
+	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
 var _failed := 0
@@ -18,7 +18,8 @@ var fr: Friend
 
 
 func _initialize() -> void:
-	Rig.use_packed = false
+	# Nobody breaks anything under a box, which is the foot of the simple body.
+	Rig.use_packed = "break" in OS.get_cmdline_user_args()
 	_run()
 
 
@@ -258,7 +259,7 @@ func _check_visit(what: String) -> void:
 		if pl.held:
 			held += 1.0 / 72
 			var off_face := fr.body.eye().distance_to(pl.head()) / Kitchen.K
-			if off_face < face and c.tasting.maw == null:
+			if off_face < face and c.tasting.maw == null and c.breaking.maw == null:
 				face = off_face
 				faced = here
 			turned = maxf(turned, view.angle_to(pl.facing()))
@@ -267,7 +268,7 @@ func _check_visit(what: String) -> void:
 				if room < near:
 					near = room
 					nearest = here
-			if held > 1.5 and fr.body.grasp_close > 0.95 and fr.body.rig != null:
+			if held > 1.5 and c.breaking.maw == null and fr.body.grasp_close > 0.95 and fr.body.rig != null:
 				if pl.gap_to(fr.body.fingertips()) > gap:
 					gap = pl.gap_to(fr.body.fingertips())
 					loose = here

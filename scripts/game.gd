@@ -1381,6 +1381,7 @@ func _be_kept(dt: float) -> void:
 ## Out, but she knows you now, and she will notice.
 func _get_away() -> void:
 	var place := captivity.place
+	var let_slip := captivity.let_slip
 	# Between the house and the edge of what it stands on.
 	var edge := Kitchen.house_edge()
 	var outside := Kitchen.DOLLHOUSE + Vector3(0, 0.05, 3.2)
@@ -1404,6 +1405,8 @@ func _get_away() -> void:
 		hint("OUT. Before she notices, run.\nOn your right a kitchen roll hangs down to the floor. Slide.", 7.0)
 	else:
 		hint("OUT. Before she notices, run.", 5.0)
+	if let_slip:
+		friend.comes_after(player.global_position, window_pose().at)
 
 
 func _end_captivity() -> void:

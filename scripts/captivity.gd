@@ -5,18 +5,32 @@ extends Node3D
 ## Always obeying bores her. Resisting makes her angry. Everywhere but in the jar there is a
 ## loose spot, which is the way out if you work on it while she is gone.
 
-enum Mood { FINE, BORED, ANGRY }
+enum Mood { FINE, BORED, ANGRY, OBSESSED }
 const ACTS := {
 	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move", "workout"],
 	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo"],
 	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic", "ceiling", "toes", "nail", "demo"],
+	Mood.OBSESSED: ["stare", "stare", "squeeze", "taste", "collar", "leash", "shoe", "book", "toes", "ceiling", "nail", "bell", "tease", "smear"],
 }
+## What she has more of a mind to, by what she takes you for. She only knows what she has seen.
+const FITS := {
+	"brave": ["crush", "fists", "ceiling", "nail", "ice", "shaker", "flypaper", "squeeze", "demo"],
+	"scared": ["tease", "stare", "taste", "smear", "toes", "book", "lick"],
+	"obedient": ["scrub", "redlight", "simon", "music", "workout", "order", "lick", "slop"],
+}
+## You obeyed yesterday. Then today it is the next thing, and that is harder.
+const HARDER := {"order": "redlight", "redlight": "simon", "simon": "workout", "music": "redlight", "scrub": "lick", "lick": "toes", "gift": "slop", "stare": "tease",
+	"bell": "collar", "collar": "leash", "dress": "music", "workout": "book", "slop": "lick"}
+const TIES := ["bell", "collar", "leash", "nail", "attic"]  # for someone who works on the bars
+const REVENGE := ["crush", "nail", "ice", "shaker", "ceiling", "flypaper"]
+const BARS := [0.84, -0.84, 0.28, -0.28]  # where the loose one is. She mends the one you got out by
 const TEASE_EVERY := 4  # visits at most between two times she shows you her feet
 const FEED_EVERY := 3  # visits at most without food, once you need it
 const STEP_BACK := 9.0  # layout units
 ## When it starts, in her words. Each act has its own warning.
 const WARNING := {
 	"order": ["Let's see what you've learned.", "Show me a trick~"],
+	"ask": ["Something has been on my mind.", "Let's talk. Well. I talk, you point."],
 	"gift": ["Look what I brought you.", "You were good. Open up~"],
 	"scrub": ["I've been barefoot for days. Guess who cleans them?", "Time to earn your crumbs."],
 	"lick": ["No sponge this time. Use your tongue.", "You were slow. So now you lick it off."],
@@ -68,8 +82,20 @@ var pinching := 1.0  # how tight her fingers are
 var next := ""  # what a lost game has earned you
 var forfeit := ""  # the same, but she doesn't wait: it comes before you are put back
 var peace := 1.0  # how much longer than usual she stays away
-var boredom := 0.2
-var anger := 0.0
+var boredom: float:  # the same feelings that she hunts you with
+	get: return _f.moods.boredom
+	set(v): _f.moods.boredom = v
+var anger: float:
+	get: return _f.moods.anger
+	set(v): _f.moods.anger = v
+var breaking: Breaking
+var toy: Toy  # what is left of you, once she has had all four
+var why := ""  # she chose this, in a few words, for the cheat menu
+var let_slip := false  # she has loosened it herself, and will come after you
+var _broke := false  # one of your limbs, since she caught you
+var _judged := 0.0
+var _seen := {}  # what you did in the last moments
+var _was_far := 0.0
 var learned := false  # she has seen what the smell does to you
 var place := "dollhouse"
 var act := ""  # empty while she is away
@@ -131,6 +157,10 @@ func _init(game: Node3D) -> void:
 	under_sole = UnderSole.new(self, game)
 	foot_play = FootPlay.new(self, game)
 	pastimes = Pastimes.new(self, game)
+	breaking = Breaking.new(self, game)
+	toy = Toy.new(self, game)
+	if _p.health.limbs() == 0:
+		toy.begin()
 
 
 ## She has you. `woke`: you passed out, and come to in her hand.
@@ -249,6 +279,7 @@ func settle(where: String) -> void:
 	loose = 0.0
 	_reek = randf_range(0.35, 0.75)
 	_wall_in(where)
+	_slip()
 	_let_go()
 	if where in ["dollhouse", "jar", "attic"]:
 		_p._recentre()
@@ -265,7 +296,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play, breaking, toy]:
 		if what in p.acts():
 			return p
 	return null
@@ -280,7 +311,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play, breaking, toy]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -311,6 +342,7 @@ func go_to(where: String) -> void:
 			_p.put(_game.kitchen.smells.bed(where), atan2(way.x, way.z))
 			_p._set_prone(true, -way)
 	_wall_in(where)
+	_slip()
 
 
 ## What stands on the counter: the dollhouse, or the jar in its place with the house behind it.
@@ -367,7 +399,14 @@ func _loose_part() -> void:
 	if place == "attic":
 		_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.25, Dollhouse.ATTIC + 1.0, 1.28), Vector3(0.7, 0.16, 0.06), Color("6a5342"))
 	else:
-		_weak_spot(Kitchen.DOLLHOUSE + Vector3(0.84, 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
+		_weak_spot(Kitchen.DOLLHOUSE + Vector3(BARS[int(_f.moods.ways.get("dollhouse", 0)) % BARS.size()], 1.35, 2.15), Vector3(0.09, 0.5, 0.09), Color("8a93a6"))
+
+
+## She wants to know where you live, and she could simply follow you there.
+func _slip() -> void:
+	let_slip = place == "dollhouse" and not toy.on and _f.clever() and _f.moods.escapes >= 2 and not _game.nest.found and randf() < 0.35
+	if let_slip:
+		loose = 0.55
 
 
 ## Up or down the rope by yourself.
@@ -458,7 +497,7 @@ func smell(pos: Vector3) -> Dictionary:
 	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
-	if act in UnderSole.LIST + FootPlay.PLAY:
+	if act in UnderSole.LIST + FootPlay.PLAY + ["break"]:
 		return {strength = minf(_f.foot_smell(pos), lerpf(0.42, 0.95, _f.sniffed)), from = Vector3.INF}
 	if act in ["scrub", "lick"]:
 		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
@@ -505,9 +544,11 @@ func tick(dt: float) -> void:
 	if _jar != null:
 		_jar.tick(_p, dt)
 	_game.kitchen.dollhouse.workshop.tick(self, _game, dt)
+	toy.live(dt)
 	if act == "":
 		_alone(dt)
 		return
+	_judge_you(dt)
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
 	(_part(act) if _part(act) != null else owning).mock(dt)
@@ -530,6 +571,7 @@ func tick(dt: float) -> void:
 func perform(what: String, dt: float) -> void:
 	match what:
 		"order": _run_order(dt)
+		"ask": _run_ask(dt)
 		"gift": _run_gift()
 		"scrub", "lick": _run_cleaning(dt)
 		"squeeze": _run_squeeze(dt)
@@ -550,7 +592,8 @@ func _alone(dt: float) -> void:
 		if hurry and time > 4.0 or _walk_off(dt):
 			_vanish()
 		return
-	_pry(dt)
+	if not toy.on:
+		_pry(dt)
 	if free:
 		return
 	if hurry:
@@ -626,7 +669,7 @@ func _pry(dt: float) -> void:
 		var pull := h.velocity.length()
 		if pull < 0.15:
 			continue
-		loose = minf(1.0, loose + minf(pull, 2.0) * dt / PRY)
+		loose = minf(1.0, loose + minf(pull, 2.0) * dt / (PRY * (1.0 + 0.4 * mini(_f.moods.ways.get(place, 0), 4))))
 		_p.health.use_stamina(3.0 * dt)
 		_weak.rotation = Vector3(randf() - 0.5, 0, randf() - 0.5) * 0.1 * loose
 		h.buzz(0.3, 0.03)
@@ -654,7 +697,35 @@ func call_her(nagging: bool) -> void:
 		_f.say(["I heard you!", "Once is enough!", "Ring that again. I dare you."].pick_random(), 3.0)
 
 
+## What she sees of you while she is busy with you: you look back at her, you fight, you hide
+## your eyes, you go to the back of the room.
+func _judge_you(dt: float) -> void:
+	if visit != null and act == "visit" or trip != null or finish != null or toy.on:
+		return
+	var to_her := (_f.body.eye() - _p.head()).normalized()
+	var stares := -_p.camera.global_basis.z.dot(to_her) > 0.96 and not eyes_covered()
+	var far := (_p.global_position - _f.body.ground).length()
+	for one: Array in [["stares", stares], ["fights", _struggle > 0.5], ["hides", eyes_covered()], ["backs off", _p.active and far - _was_far > 0.6 * dt], ["comes", _p.active and _was_far - far > 0.9 * dt]]:
+		_seen[one[0]] = _seen.get(one[0], 0.0) + (dt if one[1] else 0.0)
+	_was_far = far
+	_judged += dt
+	if _judged < 3.0:
+		return
+	_judged = 0.0
+	if maxf(_seen.stares, _seen.fights) > 1.8 or _seen.comes > 1.2:
+		_f.moods.saw("brave", 0.08)
+	elif _seen.hides > 1.0 or _seen["backs off"] > 0.8:
+		_f.moods.saw("scared", 0.1)
+	_seen.clear()
+
+
 func choose() -> String:
+	why = "FEELS LIKE IT"
+	if toy.on:
+		return toy.choose()
+	if not _broke and _f.clever() and _f.moods.due() and breaking.possible("eat limb"):
+		why = "YOU GOT AWAY TOO OFTEN"
+		return breaking.decide()
 	if next != "":
 		var due := next
 		next = ""
@@ -671,15 +742,73 @@ func choose() -> String:
 		return "housewarming"
 	if _since.food >= FEED_EVERY and wants:
 		return _feed()
-	var mood := Mood.FINE
-	if anger > 0.55:
-		mood = Mood.ANGRY
-	elif boredom > 0.55:
-		mood = Mood.BORED
-	_f.body.sullen = mood != Mood.FINE
-	var pool: Array = ACTS[mood].filter(func(a: String) -> bool: return a != last_act and _possible(a))
-	var what: String = pool.pick_random()
+	var mood := _f.moods.now()
+	_f.body.sullen = mood in [Mood.BORED, Mood.ANGRY]
+	var pool: Array = ACTS[mood].duplicate()
+	if _f.clever():
+		pool.append_array(_purpose())
+	pool = pool.filter(func(a: String) -> bool: return a != last_act and _possible(a))
+	var what: String = _weigh(pool)
 	return _tease() if what == "tease" else what
+
+
+## What else comes to her mind, because of how things stand.
+func _purpose() -> Array:
+	var out := []
+	var last: Array = _f.moods.last_time
+	if last[1] == "obeyed" and HARDER.has(last[0]):
+		out.append(HARDER[last[0]])
+	elif last[1] == "pried":
+		out.append_array(TIES)
+	if _f.dirt > 0.45:
+		out.append("scrub")
+	if _f.moods.is_now(Moods.ANGRY):
+		out.append_array(REVENGE)
+	if not _game.nest.found and not _f.theories.proven():
+		out.append("ask")
+	return out
+
+
+## One of them, and mostly one that she has a reason for. The best reason goes into `why`.
+func _weigh(pool: Array) -> String:
+	if not _f.clever():
+		return pool.pick_random()
+	var last: Array = _f.moods.last_time
+	var you := _f.moods.you()
+	var weights := []
+	var reasons := []
+	var all := 0.0
+	for a: String in pool:
+		var w := 1.0
+		var r := "FEELS LIKE IT"
+		if you != "" and a in FITS[you]:
+			w *= 2.2
+			r = "YOU ARE " + you.to_upper()
+		if a in ["scrub", "lick"] and _f.dirt > 0.45:
+			w *= 1.0 + 2.0 * _f.dirt
+			r = "HER FEET ARE DIRTY"
+		if a in REVENGE and _f.moods.is_now(Moods.ANGRY):
+			w *= 1.6
+			r = "REVENGE"
+		if a == "ask":
+			w *= 2.0
+			r = "WHERE DO YOU LIVE?"
+		if last[1] == "obeyed" and HARDER.get(last[0], "") == a:
+			w *= 4.0
+			r = "YOU OBEYED THE LAST TIME"
+		elif last[1] == "pried" and a in TIES:
+			w *= 3.0
+			r = "YOU WORKED ON THE BARS"
+		weights.append(w)
+		reasons.append(r)
+		all += w
+	var luck := randf() * all
+	for i in pool.size():
+		luck -= weights[i]
+		if luck <= 0.0:
+			why = reasons[i]
+			return pool[i]
+	return pool.back()
 
 
 ## Never the same one twice in a row.
@@ -719,6 +848,8 @@ func start(what: String) -> void:
 			begin_act("fetch")
 			return
 	_f.past.note("visits")
+	if loose > 0.25 and not let_slip and not free and place != "jar" and not toy.on and _f.clever():
+		_f.moods.last_time = ["", "pried"]
 	_f.past.note("did_" + what.replace(" ", "_"))
 	var called := rung and place == "dollhouse"
 	rung = false
@@ -774,6 +905,10 @@ func begin_act(what: String) -> void:
 	_on_you = hurry
 	_tip = 0.0
 	pinching = 1.0
+	if toy.on and trip == null and what not in Toy.SAYS:
+		var more := toy.remark()
+		if more != "":
+			_f.speaks_up(more)
 	if visit != null and visit.dest != "" and place == "dollhouse":
 		visit = null  # it was only about getting you back there
 	if what in Visit.SITTING:
@@ -796,7 +931,7 @@ func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
 	choose_posture(what)
-	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge", "ceiling", "toes", "nail", "cramp", "workout", "demo"]:
+	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break"]:
 		_to_the_floor(what)
 	else:
 		_at_the_window()
@@ -815,6 +950,18 @@ func _finish(more_bored: float, more_angry: float) -> void:
 	boredom = clampf(boredom + more_bored, 0.0, 1.0)
 	anger = clampf(anger + more_angry, 0.0, 1.0)
 	var was := act
+	if more_bored > 0.0 and more_angry <= 0.0:
+		_f.moods.last_time = [was, "obeyed"]
+		_f.moods.saw("obedient", 0.15)
+	elif more_angry > 0.15:
+		_f.moods.last_time = [was, "refused"]
+		_f.moods.saw("brave", 0.15)
+	elif _f.moods.last_time[1] == "pried":
+		_f.moods.last_time = [was, ""]
+	if was in ["break", "eat limb"]:
+		_broke = true
+		if _p.health.limbs() == 0:
+			toy.begin()
 	act = ""
 	if not learned and _p.mind.share() < 0.6:
 		learned = true
@@ -865,7 +1012,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		visit.clear()
 		visit = null
 	_f.body.foot_lay = [null, null]
-	if where != place or was not in ["order", "gift", "slop", "simon", "fists", "spit", "move", "housewarming"]:
+	if where != place or was not in ["order", "ask", "gift", "slop", "simon", "fists", "spit", "move", "housewarming"]:
 		go_to(where)
 	_let_go()
 	if place in ["dollhouse", "jar", "attic"]:
@@ -913,6 +1060,7 @@ func wake() -> void:
 		visit = null
 	act = ""
 	filth.slept()
+	toy.slept()
 	if place in ["sock", "hand"]:
 		go_to("dollhouse")
 	_let_go()
@@ -970,6 +1118,48 @@ func _run_order(dt: float) -> void:
 		_f.past.note("refused")
 		_f.say(["No? We'll see about that.", "Cute. You think you have a choice."][randi() % 2], 3.0)
 		_finish(-0.15, 0.3)
+
+
+## Where do you live? You can point somewhere else.
+func _run_ask(dt: float) -> void:
+	const HOLDS := 1.5
+	if _at_time(3.0, dt):
+		_f.say("Where do you live, when you're not with me? Point.", 5.0)
+		_game.hint("Point with one hand and close it.\nShe believes what she sees.", 7.0)
+	if time < 4.5:
+		return
+	var points := false
+	for h in _p.hands:
+		var way := (h.global_position - _p.head()) * Vector3(1, 0, 1) if not _p.flat else -_p.camera.global_basis.z
+		if h.gripping and h.climbing == null and h.item == null and way.length() > 0.3 and _p.health.can_grip(h.index):
+			points = true
+			_hand = way.normalized()
+	_done = _done + dt if points else 0.0
+	if _done > HOLDS:
+		var there := _pointed_at(_hand)
+		_f.theories.add(there, Theories.CLUES.told, "told")
+		_f.past.note("told")
+		_f.say(["There? I'll go and have a look.", "Oh. So THAT's where. If you're lying, I'll know.", "Mhm. We'll see."].pick_random(), 4.0)
+		_finish(0.05, -0.15)
+	elif time > 18.0:
+		_f.past.note("refused")
+		_f.say(["No? Then I'll find it myself.", "Fine. Keep it. I have time."].pick_random(), 4.0)
+		_finish(-0.2, 0.25)
+
+
+func _at_time(t: float, dt: float) -> bool:
+	return time >= t and time - dt < t
+
+
+## The first place to live in that way, as far as she can tell.
+func _pointed_at(way: Vector3) -> Vector3:
+	way = (way * Vector3(1, 0, 1)).normalized()
+	for n in 30:
+		var at := Kitchen.DOLLHOUSE * Vector3(1, 0, 1) + way * (6.0 + 3.0 * n) * Kitchen.K
+		var lair := Theories.lair(_game.kitchen, at)
+		if lair != Vector3.INF and ((lair - Kitchen.DOLLHOUSE) * Vector3(1, 0, 1)).angle_to(way) < 0.5:
+			return lair
+	return Vector3.INF
 
 
 func _run_gift() -> void:

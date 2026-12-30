@@ -4,12 +4,12 @@ extends InHand
 ## what she came for in her hand, on the floor or in some box, and puts you back. You are
 ## with her every second of it: nothing jumps.
 
-const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare"]
+const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue"]
 const SITTING := ["scrub", "lick", "tease", "book"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0
 const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
-const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo"]
+const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
 ## On the floor with your own legs under you. The others hold you down.
@@ -210,10 +210,17 @@ func _end_act() -> void:
 		_p.active = false
 		_p.is_pinned = true
 		steps.append_array([["beside"], ["reach"], ["close"], ["lift"]])
+		if what == "break":
+			# By the broken one. And then she wants to see you walk.
+			_p.held_by = _c.breaking.limb
+			var there := Captivity.LAY * Kitchen.K + Vector3(0, 0.05, 0)
+			steps.append_array([["say", Breaking.LIFTS.pick_random()], ["dangle"], ["down", there], ["walk for me"], ["beside"], ["reach"], ["close"], ["lift"]])
 
 
 func clear() -> void:
 	let_go()
+	_p.held_by = -1
+	_p.one_leg = -1
 	_game.kitchen.dollhouse.block("")
 	_c.housing.lids.put_down()
 	_stand_up()
@@ -372,6 +379,22 @@ func _run_step(now: Array, dt: float) -> bool:
 			_f._path = PackedVector3Array([_p.global_position * Vector3(1, 0, 1) - _forward() * 1.2 * Kitchen.K - _right() * 1.9 * Kitchen.K])
 			_f._walk(dt, 3.0 * Kitchen.K)
 			return _f.body.feet[1].distance_to(_p.global_position) < 2.6 * Kitchen.K or time > 4.0
+		"dangle":
+			carry(dt, 0.0)
+			return time > 2.5
+		"walk for me":
+			_p.held_by = -1
+			_f._walk(dt, 0.0)
+			_f.body.look_at_point = _p.head()
+			if time <= dt:
+				_c._let_go()
+				_f.say(["Now walk.", "Off you go. Walk.", "Show me how you walk."].pick_random(), 3.0)
+			if time < 8.0:
+				return false
+			_f.say(["Look at that. You can't.", "Hm. That's not walking.", "Good. That's as far as you go from now on."].pick_random(), 3.5)
+			_p.active = false
+			_p.is_pinned = true
+			return true
 		"beside": return step_beside(dt)
 		"reach": return reach_for_you(dt)
 		"close": return close_fingers(dt)

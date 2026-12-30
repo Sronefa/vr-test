@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 72 -s tests/mind_tests.gd
 ## What she hears, where she thinks you are, and that she knows no more than that.
-## Give a or b after -- for one part, so that they can run side by side.
+## Give a to e after -- for one part, so that they can run side by side.
 
 var _failed := 0
 var _count := 0
@@ -11,7 +11,9 @@ var fr: Friend
 
 
 func _initialize() -> void:
-	Rig.use_packed = false
+	# Breaking takes a real foot: "d kafka", for example.
+	Rig.use_packed = OS.get_cmdline_user_args().size() > 1
+	Character.chosen = OS.get_cmdline_user_args()[1] if Rig.use_packed else Character.chosen
 	_run()
 
 
@@ -52,7 +54,7 @@ func fresh(pos: Vector3, at: Vector3, yaw := 0.0) -> void:
 
 func _run() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
-	var part := "".join(OS.get_cmdline_user_args())
+	var part: String = OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else ""
 	game.SAVE = "user://test_mind_%s.cfg" % part
 	game.SETTINGS = "user://test_mind_settings_%s.cfg" % part
 	root.add_child(game)
@@ -69,6 +71,24 @@ func _run() -> void:
 		await _over_there()
 		await _no_cheating()
 		await _finds_you()
+	if part in ["", "c"]:
+		_moods()
+		_lessons()
+		_theories()
+		await _aims()
+		await _kicks()
+		await _toes()
+		await _picks_up()
+	if part in ["", "d"]:
+		await _she_judges()
+		await _asks()
+		for limb: String in ["leg", "arm"]:
+			if fr.body.rig != null:
+				await _breaks(limb)
+			await _eats(limb)
+	if part in ["", "e"]:
+		await _nurses()
+		await _toy()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -333,3 +353,306 @@ func _finds_you() -> void:
 		times.append(roundi(t))
 		searched.append(looks)
 	check(found >= 2, "she finds you in %d of 6 hiding places (after %s s, %s looks)" % [found, times, searched])
+
+
+func _moods() -> void:
+	var m := Moods.new()
+	check(m.now() == Moods.FINE and m.LOSSES[Moods.ANGRY] == 2 and m.LOSSES[Moods.OBSESSED] == 1, "calm at first")
+	m.annoy(1.0)
+	check(m.is_now(Moods.ANGRY) and m.haste() > 1.0, "what you take from her makes her angry, and quick")
+	m = Moods.new()
+	for i in Moods.ALWAYS:
+		m.escaped("the door")
+	check(m.is_now(Moods.OBSESSED) and m.silent(), "after %d escapes she thinks of nothing else, and is silent" % Moods.ALWAYS)
+	m.losses = 1
+	check(m.due(), "and one of your limbs is due")
+	m.settled()
+	check(not m.due(), "until she has had it")
+	var n := Moods.new()
+	n.from_dict(m.to_dict())
+	check(n.escapes == m.escapes and n.now() == m.now(), "her mood is saved with the run")
+
+
+func _lessons() -> void:
+	var l := Lessons.new()
+	for i in 2:
+		l.dodged(1)
+	check(l.side() == 0, "two dodges to the same side can be chance")
+	l.dodged(1)
+	check(l.side() == 1, "three are a habit")
+	l.dodged(-1)
+	check(l.side() == 0, "one to the other side and it is none")
+	l.begin("ambush")
+	l.worked(1)
+	check(l.weight("ambush", 1) > 1.0, "what nearly worked comes back")
+	for i in Lessons.FAILS:
+		l.begin("bait")
+		l._judge("bad", 1)
+	check(l.weight("bait", 2) == 0.0 and l.weight("bait", 1 + Lessons.DROPPED) > 0.0, "what failed is dropped for some days")
+
+
+func _theories() -> void:
+	var t := Theories.new()
+	check(t.top().is_empty(), "without a clue she has no theory")
+	for i in 4:
+		t.clue(game.kitchen, "food", Kitchen.HOME)
+	check(not t.top().is_empty(), "with some she has one")
+
+
+func _in_front(way: Vector3) -> void:
+	await fresh(Vector3(-10, 0.02, 0), Vector3(-10, 0, 0) - way * 6.0, atan2(-way.x, -way.z))
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	fr._scheme_in = 1000.0
+	fr.suspicion.see(1.0, pl.global_position, 5.0)
+	await _until(func() -> bool: return fr.sees_player > 0.0, 1.0)
+
+
+## Run, and her foot is already there. Jump late, and it isn't.
+func _aims() -> void:
+	var k := Kitchen.K
+	await _in_front(Vector3(0, 0, -1))
+	fr._start_stomp()
+	fr.hunch.heading = Vector3.RIGHT
+	fr.hunch.speed = 4.0
+	var at := fr._where_you_will_be(1.0) - fr.suspicion.last_known
+	check(at.x > 3.0 and absf(at.z) < 0.1, "she aims ahead of you when you run (%.1f m)" % at.x)
+	fr.hunch.speed = 0.0
+	for i in 3:
+		fr.lessons.dodged(1)
+	at = fr._where_you_will_be(1.0) - fr.suspicion.last_known
+	check(at.dot(fr._forward().cross(Vector3.UP)) > 1.0 * k, "and to the side you always jump to")
+	fr._feint = true
+	var high := true
+	var down := 0.0
+	while fr.state == Friend.State.STOMP and fr.body.feet[fr._stomp_foot].y <= 0.01 or fr.state == Friend.State.STOMP and fr._time < 1.2 and down < 3.0:
+		await physics_frame
+		down += 1.0 / 72
+		if fr._re_aim > 0.0:
+			high = high and fr.body.feet[fr._stomp_foot].y > 3.0 * k
+	check(high and not fr._feint, "a faked step stays in the air")
+
+
+## From the frame where her foot has come down beside you.
+func _missed(off: Vector3, speed: Vector3) -> void:
+	await _in_front(Vector3(0, 0, -1))
+	fr._start_stomp()
+	fr._feint = false
+	while fr._time < 1.15:
+		await physics_frame
+	var ahead := Vector3(0, 0, -1)
+	pl.put(fr._stomp_target * Vector3(1, 0, 1) + ahead * off.z * Kitchen.K + Vector3(off.x * Kitchen.K, 0.02, 0), 0.0)
+	pl.velocity = speed
+
+
+func _kicks() -> void:
+	var k := Kitchen.K
+	await _missed(Vector3(0.3, 0, 5.0), Vector3.ZERO)
+	var from := pl.global_position
+	var hp := pl.health.hp.duplicate()
+	var t := await _until(func() -> bool: return fr.state == Friend.State.KICK, 3.0)
+	check(t < 1.5, "away from the stomp in front of her: the same foot kicks (after %.1f s)" % t)
+	t = await _until(func() -> bool: return pl._tumbles > 0.0, 2.0)
+	check(t < 1.0, "it hits you")
+	var stomps := 0
+	for i in 72 * 2:
+		await physics_frame
+		stomps += int(fr.state == Friend.State.STOMP)
+	var far := pl.global_position.distance_to(from) / k
+	check(far > 4.0 and far < 25.0, "you fly over the floor (%.1f)" % far)
+	check(pl.health.hp != hp and not pl.health.dead, "it hurts and doesn't kill")
+	check(stomps == 0 and pl._tumbles <= 0.0, "no second stomp, and you can move again")
+	await _missed(Vector3(0.0, 0, -6.0), Vector3.ZERO)
+	t = await _until(func() -> bool: return fr.state in [Friend.State.KICK, Friend.State.TOES], 2.0)
+	check(t >= 2.0, "behind her heel you are safe from both")
+
+
+func _toes() -> void:
+	for tries: bool in [false, true]:
+		await _missed(Vector3(0.0, 0, Footprint.HALF.y / Kitchen.K + 0.7), Vector3.ZERO)
+		var t := await _until(func() -> bool: return fr.state == Friend.State.TOES, 3.0)
+		check(t < 1.5, "close to her toes: they come for you (%.1f s)" % t)
+		t = await _until(func() -> bool: return pl.is_pinned, 1.5)
+		check(pl.is_pinned and fr.pin.by_toes and not pl.health.dead, "and hold you against the floor")
+		if tries:
+			fr.pin.struggle = fr.pin.needed
+			await wait(0.1)
+			check(fr.state == Friend.State.STUNNED, "with strength left you get out")
+			continue
+		var was := fr.captured_count
+		t = await _until(func() -> bool: return fr.captured_count > was, 7.0)
+		check(t > 2.0 and t < 6.0, "then her hand is there (after %.1f s)" % t)
+
+
+func _picks_up() -> void:
+	await _in_front(Vector3(0, 0, -1))
+	pl.health.stamina = 2.0
+	var was := fr.captured_count
+	var stomps := false
+	var t := 0.0
+	while t < 14.0 and fr.captured_count == was:
+		await physics_frame
+		pl.health.stamina = minf(pl.health.stamina, 2.0)
+		stomps = stomps or fr.state == Friend.State.STOMP
+		t += 1.0 / 72
+	check(t < 14.0 and not stomps, "out of breath: she only bends down and picks you up (after %.1f s)" % t)
+
+
+# --- When she has you -------------------------------------------------------
+
+func _kept() -> Captivity:
+	await fresh(Vector3(-10, 0.02, 0), Vector3(-10, 0, 6))
+	game._on_captured()
+	game.captivity.trip.arrive()
+	game.captivity.trip_over()
+	await wait(0.3)
+	game.captivity._at_the_window()
+	pl.health = BodyHealth.new()
+	pl.health.hp.fill(60.0)
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	fr.moods = Moods.new()
+	return game.captivity
+
+
+func _she_judges() -> void:
+	var c := await _kept()
+	check(c.choose() != "" and c.why != "", "she has a reason (%s)" % c.why)
+	fr.moods.brave = 0.9
+	var hard := 0
+	for i in 300:
+		hard += int(c.choose() in Captivity.FITS.brave)
+	fr.moods.brave = 0.0
+	var plain := 0
+	for i in 300:
+		plain += int(c.choose() in Captivity.FITS.brave)
+	check(hard > plain, "if you are brave it gets dangerous more often (%d, %d of 300)" % [hard, plain])
+	fr.moods.last_time = ["order", "obeyed"]
+	var next := 0
+	for i in 300:
+		next += int(c.choose() == "redlight")
+	fr.moods.last_time = ["", ""]
+	var chance := 0
+	for i in 300:
+		chance += int(c.choose() == "redlight")
+	check(next > chance * 1.5, "you obeyed: the next one is harder (%d, %d)" % [next, chance])
+	fr.moods.losses = 9
+	fr.moods.tales = [["ran", 0, 1], ["ran", 0, 1], ["climbed", 0, 1]]
+	var due := c.choose()
+	check(due in ["break", "eat limb"] and c.breaking.limb >= BodyHealth.Part.L_LEG, "too often away: a leg, because you ran (%s)" % due)
+
+
+func _asks() -> void:
+	var c := await _kept()
+	Captivity.hurry = true
+	c.start("ask")
+	await wait(4.8)
+	var theories := fr.theories.all.size()
+	pl.set_physics_process(false)
+	var t := 0.0
+	while c.act == "ask" and t < 6.0:
+		pl.hands[1].global_position = pl.head() + Vector3(0.45, -0.1, 0.1)
+		pl.hands[1].gripping = true
+		await physics_frame
+		t += 1.0 / 72
+	pl.set_physics_process(true)
+	pl.hands[1].gripping = false
+	check(c.act == "" and fr.past.count("told") > 0, "you point, and she believes it (%d theories)" % (fr.theories.all.size() - theories))
+	Captivity.hurry = false
+
+
+func _breaks(what: String) -> void:
+	var c := await _kept()
+	fr.moods.tales = [["ran", 0, 1], ["climbed", 1, 2]]
+	Captivity.hurry = true
+	c._asked = what
+	c.start("break")
+	var limb := c.breaking.limb
+	var fits: bool = (limb < BodyHealth.Part.L_LEG) == (what == "arm")
+	var stops := 0
+	var t := 0.0
+	while c.act == "break" and t < 90.0:
+		await physics_frame
+		t += 1.0 / 72
+		stops = maxi(stops, int(c.breaking._now_in == "stops"))
+	check(fits and pl.health.ruined[limb] and not pl.health.gone[limb] and not pl.health.dead, "%s: she breaks it (after %.0f s)" % [what, t])
+	check(stops == 1 and pl.health.need("match", limb) == 0.0 and not fr.moods.due(), "after one stop, and no splint helps")
+	check(c._broke and c.choose() not in ["break", "eat limb"], "one is enough until she catches you again")
+	Captivity.hurry = false
+
+
+func _eats(what: String) -> void:
+	var c := await _kept()
+	Captivity.hurry = true
+	c._asked = what
+	c.start("eat limb")
+	var limb := c.breaking.limb
+	var t := 0.0
+	while c.act == "eat limb" and t < 90.0:
+		await physics_frame
+		t += 1.0 / 72
+	check(pl.health.gone[limb] and pl.health.limbs() == 3 and not pl.health.dead, "%s: she eats it (after %.0f s)" % [what, t])
+	check(pl.health.bleed[limb] == 0, "and holds it shut")
+	pl.health.sleep()
+	pl.health.restore(limb)
+	check(pl.health.is_crushed(limb) and pl.health.gone[limb], "nothing brings it back")
+	if what == "leg":
+		check(pl.health.locomotion() == BodyHealth.Move.CRAWL, "with one leg you crawl")
+	var other := BodyHealth.new()
+	other.from_dict(pl.health.to_dict())
+	check(other.gone[limb], "and it is saved like that")
+	Captivity.hurry = false
+
+
+func _nurses() -> void:
+	var c := await _kept()
+	pl.health.ruin(BodyHealth.Part.L_LEG, "test")
+	var saved := false
+	for i in 30:
+		c.time = 11.0
+		c.owning.mend(BodyHealth.Part.L_LEG, false)
+		saved = saved or not pl.health.ruined[BodyHealth.Part.L_LEG]
+	check(saved and not pl.health.is_crushed(BodyHealth.Part.L_LEG), "her nursing can bring a ruined leg back")
+
+
+## Without arms and legs, for good.
+func _toy() -> void:
+	var c := await _kept()
+	Captivity.hurry = true
+	for part: int in [BodyHealth.Part.L_ARM, BodyHealth.Part.R_ARM, BodyHealth.Part.L_LEG, BodyHealth.Part.R_LEG]:
+		pl.health.lose(part, "test")
+	c.act = "eat limb"
+	c._finish(0.0, 0.0)
+	check(c.toy.on, "all four gone: her toy")
+	pl.health.damage(BodyHealth.Part.THORAX, 999.0, "test")
+	pl.health.die_of("test")
+	check(not pl.health.dead, "she doesn't let you die")
+	var did := {}
+	for share: float in [0.1, 0.4, 0.6, 0.75]:
+		game.clock = share * Needs.DAY
+		for i in 20:
+			did[c.choose()] = true
+	check(did.has("shoe") and did.has("squeeze") and did.has("leash") and did.has("rag"), "her day decides what for %s" % [did.keys()])
+	pl.needs.level.food = 20.0
+	c.last_act = ""
+	check(c.choose() == "stuffed", "and she feeds you")
+	c.act = ""
+	c.place = "dollhouse"
+	c.start("stuffed")
+	var t := await _until(func() -> bool: return c.act != "stuffed", 40.0)
+	check(pl.needs.level.food > 60.0, "whether you want it or not (%.0f s)" % t)
+	for i in 3:
+		c.toy.slept()
+		c.toy.remark()
+	check(c.toy.warned == 2 and fr.quiet_with_you > 0.3, "two warnings, and she talks to you less every day")
+	pl.needs.level.food = 90.0
+	pl.needs.level.water = 90.0
+	check(c.choose() == "tongue", "then she has had enough of your crying")
+	c.act = ""
+	c.start("tongue")
+	t = await _until(func() -> bool: return c.act != "tongue", 40.0)
+	check(pl.voice.mute and not pl.health.dead and c.choose() != "tongue", "and you have nothing to say any more (%.0f s)" % t)
+	# A day of it, with everything really happening.
+	Captivity.hurry = false
+	game.clock = 0.3 * Needs.DAY
+	pl.needs.level.energy = 90.0
+	t = await _until(func() -> bool: return pl.health.dead or game.phase != game.Phase.KEPT, 90.0)
+	check(t >= 89.0 and not pl.health.dead and pl.mind.share() >= 0.45 and game.captivity == c and not c.free, "it goes on, with a clear head (%.0f s later)" % t)

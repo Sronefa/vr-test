@@ -36,6 +36,7 @@ var ways := {}  # where you got out: how often
 var brave := 0.0  # what she takes you for, from what she saw you do
 var scared := 0.0
 var obedient := 0.0
+var last_time := ["", ""]  # what she did with you, and how you took it: obeyed, refused, pried or ""
 var _chase := 0.0  # seconds she has seen you in this one
 var _since := 0.0  # seconds that it has been over
 var _climbed := 0.0
@@ -43,9 +44,11 @@ var _hums := 20.0
 
 
 func now() -> int:
+	if escapes >= ALWAYS:
+		return OBSESSED
 	if anger > LIMIT and anger >= obsession:
 		return ANGRY
-	if obsession > LIMIT or escapes >= ALWAYS:
+	if obsession > LIMIT:
 		return OBSESSED
 	return BORED if boredom > LIMIT else FINE
 
@@ -166,6 +169,9 @@ func _follow_chase(her: Friend, dt: float) -> void:
 		_since = 0.0
 		if her.sees_player > 0.0:
 			_chase += dt
+			var to_her := (her.body.ground - her.player.global_position).normalized()
+			if her.player.velocity.dot(to_her) > 1.5:
+				saw("brave", 0.12 * dt)  # you walk up to her
 			_climbed += dt if her.player.global_position.y > 1.5 else 0.0
 			return
 	if _chase <= 0.0:
@@ -232,7 +238,7 @@ func to_blame() -> String:
 
 func to_dict() -> Dictionary:
 	return {boredom = boredom, anger = anger, obsession = obsession, escapes = escapes, losses = losses, tales = tales.duplicate(true),
-		ways = ways.duplicate(), brave = brave, scared = scared, obedient = obedient}
+		ways = ways.duplicate(), brave = brave, scared = scared, obedient = obedient, last_time = last_time.duplicate()}
 
 
 func from_dict(d: Dictionary) -> void:
