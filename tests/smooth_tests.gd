@@ -3,7 +3,7 @@ extends SceneTree
 ## Whatever she does, no part of her body may jump. It follows her joints from frame to frame
 ## and complains about any that suddenly go somewhere else. Names of parts after -- run only those.
 
-const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit", "table", "nest"]
+const PARTS := ["kneel", "chores", "sofa", "bed", "search", "visit", "table", "nest", "mind"]
 const JUMP := 0.9  # how far a joint may stray in one frame from where it was going. One is 5 cm on her.
 const JOINTS := ["hips", "head", "leftHand", "rightHand", "leftFoot", "rightFoot", "leftLowerLeg", "rightLowerLeg", "leftLowerArm", "rightLowerArm",
 	"leftToes", "rightToes"]
@@ -248,3 +248,21 @@ func _nest() -> void:
 				was = now
 		check(low > 72 and still < low * 0.2, "nest: she is never quite still down there (%d%% of the time, %s)" % [100 * still / maxi(1, low), plan])
 		game.nest.leave()
+
+
+## Her tricks, and what her foot does after a stomp that missed.
+func _mind() -> void:
+	for what: Array in [["free kick", 5.0], ["free toes", 7.0], ["free feint", 0.4], ["free flour", 22.0], ["free back", 22.0], ["free dumb", 24.0],
+			["free let go", 7.0], ["free follow", 7.0], ["free ponder", 8.0], ["break", 26.0], ["eat limb", 40.0]]:
+		game.rehearse(what[0])
+		pl.health.hp.fill(1000.0)
+		# A stomp ends on the floor from one frame to the next, that is what a stomp is.
+		for i in 72 * 3:
+			if i > 5 and (fr.state != Friend.State.STOMP or what[0] == "free feint" and fr._re_aim > 0.0):
+				break
+			await physics_frame
+		_at.clear()
+		_going.clear()
+		_last = -1.0
+		await _follow(what[1])
+	game.leave()

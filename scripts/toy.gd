@@ -199,7 +199,7 @@ func _run_tongue(dt: float) -> void:
 	if t > 7.0 and t < CUTS and int(t / 0.3) != int((t - dt) / 0.3):
 		_buzz_both(0.4, 0.15)
 	if _at(CUTS, dt):
-		_game.sfx.play("scissors" if _game.sfx.sounds.has("scissors") else "crack", _mouth(), 3.0, 1.0)
+		_game.sfx.play("crack", _mouth(), 3.0, 1.0)
 		_game.sfx.play("squelch", _p.head(), 2.0, 0.8)
 		_p.health.damage(BodyHealth.Part.HEAD, 5.0, "her nail scissors")
 		_p.voice.cry("broken")

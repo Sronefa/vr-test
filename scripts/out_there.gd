@@ -316,6 +316,7 @@ func _ponder(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 	her.hunch.at(her, you.global_position)
 	_sure(her, you.global_position)
 	her.suspicion.persistent = true
+	her.suspicion.value = Suspicion.SEARCH_AT + 10.0
 	her.suspicion.level = Suspicion.Level.SEARCHING
 	her._patience = 60.0
 	her.perform(her.trick_of("ponder"))

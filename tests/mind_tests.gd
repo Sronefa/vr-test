@@ -633,6 +633,7 @@ func _toy() -> void:
 	pl.health.die_of("test")
 	check(not pl.health.dead, "she doesn't let you die")
 	var did := {}
+	fr.dirt = 0.5  # she only wipes feet that need it
 	for share: float in [0.1, 0.4, 0.6, 0.75]:
 		game.clock = share * Needs.DAY
 		for i in 20:

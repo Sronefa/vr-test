@@ -4,7 +4,7 @@ extends SceneTree
 ## one place to another, she holds you with her fingertips, you face her, and her feet stay
 ## out of the floor. Names of acts after -- run only those, "all" runs every one.
 
-const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe", "eat limb", "stuffed", "tongue"]
+const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
 const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
 	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue"]

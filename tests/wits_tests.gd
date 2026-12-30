@@ -327,7 +327,9 @@ func _whole_house() -> void:
 	# soles somebody to come down on. tests/sole_tests.gd plays those, tests/car_tests.gd the cars.
 	# Looking for shoes is rare, so in 25 minutes one of the two may still be to come.
 	const RARE := ["shoes", "old boot"]
-	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console", "car"] and t is not SoleTricks.OnYou)
+	# These wait for something you do. tests/mind_tests.gd and tests/action_tests.gd play them.
+	const NEEDS_YOU := ["worst hour", "hum phone", "play dumb", "false leave", "let go", "follow", "flour", "read flour", "weak", "other side", "wait out", "ponder"]
+	var never := fr.tricks.filter(func(t: Trick) -> bool: return not tricks.has(t.id) and t.id not in ["sock", "console", "car"] + NEEDS_YOU and t is not SoleTricks.OnYou)
 	check(never.size() <= 1 and never.all(func(t: Trick) -> bool: return t.id in RARE and t.appeal(fr) > 0.0) \
 		and "sock" not in tricks and "console" not in tricks, "she has tried every trick (%s, never %s)" % [tricks, never.map(func(t: Trick) -> String: return "%s %.1f" % [t.id, t.appeal(fr)])])
 	check(busy > 0.1 * LONG and busy < 0.65 * LONG, "but does her chores as well (%.0f %% tricks)" % (100.0 * busy / LONG))

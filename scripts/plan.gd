@@ -30,7 +30,7 @@ func make(her: Friend) -> void:
 		elif not her.theories.untested().is_empty():
 			steps = ["flour", "read flour", likes.call(["hum phone", "worst hour", "ambush"])]
 		elif her.wits.total() > 1.0:
-			steps = [likes.call(["bait", "double back"]), "ambush"]
+			steps = [likes.call(["bait", "double back"]), likes.call(["ambush", "worst hour"])]
 		else:
 			goal = ""
 			return
@@ -50,6 +50,7 @@ func _liked(her: Friend, ids: Array) -> String:
 	var most := 0.0
 	for id: String in ids:
 		var w := her.lessons.weight(id, her.past.day) * Moods.suits(her.moods.now(), id) * her.rng.randf_range(0.7, 1.3)
+		w *= 0.4 if id == her.wits.last else 1.0 if her.wits.used.has(id) else 1.5
 		if w > most:
 			most = w
 			best = id
@@ -74,6 +75,8 @@ func next(her: Friend) -> Trick:
 			return null  # tonight
 		var t := her.trick_of(id)
 		steps.pop_front()
+		if id == her.wits.last:
+			return null  # the same twice running, and you would know what comes
 		if t != null and t.appeal(her) > 0.0:
 			_busy = id
 			return t

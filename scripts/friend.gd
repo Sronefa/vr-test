@@ -59,6 +59,7 @@ const MEAL_TIME := 80.0
 const MESSY := 6  # crumbs on the floor that make her clean
 const NOTICE_TIME := 3.2  # she goes still and only her head turns
 const NOTICE_AGAIN := 25.0  # lost sight for this long before it happens again
+const BY_PLAN := 0.5  # share of her tricks that belong to a plan
 const SCHEME_REST := Vector2(35.0, 80.0)  # seconds of chores between two tricks
 const TURN_CHANCE := 0.15  # on every walk
 const BUSY := [State.STOMP, State.REACH, State.PINNING, State.GRAB, State.MEAL, State.CLEAN, State.LEAVING,
@@ -1046,10 +1047,13 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		wits.lost(self)
-		lessons.slipped(suspicion.last_known, hunch.heading)
-		_after_you()
+		# Her hand has just fallen short of you under there. She hasn't lost you, she tries again.
+		var in_there := _closer > 0.0 and kitchen.is_covered(suspicion.last_known)
+		if not in_there:
+			lessons.slipped(suspicion.last_known, hunch.heading)
+			_after_you()
 		_set_state(State.INVESTIGATE)
-		if knows and clever():
+		if knows and clever() and not in_there:
 			_think_first()
 	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY, State.HOME, State.TRICK]:
 		_set_state(State.INVESTIGATE)
@@ -1231,7 +1235,8 @@ func _stays_in() -> bool:
 func _scheme() -> bool:
 	var cunning := float(traits.get("cunning", 1.0))
 	if hostile and knows and clever() and _scheme_in <= 0.0:
-		var step := trick_of("weak") if weak_for > 0.0 and rng.randf() < 0.6 else plan.next(self)
+		# Not everything she does is part of it, or you would soon know what comes next.
+		var step := trick_of("weak") if weak_for > 0.0 and rng.randf() < 0.6 else plan.next(self) if rng.randf() < BY_PLAN else null
 		if step != null and perform(step):
 			return true
 	if not hostile or _scheme_in > 0.0 or rng.randf() > (0.45 + 0.08 * minf(wits.total(), 5.0)) * cunning:

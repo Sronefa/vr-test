@@ -599,6 +599,10 @@ class Ponder extends Trick:
 	func appeal(_her: Friend) -> float:
 		return 0.0  # Friend._react starts it
 
+	## She is after you already, so only the sight of you ends it.
+	func deaf() -> bool:
+		return true
+
 	func begin(her: Friend) -> void:
 		_left = her.rng.randf_range(2.5, 6.5)
 		_other = her.body.ground - her.hunch.heading * 20.0 * Kitchen.K
