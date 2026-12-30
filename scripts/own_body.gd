@@ -30,6 +30,7 @@ const MESS := preload("res://shaders/mess.gdshader")
 var rig: Rig
 var heading := Vector3.FORWARD  # where the chest faces; it lags behind the head
 var tall := 1.45  # your own eye height, learned while you stand
+var _leans := Transform3D.IDENTITY  # around your eyes, as Player.leaning
 var _eye := Vector3.ZERO  # from the head joint to between the eyes, at rest
 var _spine: Array[String] = []  # roles from the lowest back bone up to the neck
 var _wrists: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]  # hand frames at rest
@@ -329,7 +330,9 @@ func follow(player: Player, dt: float) -> void:
 	_parts = []
 	_breathe(player, dt)
 	var eye := player.camera.global_transform
-	var head_turn := eye.basis.orthonormalized()
+	# Stuck to something that tilts, all of you is built level and then leaned over as one.
+	var level := player.leaning.inverse()
+	var head_turn := (level * eye.basis).orthonormalized()
 	var head := eye.origin - head_turn * _eye
 	var down := 0.0 if player.prone or player.rest.on and player.rest.trunk() in [Pose.Trunk.LIE, Pose.Trunk.BACK] else smoothstep(0.4, 0.95, head_turn.z.y)
 	_leaning = -heading * down * LEAN_BACK * rig.torso
@@ -344,6 +347,9 @@ func follow(player: Player, dt: float) -> void:
 	var floor_y := under if under != INF else player.global_position.y
 	var thick := lerpf(1.0, 0.35, player.flattened)
 	transform = Transform3D(Basis.from_scale(Vector3(1.0, thick, 1.0)), Vector3(0, floor_y * (1.0 - thick), 0))
+	_leans = Transform3D(player.leaning, eye.origin - player.leaning * eye.origin)
+	if player.leaning != Basis.IDENTITY:
+		transform = _leans * transform
 	_turn_body(player, dt)
 	var grounded := (player.is_on_floor() or under != INF) and not player.held
 	var sits := player.rest.low() and player.driving == null
@@ -592,6 +598,10 @@ func _arm(player: Player, k: int, dt: float) -> void:
 	var grip := hand.fingers()  # columns: along the fingers, to the thumb, their cross product
 	var palm := grip.z * (1.0 if k == 0 else -1.0)
 	var at: Vector3 = hand.global_position + hand.pushed if hand.trapped == null else hand.trapped
+	if player.leaning != Basis.IDENTITY:
+		at = _leans.affine_inverse() * at
+		grip = player.leaning.inverse() * grip
+		palm = player.leaning.inverse() * palm
 	var wrist := at - grip.x * _palm[k] - palm * _palm[k] * 0.22
 	if player.tremor > 0.0:
 		var t := Time.get_ticks_msec() * 0.001 + k * 7.0
@@ -664,7 +674,7 @@ func forearm(k: int) -> Transform3D:
 		* (rig._rest[SIDES[k] + "Hand"].basis as Basis).orthonormalized().inverse() * _wrists[k].basis
 	var back := turned.z * (-1.0 if k == 0 else 1.0)
 	back = (back - along * back.dot(along)).normalized()
-	return Transform3D(Basis(along.cross(back), along, back), wrist - along * BARS_AT * tall / 1.6 + back * (_over[k] + 0.006))
+	return _leans * Transform3D(Basis(along.cross(back), along, back), wrist - along * BARS_AT * tall / 1.6 + back * (_over[k] + 0.006))
 
 
 ## The waist, scaled so that the game's belt fits around it. It is where
@@ -673,7 +683,7 @@ func waist(player: Player) -> Transform3D:
 	var turn: Basis = (rig._to_rig.basis * rig.skeleton.get_bone_global_pose(rig.bones.hips).basis).orthonormalized() \
 		* (rig._rest.hips.basis as Basis).orthonormalized().inverse()
 	var by := tall / 1.6
-	return Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012 + player.global_position - _was_at)
+	return _leans * Transform3D(turn.scaled_local(Vector3(0.8, 1.0, 0.56) * by), rig.joint("hips") + turn.z * 0.012 + player.global_position - _was_at)
 
 
 ## False until the model has caught up with a jump or with lying down.

@@ -20,6 +20,7 @@ class Ride extends Walkies:
 		super(null, trick._game)
 		press = trick.press
 		way = "toe"
+		sticks = true
 
 	func take() -> void:
 		_true = _f.body.feet[1] * Vector3(1, 0, 1)
@@ -42,7 +43,6 @@ class Ride extends Walkies:
 	func goes_on(dt: float, up := 0.0, more := 0.0) -> Transform3D:
 		_t += dt
 		_true = _f.body.feet[1]
-		_turn_along()
 		_roll = lerpf(_roll, _tilts() + more, minf(1.0, dt * 14.0))
 		_keep_wide(true, dt)
 		var flat := Basis(Vector3.UP, _f.body.foot_yaw[1])
@@ -762,6 +762,7 @@ class Slipper extends Stuck:
 			_slap()
 
 	func _sit_in_it(dt: float) -> void:
+		_p.go_with(_seat.basis, 1.0)
 		_ride._eyes_to(_lie_on_it(), dt)
 		press.spare_you(Vector3.UP, 0.9, SolePress.EYES, [1])
 
@@ -797,6 +798,7 @@ class Slipper extends Stuck:
 		if _holds:
 			_on_seat = _on.lerp(Vector2(_on.x, 3.6), slides * slides)
 			var eyes := _lie_on_it()
+			_p.go_with(_seat.basis, 1.0)
 			_eyes(_p.head().move_toward(eyes, 24.0 * dt))
 			press.spare_you(Vector3.UP)
 			if slides >= 1.0:
@@ -897,6 +899,7 @@ class FlipFlop extends Slipper:
 		_flaps(dt, OPENS)
 		_on_seat.x += 7.0 * dt
 		var eyes := _lie_on_it()
+		_p.go_with(_seat.basis, 1.0)
 		_ride._eyes_to(eyes, dt)
 		press.spare_you(Vector3.UP, 0.9, SolePress.EYES, [1])
 		if _t > 0.22:
@@ -1067,6 +1070,7 @@ class Pebble extends Slipper:
 		var yaw := Basis(Vector3.UP, _f.body.foot_yaw[1])
 		_open = 0.0
 		press.put(1, _hang(_ride._true + yaw.x * _ride._wide * _k + Vector3.UP * up * _k, yaw, 0.0, 0.0))
+		_p.go_with(_seat.basis, 1.0)
 		_ride._eyes_to(_lie_on_it(), dt)
 		press.spare_you(Vector3.UP, 0.9, SolePress.EYES, [1])
 		_f.body.look_at_point = _f.body.ground + (_f._forward() * 12.0 + Vector3(0, 6, 0)) * _k
@@ -1082,6 +1086,7 @@ class Pebble extends Slipper:
 		var yaw := Basis(Vector3.UP, _f.body.foot_yaw[1] + turned)
 		_raise = 0.3 - 0.12 * t
 		press.put(1, _hang(_ride._true + yaw.x * _ride._wide * _k, yaw, 0.0, 0.0))
+		_p.go_with(_seat.basis, 1.0)
 		_ride._eyes_to(_lie_on_it(), dt)
 		press.spare_you(Vector3.UP, 0.9, SolePress.EYES, [1])
 		if int(_t / 0.35) != int((_t - dt) / 0.35):

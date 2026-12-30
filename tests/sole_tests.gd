@@ -10,7 +10,7 @@ const CRUSHED := 0.005
 const JUMP := 0.45  # metres your view may move in a tick, as you are thrown on your back
 ## [action, way, what you do, seconds at most, whether it kills you]
 const SCENES := [
-	["ceiling", "lid", "", 85.0, false], ["ceiling", "roll", "", 95.0, false], ["ceiling", "lid", "shake", 60.0, true], ["book", "", "", 90.0, false], ["toes", "", "", 75.0, false],
+	["ceiling", "lid", "", 85.0, false], ["ceiling", "roll", "", 95.0, false], ["ceiling", "lid", "shake", 60.0, true], ["book", "", "", 130.0, false], ["toes", "", "", 75.0, false],
 	["nail", "hand", "", 30.0, false], ["nail", "leg", "", 30.0, false], ["nail", "neck", "", 30.0, false], ["nail", "neck", "shake", 30.0, true],
 	["free phone", "plain", "", 115.0, true], ["free phone", "roll", "", 125.0, true], ["free scale", "", "", 80.0, true], ["free scale", "", "crawl", 80.0, false],
 	["free arch", "plain", "", 80.0, true], ["free arch", "roll", "", 90.0, true], ["free arch", "plain", "shake", 60.0, false],
@@ -37,6 +37,7 @@ const SCENES := [
 ## Here her foot takes you along with it, as fast as it goes.
 const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream", "free footbath"]
 const SWUNG := 0.95
+const TURNS := 2.6  # radians a second your view may turn while she rolls you: slow enough to see
 
 var game: Node3D
 var pl: Player
@@ -125,6 +126,12 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	var held := false
 	var jump := 0.0
 	var was := pl.head()
+	var rolls := way == "roll" or id == "book"
+	var looked := pl.camera.global_basis.orthonormalized()
+	var lay := false
+	var turns := 0.0
+	var high := 0.0
+	var heels := 0.0
 	var n := 0
 	var cut := 0
 	var within := 0
@@ -140,6 +147,16 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 			when.append("jump " + _part())
 		jump = maxf(jump, pl.head().distance_to(was))
 		was = pl.head()
+		if rolls and n % 18 == 0:
+			var looks := pl.camera.global_basis.orthonormalized()
+			var down := pl.trampled or id == "book"
+			if down and lay:
+				turns = maxf(turns, looked.get_rotation_quaternion().angle_to(looks.get_rotation_quaternion()) * 4.0)
+			looked = looks
+			lay = down
+			high = maxf(high, pl.head().y)
+			if id == "book" and game.captivity != null:
+				heels = game.captivity.under_sole._height("heel")
 		if n % 18 != 0 or _press() == null or not _on():
 			continue
 		var gap := INF
@@ -176,6 +193,10 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 	check(off < 0.015, "%s: and her foot is drawn where it is (%.1f mm)" % [name_, off * 1000.0])
 	check(cut == 0, "%s: and the camera never cuts into it (%d times)" % [name_, cut])
 	check(jump < (SWUNG if id in CARRIED else JUMP), "%s: your view doesn't jump (%.2f m)" % [name_, jump])
+	if rolls:
+		check(turns < TURNS and (turns > 0.5 or how != ""), "%s: slow enough to see where you are (%.1f rad/s)" % [name_, turns])
+	if id == "book":
+		check(high > heels - 0.2, "%s: and between her heels you are in the middle of them (%.1f of %.1f m up)" % [name_, high, heels])
 	if how in ["crawl", "dodge"]:
 		check(pl.health.hp[BodyHealth.Part.THORAX] > 80.0, "%s: you get away unharmed" % name_)
 	elif how != "leave" and (not kills or how == ""):

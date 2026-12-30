@@ -17,6 +17,8 @@ uniform float flow = 0.0;  // seconds it has been running down
 uniform vec3 around : source_color = vec3(1.0);  // the light where you are
 uniform vec2 span = vec2(1.12, 0.98);
 
+const float CLEAREST = 0.42;  // how much of the spit is left in the middle
+
 varying vec3 way;
 
 void vertex() {
@@ -92,6 +94,8 @@ void fragment() {
 	float snot = texture(snot_map, uv).r;
 	float spit = texture(spit_map, uv).r;
 	vec4 wet = spit > 0.02 ? slimy(UV, spit) : vec4(0.0);
+	// Thinner where you look: there the room itself comes through, and it thickens to all sides.
+	wet.a *= mix(CLEAREST, 1.0, smoothstep(0.12, 0.78, length((UV * 2.0 - 1.0) * vec2(1.0, 0.9))));
 	// Snot on top of the spit.
 	vec4 lumps = snot > 0.02 ? jelly(uv, vec2(UV.x * 2.6, UV.y * 1.5 - TIME * 0.006), snot) : vec4(0.0);
 	ALPHA = lumps.a + wet.a * (1.0 - lumps.a);

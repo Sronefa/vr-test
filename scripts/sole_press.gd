@@ -64,7 +64,9 @@ func spare_you(to: Vector3, deep := DEEP, eyes := EYES, feet := [0, 1]) -> void:
 	var points := _p.body_points()
 	var axis := ((points[BodyHealth.Part.STOMACH] as PackedVector3Array)[-1] - _p.head()) * Vector3(1, 0, 1)
 	axis = axis.normalized() if axis.length() > 0.2 else -_p.prone_dir
-	_pressed = {base = Vector3(_p.head().x, _p.global_position.y, _p.head().z), to = Vector3.UP, axis = axis, both = false}
+	# Stuck to a foot that tilts, what presses you flat tilts along.
+	var up := _p.leaning.y.normalized()
+	_pressed = {base = _p.head() - up * (_p.head().y - _p.global_position.y), to = up, axis = _p.leaning * axis, both = false}
 
 
 ## Only your hands, which stay out of her foot.
@@ -92,6 +94,13 @@ func spare_between(middle: Vector3, to: Vector3) -> void:
 func sag(there: Vector3, much: float, to: Vector3, wide: float) -> void:
 	sag_at = Vector4(there.x, there.y, there.z, minf(much, MOST_SAG))
 	sag_way = Vector4(to.x, to.y, to.z, wide)
+
+
+## Her foot is right on your face, so when it turns you turn with it.
+func turn_along(i: int) -> void:
+	var foot := now(i)
+	if not _p.goes_along() and foot.origin.distance_to(_p.head()) < AROUND and skin_from(i, foot, _p.head(), foot.basis.y, DEEP, 0.35) < 0.3:
+		_p.go_with(foot.basis)
 
 
 func send() -> void:

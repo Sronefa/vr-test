@@ -148,6 +148,7 @@ signal took_laundry
 signal arrived(spot: int)  # at one of Kitchen.SPOTS
 signal came_home
 var accidents: Accidents
+var underfoot: Underfoot  # you, under her foot while no scene is running
 var washing := false  # laundry day: she is about to fetch the basket
 var dusty := false  # time to vacuum
 var _lane := 0
@@ -247,6 +248,8 @@ func reset(new_mode: Mode) -> void:
 	_mood_timer = rng.randf_range(90.0, 150.0)
 	suspicion = Suspicion.new()
 	pin = null
+	if underfoot != null:
+		underfoot.stop()
 	_grace = 0.0
 	_since_hunt = INF
 	_patience = 0.0
@@ -600,6 +603,8 @@ func foot_over_player() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	if underfoot != null:
+		underfoot.give_back()
 	if enabled:
 		_think(dt)
 	var calm_face := state in [State.NOTICED, State.PRETEND]
@@ -626,6 +631,8 @@ func _physics_process(dt: float) -> void:
 	body.neck_speed = 1.3 if state == State.NOTICED else 5.0
 	body.hostile = hostile
 	body.watching = _watched()
+	if underfoot != null:
+		underfoot.tick(dt, state == State.PINNING or state == State.STOMP and body.feet[_stomp_foot].y <= 0.0)
 	if not away:  # nobody sees her out there
 		body.pose(dt, _speed > 0.5)
 	if not enabled:
@@ -1216,6 +1223,7 @@ func _stomp(dt: float) -> void:
 	const LOCK := 0.55  # after this she commits, so a late dodge works
 	const SLAM := 0.22
 	const REST := 0.8
+	const STAYS := 9.0  # on what is left of you
 	_speed = 0.0
 	body.look_at_point = player.global_position
 	if _time < LOCK:
@@ -1238,8 +1246,11 @@ func _stomp(dt: float) -> void:
 		body.feet[_stomp_foot] = foot
 		_land_foot(_stomp_foot, STOMP_FORCE, "stomp")
 		return
-	elif _time > RAISE + SLAM + REST:
+	elif _time > RAISE + SLAM + (STAYS if player.health.dead else REST):
 		_set_state(State.HUNT if suspicion.level == Suspicion.Level.HUNTING else State.INVESTIGATE)
+		return
+	elif underfoot != null and underfoot.foot == _stomp_foot:
+		_settle_on_you(dt)
 		return
 	body.feet[_stomp_foot] = foot
 	body.foot_yaw[_stomp_foot] = lerp_angle(body.foot_yaw[_stomp_foot], body.yaw, minf(1.0, dt * 6.0))
@@ -1300,9 +1311,7 @@ func _table_beside(p: Vector3) -> Variant:
 func _pinning(dt: float) -> void:
 	_speed = 0.0
 	body.look_at_point = player.head()
-	# While your eyes are closed it settles on your body, off your face.
-	var settled := player.under_foot(body.foot_yaw[_stomp_foot], _stomp_foot)
-	body.feet[_stomp_foot] = body.feet[_stomp_foot].move_toward(settled, 4.0 * dt)
+	_settle_on_you(dt)
 	if hostile and not knows and pin.elapsed > 2.5:
 		knows = true
 		cut_in("...that's not a bug. That's YOU?!", 4.0)
@@ -1328,6 +1337,13 @@ func _pinning(dt: float) -> void:
 		PinState.Outcome.KILLED:
 			cut_in("Bye-bye, little bug.")
 			player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot, slowly")
+
+
+## While your eyes are closed her foot finds its place: her toes on your face, the rest of it
+## along the rest of you.
+func _settle_on_you(dt: float) -> void:
+	if underfoot != null and underfoot.foot == _stomp_foot:
+		body.feet[_stomp_foot] = body.feet[_stomp_foot].move_toward(underfoot.over_you(), Underfoot.SETTLES * dt)
 
 
 func _grab(dt: float) -> void:
@@ -2002,6 +2018,9 @@ func _land_foot(i: int, force: float, kind: String) -> void:
 		return
 	_stomp_foot = i
 	_path.clear()
+	if underfoot == null:
+		underfoot = Underfoot.new(player, self)
+	underfoot.begin(i)
 	if player.is_pinned:
 		pin = PinState.new(hostile, rng)
 		_set_state(State.PINNING)

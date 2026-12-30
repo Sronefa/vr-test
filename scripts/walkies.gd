@@ -80,6 +80,7 @@ var _heel_at := Vector2(0, 1.15)
 var _wide_of := 0.7  # and how far her skin is from it
 var _full: Array[float] = []
 var hangs := HANGS  # for whoever sticks to her foot without a thread, see stuck_tricks.gd
+var sticks := false  # to her skin itself: you don't swing
 var floor_at := 0.0  # metres, if there is something under you
 
 
@@ -569,7 +570,6 @@ func _toe(dt: float) -> void:
 		_f._walk(dt * PACE, 0.0)
 		body.look_at_point = _p.head()
 	_true = body.feet[1]
-	_turn_along()
 	var want := _tilts() if up == 0.0 else -0.22 * up
 	_roll = lerpf(_roll, want, minf(1.0, dt * 14.0))
 	var flat := Basis(Vector3.UP, body.foot_yaw[1])
@@ -613,6 +613,9 @@ func _off_you() -> float:
 func _under(skin: Vector3, foot: Transform3D, dt: float) -> void:
 	var low := LIES + floor_at
 	var free := skin.y - low
+	# You belong to that foot, not to her: you turn as it turns, and lean as it leans once you are
+	# off the floor.
+	_p.go_with(foot.basis, smoothstep(0.02, 0.45, free))
 	var eyes := skin
 	# Behind her toe while it flies, and right under it when it lands.
 	if _was == Vector3.INF:
@@ -624,8 +627,12 @@ func _under(skin: Vector3, foot: Transform3D, dt: float) -> void:
 	_speed += (-_off * 30.0 - _speed * 5.0 - pull * LAG) * dt
 	_off = (_off + _speed * dt).limit_length(0.55)
 	var loose := smoothstep(0.1, 1.2, free)
-	eyes += _off * loose
-	eyes.y = maxf(low, skin.y - lerpf(0.02, hangs, smoothstep(0.0, hangs, free)))
+	if sticks:
+		eyes = skin - foot.basis.y * lerpf(0.02, hangs, smoothstep(0.0, hangs, free))
+		eyes.y = maxf(low, eyes.y)
+	else:
+		eyes += _off * loose
+		eyes.y = maxf(low, skin.y - lerpf(0.02, hangs, smoothstep(0.0, hangs, free)))
 	if _t < TIES:
 		eyes = _from.lerp(eyes, smoothstep(1.0, TIES, _t))
 		eyes.y = maxf(eyes.y, low)
