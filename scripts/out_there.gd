@@ -151,6 +151,7 @@ func _grab(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 func _stare(_game: Node3D, her: Friend, you: Player, way: String) -> void:
 	if way != "":
 		her.pretend_chance = float(way == "pretend")
+	her.only_stares = true
 	_sure(her, you.global_position)
 	her._set_state(Friend.State.NOTICED)
 

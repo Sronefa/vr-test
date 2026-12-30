@@ -142,6 +142,7 @@ var _swing_foot := -1
 var _swing_t := 0.0
 var _swing_len := 0.55
 var _pace := 1.0  # below 1 while she waits for a foot in a corner
+var only_stares := false  # the scene from the action menu: she doesn't let you go instead
 var _closer := 0.0  # she kneels this many units nearer after her hand fell short
 var _reach_on := -1.0  # for a step in a walk: seconds from the landing until she stands over the foot
 var _both_down := 0.0  # seconds since the last foot landed
@@ -280,6 +281,7 @@ func setup(k: Kitchen, p: Player, s: Sfx) -> void:
 
 
 func reset(new_mode: Mode) -> void:
+	only_stares = false
 	hush()
 	mode = new_mode
 	hostile = mode == Mode.HUNTER or (mode == Mode.UNPREDICTABLE and rng.randf() < 0.5)
@@ -1444,7 +1446,7 @@ func _noticed(dt: float) -> void:
 		_just_recognised = false
 		cut_in("You're so... SMALL.", 3.0)
 		_set_state(State.HUNT)
-	elif _lets_you_go():
+	elif not only_stares and _lets_you_go():
 		_set_state(State.ROUTINE)
 		if not perform(trick_of("let go")):
 			_set_state(State.HUNT)
