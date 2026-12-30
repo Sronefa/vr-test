@@ -48,6 +48,11 @@ var splinted: Array[bool] = []
 var tied: Array[bool] = []
 ## A bone that was set wrong never carries you properly again.
 var crooked: Array[bool] = []
+## Crushed by her on purpose: no splint helps, only her nursing, and she rarely bothers.
+var ruined: Array[bool] = []
+## Eaten. It never comes back.
+var gone: Array[bool] = []
+var endless := false  # she doesn't let you die any more
 var on_the_floor := false  # crawling drags wounds through the dust
 var blood := BLOOD_MAX
 var stamina := 100.0
@@ -77,6 +82,8 @@ func _init() -> void:
 		splinted.append(false)
 		tied.append(false)
 		crooked.append(false)
+		ruined.append(false)
+		gone.append(false)
 
 
 func is_crushed(part: int) -> bool:
@@ -84,7 +91,9 @@ func is_crushed(part: int) -> bool:
 
 
 func damage(part: int, amount: float, source: String, full_speed := false) -> void:
-	if dead or amount <= 0.0:
+	if endless and part in [Part.HEAD, Part.THORAX, Part.STOMACH]:
+		amount = minf(amount, hp[part] - MAX_HP[part] * 0.3)
+	if dead or amount <= 0.0 or gone[part]:
 		return
 	last_source = source
 	hit.emit(part, amount)
@@ -178,7 +187,7 @@ func faint() -> float:
 func locomotion() -> Move:
 	var l := is_crushed(Part.L_LEG)
 	var r := is_crushed(Part.R_LEG)
-	if l and r:
+	if l and r or gone[Part.L_LEG] or gone[Part.R_LEG]:
 		return Move.CRAWL
 	if l or r or crooked[Part.L_LEG] or crooked[Part.R_LEG]:
 		return Move.LIMP
@@ -240,7 +249,7 @@ func need(kind: String, part: int) -> float:
 		"thread":
 			return float(bleed[part]) if part >= Part.L_ARM else 0.0
 		"match":
-			if part >= Part.L_ARM and (fractured[part] or is_crushed(part)):
+			if part >= Part.L_ARM and not ruined[part] and (fractured[part] or is_crushed(part)):
 				# Legs first: walking again matters more than gripping.
 				return 2.0 if part >= Part.L_LEG else 1.0
 		"water":
@@ -284,10 +293,54 @@ func treat(kind: String, part := -1) -> int:
 
 ## Bent until it gives.
 func break_bone(part: int) -> void:
+	if gone[part]:
+		return
 	fractured[part] = true
 	splinted[part] = false
 	bruised[part] = 1.0
 	part_fractured.emit(part)
+
+
+## Ground down until nothing in there is whole. The bone doesn't grow together by itself.
+func ruin(part: int, source: String) -> void:
+	damage(part, 999.0, source)
+	fractured[part] = true
+	splinted[part] = false
+	ruined[part] = true
+
+
+## Bitten off.
+func lose(part: int, source: String) -> void:
+	if gone[part]:
+		return
+	if hp[part] > 0.0:
+		damage(part, 999.0, source)
+	else:
+		hit.emit(part, 30.0)
+		adrenaline = ADRENALINE_TIME
+		_set_bleed(part, Bleed.HEAVY)
+		part_crushed.emit(part)
+	ruined[part] = true
+	gone[part] = true
+	fractured[part] = false
+	splinted[part] = false
+	tied[part] = false
+	infection[part] = 0.0
+
+
+## What her nursing can do for a limb that she has ruined, and nothing else can.
+func restore(part: int) -> void:
+	if gone[part]:
+		return
+	ruined[part] = false
+	hp[part] = maxf(hp[part], MAX_HP[part] * 0.3)
+	fractured[part] = false
+	splinted[part] = true
+
+
+## How many arms and legs you still have.
+func limbs() -> int:
+	return range(Part.L_ARM, Part.R_LEG + 1).filter(func(i: int) -> bool: return not gone[i]).size()
 
 
 ## Someone else dressed the wound.
@@ -320,7 +373,7 @@ func sleep() -> void:
 func to_dict() -> Dictionary:
 	return {"hp": hp, "fractured": fractured, "blood": blood, "wounded": wounded, "covered": covered,
 		"dirt": dirt, "infection": infection, "bruised": bruised, "scarred": scarred, "stained": stained,
-		"splinted": splinted, "tied": tied, "crooked": crooked}
+		"splinted": splinted, "tied": tied, "crooked": crooked, "ruined": ruined, "gone": gone}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -337,6 +390,8 @@ func from_dict(d: Dictionary) -> void:
 	splinted.assign(d.get("splinted", splinted))
 	tied.assign(d.get("tied", tied))
 	crooked.assign(d.get("crooked", crooked))
+	ruined.assign(d.get("ruined", ruined))
+	gone.assign(d.get("gone", gone))
 
 
 func die_of(reason: String) -> void:
@@ -354,7 +409,7 @@ func _set_bleed(part: int, level: int, force := false) -> void:
 
 
 func _die(source: String) -> void:
-	if dead:
+	if dead or endless:
 		return
 	dead = true
 	cause = source

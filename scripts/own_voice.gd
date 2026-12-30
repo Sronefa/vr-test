@@ -17,6 +17,7 @@ const AGAIN := {crushed = [3.0, 6.0], effort = [6.0, 11.0], hiding = [22.0, 45.0
 	daze = [25.0, 50.0], cry = [50.0, 100.0], yawn = [45.0, 90.0]}
 const BREATHS := ["run", "spent", "scared", "hurt", "dying"]
 
+var mute := false  # she has cut out your tongue
 var on := false  # set by the game: you are alive and in it
 var shut_in := false  # and in the place where she keeps you
 var squeezed := false  # in her fist
@@ -51,6 +52,8 @@ func cry(kind: String, loud := 0.0, every := 0.0) -> bool:
 	var rank: int = RANK.get(kind, 1)
 	if n == 0:
 		return false
+	if mute and kind not in ["broken", "hurt", "ouch", "groan", "cry", "gag", "gasp"]:
+		return true
 	if not on or _wait.get(kind, 0.0) > 0.0 or _left > 0.0 and rank <= _rank:
 		return true  # you have only one mouth
 	var i := Sfx.dice.randi_range(1, n)
@@ -58,6 +61,7 @@ func cry(kind: String, loud := 0.0, every := 0.0) -> bool:
 		i = i % n + 1
 	_took[kind] = i
 	last = kind
+	bus = &"Walls" if mute else Sfx.CLOSE  # nothing in there to make words or a scream with
 	stream = Voice.stream_of("you_%s_%d" % [kind, i])
 	volume_db = loud + LOUDER.get(kind, 0.0) + (COVERED if _p.mouth_covered and kind != "gag_shut" else 0.0)
 	pitch_scale = Sfx.vary(0.98, 1.03)
@@ -78,6 +82,7 @@ func hush() -> void:
 ## A new body, that can be hurt.
 func belong_to(health: BodyHealth) -> void:
 	hush()
+	mute = false
 	_wait.clear()
 	_feared = 0.0
 	_calm = 0.0

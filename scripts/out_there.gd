@@ -53,6 +53,20 @@ const SCENES := {
 	"carkick": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
 	"van": {you = Vector3(-10.5, 0, -1.4), her = Vector3(-8, 0, 9)},
 	"lurk": {you = Vector3(-4, 0, 8), her = Vector3(-14, 0, 4)},
+	"kick": {you = Vector3(-4, 0, 8), her = Vector3(-8, 0, 1)},
+	"toes": {you = Vector3(-4, 0, 8), her = Vector3(-8, 0, 1)},
+	"feint": {you = Vector3(-4, 0, 8), her = Vector3(-8, 0, 1)},
+	"hum": {you = Vector3(12, 0, 10), her = Vector3(2, 0, -14)},
+	"dumb": {you = Vector3(12, 0, 10), her = Vector3(20, 0, 22)},
+	"let go": {you = Vector3(-4, 0, 8), her = Vector3(-34, 0, -14)},
+	"follow": {you = Vector3(-4, 0, 8), her = Vector3(-34, 0, -14)},
+	"leave": {you = Vector3(12, 0, 10), her = Vector3(20, 0, 22)},
+	"flour": {you = Vector3(12, 0, 10), her = Vector3(20, 0, 22)},
+	"hour": {you = Vector3(12, 0, 10), her = Vector3(20, 0, 22)},
+	"back": {you = Vector3(74, 0, 64.5), her = Vector3(74, 0, 50)},
+	"wait": {you = Vector3(12, 0, 10), her = Vector3(-8, 0, 2)},
+	"weak": {you = Vector3(-4, 0, 8), her = Vector3(20, 0, 22)},
+	"ponder": {you = Vector3(74, 0, 64.5), her = Vector3(74, 0, 46)},
 	"snack": {you = Vector3(20, 0, -8), her = Vector3(10, 0, 4), calm = true},
 }
 
@@ -82,7 +96,7 @@ static func rehearse(game: Node3D, what: String, way := "") -> bool:
 	if what in UNDERFOOT:
 		OutThere.new()._tread_on(her, what, way)
 	else:
-		OutThere.new().call("_" + what, game, her, you, way)
+		OutThere.new().call("_" + what.replace(" ", "_"), game, her, you, way)
 	return true
 
 
@@ -137,6 +151,7 @@ func _grab(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 func _stare(_game: Node3D, her: Friend, you: Player, way: String) -> void:
 	if way != "":
 		her.pretend_chance = float(way == "pretend")
+	her.only_stares = true
 	_sure(her, you.global_position)
 	her._set_state(Friend.State.NOTICED)
 
@@ -205,6 +220,107 @@ func _shoes(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
 	trick.shoe = shoe
 	trick._found = true
 	her.perform(trick)
+
+
+## Her foot comes down in front of you, and then she makes something of it.
+func _beside(her: Friend, you: Player, short: float) -> void:
+	_sure(her, you.global_position)
+	her.misses = short * Kitchen.K
+	her._start_stomp()
+
+
+func _kick(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_beside(her, you, 5.0)
+
+
+func _toes(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_beside(her, you, 2.6)
+
+
+## You have jumped to her right three times.
+func _feint(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.lessons.dodges[1] = Lessons.ONE_SIDE
+	_sure(her, you.global_position)
+	her._start_stomp()
+	her._feint = true
+
+
+## She is sure that you live under there.
+func _home(her: Friend, you: Player) -> void:
+	her.theories.add(you.global_position, 0.6, "food")
+	her.wits.note(you.global_position, 4.0)
+
+
+func _hum(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_home(her, you)
+	her.perform(her.trick_of("hum phone"))
+
+
+func _dumb(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var trick: Schemes.PlayDumb = her.trick_of("play dumb")
+	trick.real = you.global_position
+	her.hunch.measure(her, true)
+	her.perform(trick)
+
+
+func _let_go(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.suspicion.last_known = you.global_position
+	her.perform(her.trick_of("let go"))
+
+
+func _follow(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.suspicion.last_known = you.global_position
+	her.perform(her.trick_of("follow"))
+
+
+func _leave(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_home(her, you)
+	her.perform(her.trick_of("false leave"))
+
+
+func _flour(_game: Node3D, her: Friend, you: Player, way: String) -> void:
+	_home(her, you)
+	if way != "read":
+		her.perform(her.trick_of("flour"))
+		return
+	var home: Vector3 = her.theories.top().pos * Kitchen.K
+	her.flour.lay(home, Wits.door_of(her.kitchen, home), her.kitchen)
+	her.flour.prints = Flour.ENOUGH
+	her.perform(her.trick_of("read flour"))
+
+
+func _hour(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	_home(her, you)
+	her.perform(her.trick_of("worst hour"))
+
+
+func _back(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var trick: Schemes.OtherSide = her.trick_of("other side")
+	trick.at = you.global_position
+	her.perform(trick)
+
+
+func _wait(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	var trick: Schemes.WaitOut = her.trick_of("wait out")
+	trick.at = you.global_position
+	her.perform(trick)
+
+
+func _weak(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	you.health._set_bleed(BodyHealth.Part.L_LEG, BodyHealth.Bleed.LIGHT, true)
+	her.weak_for = 240.0
+	her.weak_at = you.global_position
+	her.perform(her.trick_of("weak"))
+
+
+func _ponder(_game: Node3D, her: Friend, you: Player, _way: String) -> void:
+	her.hunch.at(her, you.global_position)
+	_sure(her, you.global_position)
+	her.suspicion.persistent = true
+	her.suspicion.value = Suspicion.SEARCH_AT + 10.0
+	her.suspicion.level = Suspicion.Level.SEARCHING
+	her._patience = 60.0
+	her.perform(her.trick_of("ponder"))
 
 
 # --- Her chores ------------------------------------------------------------

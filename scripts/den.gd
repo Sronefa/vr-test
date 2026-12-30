@@ -215,7 +215,7 @@ func _spark(i: Item) -> void:
 	var at := i.global_position
 	i.linear_velocity = Vector3(0, 1.5, -3.0)
 	game.sfx.play("spark", at, 4.0)
-	_p.noise.emit(at, 0.7)
+	_p.sound("shock", at, 0.7)
 	game.hint("ZAPP! The wrong way round.\nPlus goes to the red sign.", 4.0)
 	for h in _p.hands:
 		if h.global_position.distance_to(at) < 1.6:
@@ -797,11 +797,11 @@ func _noises(dt: float, near: bool) -> void:
 	if _heard > 1.5:
 		_heard = 0.0
 		if printer.printing():
-			_p.noise.emit(printer.global_position, 0.22)
+			_p.sound("printer", printer.global_position, 0.22)
 		elif sound == "tv_talk":
-			_p.noise.emit(_voice.global_position, 0.07)
+			_p.sound("show", _voice.global_position, 0.07)
 		if decor.loudness() > 0.0:
-			_p.noise.emit(decor._beat.global_position, decor.loudness())
+			_p.sound("music", decor._beat.global_position, decor.loudness())
 
 
 # --- Building -------------------------------------------------------------

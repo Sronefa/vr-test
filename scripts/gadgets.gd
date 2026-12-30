@@ -183,13 +183,13 @@ func _fire(h: Hand, gun: Item) -> void:
 	if gun.uses <= 0:
 		_p.hinted.emit("No thread left on it.\nHold a thread against it.")
 		return
-	_p.noise.emit(_p.global_position, 0.2)
+	_p.sound("hook", _p.global_position, 0.2)
 	var hit := _look_along(h)
 	if hit.is_empty():
 		_p.hinted.emit("Too far.")
 		return
 	if (hit.collider as CollisionObject3D).collision_layer & Layers.FOOT:
-		_p.noise.emit(_p.global_position, 0.7)
+		_p.touched_her.emit(_p.global_position)
 		_p.hinted.emit("It pricked HER. Run!")
 		return
 	gun.uses -= 1

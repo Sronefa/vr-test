@@ -87,7 +87,6 @@ var _near := 0.0  # metres from her eye to your window
 var _fastest := 0.0
 var _crashes := 0
 var _new := 0.0
-var _decoys := 0
 var _eye_at := Vector3.ZERO
 var _wall: StaticBody3D
 
@@ -521,11 +520,11 @@ func _go_step(dt: float) -> bool:
 
 ## Nobody is in it. The second time she knows what that means.
 func _decoyed() -> void:
-	_decoys += 1
+	_her.lessons.decoys += 1
 	sure = false
 	_say(EMPTY)
-	if _decoys > 1:
-		_her.suspicion.last_known = _p.global_position + Vector3(_her.rng.randf_range(-20, 20), 0, _her.rng.randf_range(-20, 20))
+	if _her.lessons.decoys > 1:
+		_her.suspicion.last_known = _her._sent_from(car.global_position)
 		_her.suspicion.persistent = true
 		_her.suspicion.value = Suspicion.SEARCH_AT + 15.0
 

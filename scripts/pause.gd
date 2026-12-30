@@ -270,8 +270,14 @@ func toggle_panel() -> void:
 	_write_panel()
 
 
+func toggle_map() -> void:
+	_game.show_map(not _game.showing_map())
+	_write_panel()
+
+
 func _write_panel() -> void:
 	_write(2, _numbered(2, "IN VIEW: %s" % ("ON" if _game.showing_numbers() else "OFF")), "Show the numbers\nwhile you play")
+	_write(3, _numbered(3, "HER MAP: %s" % ("ON" if _game.showing_map() else "OFF")), "Colours the floor by where\nshe thinks you are")
 
 
 func leave() -> void:
@@ -399,6 +405,7 @@ func _show(to: Page) -> void:
 		_add("NUMBERS", "Yours and hers,\nto read and to change", Color("55c9a0"), _show.bind(Page.NUMBERS))
 		_add("ITEMS", "Any item, right\nin front of you", Color("ffb35c"), _show.bind(Page.ITEMS))
 		_add("", "", Color("6fa8ff"), toggle_panel)
+		_add("", "", Color("f07ad0"), toggle_map)
 		_add("BACK", "", Color("ff5470"), back)
 		_write_panel()
 	elif to == Page.NUMBERS:

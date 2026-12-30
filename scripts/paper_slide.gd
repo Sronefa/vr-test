@@ -156,7 +156,7 @@ func tick(dt: float, player: Player, sfx: Sfx) -> void:
 	if _to_hear <= 0.0:
 		_to_hear = RUSTLE
 		sfx.play("cloth", spot, -12.0 if brake > 0 else -4.0, 1.5)
-		player.noise.emit(spot, 0.06 if brake > 0 else 0.3)
+		player.sound("paper, slowly" if brake > 0 else "paper", spot, 0.06 if brake > 0 else 0.3)
 		for h in player.hands:
 			h.buzz(0.15 if brake > 0 else 0.3, 0.15)
 	if _along >= length():

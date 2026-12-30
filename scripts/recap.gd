@@ -18,6 +18,7 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 const KINDS := [
 	["wet sole", "wet"], ["flip-flop", "flipflop"], ["pebble", "pebble"], ["foot file", "file"], ["danced on", "dance"], ["foot roller", "roller"], ["in the shower", "drain"],
 	["jumping jacks", "workout"], ["like the grape", "science"], ["like the walnut", "science"],
+	["kicked across", "kick"], ["her toes", "foot"],
 	["inside a toy car", "car"], ["roof of a car", "car"], ["step after step", "car"], ["scraped over", "car"], ["about in a car", "shaken"], ["out of a van", "shaken"], ["a kick", "car"],
 	["car crash", "crash"], ["windscreen", "crash"], ["steering wheel", "crash"], ["her finger", "hand"],
 	["one step after the other", "walkies"], ["after rolling you", "rolled"],
@@ -47,6 +48,7 @@ const KNOWING := {
 	"roller": ["You can't imagine how good that felt.", "I didn't even get to the end of the film."],
 	"drain": ["So that's why the water wouldn't run off.", "Clean, at least. And very quiet."],
 	"workout": ["You didn't even make it to fifty.", "Apart, TOGETHER, apart. How hard can it be?"],
+	"kick": ["Goal~", "I only wanted to see how far you'd go.", "You rolled SO well."],
 	"science": ["Result: a grape. Definitely a grape.", "I'd need a second one of you to be sure."],
 	"car": ["No airbags, huh?", "You can hardly tell which part was the car.", "That parking space was taken. By my foot.", "I kept a wheel. As a souvenir."],
 	"shaken": ["I just wanted to see what was rattling in there.", "Like the last mint in the box."],
@@ -87,6 +89,7 @@ const CLUELESS := {
 	"car": ["Ow! Who leaves toy cars lying around?", "Oh no. I liked that little car."],
 	"crash": ["Did that toy just drive into the wall by itself?"],
 	"shaken": ["Something was rattling in there. It stopped."],
+	"kick": ["Did I just kick something?", "Huh. Something went flying."],
 	"rolled": ["Something was rolling around under my foot. It stopped.", "There's a pencil under there somewhere. Was."],
 	"sock": ["There's something stuck in my sock. Ew.", "Why is my sock wet on the inside?"],
 	"foot": ["Eww. What did I just step in?", "Something went crunch. Please let it be cereal.", "Ugh, is that a raisin?"],

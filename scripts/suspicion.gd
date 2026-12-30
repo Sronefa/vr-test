@@ -13,6 +13,7 @@ var value := 0.0
 var level := Level.CALM
 var last_known := Vector3.ZERO
 var unseen := 0.0
+var hold := 0.0  # seconds for which she stands still and listens, so doubt does not fade
 var persistent := false  # she is searching on purpose, so doubt does not fade
 
 
@@ -35,14 +36,24 @@ func hear(loudness: float, pos: Vector3) -> void:
 	last_known = pos
 
 
+## She knows of something, without having seen you.
+func know(pos: Vector3, at_least: float) -> void:
+	if level == Level.HUNTING and unseen < 0.5:
+		return
+	if level != Level.HUNTING:
+		value = maxf(value, minf(at_least, HUNT_AT - 10.0))
+	last_known = pos
+
+
 func tick(dt: float) -> Level:
 	unseen += dt
+	hold = maxf(0.0, hold - dt)
 	if level == Level.HUNTING:
 		if unseen > LOSE_TIME:
 			value = HUNT_AT - 15.0
 			level = Level.SEARCHING
 		return level
-	if unseen > 1.0 and not persistent:
+	if unseen > 1.0 and not persistent and hold <= 0.0:
 		value = maxf(0.0, value - 5.0 * dt)
 	if value >= HUNT_AT:
 		level = Level.HUNTING
@@ -57,5 +68,6 @@ func tick(dt: float) -> Level:
 
 func calm() -> void:
 	value = 0.0
+	hold = 0.0
 	persistent = false
 	level = Level.CALM

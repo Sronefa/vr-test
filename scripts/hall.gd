@@ -206,7 +206,7 @@ func _land(i: int, player: Player, sfx: Sfx) -> void:
 	var k := Kitchen.K
 	var last := i == _letters.size() - 1
 	sfx.play("thud" if last else "slap", _letters[i].global_position, 8.0 if last else 0.0, 1.0)
-	player.noise.emit(FLAP * Vector3(1, 0, 1) * k, 0.8 if last else 0.3)
+	player.sound("catalogue" if last else "letter", FLAP * Vector3(1, 0, 1) * k, 0.8 if last else 0.3)
 	if last:
 		_pile.collision_layer = Layers.WORLD
 	if not player.active or player.health.dead or not under_flap(player.global_position / k):
@@ -336,7 +336,7 @@ func _watch_umbrella(dt: float, player: Player, items: Array, sfx: Sfx) -> void:
 	bait = null
 	sfx.play("crack", UMBRELLA * k, 8.0, 0.5)
 	sfx.play("thud", UMBRELLA * k, 6.0, 1.4)
-	player.noise.emit(UMBRELLA * k, 1.0)
+	player.sound("umbrella", UMBRELLA * k, 1.0)
 	var out := (p - UMBRELLA) * Vector3(1, 0, 1)
 	if absf(out.x) > SPREAD + 0.4 or absf(out.z) > 4.6 or p.y > 6.0 or player.health.dead:
 		if out.length() < 14.0:
@@ -422,7 +422,7 @@ func _tread_mat(dt: float, player: Player) -> void:
 	var part: int = (BodyHealth.ARMS if player.prone else BodyHealth.LEGS)[randi() % 2]
 	player.health.damage(part, 5.0, "a doormat")
 	player.sfx.play("slap", player.global_position, -10.0, 2.0)
-	player.noise.emit(player.global_position, 0.25)
+	player.sound("doormat", player.global_position, 0.25)
 	if randf() < 0.35:
 		player.health._set_bleed(part, maxi(player.health.bleed[part], BodyHealth.Bleed.LIGHT), false)
 	if _told <= 0.0:

@@ -157,6 +157,10 @@ class Ambush extends Trick:
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, door + Vector3(0, 0.6, 0), Layers.WORLD)).is_empty():
 					continue
 				var worth := her.rng.randf()
+				var slipped := her.lessons.way_from(door)
+				if slipped != Vector3.ZERO:
+					# You got away over there the last time.
+					worth += 2.2 * (PI - slipped.angle_to(p - door)) / PI
 				if way_out.length() > 0.1:
 					worth += way_out.angle_to(p - door)  # beside or behind it, not in front
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3(0, 0.6, 0), p + Vector3(0, 0.6 * k, 0), Layers.WORLD)).is_empty():
@@ -302,7 +306,7 @@ class Listen extends Trick:
 
 	func begin(her: Friend) -> void:
 		_left = her.rng.randf_range(7.0, 14.0)
-		her.ears = 1.7
+		her.listening = true
 		if her.rng.randf() < 0.4:
 			her.say("Shh..." if her.knows else "What's that scratching?", 2.5)
 

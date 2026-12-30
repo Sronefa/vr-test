@@ -44,6 +44,10 @@ const SHOTS := {
 	"free van": [3.6, "you"], "free van finger": [6.0, "low"], "free van swallowed": [2.0, "you"], "free van finished": [1.0, "her"], "free van spat": [3.8, "her"], "free van toilet": [2.8, "you"], "free van away": [0.5, "you"], "free lurk": [6.0, "her"],
 	"free wetfloor": [5.0, "low"], "free flipflop": [6.0, "you"], "free pebble": [6.0, "you"], "free file": [6.0, "you"], "free splinter": [4.0, "out"], "free plaster": [6.0, "you"], "free cream": [1.0, "low"],
 	"free dance": [8.0, "low"], "free roller": [4.0, "you"], "free drain": [1.0, "out"], "free footbath": [21.0, "you"], "free radiator": [3.0, "out"], "free bedend": [3.0, "you"],
+	"free feint": [0.1, "low"], "free kick": [0.3, "low"], "free toes": [1.0, "low"], "free back": [4.0, "out"], "free wait": [1.5, "her"], "free ponder": [1.5, "low"],
+	"free hum": [1.0, "her"], "free dumb": [0.2, "her"], "free let go": [1.0, "you"], "free follow": [0.5, "you"], "free leave": [1.0, "her"], "free flour": [1.0, "out"], "free flour read": [1.0, "out"], "free hour": [1.5, "out"], "free weak": [1.5, "her"],
+	"break": [1.0, "low"], "break arm": [0.6, "you"], "break leg": [0.6, "you"], "eat limb": [0.4, "you"], "eat limb arm": [1.0, "hand", 35.0, 0.45], "eat limb leg": [1.0, "hand", 35.0, 0.45], "stuffed": [4.0, "you"], "tongue": [7.0, "you"],
+	"ask": [4.0, "you"], "end toy": [5.0, "hand"], "end toy voice": [8.0, "you"], "end toy mute": [5.0, "hand"],
 	"cramp": [15.0, "you"], "workout": [4.0, "low"], "demo": [8.0, "low"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],
 }
@@ -251,6 +255,16 @@ func _begun(id: String, way: String) -> bool:
 		"free cartread": return game.cars.one("city").crushed > 0
 		"free carkick": return trick is CarTrick and trick.steps[0] == "kick" and trick._foot >= 0
 		"free lurk": return trick is Lurk
+		"free feint": return fr._re_aim > 0.0
+		"free kick": return fr.state == Friend.State.KICK
+		"free toes": return fr.state == Friend.State.PINNING
+		"free hum", "free leave", "free hour", "free wait", "free weak": return trick is Tricks.Ambush and trick.waiting()
+		"free back": return trick is Schemes.OtherSide and trick._step == 2
+		"free dumb": return trick is Schemes.PlayDumb and trick._step == 2
+		"free let go", "free follow": return trick is Schemes.Stalk
+		"free flour": return trick is Schemes.ReadFlour and fr._crouch_goal > 0.5 if way == "read" else fr.flour.on and fr.flour.cover > 0.4
+		"free ponder": return trick is Schemes.Ponder
+		"end toy": return game.captivity.act == "squeeze"
 		"free van":
 			if way == "away":
 				return pl.driving != null
@@ -264,6 +278,8 @@ func _begun(id: String, way: String) -> bool:
 		return false
 	match id:
 		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
+		"break": return c.breaking._now_in == ("weighs" if way == "" else "grinds")
+		"eat limb": return c.breaking._now_in == ("lays" if way == "" else "weighs")
 		"underfoot": return c.trip.at_her_feet() and not pl.held
 		"end crush": return c.finish.steps[0] == "foot"
 		"end eat": return c.act == "taste"

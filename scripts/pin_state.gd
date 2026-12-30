@@ -17,6 +17,8 @@ var still := 0.0
 var duration: float
 ## Chance that a hostile giantess keeps the player instead of finishing them.
 var keep_chance := 0.7
+var needed := STRUGGLE_NEEDED
+var by_toes := false  # held between her toes until her hand is there: no playing dead
 var _rng: RandomNumberGenerator
 
 
@@ -35,8 +37,10 @@ func tick(dt: float, hand_speed: float) -> Outcome:
 		still = 0.0
 		if hand_speed > 0.8:
 			struggle += minf(hand_speed, 3.0) * dt
-	if struggle >= STRUGGLE_NEEDED:
+	if struggle >= needed:
 		return Outcome.ESCAPED
+	if by_toes:
+		return Outcome.CAPTURED if elapsed >= duration else Outcome.NONE
 	if not hostile:
 		return Outcome.RELEASED if elapsed >= duration else Outcome.NONE
 	# She only falls for it if the player went limp early enough.

@@ -6,11 +6,15 @@ extends CharacterBody3D
 signal bled(pos: Vector3, strength: float)  # hard enough to splash
 signal crashed(pos: Vector3)  # after a long fall, alive
 signal noise(pos: Vector3, loudness: float)
+signal touched_her(pos: Vector3)  # she feels where
+signal made(what: String, pos: Vector3, loudness: float)  # the same noise, for her: see Ears
 signal retched(bad: bool)  # from a smell
 signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
 signal hinted(text: String)
+const TUMBLES := 1.1  # seconds without a say after a kick
+var _tumbles := 0.0
 signal drew(drawing: Drawing)  # and left it lying on the floor
 
 const EYE_PRONE := 0.35
@@ -56,6 +60,8 @@ var _leans_at := -9
 var squashed := INF  # how high your eyes can get with her foot over your face
 var flattened := 0.0  # 1 with nothing left of you but a stain
 var dive := 0.0  # 1 while she holds you flat, head first
+var held_by := -1  # the BodyHealth.Part her fingers have you by, or -1 for the middle of you
+var one_leg := -1  # she only holds this one out: 0 left, 1 right
 var legs_up := 0.0  # 1 while she holds your legs out in front of you
 var wrapped_in := ""  # one of Sfx.AROUND, for a scene that moves what you are inside of
 var held := false  # between her fingers: upright, and nothing under your feet
@@ -176,6 +182,7 @@ func _stops() -> int:
 func setup(use_flat: bool, sounds: Sfx) -> void:
 	flat = use_flat
 	sfx = sounds
+	add_to_group("player")
 	collision_layer = Layers.PLAYER
 	collision_mask = _stops()
 	floor_snap_length = 0.15
@@ -325,6 +332,13 @@ func _bring_near(dt: float) -> void:
 	_skin_at = INF
 
 
+## Everything that can be heard of you goes through here. What it is called decides how much it
+## tells her, see Ears.KINDS. `loudness` is for whoever only feels or half hears it.
+func sound(what: String, pos: Vector3, loudness: float) -> void:
+	noise.emit(pos, loudness)
+	made.emit(what, pos, loudness)
+
+
 func head() -> Vector3:
 	return camera.global_position
 
@@ -373,6 +387,11 @@ func body_points() -> Array:
 
 ## Where her fingers take hold of you.
 func middle() -> Vector3:
+	if held_by >= 0:
+		var limb: PackedVector3Array = body_points()[held_by]
+		var on := limb[0].lerp(limb[1], 0.6) if held_by < BodyHealth.Part.L_LEG or health.gone[held_by] else limb[2]
+		if on.distance_to(head()) < 2.0:
+			return on
 	var waist: PackedVector3Array = body_points()[BodyHealth.Part.STOMACH]
 	var at := waist[0].lerp(waist[waist.size() - 1], 0.3 + 0.7 * dive)
 	return at if at.distance_to(head()) < 1.4 else head() - Vector3(0, 0.6, 0)
@@ -514,6 +533,8 @@ func under_middle() -> Vector3:
 func free_from_pin() -> void:
 	is_pinned = false
 	held = false
+	held_by = -1
+	one_leg = -1
 	squashed = INF
 	legs_up = 0.0
 	dive = 0.0
@@ -566,6 +587,9 @@ func _physics_process(dt: float) -> void:
 	health.on_the_floor = prone or rest.low()
 	if floored > 0.0:
 		_lie_there(dt)
+		return
+	if _tumbles > 0.0 and not is_pinned and driving == null:
+		_tumble(dt)
 		return
 	gadgets.tick(dt)
 	_update_grips(dt)
@@ -1020,13 +1044,16 @@ func _walk(dt: float) -> void:
 	var dir := f * stick.y + f.cross(Vector3.UP) * stick.x
 	var speed := WALK
 	var step_noise := 0.12
+	var step := "walk"
 	var running := _sprints(stick)
 	if prone:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
+		step = "crawl"
 	elif crouched:
 		speed = CROUCHED if health.locomotion() == BodyHealth.Move.NORMAL else 0.8
 		step_noise = 0.06
+		step = "sneak"
 	elif health.locomotion() == BodyHealth.Move.LIMP:
 		# With something to lean on it is almost a walk.
 		var stick_ := hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "wand")
@@ -1036,6 +1063,7 @@ func _walk(dt: float) -> void:
 		speed = SPRINT
 		var laden := hauling()
 		step_noise = 0.8 if laden else 0.5
+		step = "run laden" if laden else "run"
 		health.use_stamina((36.0 if laden else 9.0) * dt)
 	if hauling():
 		speed *= 1.0 if hands[0].item.is_computer() else 0.55
@@ -1043,7 +1071,7 @@ func _walk(dt: float) -> void:
 		speed *= 0.7
 	speed *= lerpf(1.0, 0.6, health.faint())
 	speed *= lerpf(1.0, 0.3, mire) * lerpf(1.0, 0.45, burrow)
-	if stuck > 0.0:
+	if stuck > 0.0 or health.limbs() == 0:
 		speed = 0.0
 	if speed < SPRINT:
 		health.rest(dt)
@@ -1069,7 +1097,7 @@ func _walk(dt: float) -> void:
 		if _step_distance > 0.8:
 			_step_distance = 0.0
 			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
-			noise.emit(global_position, step_noise)
+			sound("bell" if marks.bell and speed >= SPRINT else step, global_position, step_noise)
 			# As loud as she can hear it.
 			sfx.play(("drag_legs" if health.fractured[BodyHealth.Part.L_LEG] or health.fractured[BodyHealth.Part.R_LEG] else "crawl") if prone else "pat", global_position, clampf(-26.0 + 45.0 * step_noise, -24.0, -6.0), randf_range(0.9, 1.1))
 			if marks.bell:
@@ -1086,8 +1114,36 @@ func _slide(want: Vector3, dt: float) -> void:
 		_slipping = 0.0
 		knock_down()
 		health.damage(BodyHealth.Part.STOMACH, 6.0, "a slip")
-		noise.emit(global_position, 0.35)
+		sound("slip", global_position, 0.35)
 		sfx.play("slap", global_position, -2.0, 0.8)
+
+
+## Kicked, or thrown some other way: over the floor on your belly, and no say in it.
+func thrown(by: Vector3) -> void:
+	for h in hands:
+		h.let_go()
+		h.buzz(1.0, 0.5)
+	_blink = 0.5
+	_set_prone(true, (by * Vector3(1, 0, 1)).normalized())
+	velocity = by
+	_tumbles = TUMBLES
+
+
+func _tumble(dt: float) -> void:
+	_tumbles -= dt
+	var fast := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and velocity.y <= 0.0:
+		var slower := move_toward(fast, 0.0, 13.0 * dt)
+		velocity.x *= slower / maxf(fast, 0.01)
+		velocity.z *= slower / maxf(fast, 0.01)
+	velocity.y -= GRAVITY * dt
+	move_and_slide()
+	if is_on_wall() and fast > 7.0:
+		_tumbles = minf(_tumbles, 0.3)
+		sfx.play("thud", global_position, 2.0, 1.4)
+		health.damage(BodyHealth.Part.L_ARM + randi() % 2, minf(fast, 14.0), "kicked across the floor")
+		for h in hands:
+			h.buzz(1.0, 0.3)
 
 
 func knock_down() -> void:
@@ -1110,7 +1166,7 @@ func _gum(dt: float) -> void:
 				work *= 4.0
 		stuck = maxf(0.0, stuck - work * dt / 5.0)
 		if work > 0.0 and randf() < dt * 2.0:
-			noise.emit(global_position, 0.3)
+			sound("gum", global_position, 0.3)
 			sfx.play("slap", global_position, -10.0, 0.6)
 		return
 	for h in hands:
@@ -1175,7 +1231,7 @@ func _lie_there(dt: float) -> void:
 
 
 func _land(speed: float) -> void:
-	noise.emit(global_position, clampf(speed / 14.0, 0.1, 0.8))
+	sound("long fall" if speed > BodyHealth.LONG_FALL else ("fall" if speed > 5.0 else "hop"), global_position, clampf(speed / 14.0, 0.1, 0.8))
 	sfx.play("land", global_position, clampf(speed - 11.0, -8.0, 2.0))
 	var before := health.hp[BodyHealth.Part.L_LEG]
 	health.fall(speed)
@@ -1543,7 +1599,7 @@ func _clean_up(dt: float) -> void:
 				h.buzz(0.3, 0.03)
 			if marks.undone >= Marks.PULL:
 				marks.costume = false
-				noise.emit(global_position, 0.3)
+				sound("costume", global_position, 0.3)
 				sfx.play("slap", chest, -8.0, 0.7)
 				hinted.emit("The costume is off. Your own clothes are still there.")
 
@@ -1621,7 +1677,7 @@ func _breathe(dt: float) -> void:
 		health.use_stamina(10.0 * dt)  # you hardly recover while holding it in
 		if air <= 0.0:
 			_gasping = true
-			noise.emit(global_position, 0.5)
+			sound("gasp", global_position, 0.5)
 			if not voice.cry("gasp"):
 				sfx.play("slap", head(), 0.0, 0.5)
 	else:
@@ -1632,7 +1688,7 @@ func _breathe(dt: float) -> void:
 	_wheeze_timer += dt
 	if panting > 0.15 and not mouth_covered and _wheeze_timer > 1.5:
 		_wheeze_timer = 0.0
-		noise.emit(global_position, panting * 0.35)
+		sound("breath", global_position, panting * 0.35)
 
 
 ## A bad smell turns your stomach, and you can't keep that to yourself. A hand over your mouth
@@ -1650,7 +1706,7 @@ func _retch(dt: float) -> void:
 	var pitch := randf_range(0.96, 1.05)
 	if not voice.cry(("gag_shut" if mouth_covered else "gag") if bad else "groan"):
 		sfx.play("gag" if bad else "groan", head(), (-3.0 if bad else -7.0) - (9.0 if mouth_covered else 0.0), pitch)
-	noise.emit(global_position, (0.32 if bad else 0.15) * quiet)
+	sound(("retch" if bad else "groan") + (", covered" if mouth_covered else ""), global_position, (0.32 if bad else 0.15) * quiet)
 	retched.emit(bad)
 	for h in hands:
 		h.buzz(0.4 if bad else 0.15, 0.2)

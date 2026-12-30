@@ -216,7 +216,7 @@ func light(item: Item, player: Player, sfx: Sfx) -> void:
 	_match = item
 	flame = BURNS
 	sfx.play("slap", item.global_position, -6.0, 2.2)
-	player.noise.emit(item.global_position, 0.2)
+	player.sound("match", item.global_position, 0.2)
 	player.hinted.emit("A torch. It lights your way, and shows her where you are.")
 
 

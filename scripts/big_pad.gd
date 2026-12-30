@@ -123,7 +123,7 @@ func _press(player: Player, sofa: Sofa, lounge: Lounge, sfx: Sfx) -> void:
 	lounge.switch_tv(true)
 	sfx.play("zap", CONSOLE * Kitchen.K, -2.0, 0.45)
 	sfx.play("buzz", CONSOLE * Kitchen.K, 0.0, 0.6)
-	player.noise.emit(CONSOLE * Kitchen.K, 0.7)
+	player.sound("television", CONSOLE * Kitchen.K, 0.7)
 	player.hinted.emit("Her console starts.\nShe will come, and she can hardly hear you now.")
 
 

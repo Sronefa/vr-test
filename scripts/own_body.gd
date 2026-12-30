@@ -392,6 +392,7 @@ func follow(player: Player, dt: float) -> void:
 	else:
 		_dangle_legs(player, dt)
 	_show_shoes(player.rest)
+	_leave_out(player.health)
 	rig.hide_head()
 	rig._follow()
 	rig._center.position = rig.joint("hips")
@@ -894,7 +895,8 @@ func _dangle_legs(player: Player, dt: float) -> void:
 		var limp := player.health.is_crushed(BodyHealth.Part.L_LEG + k)
 		var hip := _hip(k)
 		var bent := 0.99 if limp else (0.93 if k == 0 else 0.86)
-		var down := (Vector3.DOWN.slerp(heading, 0.93 * _kick) if _kick > 0.0 else Vector3.DOWN) if _hang_lean < 0.3 else Vector3.DOWN.slerp(-heading, _hang_lean / PI * 2.0)
+		var up := _kick if player.one_leg in [-1, k] else 0.0
+		var down := (Vector3.DOWN.slerp(heading, 0.93 * up) if up > 0.0 else Vector3.DOWN) if _hang_lean < 0.3 else Vector3.DOWN.slerp(-heading, _hang_lean / PI * 2.0)
 		if player.held:
 			bent += 0.04 * sin(Time.get_ticks_msec() * 0.007 + k * PI)
 		var want := hip + down * length * bent + side * (0.02 if k == 1 else -0.02) + heading * (0.0 if limp else 0.05)
@@ -903,7 +905,7 @@ func _dangle_legs(player: Player, dt: float) -> void:
 		foot.yaw = yaw.get_euler().y
 		foot.time = 1.0
 		foot.drag = true
-		_leg(k, foot.at, yaw * Basis(Vector3.RIGHT, -0.75 + 1.3 * _kick), heading.lerp(Vector3.UP, _kick) + side * (0.1 if k == 1 else -0.1))
+		_leg(k, foot.at, yaw * Basis(Vector3.RIGHT, -0.75 + 1.3 * up), heading.lerp(Vector3.UP, up) + side * (0.1 if k == 1 else -0.1))
 
 
 func _trail_legs(player: Player, floor_y: float, dt: float) -> void:
@@ -1009,6 +1011,40 @@ func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
 	rig._turn(side + "Foot", toes)
 	if rig.bones.has(side + "Toes"):
 		rig._turn(side + "Toes", toes)
+
+
+# --- What she has eaten ----------------------------------------------------
+
+const STUMP := 0.42  # of the thigh or the upper arm is left
+var _stumps: Array[MeshInstance3D] = [null, null, null, null]
+
+
+## The arms and legs that are gone: a stump with a raw end, and nothing after it.
+func _leave_out(health: BodyHealth) -> void:
+	for k in 4:
+		var part: int = LIMBS[k]
+		var bones: Array = ["UpperArm", "LowerArm"] if k < 2 else ["UpperLeg", "LowerLeg"]
+		var upper: int = rig.bones[SIDES[k % 2] + bones[0]]
+		var lower: int = rig.bones[SIDES[k % 2] + bones[1]]
+		var sk := rig.skeleton
+		if not health.gone[part]:
+			if _stumps[k] != null:
+				sk.set_bone_pose_scale(upper, sk.get_bone_rest(upper).basis.get_scale())
+				sk.set_bone_pose_scale(lower, sk.get_bone_rest(lower).basis.get_scale())
+				_stumps[k].queue_free()
+				_stumps[k] = null
+			continue
+		var along := sk.get_bone_rest(lower).origin.abs()
+		var by := Vector3.ONE
+		by[along.max_axis_index()] = STUMP
+		sk.set_bone_pose_scale(upper, by)
+		sk.set_bone_pose_scale(lower, Vector3.ONE * 0.01)
+		if _stumps[k] == null:
+			_stumps[k] = Toon.ball(0.045 if k < 2 else 0.07, Toon.mat(Color("6e1018"), 0.0))
+			_stumps[k].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_stumps[k])
+		_stumps[k].position = rig.joint(SIDES[k % 2] + bones[1])
+		_stumps[k].visible = true
 
 
 # --- Shoes ----------------------------------------------------------------

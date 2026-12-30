@@ -101,7 +101,7 @@ func tick(dt: float, player: Player, friend: Friend, sfx: Sfx) -> void:
 			_on.erase(part)
 			var at := mount(part).origin
 			sfx.play("crack", at, 0.0, 1.3)
-			player.noise.emit(at, 0.35)
+			player.sound("broken figure", at, 0.35)
 			for h in player.hands:
 				h.buzz(0.7, 0.12)
 			player.hinted.emit(SAID[part])
