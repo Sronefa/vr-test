@@ -605,6 +605,9 @@ class Slipper extends Stuck:
 		_open = _shut
 		_lean = 0.0
 		_gone = false
+		_out = INF
+		_tried = 0.0
+		_other = null
 		_on_seat = _on
 		if not her.posed.is_connected(_wear):
 			her.posed.connect(_wear)
@@ -786,6 +789,41 @@ class Slipper extends Stuck:
 			var at := n.global_transform
 			n.global_transform = Transform3D(Basis(Vector3.UP, at.basis.get_euler().y), at.origin * Vector3(1, 0, 1) + Vector3.UP * (THICK * _k + 0.01))
 
+	var _other: Variant = null  # the room her other foot takes, in layout units
+	var _out := INF  # how far to the side you come down, across her foot
+
+	var _tried := 0.0  # seconds she has been about to stop and shake it out
+
+	## Whether she can stop here to shake it out. In the middle of a step her other foot may be
+	## right where you come out, so she finishes that first.
+	func _stops(dt: float) -> bool:
+		_tried += dt
+		if _tried > 3.0:
+			return true
+		var yaw := Basis(Vector3.UP, _f.body.foot_yaw[1])
+		for z: float in [0.0, 1.2, 2.4, 3.6]:
+			if _in_other(yaw, Vector2(_on.x, z)):
+				return false
+		return true
+
+	func _in_other(yaw: Basis, on: Vector2) -> bool:
+		if _other == null:
+			var all := AABB()
+			for p in _f.body.foot_skin[0]:
+				all = all.expand(p)
+			_other = all.grow(0.5)
+		var at := SolePress.foot_of(_f.body, 0).affine_inverse() * (_ride._true + yaw * Vector3(on.x, 0.0, on.y) * _k) / _k
+		return at.x > _other.position.x and at.x < _other.end.x and at.z > _other.position.z and at.z < _other.end.z
+
+	## Her other foot may stand right behind the slipper. Then you come down beside it.
+	func _way_past(yaw: Basis) -> float:
+		for i in 14:
+			for side: float in [1.0, -1.0]:
+				var x := _on.x + side * i * 0.3
+				if not _in_other(yaw, Vector2(x, 3.6)):
+					return x
+		return _on.x
+
 	## Off you go over the back of it, as she shakes it out.
 	func shakes(dt: float) -> bool:
 		const SLIDES := 1.0
@@ -796,13 +834,17 @@ class Slipper extends Stuck:
 		press.put(1, _hang(at, yaw, -0.22 * t + 0.03 * sin(_t * 21.0) * t, _open))
 		var slides := clampf((_t - 0.9) / SLIDES, 0.0, 1.0)
 		if _holds:
-			_on_seat = _on.lerp(Vector2(_on.x, 3.6), slides * slides)
+			if _out == INF:
+				_out = _way_past(yaw)
+			_on_seat = Vector2(lerpf(_on.x, _out, pow(slides, 4.0)), lerpf(_on.y, 3.6, slides * slides))
 			var eyes := _lie_on_it()
 			_p.go_with(_seat.basis, 1.0)
 			_eyes(_p.head().move_toward(eyes, 24.0 * dt))
 			press.spare_you(Vector3.UP)
 			if slides >= 1.0:
 				_falls_off()
+		elif not _p.is_pinned and not _p.held and _p.global_position.y < 3.0:
+			Footprint.keep_out(_p, SolePress.foot_of(_f.body, 0), 0, dt)
 		if _t > 3.1:
 			_leave_it()
 			_f.body.feet[1] = _ride._true
@@ -887,7 +929,7 @@ class FlipFlop extends Slipper:
 		if _free >= 1.0 and light > 0.8 and _f.body.step[1] > 0.25:
 			_say("flip off")
 			_go("rolls_off")
-		elif over:
+		elif over and _stops(dt):
 			_say("flip shakes")
 			_go("shakes")
 		return false
@@ -1012,7 +1054,10 @@ class Pebble extends Slipper:
 		_p.fx.set_layer("shadow", 0.35 * dark + 0.1 * float(down))
 		_game.sfx.muffle(0.3 + 0.5 * dark)
 		body.toe_grip[1] = 0.3 + 0.3 * sin(_t * 3.0)
-		if _free > 0.98 and _slid >= 1.0:
+		if _tried > 0.0 or _free > 0.98 and _slid >= 1.0:
+			if not _stops(dt):
+				_free = 1.0
+				return false
 			_say("pebble out")
 			_go("shakes")
 		elif _count >= LASTS and down:
