@@ -1686,12 +1686,15 @@ func fingertips_flat() -> Vector3:
 
 ## How far you have to come nearer for her fingers to meet at `at`. Her back is up before
 ## her knees are, and then her arm doesn't reach the floor any more.
-func out_of_reach(at: Vector3) -> Vector3:
+func out_of_reach(at: Vector3, gently := true) -> Vector3:
 	if rig == null or grasp == null:
 		return Vector3.ZERO
 	var wrist: Vector3 = at / K + _sent[2] - (grasp as Vector3) / K
 	var way: Vector3 = rig.joint("rightUpperArm") - wrist
-	return way.normalized() * maxf(0.0, way.length() - rig.arm_length() * 0.97) * K
+	# It starts gently, or her fingers would lag behind you in that moment and touch your eyes.
+	var soft := rig.arm_length() * (0.06 if gently else 0.0001)
+	var over := way.length() - rig.arm_length() * 0.97
+	return way.normalized() * (0.0 if over < -soft else (over + soft) * (over + soft) / (4.0 * soft) if over < soft else over) * K
 
 
 func _pose_head(dt: float, neck: Vector3, fwd: Vector3) -> void:

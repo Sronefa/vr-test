@@ -818,7 +818,7 @@ func _pick_by_foot(dt: float) -> bool:
 		var to := _p.head() + _chest_now()
 		_hand = _hand.move_toward(to, dt * (4.0 * Kitchen.K + _hand.distance_to(to) * 1.5))
 		_f.body.grasp = _hand
-		if _hand.distance_to(to) < 0.05 * Kitchen.K and time > DOWN and _f.body.out_of_reach(to).length() < 0.1 or time > 4.0:
+		if _hand.distance_to(to) < 0.05 * Kitchen.K and time > DOWN and _f.body.out_of_reach(to, false).length() < 0.1 or time > 4.0:
 			_from = _p.global_position
 			_chest = _chest_now()
 			take_hold()
