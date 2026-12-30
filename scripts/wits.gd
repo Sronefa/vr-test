@@ -148,6 +148,15 @@ func sleep() -> void:
 	give_up()
 
 
+## The part of the day in which you are about most, or -1 while she hasn't seen enough of you.
+func busiest() -> int:
+	var sums: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	for h in habits:
+		for i in PARTS:
+			sums[i] += h.hours[i]
+	return sums.find(sums.max()) if sums.max() > 1.5 else -1
+
+
 func give_up() -> void:
 	_lost = INF
 
@@ -183,6 +192,7 @@ func lost(her: Friend) -> void:
 	_lost = 0.0
 	if _hole_near(_from):
 		note(Kitchen.HOME, 0.7)
+	her.theories.clue(her.kitchen, "lost", _from)
 
 
 static func _hole_near(p: Vector3) -> bool:
@@ -218,6 +228,8 @@ func scheme(her: Friend) -> Trick:
 			w *= 4.0
 		if t.id == her.traits.get("favourite", ""):
 			w *= 2.0
+		if her.clever():
+			w *= her.lessons.weight(t.id, her.past.day) * Moods.suits(her.moods.now(), t.id)
 		weights.append(w)
 	var i := draw(weights, her.rng)
 	return her.tricks[i] if i >= 0 else null

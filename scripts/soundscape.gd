@@ -166,7 +166,7 @@ func _play_her(dt: float, about: bool) -> void:
 		return  # a scene of its own, which hums when it wants to
 	_hum(dt, about, pretending)
 	if _sfx.hum.playing:
-		_sfx.carry(_sfx.hum, eye, -2.0)
+		_sfx.carry(_sfx.hum, _kitchen.phone.global_position if f.phone_hums else eye, -2.0)
 	if not about or f.holds_breath():
 		return
 	_move(f)
@@ -207,7 +207,9 @@ func _play_her(dt: float, about: bool) -> void:
 func _hum(dt: float, about: bool, pretending: bool) -> void:
 	var f := _friend
 	var on := pretending
-	if f.state == Friend.State.ROUTINE and not pretending and not f.quiet_feet:
+	if f.phone_hums:
+		on = true
+	elif f.state == Friend.State.ROUTINE and not pretending and not f.quiet_feet and (not f.hostile or f.moods.now() in [Moods.FINE, Moods.BORED]):
 		if _hum_left > 0.0:
 			_hum_left -= dt
 			on = true
@@ -223,7 +225,7 @@ func _hum(dt: float, about: bool, pretending: bool) -> void:
 		_sfx.hum.stop()
 		_sfx.hum.stream = f.voice.tune("hum_c")
 	_was_pretending = pretending
-	on = on and about and not f.talking()
+	on = on and about and (f.phone_hums or not f.talking())
 	if on != _sfx.hum.playing:
 		_sfx.set_loop(_sfx.hum, on, -2.0)
 

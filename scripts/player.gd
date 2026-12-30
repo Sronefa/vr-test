@@ -13,6 +13,8 @@ signal pinned
 signal treated(kind: String, part: int)
 signal consumed(kind: String)
 signal hinted(text: String)
+const TUMBLES := 1.1  # seconds without a say after a kick
+var _tumbles := 0.0
 signal drew(drawing: Drawing)  # and left it lying on the floor
 
 const EYE_PRONE := 0.35
@@ -576,6 +578,9 @@ func _physics_process(dt: float) -> void:
 	if floored > 0.0:
 		_lie_there(dt)
 		return
+	if _tumbles > 0.0 and not is_pinned and driving == null:
+		_tumble(dt)
+		return
 	gadgets.tick(dt)
 	_update_grips(dt)
 	_craft(dt)
@@ -1101,6 +1106,34 @@ func _slide(want: Vector3, dt: float) -> void:
 		health.damage(BodyHealth.Part.STOMACH, 6.0, "a slip")
 		sound("slip", global_position, 0.35)
 		sfx.play("slap", global_position, -2.0, 0.8)
+
+
+## Kicked, or thrown some other way: over the floor on your belly, and no say in it.
+func thrown(by: Vector3) -> void:
+	for h in hands:
+		h.let_go()
+		h.buzz(1.0, 0.5)
+	_blink = 0.5
+	_set_prone(true, (by * Vector3(1, 0, 1)).normalized())
+	velocity = by
+	_tumbles = TUMBLES
+
+
+func _tumble(dt: float) -> void:
+	_tumbles -= dt
+	var fast := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and velocity.y <= 0.0:
+		var slower := move_toward(fast, 0.0, 13.0 * dt)
+		velocity.x *= slower / maxf(fast, 0.01)
+		velocity.z *= slower / maxf(fast, 0.01)
+	velocity.y -= GRAVITY * dt
+	move_and_slide()
+	if is_on_wall() and fast > 7.0:
+		_tumbles = minf(_tumbles, 0.3)
+		sfx.play("thud", global_position, 2.0, 1.4)
+		health.damage(BodyHealth.Part.L_ARM + randi() % 2, minf(fast, 14.0), "kicked across the floor")
+		for h in hands:
+			h.buzz(1.0, 0.3)
 
 
 func knock_down() -> void:

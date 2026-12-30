@@ -31,6 +31,7 @@ const WIDE := 0.42  # radians either side of where a noise seemed to come from
 var on := false
 var spots := PackedVector3Array()  # in metres
 var heading := Vector3.ZERO
+var speed := 0.0  # how fast you were
 var slow := false  # you limped when she last saw you
 var from := Vector3.ZERO  # where that was
 var time := 0.0  # seconds since then
@@ -196,6 +197,15 @@ func _finish() -> void:
 		_wall[i] = int(i < floor_ and _ways[i].size() < 7)
 	for room: int in [Kitchen.KITCHEN, Kitchen.BEDROOM, Kitchen.HALL, Kitchen.LIVING, -1]:
 		_to_place.append_array(Sweep.places(_kitchen, room))
+	# And every piece of furniture that stands so close to another one that it was left out.
+	var has := {}
+	for p in _to_place:
+		has[_kitchen.cover_at(p)] = true
+	for i in _kitchen.covers.size():
+		var middle := (_kitchen.covers[i].rect as Rect2).get_center()
+		var p := Vector3(middle.x, 0.5, middle.y)
+		if not has.has(i) and _kitchen.cover_at(p) == i and not Kitchen.in_hole(p):
+			_to_place.append(p)
 
 
 func _place(p: Vector3, more := -1) -> void:
@@ -255,7 +265,8 @@ func seen(her: Friend, dt: float) -> void:
 	from = you.global_position
 	slow = you.health.locomotion() != BodyHealth.Move.NORMAL
 	var way := you.velocity * Vector3(1, 0, 1)
-	if way.length() > 0.3:
+	speed = way.length()
+	if speed > 0.3:
 		heading = way.normalized()
 	_to_glance -= dt
 	if _to_glance > 0.0 or not her.knows or not ready():
@@ -412,9 +423,13 @@ func _worth(her: Friend, i: int) -> float:
 		w = 1.0
 	elif p.y > 1.5:
 		w = 1.2
+	elif not her.knows:
+		# Until she knows what she is looking for she does as people do: along the walls and in
+		# the corners, and never in the middle.
+		w = 0.6 if _wall[i] else 0.2
 	elif _wall[i]:
 		w = 0.5
-	w *= 1.0 + 0.8 * her.wits.how_sure(p)
+	w += 0.8 * her.wits.how_sure(p) * maxf(w, 0.35)
 	if from != Vector3.INF:
 		w *= maxf(0.05, exp(-_run[i] / (FADES * Kitchen.K)))
 		var d := (p - from) * Vector3(1, 0, 1)
@@ -489,6 +504,20 @@ func done_with(pos: Vector3) -> bool:
 	return on and ready() and share(pos) < 0.02
 
 
+## How much of it lies at the best place, 0 to 1.
+func sure() -> float:
+	if not on or not ready():
+		return 0.0
+	var all := total()
+	var most := 0.0
+	for p in places:
+		var sum := 0.0
+		for i: int in p.sees:
+			sum += chance(i)
+		most = maxf(most, sum)
+	return most / maxf(0.001, all)
+
+
 ## Where to look next: where most of it is for the time it takes her, rather at the edge of
 ## how far you can have come than in the middle. INF when nothing is left.
 func best(her: Friend) -> Vector3:
@@ -544,3 +573,14 @@ func words() -> String:
 		return "nowhere left"
 	var top: int = rooms.keys().reduce(func(a: int, b: int) -> int: return a if rooms[a] >= rooms[b] else b)
 	return "%s %d %%" % [Tricks.ROOMS[top].trim_prefix("the ").trim_prefix("my "), roundi(100.0 * rooms[top] / all)]
+
+
+## She has had a good look around `pos`. What her eyes didn't get to there is not worth a
+## second time so soon.
+func looked(pos: Vector3) -> void:
+	if not on:
+		return
+	for p in places:
+		if (p.at as Vector3).distance_to(pos) < 1.0 * Kitchen.K:
+			for i: int in p.sees:
+				_open[i] *= 0.15

@@ -2369,11 +2369,11 @@ func _bedroom() -> void:
 	# Waking her.
 	await _to_bed(Friend.Mode.HUNTER)
 	pl.global_position = Vector3(-22, 0.05, 45) * Vector3(s, 1, s)
-	fr.hear(fr.body.eye() + Vector3(3, 0, 0), 0.5)
+	fr.hear("trap", fr.body.eye() + Vector3(3, 0, 0), 0.5)
 	await wait(0.1)
 	check(bed.asleep() and bed.stir > 0.1, "one noise only disturbs her")
 	for i in 6:
-		fr.hear(fr.body.eye() + Vector3(3, 0, 0), 1.0)
+		fr.hear("trap", fr.body.eye() + Vector3(3, 0, 0), 1.0)
 	var t := 0.0
 	while t < 12.0 and fr.state == Friend.State.BED:
 		await physics_frame
@@ -2383,7 +2383,7 @@ func _bedroom() -> void:
 
 	await _to_bed(Friend.Mode.CLUELESS)
 	for i in 6:
-		fr.hear(fr.body.eye() + Vector3(3, 0, 0), 1.0)
+		fr.hear("trap", fr.body.eye() + Vector3(3, 0, 0), 1.0)
 	await wait(1.0)
 	check(bed.asleep() and bed.warning >= 0.0, "clueless, she only turns over")
 	game.to_menu()

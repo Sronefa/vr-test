@@ -175,9 +175,7 @@ func _search() -> void:
 			map._spread(fr)
 		var next := map.best(fr)
 		ahead += int(next.x > from.x)
-		for n in map.spots.size():
-			if map.spots[n].distance_to(next) < 6.0 * k:
-				map._open[n] = 0.0  # she has looked there
+		map.looked(next)
 		twice += int(map.best(fr).distance_to(next) < 1.0 * k)
 		fr.wits.note(under, 5.0)
 		map.at(fr, from + Vector3(-20, 0, 0) * k, 12.0)
@@ -359,9 +357,7 @@ func _new_things() -> void:
 			if kitchen.cover_at(next) == kitchen.covers.size() - 1:
 				found += 1
 				break
-			for n in map.spots.size():
-				if map.spots[n].distance_to(next) < 6.0 * k:
-					map._open[n] = 0.0
+			map.looked(next)
 	map.stop()
 	check(found > 15, "she searches a new hiding place (in %d of 30 searches)" % found)
 	fr.wits.tastes = {"real_cake": 1}

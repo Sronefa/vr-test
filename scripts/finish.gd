@@ -47,7 +47,7 @@ static func pick(game: Node3D) -> String:
 	var likely := {crush = 1.0, eat = 1.0, toilet = 1.0}
 	if f.captured_count > 0 or f._since_hunt < 90.0:
 		likely.crush += 1.5  # you have been trouble
-	if f.hungry or game.MEALS.any(func(m: float) -> bool: return absf(game.clock / Needs.DAY - m) < 0.07):
+	if f.hungry or f.life.meals().any(func(m: float) -> bool: return absf(game.clock / Needs.DAY - m) < 0.07):
 		likely.eat += 1.5
 	if p.marks.messy():
 		likely.toilet += 1.0

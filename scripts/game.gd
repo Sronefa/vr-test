@@ -16,23 +16,15 @@ const BEADS := 5  # that she has lost around the kitchen
 const RECORD := "user://record.cfg"
 static var made_up_headset := false  # tests move controllers of their own
 static var SAVE := "user://run.cfg"  # tests that run side by side each use their own
-# Her day, as shares of it.
-const MEALS := [0.04, 0.3, 0.6]
-const BEDTIME := 0.8
-const SNACK := 0.9
+# Her day is in HerLife.
 var _cut_wait := 0.0
 var _drop_in := 0.0
-const LAUNDRY := 0.2  # every third day
 const LAUNDRY_DAYS := 3
 var accidents := Accidents.new()
 var handling := Handling.new()
 var blood := Blood.new()
 var gallery := Gallery.new()
 var _groceries := false
-const VACUUM := 0.45  # every other day
-const FILMS := [0.13, 0.67]
-const POST := 0.25
-const ERRAND := 0.51
 const SPILL := 0.36
 const START_YAW := -PI / 2.0  # facing out of the mouse hole
 const MODES := [
@@ -153,6 +145,7 @@ func _ready() -> void:
 	player.touched_her.connect(friend.feel)
 	player.crashed.connect(friend.hear_fall)
 	friend.found_helpless.connect(_on_found_helpless)
+	friend.found_home.connect(func() -> void: nest.discover())
 	player.pinned.connect(_on_pinned)
 	player.treated.connect(func(kind: String, part: int) -> void:
 		player.voice.cry("sting" if kind in ["ointment", "water"] else ("better" if player.health.bleed.max() == BodyHealth.Bleed.NONE and kind != "match" else "bandage"))
@@ -452,8 +445,7 @@ func start(mode: Friend.Mode) -> void:
 	kitchen.dollhouse.printed = {"keyboard": Console.HIDDEN, "mouse": Console.HIDDEN, "smartphone": Console.HIDDEN}
 	Browser.get_one().close()
 	Browser.get_one().visited.clear()
-	friend.wits = Wits.new()
-	friend.past = Past.new()
+	friend.forget()
 	friend.dirt = 0.0  # none of what a tried out action left on them
 	kitchen.dollhouse.loft.reset()
 	kitchen.dollhouse.workshop.reset()
@@ -493,23 +485,24 @@ func _physics_process(dt: float) -> void:
 			if player.needs.dying():
 				player.health.die_of(player.needs.failing_from)
 				return
-			for meal: float in MEALS:
-				if _reaches(meal, hours):
+			friend.nest_known = nest.found
+			for meal: String in ["breakfast", "lunch", "dinner"]:
+				if _due(meal, hours):
 					friend.hungry = true
-			if _reaches(BEDTIME, hours):
+			if _due("bed", hours):
 				friend.sleepy = true
-			if _reaches(SNACK, hours):
+			if _due("snack", hours):
 				friend.peckish = true
-			for show: float in FILMS:
-				if _reaches(show, hours):
+			for show: String in ["morning show", "evening show"]:
+				if _due(show, hours):
 					friend.film = true
-			if _reaches(POST, hours):
+			if _due("post", hours):
 				kitchen.hall.deliver()
-			if _reaches(ERRAND, hours):
+			if _due("errand", hours):
 				friend.errand = true
-			if day % 2 == 0 and _reaches(VACUUM, hours):
+			if day % 2 == 0 and _due("vacuum", hours):
 				friend.dusty = true
-			if day % LAUNDRY_DAYS == 0 and _reaches(LAUNDRY, hours):
+			if day % LAUNDRY_DAYS == 0 and _due("wash", hours):
 				friend.washing = true
 			if day % LAUNDRY_DAYS == LAUNDRY_DAYS - 1 and _reaches(0.7, hours):
 				friend.say("Laundry day tomorrow. Yay.", 5.0)
@@ -732,6 +725,11 @@ func can_sleep() -> bool:
 	return not (captivity == null and nest.under_siege()) and (at_home() or captivity != null or in_van()) and (player.needs.level.energy < 60.0 or clock > Needs.DAY * 0.6)
 
 
+## Time for one of her habits.
+func _due(what: String, dt: float) -> bool:
+	return friend.life.due(what, clock / Needs.DAY, dt / Needs.DAY, friend)
+
+
 func _reaches(share: float, dt: float) -> bool:
 	return clock < share * Needs.DAY and clock + dt >= share * Needs.DAY
 
@@ -845,17 +843,17 @@ func _on_laundry() -> void:
 ## What her phone says about the rest of the day.
 func _plans() -> String:
 	var out := []
-	for meal: float in MEALS:
+	for meal: float in friend.life.meals():
 		out.append([meal, "eat"])
-	out.append([BEDTIME, "bed"])
+	out.append([friend.life.at("bed"), "bed"])
 	if day % 2 == 0:
-		out.append([VACUUM, "vacuum"])
-	for show: float in FILMS:
+		out.append([friend.life.at("vacuum"), "vacuum"])
+	for show: float in friend.life.shows():
 		out.append([show, "watch TV"])
-	out.append([POST, "post"])
-	out.append([ERRAND, "go out"])
+	out.append([friend.life.at("post"), "post"])
+	out.append([friend.life.at("errand"), "go out"])
 	if day % LAUNDRY_DAYS == 0:
-		out.append([LAUNDRY, "laundry"])
+		out.append([friend.life.at("wash"), "laundry"])
 	out.sort()
 	var lines := ["TODAY"]
 	for plan: Array in out:
@@ -1005,6 +1003,7 @@ func _wake_up() -> void:
 	var knows := friend.knows
 	friend.reset(friend.mode)
 	friend.wits.sleep()
+	friend.night()
 	friend.pass_night()
 	friend.knows = knows
 	friend.alertness = 1.0 + 0.12 * (day - 1)
@@ -1035,6 +1034,7 @@ func _save_run() -> void:
 	f.set_value("run", "traits", friend.traits)
 	f.set_value("run", "habits", friend.wits.to_dict())
 	f.set_value("run", "past", friend.past.to_dict())
+	f.set_value("run", "mind_of_hers", friend.mind_to_dict())
 	Talk.keep()
 	f.set_value("run", "hairs", kitchen.hung())
 	f.set_value("run", "code", kitchen.phone.code)
@@ -1099,6 +1099,7 @@ func resume() -> void:
 	friend.traits = f.get_value("run", "traits", friend.traits)
 	friend.wits.from_dict(f.get_value("run", "habits", {}))
 	friend.past.from_dict(f.get_value("run", "past", {}))
+	friend.mind_from_dict(f.get_value("run", "mind_of_hers", {}))
 	friend.past.day = day
 	kitchen.phone.reset(f.get_value("run", "code", kitchen.phone.code))
 	for i: int in f.get_value("run", "hairs", []):
@@ -1390,6 +1391,7 @@ func _get_away() -> void:
 	friend.hostile = true
 	friend.knows = true
 	friend.past.note("escaped")
+	friend.moods.escaped(place)
 	friend.dirt = dirt
 	friend.alertness = 1.0 + 0.12 * day
 	if place in ["dollhouse", "jar", "attic"]:
