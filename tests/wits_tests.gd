@@ -137,12 +137,12 @@ func _sweeps() -> void:
 	fr._place_at(Vector3(10, 0, -9) * k, -PI / 2.0)
 	fr.knows = true
 	var from := Vector3(24, 0.5, -8) * k
-	fr.hear(from, 1.0)
+	fr.hear("trap", from)
 	await wait(1.0)
-	fr.hear(from, 1.0)
+	fr.hear("trap", from)
 	check(not fr.wits.fed_up(from), "one noise that goes on is one noise")
 	await wait(Wits.APART + 1.0)
-	fr.hear(from + Vector3(-12, 0, 6) * k, 1.0)
+	fr.hear("trap", from + Vector3(-12, 0, 6) * k)
 	check(fr.wits.fed_up(from), "a second one from the same room is one too many")
 	var t := await _until(func() -> bool: return fr.trick == fr.sweep, 30.0)
 	var all := Sweep.places(game.kitchen, Kitchen._between_walls(from)).size()
@@ -150,9 +150,9 @@ func _sweeps() -> void:
 	t = await _until(func() -> bool: return fr.trick != fr.sweep, 60.0 * 8.0)
 	check(fr.sweep.seen >= all - 2 and fr.state == Friend.State.ROUTINE, "until she has looked everywhere (%d places, %.0f s)" % [fr.sweep.seen, t])
 	check(not fr.wits.fed_up(from), "then she has had enough of it")
-	fr.hear(Kitchen.HOME, 1.0)
+	fr.hear("trap", Kitchen.HOME)
 	await wait(Wits.APART + 1.0)
-	fr.hear(Kitchen.HOME, 1.0)
+	fr.hear("trap", Kitchen.HOME)
 	check(not fr.wits.fed_up(from) and not fr.wits.fed_up(Kitchen.HOME), "noises in the mouse hole don't count")
 
 
@@ -166,25 +166,27 @@ func _search() -> void:
 	var ahead := 0
 	var known := 0
 	var twice := 0
-	for i in 200:
-		var w := Wits.new()
-		fr.wits = w
-		fr.suspicion.last_known = from
-		w.lost(fr)
-		w.heading = Vector3.RIGHT
-		var next := w.guess(fr)
+	var map := fr.hunch
+	map.measure(fr, true)
+	for i in 60:
+		fr.wits = Wits.new()
+		map.at(fr, from, 12.0, Vector3.RIGHT)
+		for n in 40:
+			map._spread(fr)
+		var next := map.best(fr)
 		ahead += int(next.x > from.x)
-		fr.suspicion.last_known = next
-		twice += int(w.guess(fr).distance_to(next) < 1.0 * k)
-		w = Wits.new()
-		fr.wits = w
-		w.note(under, 5.0)
-		fr.suspicion.last_known = from + Vector3(-20, 0, 0) * k
-		w.lost(fr)
-		w.heading = Vector3.ZERO
-		known += int(w.guess(fr).distance_to(under) < 9.0 * k)
-	check(ahead > 130, "she looks the way you were running (%d of 200)" % ahead)
-	check(known > 25, "and where you have hidden before (%d of 200)" % known)
+		for n in map.spots.size():
+			if map.spots[n].distance_to(next) < 6.0 * k:
+				map._open[n] = 0.0  # she has looked there
+		twice += int(map.best(fr).distance_to(next) < 1.0 * k)
+		fr.wits.note(under, 5.0)
+		map.at(fr, from + Vector3(-20, 0, 0) * k, 12.0)
+		for n in 40:
+			map._spread(fr)
+		known += int(map.best(fr).distance_to(under) < 9.0 * k)
+	map.stop()
+	check(ahead > 45, "she looks the way you were running (%d of 60)" % ahead)
+	check(known > 25, "and where you have hidden before (%d of 60)" % known)
 	check(twice == 0, "but not twice at the same place (%d)" % twice)
 
 
@@ -238,7 +240,7 @@ func _lying_in_wait() -> void:
 		"she stands by the way out (%.0f units away, after %.0f s)" % [fr.body.ground.distance_to(door) / k, t])
 	await wait(4.0)
 	check(fr.state == Friend.State.TRICK and fr._swing_foot < 0 and fr.dread() == 0.0, "without a move or a warning")
-	fr.hear(home, 0.5)
+	fr.hear("slip", home, 0.5)
 	await wait(0.5)
 	check(fr.state == Friend.State.TRICK, "a noise doesn't give her away")
 	pl.global_position = door + Vector3(0, 0.1, 0)
@@ -271,7 +273,7 @@ func _tricks() -> void:
 				check(false, "%s starts at %s" % [t.id, from])
 				continue
 			var spent := await _until(func() -> bool: return fr.trick == null, 220.0)
-			if spent >= 220.0 or fr.state != Friend.State.ROUTINE or fr.body.reach_point != null or fr.quiet_feet or fr.ears != 1.0:
+			if spent >= 220.0 or fr.state != Friend.State.ROUTINE or fr.body.reach_point != null or fr.quiet_feet or fr.listening:
 				check(false, "%s from %s ends well (%.0f s, %s)" % [t.id, from, spent, Friend.State.keys()[fr.state]])
 			if t.id == "bait":
 				var left := get_nodes_in_group("items").filter(func(n: Item) -> bool: return n.laid != Vector3.ZERO and not n.is_queued_for_deletion())
@@ -343,19 +345,25 @@ func _new_things() -> void:
 	var middle := Vector3(rect.get_center().x, 0.5, rect.get_center().y)
 	fr.enabled = false
 	var found := 0
-	for i in 200:
+	var map := fr.hunch
+	for i in 30:
 		fr.wits = Wits.new()
-		fr.suspicion.last_known = middle + Vector3(6, 0, 0) * k
-		fr.wits.lost(fr)
+		map.at(fr, middle + Vector3(6, 0, 0) * k, 12.0)
+		for n in 40:
+			map._spread(fr)
 		# One search is a handful of places.
 		for look in 5:
-			fr.suspicion.last_known = fr.wits.guess(fr)
-			if fr.suspicion.last_known == Vector3.INF:
+			var next := map.best(fr)
+			if next == Vector3.INF:
 				break
-			if kitchen.cover_at(fr.suspicion.last_known) == kitchen.covers.size() - 1:
+			if kitchen.cover_at(next) == kitchen.covers.size() - 1:
 				found += 1
 				break
-	check(found > 60, "she searches a new hiding place (in %d of 200 searches)" % found)
+			for n in map.spots.size():
+				if map.spots[n].distance_to(next) < 6.0 * k:
+					map._open[n] = 0.0
+	map.stop()
+	check(found > 15, "she searches a new hiding place (in %d of 30 searches)" % found)
 	fr.wits.tastes = {"real_cake": 1}
 	check(fr.wits.favourite(fr.rng) == "real_cake", "she baits you with any food you eat")
 	fr.enabled = true

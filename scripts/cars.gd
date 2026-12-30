@@ -251,7 +251,7 @@ func _doors(c: Car) -> void:
 		var far := door.before(c.global_position)
 		if far * Kitchen.K < 5.2 and door.angle < SwingDoor.SHOVED:
 			if door.angle == 0.0 and door.nudged <= 0.0:
-				_p.noise.emit(c.global_position, 0.35)
+				_p.sound("door", c.global_position, 0.35)
 			door.shove(c.global_position)
 		elif far * Kitchen.K < 12.0 and door.angle > 0.0:
 			door.nudged = maxf(door.nudged, 1.0)
@@ -356,7 +356,7 @@ func _put_upright(c: Car) -> void:
 	c.angular_velocity = Vector3.ZERO
 	c.global_transform = Transform3D(Basis(Vector3.UP, c.yaw()), Vector3(at.x, at.y + 0.35, at.z))
 	c.say_sound("car_bump", at, 0.0, 0.9)
-	_p.noise.emit(at, 0.35)
+	_p.sound("car bump", at, 0.35)
 	_p.health.use_stamina(18.0)
 
 
@@ -519,7 +519,7 @@ func _beat_out(c: Car, h: Hand) -> void:
 	c.model.dirty(0.0)
 	c.show_state()
 	c.say_sound("car_bump", at, 0.0, 1.2)
-	_p.noise.emit(at, 0.3)
+	_p.sound("repair", at, 0.3)
 	game.hint("Bang, bang. " + ("Good as new." if c.model.dents.is_empty() else "Better. One more panel, and nobody sees it."), 3.0)
 
 
@@ -591,7 +591,7 @@ func _on_bite(h: Hand) -> void:
 	game.sfx.play("spark", h.global_position, -2.0)
 	h.buzz(1.0, 0.3)
 	_p.health.damage(BodyHealth.Part.L_ARM + h.index, 6.0, "a wire")
-	_p.noise.emit(h.global_position, 0.3)
+	_p.sound("shock", h.global_position, 0.3)
 	game.hint("ZAPP! The wrong one.", 2.0)
 
 

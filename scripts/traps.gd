@@ -221,7 +221,7 @@ func _prick(player: Player, sfx: Sfx) -> void:
 			continue
 		_cut = 1.6
 		sfx.play("crack", p, -4.0, 1.7)
-		player.noise.emit(p, 0.35)
+		player.sound("pin", p, 0.35)
 		var part: int = BodyHealth.LEGS[randi() % 2]
 		if player.prone:
 			part = BodyHealth.ARMS[randi() % 2]
@@ -297,7 +297,7 @@ func _watch_trap(t: Dictionary, dt: float, p: Vector3, player: Player, items: Ar
 	t.state = SPRUNG
 	t.bar.rotation.z = -PI + 0.05
 	sfx.play("crack", at * Kitchen.K, 8.0, 0.6)
-	player.noise.emit(at * Kitchen.K, 0.9)
+	player.sound("trap", at * Kitchen.K, 0.9)
 	if d.x > JAWS.x or d.z > JAWS.y or d.y > 0.5:
 		if d.length() < 5.0:
 			player.hinted.emit("SNAP! That was meant for you.")
@@ -408,7 +408,7 @@ func _spark_up(player: Player, sfx: Sfx) -> void:
 		sfx.play("zap", h.global_position, 4.0, 0.8)
 		player.health.damage(BodyHealth.Part.L_ARM + h.index, 20.0, "a frayed cable")
 		player.health.damage(BodyHealth.Part.THORAX, 22.0, "a frayed cable")
-		player.noise.emit(player.global_position, 0.3)
+		player.sound("shock", player.global_position, 0.3)
 		for other in player.hands:
 			other.let_go()
 			other.buzz(1.0, 0.5)
@@ -485,7 +485,7 @@ func _lean(dt: float, p: Vector3, player: Player, friend: Friend, sfx: Sfx) -> v
 		return
 	tower.collision_layer = Layers.WORLD
 	sfx.play("thud", player.global_position, 8.0, 0.8)
-	player.noise.emit(TOWER * Kitchen.K, 1.0)
+	player.sound("tower", TOWER * Kitchen.K, 1.0)
 	if in_its_path(p) and not (friend.kitchen.is_covered(player.global_position)):
 		player.health.damage(BodyHealth.Part.THORAX, 999.0, "eight volumes of a love story", true)
 
@@ -547,7 +547,7 @@ func _breathe_mist(dt: float, player: Player, friend: Friend) -> void:
 	_cough -= dt
 	if _cough <= 0.0:
 		_cough = 2.2
-		player.noise.emit(player.global_position, 0.45 * thick)
+		player.sound("cough", player.global_position, 0.45 * thick)
 		player.sfx.play("slap", player.head(), -6.0, 1.9)
 		if _bubble_time <= 0.0:
 			_bubble_time = 12.0

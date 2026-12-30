@@ -83,6 +83,7 @@ var _hint := Label3D.new()
 var _frames := FrameCounter.new()
 var van_trick: VanTrick
 var _numbers := LiveNumbers.new(self)
+var _map: MapView
 var _conjured := 0
 var _hint_time := 0.0
 var _ending := 0.0
@@ -99,6 +100,7 @@ var _evening := -1.0  # how dark it was when the light last changed
 
 
 func _ready() -> void:
+	_map = MapView.new(friend)
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS) == OK:
 		Character.chosen = settings.get_value("friend", "character", "")
@@ -107,6 +109,7 @@ func _ready() -> void:
 		Keys.azerty = settings.get_value("player", "azerty", false)
 		_frames.visible = settings.get_value("graphics", "frame_counter", false)
 		_numbers.visible = settings.get_value("cheats", "numbers", false)
+		_map.visible = settings.get_value("cheats", "map", false)
 		Hand.vibration = clampi(settings.get_value("player", "vibration", Hand.vibration), 0, Hand.LEVELS.size() - 1)
 		player.lift = clampf(settings.get_value("player", "lift", 0.0), Player.LIFTS.x, Player.LIFTS.y)
 	var xr := XRServer.find_interface("OpenXR")
@@ -130,6 +133,7 @@ func _ready() -> void:
 	pause.setup(self, player)
 	add_child(_frames)
 	add_child(_numbers)
+	add_child(_map)
 	add_child(friend)
 	friend.setup(kitchen, player, sfx)
 	friend.tricks.append(SockTrick.new(self))
@@ -145,7 +149,8 @@ func _ready() -> void:
 	kitchen.cloth.player = player
 	kitchen.cloth.friend = friend
 	kitchen.cloth.sfx = sfx
-	player.noise.connect(friend.hear)
+	player.made.connect(friend.hear)
+	player.touched_her.connect(friend.feel)
 	player.crashed.connect(friend.hear_fall)
 	friend.found_helpless.connect(_on_found_helpless)
 	player.pinned.connect(_on_pinned)
@@ -299,6 +304,16 @@ func show_numbers(yes: bool) -> void:
 
 func showing_numbers() -> bool:
 	return _numbers.visible
+
+
+## Where she thinks you are, painted on the floor.
+func show_map(yes: bool) -> void:
+	_map.visible = yes
+	_remember("cheats", "map", yes)
+
+
+func showing_map() -> bool:
+	return _map.visible
 
 
 static func version() -> String:

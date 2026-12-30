@@ -19,6 +19,8 @@ const LOCK := 0.60  # radians the front wheels turn
 const HURTS := 9.0  # metres a second lost at once: from here on your chest hits the wheel
 const THROWS := 23.0  # and from here on you go through the windscreen
 const BENDS := 3.0  # leaves a dent
+const HARD := 11.0  # a crash that is heard all over the house
+const FAST := 0.42  # noisier than this and she hears it from far away
 const LIVES := 3  # times she can tread on it
 const BENDS_IN := 9.0  # seconds of work until you are out of a wreck
 const TIPPED := 0.45  # how upright it still is, 1 is standing
@@ -273,7 +275,7 @@ func enter(where := "front") -> void:
 	model.watch(global_position)
 	cockpit.visible = true
 	say_sound("car_door", global_position, -4.0, 1.0)
-	_p.noise.emit(global_position, 0.08 if kind == "city" else 0.2)
+	_p.sound("door", global_position, 0.08 if kind == "city" else 0.2)
 	if where != "front":
 		game.hint("Curtains: squeeze one. Lie on the bed and hold still to sleep.\nSqueeze the handle of the door to get out." if where == "bed" else "Eat, drink, look after your wounds.\nThe handle of the door gets you out.", 5.0)
 	elif not motor or missing() > 0:
@@ -338,7 +340,7 @@ func _bend_free(dt: float) -> void:
 		h.buzz(0.4, 0.03)
 	if int(before * 6.0) != int(bent * 6.0):
 		say_sound("car_bump", global_position, -4.0, randf_range(0.5, 0.75))
-		_p.noise.emit(global_position, 0.3)
+		_p.sound("repair", global_position, 0.3)
 	if bent >= 1.0 and not held:
 		leave()
 		_p._set_prone(true, _p.facing())
@@ -447,7 +449,7 @@ func turn_key() -> void:
 		return
 	on = true
 	say_sound("engine_start", global_position, 0.0 if kind != "city" else -10.0, {"race": 1.15, "van": 0.85, "city": 1.3}[kind])
-	_p.noise.emit(global_position, float(KINDS[kind].loud) * _quiet() * 0.6)
+	_p.sound("engine", global_position, float(KINDS[kind].loud) * _quiet() * 0.6)
 	for h in _p.hands:
 		h.buzz(0.6, 0.25)
 
@@ -459,7 +461,7 @@ func horn() -> void:
 		return
 	_said = Time.get_ticks_msec() * 0.001
 	say_sound("horn", global_position, 3.0, {"race": 1.15, "van": 0.8, "city": 1.0}[kind])
-	_p.noise.emit(global_position, 1.2)
+	_p.sound("horn", global_position, 1.2)
 
 
 func boost() -> void:
@@ -469,7 +471,7 @@ func boost() -> void:
 	_boost_rest = 12.0
 	charge = maxf(0.0, charge - 0.06)
 	say_sound("boost", global_position, 2.0)
-	_p.noise.emit(global_position, 1.0)
+	_p.sound("boost", global_position, 1.0)
 
 
 func _quiet() -> float:
@@ -702,7 +704,7 @@ func _sound(dt: float) -> void:
 		_said_noise = 0.5
 		var heard := loud * _quiet() * clampf(0.35 + 0.65 * v / float(KINDS[kind].fast) + 0.2 * throttle, 0.0, 1.2) + 0.5 * _slip
 		if heard > 0.02:
-			_p.noise.emit(global_position, heard)
+			_p.sound("car, fast" if heard > FAST else "car", global_position, heard)
 
 
 # --- Hits -----------------------------------------------------------------
@@ -742,12 +744,12 @@ func _struck(hit: Dictionary) -> void:
 		if hard > 1.6 and last_hit > 0.3:
 			last_hit = 0.0
 			say_sound("car_bump", to_global(hit.at), -10.0 + hard * 2.0, randf_range(0.9, 1.1))
-			_p.noise.emit(global_position, 0.25)
+			_p.sound("car bump", global_position, 0.25)
 		return
 	last_hit = 0.0
 	hurt_car(hit.at, hit.way, hard)
 	var heard := clampf(hard / 12.0, 0.3, 1.6)
-	_p.noise.emit(global_position, heard)
+	_p.sound("car crash" if hard > HARD else "car hit", global_position, heard)
 	if driven():
 		_hurt_you(hard, hit)
 	if jammed != null:

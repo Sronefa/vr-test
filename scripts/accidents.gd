@@ -132,7 +132,7 @@ func _ride(dt: float) -> void:
 			_let_go((player.global_position - before) / dt)
 			player.velocity.y = 4.0
 			if friend.hostile:
-				friend.suspicion.hear(0.6, player.global_position)
+				friend.feel(player.global_position)
 	_swinging = up
 
 

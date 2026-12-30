@@ -4,6 +4,8 @@ extends RefCounted
 ## go when she loses you, what you leave behind and what you like to eat. She only ever
 ## learns from what she could see, hear or find.
 ##
+## Where you could be right now is another matter, see Hunch.
+##
 ## Nothing in here knows the rooms, hiding places or things by name. Anything built with
 ## Kitchen._cover() is searched, like the places in Kitchen.NOOKS, every place in Kitchen.SPOTS is visited, and every item you
 ## move can give you away, so whatever is added later is part of it by itself.
@@ -15,7 +17,6 @@ const FADE := 0.85  # what a night leaves of it
 const TRACES := 14
 const PARTS := 4  # of the day, for her idea of when you are where
 const RECENT := 240.0  # seconds before she looks at the same place again
-const FAR := 14.0  # units over which a hiding place gets less likely
 const ENOUGH := 2  # noises from one room before she turns it inside out
 const LONG_AGO := 300.0  # seconds after which she no longer counts one
 const APART := 5.0  # seconds of silence between two noises, or it is still the same one
@@ -36,9 +37,7 @@ var used := {}  # id of a trick: how often she did it
 var last := ""
 var hour := 0.0  # share of the day, set by Game
 var baits: Array[Item] = []
-var heading := Vector3.ZERO  # which way you ran when she last saw you
 var _traces: Array[Dictionary] = []  # what you left and she hasn't seen: kind, pos, food
-var _searched: Array[Vector3] = []  # since she lost you, in units
 var _from := Vector3.ZERO  # where that was
 var _lost := INF  # seconds ago
 var _rooms := {}  # seconds since she was in each
@@ -150,7 +149,6 @@ func sleep() -> void:
 
 
 func give_up() -> void:
-	_searched.clear()
 	_lost = INF
 
 
@@ -173,9 +171,6 @@ func tick(her: Friend, dt: float) -> void:
 			note(p, 1.5)  # so this is where you go
 			give_up()
 		note(p, dt * 0.4)
-		var way := her.player.velocity * Vector3(1, 0, 1)
-		if way.length() > 0.3:
-			heading = way.normalized()
 	_next_look -= dt
 	if _next_look <= 0.0:
 		_next_look = 0.5
@@ -185,7 +180,6 @@ func tick(her: Friend, dt: float) -> void:
 ## She lost sight of you.
 func lost(her: Friend) -> void:
 	_from = her.suspicion.last_known
-	_searched.clear()
 	_lost = 0.0
 	if _hole_near(_from):
 		note(Kitchen.HOME, 0.7)
@@ -193,45 +187,6 @@ func lost(her: Friend) -> void:
 
 static func _hole_near(p: Vector3) -> bool:
 	return Kitchen.in_hole(p) or p.distance_to(door_of(null, Kitchen.HOME)) < 7.0 * Kitchen.K
-
-
-## Where to look next: near where you vanished, the way you were running, where you have hidden
-## before, and not where she just was. INF when nothing is left.
-func guess(her: Friend) -> Vector3:
-	var k := Kitchen.K
-	if _searched.is_empty() and _lost == INF:
-		_from = her.suspicion.last_known
-		heading = Vector3.ZERO
-	_searched.append(her.suspicion.last_known / k)
-	var places: Array[Vector3] = []
-	for c in her.kitchen.covers:
-		var r: Rect2 = c.rect
-		var near := Vector2(_from.x, _from.z).clamp(r.position, r.end)
-		# A little inside, where you would be.
-		near = near.move_toward(r.get_center(), minf(2.0 * k, minf(r.size.x, r.size.y) / 2.0))
-		places.append(Vector3(near.x, 0.5, near.y))
-	for n: Vector3 in Kitchen.NOOKS:
-		places.append(n * k)
-	for h in habits:
-		if h.sure > 0.5:
-			places.append(h.pos * k)
-	var weights: Array[float] = []
-	var room := Kitchen._between_walls(_from)
-	for p in places:
-		var d := (p - _from) * Vector3(1, 0, 1)
-		var w: float = exp(-d.length() / (FAR * k)) * (1.0 + how_sure(p) * 0.8)
-		if d.length() > 2.0 * k:
-			w *= 1.0 + 0.7 * d.normalized().dot(heading)
-		if Kitchen._between_walls(p) != room:
-			w *= 0.35
-		for s in _searched:
-			# From a hiding place she sees all of it, but not what is under the one beside it.
-			var gap := (s * k).distance_to(p) / k
-			if gap < 2.0 or gap < SAME and her.kitchen.cover_at(s * k) == her.kitchen.cover_at(p):
-				w = 0.0
-		weights.append(w if w > 0.02 else 0.0)
-	var i := draw(weights, her.rng)
-	return places[i] if i >= 0 else Vector3.INF
 
 
 ## The next chore: rather in a room she has not been in for long, or where you tend to be.

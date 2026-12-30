@@ -72,7 +72,11 @@ var tricks := Tricks.all()  # add yours, see trick.gd
 var startle := Startle.new()  # when she sees you with your eyes closed
 var sweep := Sweep.new()  # when a room keeps making noise
 var trick: Trick  # the one she is in, or null
-var ears := 1.0  # above 1 while she listens
+var ears := Ears.new()  # what she hears of you, and what it tells her
+var hunch := Hunch.new()  # and where she thinks you could be
+var listening := false  # she has stopped to do just that
+var _way := Vector3.FORWARD  # where the last noise came from
+var _only_way := false  # and she knows no more about it
 var pin: PinState
 var body := FriendBody.new()
 var kitchen: Kitchen
@@ -172,6 +176,7 @@ var _chews := 0.0  # and until she chews on what she has just bitten off
 var _fidget := 0.0
 var _glance := 0.0
 var _bug_stomps := 0
+var _seat_aim := Vector3.ZERO  # where those go
 var _foot_t := -1.0  # progress of a seated foot move, -1 when both rest
 var _foot_hard := false
 var _seat_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
@@ -247,6 +252,9 @@ func reset(new_mode: Mode) -> void:
 	hostile = mode == Mode.HUNTER or (mode == Mode.UNPREDICTABLE and rng.randf() < 0.5)
 	_mood_timer = rng.randf_range(90.0, 150.0)
 	suspicion = Suspicion.new()
+	ears = Ears.new()
+	hunch.stop()
+	_only_way = false
 	pin = null
 	if underfoot != null:
 		underfoot.stop()
@@ -446,25 +454,95 @@ func _speak(dt: float) -> void:
 		_begin(next[0], next[1])
 
 
-func hear(pos: Vector3, loudness: float) -> void:
+## A noise of yours, see Ears. She learns no more from it than Ears says.
+func hear(what: String, pos: Vector3, loudness := 0.5) -> void:
 	if enabled and state == State.BED:
 		kitchen.bedroom.bed.hear(pos, loudness)
 		return
 	if away or not enabled or not hostile or state in [State.PINNING, State.GRAB, State.VACUUM]:
 		return
-	loudness *= 1.0 - kitchen.living.lounge.drowns(body.ground)
-	var reach := 110.0 * loudness * float(traits.hearing) * ears
-	var d := Vector2(pos.x - body.ground.x, pos.z - body.ground.z).length()
-	if d < reach:
-		var clear := loudness * (1.0 - d / reach)
-		suspicion.hear(clear + 0.05, pos)
-		if clear > 0.12 and suspicion.level < Suspicion.Level.HUNTING:
+	if what == "long fall":
+		return  # hear_fall() is called for it as well
+	var here := Kitchen._between_walls(body.ground)
+	var there := Kitchen._between_walls(pos)
+	var drowned := kitchen.living.lounge.drowns(body.ground)
+	var told := ears.hear(what, _ear_to(pos), here == there, _next_door(here, there), careful(), drowned)
+	if told == Ears.WAY:
+		_heard_over_there(pos, Ears.REACH[Ears.MEDIUM] * (Ears.CAREFUL if careful() else 1.0))
+	elif told == Ears.SPOT:
+		_only_way = false
+		var level: int = Ears.KINDS.get(what, Ears.MEDIUM)
+		if not sees_you():
+			hunch.at(self, pos)
+		match level:
+			Ears.STEP: suspicion.know(pos, suspicion.value + 7.0)
+			Ears.QUIET: suspicion.know(pos, suspicion.value + 32.0)
+			Ears.MEDIUM: suspicion.know(pos, Suspicion.SEARCH_AT + 15.0)
+			_: suspicion.know(pos, Suspicion.HUNT_AT - 10.0)
+		if suspicion.hold < 3.0:
+			suspicion.hold = 3.0
+		if level > Ears.STEP and suspicion.level < Suspicion.Level.HUNTING:
 			wits.heard(pos)
 			if trick == sweep:
 				sweep.heard(self, pos)
 			elif wits.fed_up(pos):
 				suspicion.value = maxf(suspicion.value, Suspicion.SEARCH_AT + 5.0)
 		wits.note(pos, 0.12 * loudness)
+
+
+## The first noise from far away. She stops, turns her head that way and listens, for as long
+## as she likes. If nothing follows she goes and looks where she would hide over there.
+func _heard_over_there(pos: Vector3, reach: float) -> void:
+	var way := _flat(pos).normalized()
+	if ears.starts():
+		_way = way.rotated(Vector3.UP, rng.randf_range(-0.2, 0.2))
+		if not sees_you():
+			hunch.toward(self, _way, reach)
+	if suspicion.level >= Suspicion.Level.SEARCHING:
+		if ears.starts() and state in [State.INVESTIGATE, State.PEEK]:
+			var next := hunch.best(self)
+			if next != Vector3.INF:
+				suspicion.last_known = next
+				_set_state(State.INVESTIGATE)
+		return
+	suspicion.know(body.ground + _way * reach * 0.5 + Vector3(0, 0.5, 0), Suspicion.CURIOUS_AT + 20.0)
+	if ears.starts():
+		suspicion.hold = rng.randf_range(6.0, 16.0)
+	_only_way = true
+
+
+## She touches you, or you her: no ears needed.
+func feel(pos: Vector3) -> void:
+	if away or not enabled or not hostile or in_bed() or state in [State.PINNING, State.GRAB]:
+		return
+	if not sees_you():
+		hunch.at(self, pos)
+	suspicion.know(pos, Suspicion.HUNT_AT - 10.0)
+	suspicion.hold = maxf(suspicion.hold, 3.0)
+
+
+## From whichever part of her is closest to it.
+func _ear_to(pos: Vector3) -> float:
+	var least := _flat(pos).length()
+	for p: Vector3 in [body.feet[0], body.feet[1], body.eye()]:
+		least = minf(least, Vector2(pos.x - p.x, pos.z - p.z).length())
+	return least
+
+
+## Whether one door leads from one to the other.
+static func _next_door(a: int, b: int) -> bool:
+	const DOORS := [[Kitchen.KITCHEN, -1], [Kitchen.KITCHEN, Kitchen.BEDROOM], [Kitchen.KITCHEN, Kitchen.HALL], [Kitchen.HALL, Kitchen.LIVING]]
+	return DOORS.any(func(d: Array) -> bool: return a in d and b in d and a != b)
+
+
+## Resting, or on her guard: then she hears twice as far.
+func careful() -> bool:
+	return body.sit > 0.5 or listening or lurking() or trick == sweep or suspicion.level >= Suspicion.Level.CURIOUS
+
+
+## Right now, or so short a while ago that she still knows where you are.
+func sees_you() -> bool:
+	return sees_player > 0.0 or suspicion.level == Suspicion.Level.HUNTING and suspicion.unseen < 0.2
 
 
 ## Something fell from high up. She drops what she is doing and comes to look.
@@ -475,15 +553,15 @@ func hear_fall(pos: Vector3) -> void:
 	if state == State.BED:
 		kitchen.bedroom.bed.hear(pos, 2.0)
 		return
-	var reach := 130.0 * K * float(traits.hearing) * (1.0 - kitchen.living.lounge.drowns(body.ground))
-	if _flat(pos).length() > reach:
-		return
 	_fell_at = pos
 	if not hostile:
 		if state == State.ROUTINE:
 			say("Hm? Did something fall?")
 			_path = kitchen.path(body.ground, kitchen.lookout(pos))
 		return
+	ears.note("fall")
+	if not sees_you():
+		hunch.at(self, pos)
 	if state in [State.STOMP, State.REACH]:
 		return  # _hunt() takes it from there
 	suspicion.last_known = pos
@@ -692,6 +770,11 @@ func _think(dt: float) -> void:
 		suspicion.see(sees_player, player.global_position, dt)
 		suspicion.tick(dt)
 		_react(before)
+	ears.tick(dt)
+	if hostile:
+		if sees_player > 0.0:
+			hunch.seen(self, dt)
+		hunch.tick(self, dt)
 	wits.tick(self, dt)
 	if trick == null and state not in BUSY:
 		startle.watch(self, dt)
@@ -778,9 +861,22 @@ func _react(before: int) -> void:
 	elif state == State.HUNT:
 		say("Where did you go, little thing?" if knows else "Where did it crawl off to?")
 		wits.lost(self)
+		_after_you()
 		_set_state(State.INVESTIGATE)
 	elif level >= Suspicion.Level.CURIOUS and state in [State.ROUTINE, State.SNACK, State.VACUUM, State.LAUNDRY, State.HOME, State.TRICK]:
 		_set_state(State.INVESTIGATE)
+
+
+## She has lost you, and goes to where you must have gone. First to where you looked, if she
+## saw your eyes go there.
+func _after_you() -> void:
+	if suspicion.last_known.y >= 1.5:
+		return  # you are still up there, for all she knows
+	var next := hunch.gave_away()
+	if next == Vector3.INF:
+		next = hunch.best(self)
+	if next != Vector3.INF:
+		suspicion.last_known = next
 
 
 func _set_state(s: State) -> void:
@@ -939,7 +1035,7 @@ func _end_trick() -> void:
 	var over := trick
 	trick = null
 	quiet_feet = false
-	ears = 1.0
+	listening = false
 	_way_on.clear()
 	if over in tricks:
 		_scheme_in = rng.randf_range(SCHEME_REST.x, SCHEME_REST.y)
@@ -955,6 +1051,7 @@ func lurking() -> bool:
 ## She has come across something of yours, and has a closer look at it.
 func find(kind: String, pos: Vector3) -> void:
 	wits.note(pos, 1.0)
+	hunch.trace(pos, 1.5)
 	var look := Tricks.Check.new()
 	look.at = pos
 	look.line = wits.remark(kind, knows, rng)
@@ -969,11 +1066,22 @@ func lay(kind: String, pos: Vector3) -> void:
 func _investigate(dt: float) -> void:
 	var spot := suspicion.last_known
 	body.look_at_point = spot
+	if suspicion.level >= Suspicion.Level.SEARCHING:
+		_only_way = false
 	if suspicion.level == Suspicion.Level.CALM:
 		say("Must have been nothing.")
 		_set_state(State.ROUTINE)
 		return
 	if suspicion.level == Suspicion.Level.CURIOUS:
+		if _only_way and suspicion.hold <= 0.0:
+			_only_way = false
+			var over_there := hunch.best(self) if knows else Vector3.INF
+			if over_there != Vector3.INF:
+				# Nothing more to hear. She has a look at the likeliest place over there.
+				_patience = maxf(_patience, rng.randf_range(10.0, 30.0))
+				suspicion.know(over_there, Suspicion.SEARCH_AT + 10.0)
+				suspicion.persistent = true
+				return
 		# Not sure enough to walk over yet: she stops and stares.
 		_face(spot, dt)
 		_path.clear()
@@ -1015,10 +1123,11 @@ func _peek() -> void:
 		sweep.at = suspicion.last_known
 		if perform(sweep):
 			return
-	if _time > 7.0 and _patience > 0.0:
+	if _patience > 0.0 and (_time > 7.0 or _time > 4.5 and sees_player <= 0.0 and hunch.done_with(suspicion.last_known)):
 		_search_on()
 		return
 	if _time > 7.0:
+		_lost_at = suspicion.last_known
 		suspicion.calm()
 		if knows and sees_player <= 0.0 and rng.randf() < sneak_chance:
 			say("Whatever. This is boring.", 4.0)
@@ -1035,9 +1144,12 @@ func _search_on() -> void:
 		say("I can wait~")
 		_time = 1.5
 		return
-	var next := wits.guess(self)
-	if next != Vector3.INF:
-		suspicion.last_known = next
+	wits.checked(suspicion.last_known)
+	var next := hunch.best(self)
+	if next == Vector3.INF:
+		_patience = 0.0  # she has looked everywhere you could be
+		return
+	suspicion.last_known = next
 	suspicion.persistent = true
 	suspicion.value = Suspicion.SEARCH_AT + 15.0
 	suspicion.level = Suspicion.Level.SEARCHING
@@ -1058,7 +1170,7 @@ func _recognise() -> void:
 func _noticed(dt: float) -> void:
 	_walk(dt, 0.0)
 	suspicion.unseen = 0.0
-	if sees_player > 0.0 or _time < 0.5:
+	if sees_player > 0.0:
 		suspicion.last_known = player.global_position
 	body.look_at_point = suspicion.last_known + Vector3(0, 0.8, 0)
 	if _time > NOTICE_TIME - 1.0:
@@ -1095,12 +1207,14 @@ func _pretend(dt: float) -> void:
 
 
 func _hunt(dt: float) -> void:
-	if player.floored > 0.0:
+	var goal := suspicion.last_known
+	var sure := suspicion.unseen < 0.6
+	if player.floored > 0.0 and (sure or player.global_position.distance_to(goal) < 2.0):
 		_fell_at = player.global_position
 		_go_and_look()
 		return
-	var goal := suspicion.last_known
-	var covered := kitchen.is_covered(player.global_position)
+	# What she thinks, which is wrong if you have slipped away since.
+	var covered := kitchen.is_covered(goal)
 	# On something: a foot is no use there, but a hand is.
 	var up := goal.y >= 1.5 and not kitchen.is_covered(goal)
 	body.look_at_point = goal + Vector3(0, 0.5, 0)
@@ -1109,13 +1223,14 @@ func _hunt(dt: float) -> void:
 		_repath = 0.35
 		_path = kitchen.path(body.ground, _beside(goal) if up else kitchen.lookout(goal, _closer))
 	var d := _flat(goal).length()
-	var sure := suspicion.unseen < 0.6
-	if sure and not covered and player.global_position.y < 1.5 and d < STOMP_RANGE and _swing_foot < 0:
+	if sure and not covered and goal.y < 1.5 and d < STOMP_RANGE and _swing_foot < 0:
 		_start_stomp()
 		return
 	if _path.is_empty():
 		_face(goal, dt)
-		if (covered or player.global_position.y >= 1.5) and _facing(goal) and _swing_foot < 0:
+		if not sure and not covered and goal.y < 1.5 and suspicion.unseen > 1.0:
+			_look_round()
+		elif (covered or goal.y >= 1.5) and _facing(goal) and _swing_foot < 0:
 			if goal.y < LOW * K:
 				cut_in("You can't hide from me~" if knows else "Don't you crawl under there!")
 				_set_state(State.PEEK)
@@ -1131,6 +1246,12 @@ func _hunt(dt: float) -> void:
 	_walk(dt, 0.0 if d < 5.0 * K and not covered and not up else 11.0 * K)
 
 
+## You were here a moment ago. Only her head moves, and her eyes go over the floor.
+func _look_round() -> void:
+	var side := _forward().cross(Vector3.UP) * sin(suspicion.unseen * 2.0) * 14.0 * K
+	body.look_at_point = body.ground + _forward() * 12.0 * K + side + Vector3(0, 0.5, 0)
+
+
 ## You are too far back, on her bed for example. She tells you so, and in the end she goes.
 ## Or does she?
 func _wait_for_you(dt: float) -> void:
@@ -1139,7 +1260,7 @@ func _wait_for_you(dt: float) -> void:
 	_out_of_reach += dt
 	if _out_of_reach < TEASE * float(traits.patience):
 		return
-	wits.note(player.global_position, 1.0)
+	wits.note(suspicion.last_known, 1.0)
 	suspicion.calm()
 	_set_state(State.ROUTINE)
 	if traits.get("cunning", 1.0) > 0.0:
@@ -1211,9 +1332,9 @@ func _posture(p: Vector3, away := -1.0) -> Vector3:
 func _start_stomp() -> void:
 	_set_state(State.STOMP)
 	# Use the foot on the player's side.
-	_stomp_foot = 1 if _flat(player.global_position).dot(_forward().cross(Vector3.UP)) > 0.0 else 0
+	_stomp_foot = 1 if _flat(suspicion.last_known).dot(_forward().cross(Vector3.UP)) > 0.0 else 0
 	_stomp_from = body.feet[_stomp_foot]
-	_stomp_target = Footprint.landing(player.global_position, body.yaw, _stomp_foot)
+	_stomp_target = Footprint.landing(suspicion.last_known, body.yaw, _stomp_foot)
 	_path.clear()
 	cut_in((["Squish~!", "Hold still!", "Got you!"] if knows else ["Gross, gross, gross!", "Die, bug!", "Hold STILL!"])[rng.randi() % 3], 1.5)
 
@@ -1225,10 +1346,11 @@ func _stomp(dt: float) -> void:
 	const REST := 0.8
 	const STAYS := 9.0  # on what is left of you
 	_speed = 0.0
-	body.look_at_point = player.global_position
+	# Once you are out of her sight her foot goes where she last saw you.
+	var want := suspicion.last_known
+	body.look_at_point = want
 	if _time < LOCK:
-		_face(player.global_position, dt)
-		var want := player.global_position
+		_face(want, dt)
 		var off := _flat(want)
 		if off.length() < STOMP_RANGE + 1.5 * K and not kitchen.is_covered(want):
 			_stomp_target = Footprint.landing(Vector3(want.x, 0, want.z), body.yaw, _stomp_foot)
@@ -1733,12 +1855,16 @@ func _feet_at_rest(dt: float) -> void:
 			cut_in("...wait. You're so... SMALL." if first else "Ooh. Dessert~", 3.0)
 			return
 	elif hostile and _bug_stomps == 0:
+		var you := suspicion.last_known  # as far as she knows
 		_glance -= dt
 		if _glance < -2.5:
 			_glance = rng.randf_range(12.0, 22.0)
 		var caught := _glance < -0.6 and _seen_under_table() > 0.12
+		if caught:
+			you = player.global_position
 		if caught or suspicion.level >= Suspicion.Level.SEARCHING:
-			if _seat_offset(player.global_position).length() < 10.0 * K and player.global_position.y < 1.5:
+			if _seat_offset(you).length() < 10.0 * K and you.y < 1.5:
+				_seat_aim = you
 				cut_in("There's a BUG under the table!" if not knows else "Oh, you came for dinner~", 2.5)
 				_bug_stomps = 3
 				_fidget = 0.0
@@ -1756,8 +1882,10 @@ func _feet_at_rest(dt: float) -> void:
 		if _stomp_foot == 1:
 			target = _seat_foot(1) + Vector3(rng.randf_range(-0.5, 4.0), 0, rng.randf_range(-3.5, 2.5)) * K
 		if _foot_hard:
-			_stomp_foot = 1 if player.global_position.x > UNDER_TABLE.x else 0
-			target = _seat_reach(player.global_position)
+			if _seen_under_table() > 0.0:
+				_seat_aim = player.global_position
+			_stomp_foot = 1 if _seat_aim.x > UNDER_TABLE.x else 0
+			target = _seat_reach(_seat_aim)
 		_stomp_from = body.feet[_stomp_foot]
 		_stomp_target = target
 	var raise := 0.75 if _foot_hard else 0.7
@@ -1765,7 +1893,9 @@ func _feet_at_rest(dt: float) -> void:
 	var high := (4.0 if _foot_hard else 1.5) * K
 	_foot_t += dt
 	if _foot_hard and _foot_t < 0.4:
-		_stomp_target = _seat_reach(player.global_position)
+		if _seen_under_table() > 0.0:
+			_seat_aim = player.global_position
+		_stomp_target = _seat_reach(_seat_aim)
 	var foot := _stomp_target
 	if _foot_t < raise:
 		var t := smoothstep(0.0, 1.0, _foot_t / raise)

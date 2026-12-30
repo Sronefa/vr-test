@@ -425,7 +425,7 @@ func _on_bitten(h: Hand) -> void:
 	h.buzz(1.0, 0.6)
 	_p.health.damage(BodyHealth.Part.L_ARM + h.index, 22.0, "a wall outlet")
 	_p.health.damage(BodyHealth.Part.THORAX, 9.0, "a wall outlet")
-	_p.noise.emit(h.global_position, 0.5)
+	_p.sound("shock", h.global_position, 0.5)
 	if not _p.health.dead:
 		game.hint("The whole house goes through your arm.\nThe other one!", 3.5)
 

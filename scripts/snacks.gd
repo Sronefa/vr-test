@@ -122,7 +122,7 @@ func _crunch(player: Player, sfx: Sfx) -> void:
 		if f.gone or f.table and cleared() or p.distance_to(f.pos) > 0.75:
 			continue
 		sfx.play("crack", p, -9.0, randf_range(1.5, 2.0))
-		player.noise.emit(p, 0.25 if player.prone else 0.75)
+		player.sound("cereal, crawling" if player.prone else "cereal", p, 0.25 if player.prone else 0.75)
 		_tell(player, "crunch", "Popcorn. Every step can be heard across the room.")
 		return
 
@@ -217,7 +217,7 @@ func _mug(dt: float, player: Player, sfx: Sfx) -> void:
 		if h.climbing.get_meta("mug") == "handle":
 			if player._hop((MUG + Vector3(0.1, COFFEE + 0.03, 0)) * k - Vector3(0, minf(DEEP, 1.2 * k), 0)):
 				sfx.play("squelch", player.global_position, 2.0, 0.7)
-				player.noise.emit(player.global_position, 0.4)
+				player.sound("splash", player.global_position, 0.4)
 				_tell(player, "in" if hot < 0.05 else "hot", "Over the rim, into cold coffee. Cup a hand to your mouth to drink. The spoon leads out." if hot < 0.05
 					else "It is still HOT! Get to the spoon!")
 			return

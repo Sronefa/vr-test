@@ -303,8 +303,8 @@ func _steal_console(dt: float) -> void:
 		_noise = 0.0
 		_lift *= 0.4
 		_g.sfx.play("jingle", at, 5.0)
-		_g.hint("JINGLE. She heard that!", 3.0)
-		_g.friend.hear_fall(at)
+		_g.hint("JINGLE. That carries far.", 3.0)
+		_p.sound("jingle", at, 1.0)
 		return
 	if _lift < 1.0:
 		return
@@ -352,7 +352,7 @@ func _steal_computer(dt: float) -> void:
 	if _buzz > 0.35:
 		_buzz = 0.0
 		_g.sfx.play("spark", back, -6.0, 1.4)
-		_p.noise.emit(back, 0.5)
+		_p.sound("unplug, fast", back, 0.5)
 	if _plug < 1.0:
 		return
 	loose.den_computer = true
@@ -361,7 +361,7 @@ func _steal_computer(dt: float) -> void:
 	pc.collision_layer = Layers.ITEM
 	var loud := clampf(speed * 0.45, 0.12, 0.9)
 	_g.sfx.play("spark", back, -10.0 + 12.0 * loud)
-	_p.noise.emit(back, loud)
+	_p.sound("unplug, fast" if loud > 0.4 else "unplug", back, loud)
 	_g.hint("It is loose. Now get it down from here.\nHold a thread against it and pull the trigger to tie it.", 6.0)
 
 
@@ -463,7 +463,7 @@ func _empty_things(dt: float) -> void:
 			_g.sfx.play("joint", at, -8.0, randf_range(0.6, 0.9))
 		if what == "brush" and Engine.get_physics_frames() % 90 == 0:
 			_g.sfx.play("buzz", at, -8.0, 0.8)  # it doesn't go without a fight
-			_p.noise.emit(at, 0.25)
+			_p.sound("toothbrush", at, 0.25)
 		if _pulled[what] < 1.0:
 			continue
 		empty[what] = _g.day
@@ -493,7 +493,18 @@ func _heavy_noises(dt: float) -> void:
 		return
 	for i: Item in [rolls, scrapes]:
 		if i != null:
-			_p.noise.emit(i.global_position, _loud(i.global_position) * (1.0 if i.kind in ["battery", "den_printer"] else 0.5))
+			_p.sound(_called(i), i.global_position, _loud(i.global_position) * (1.0 if i.kind in ["battery", "den_printer"] else 0.5))
+
+
+const DRAGGED := 2.0  # metres a second, from where the computer can be heard far away
+
+
+## What she makes of something heavy on the floor.
+static func _called(i: Item) -> String:
+	var soft := _loud(i.global_position) < 0.1
+	if i.kind in ["battery", "den_printer"]:
+		return "roll, softly" if soft else "roll"
+	return "drag, fast" if i.linear_velocity.length() > DRAGGED else ("roll, softly" if soft else "drag")
 
 
 ## Tiles ring with it, wood grumbles, and carpet swallows it.

@@ -180,7 +180,7 @@ func _press(key: String, player: Player) -> void:
 		_tries += 1
 		if _tries % 3 == 0:
 			_locked = LOCKED_OUT
-			player.noise.emit(global_position, 0.8)
+			player.sound("wrong code", global_position, 0.8)
 			player.sfx.play("buzz", global_position, 6.0)
 
 

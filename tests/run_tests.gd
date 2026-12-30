@@ -1887,7 +1887,7 @@ func _gear() -> void:
 	await wait(3.0)
 	check(fr.state == Friend.State.VACUUM and game.sfx.motor.playing, "she starts to vacuum")
 	fr.suspicion.value = 0.0
-	fr.hear(pl.global_position, 1.0)
+	fr.hear("trap", pl.global_position)
 	check(fr.suspicion.value == 0.0, "the motor covers your noise")
 	check(fr.suction(pl.global_position) == Vector3.ZERO, "the mouse hole is safe from it")
 	var mouth := fr.nozzle_mouth()

@@ -302,7 +302,7 @@ class Listen extends Trick:
 
 	func begin(her: Friend) -> void:
 		_left = her.rng.randf_range(7.0, 14.0)
-		her.ears = 1.7
+		her.listening = true
 		if her.rng.randf() < 0.4:
 			her.say("Shh..." if her.knows else "What's that scratching?", 2.5)
 

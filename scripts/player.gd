@@ -6,6 +6,8 @@ extends CharacterBody3D
 signal bled(pos: Vector3, strength: float)  # hard enough to splash
 signal crashed(pos: Vector3)  # after a long fall, alive
 signal noise(pos: Vector3, loudness: float)
+signal touched_her(pos: Vector3)  # she feels where
+signal made(what: String, pos: Vector3, loudness: float)  # the same noise, for her: see Ears
 signal retched(bad: bool)  # from a smell
 signal pinned
 signal treated(kind: String, part: int)
@@ -323,6 +325,13 @@ func _bring_near(dt: float) -> void:
 		# Set alone, `near` never reaches the renderer.
 		camera.set_perspective(camera.fov, gap, camera.far)
 	_skin_at = INF
+
+
+## Everything that can be heard of you goes through here. What it is called decides how much it
+## tells her, see Ears.KINDS. `loudness` is for whoever only feels or half hears it.
+func sound(what: String, pos: Vector3, loudness: float) -> void:
+	noise.emit(pos, loudness)
+	made.emit(what, pos, loudness)
 
 
 func head() -> Vector3:
@@ -1020,13 +1029,16 @@ func _walk(dt: float) -> void:
 	var dir := f * stick.y + f.cross(Vector3.UP) * stick.x
 	var speed := WALK
 	var step_noise := 0.12
+	var step := "walk"
 	var running := _sprints(stick)
 	if prone:
 		speed = 0.35 if health.locomotion() == BodyHealth.Move.CRAWL else 0.9
 		step_noise = 0.03
+		step = "crawl"
 	elif crouched:
 		speed = CROUCHED if health.locomotion() == BodyHealth.Move.NORMAL else 0.8
 		step_noise = 0.06
+		step = "sneak"
 	elif health.locomotion() == BodyHealth.Move.LIMP:
 		# With something to lean on it is almost a walk.
 		var stick_ := hands.any(func(h: Hand) -> bool: return h.item != null and h.item.kind == "wand")
@@ -1036,6 +1048,7 @@ func _walk(dt: float) -> void:
 		speed = SPRINT
 		var laden := hauling()
 		step_noise = 0.8 if laden else 0.5
+		step = "run laden" if laden else "run"
 		health.use_stamina((36.0 if laden else 9.0) * dt)
 	if hauling():
 		speed *= 1.0 if hands[0].item.is_computer() else 0.55
@@ -1069,7 +1082,7 @@ func _walk(dt: float) -> void:
 		if _step_distance > 0.8:
 			_step_distance = 0.0
 			step_noise = maxf(step_noise, marks.noise(speed >= SPRINT))
-			noise.emit(global_position, step_noise)
+			sound("bell" if marks.bell and speed >= SPRINT else step, global_position, step_noise)
 			# As loud as she can hear it.
 			sfx.play(("drag_legs" if health.fractured[BodyHealth.Part.L_LEG] or health.fractured[BodyHealth.Part.R_LEG] else "crawl") if prone else "pat", global_position, clampf(-26.0 + 45.0 * step_noise, -24.0, -6.0), randf_range(0.9, 1.1))
 			if marks.bell:
@@ -1086,7 +1099,7 @@ func _slide(want: Vector3, dt: float) -> void:
 		_slipping = 0.0
 		knock_down()
 		health.damage(BodyHealth.Part.STOMACH, 6.0, "a slip")
-		noise.emit(global_position, 0.35)
+		sound("slip", global_position, 0.35)
 		sfx.play("slap", global_position, -2.0, 0.8)
 
 
@@ -1110,7 +1123,7 @@ func _gum(dt: float) -> void:
 				work *= 4.0
 		stuck = maxf(0.0, stuck - work * dt / 5.0)
 		if work > 0.0 and randf() < dt * 2.0:
-			noise.emit(global_position, 0.3)
+			sound("gum", global_position, 0.3)
 			sfx.play("slap", global_position, -10.0, 0.6)
 		return
 	for h in hands:
@@ -1175,7 +1188,7 @@ func _lie_there(dt: float) -> void:
 
 
 func _land(speed: float) -> void:
-	noise.emit(global_position, clampf(speed / 14.0, 0.1, 0.8))
+	sound("long fall" if speed > BodyHealth.LONG_FALL else ("fall" if speed > 5.0 else "hop"), global_position, clampf(speed / 14.0, 0.1, 0.8))
 	sfx.play("land", global_position, clampf(speed - 11.0, -8.0, 2.0))
 	var before := health.hp[BodyHealth.Part.L_LEG]
 	health.fall(speed)
@@ -1543,7 +1556,7 @@ func _clean_up(dt: float) -> void:
 				h.buzz(0.3, 0.03)
 			if marks.undone >= Marks.PULL:
 				marks.costume = false
-				noise.emit(global_position, 0.3)
+				sound("costume", global_position, 0.3)
 				sfx.play("slap", chest, -8.0, 0.7)
 				hinted.emit("The costume is off. Your own clothes are still there.")
 
@@ -1621,7 +1634,7 @@ func _breathe(dt: float) -> void:
 		health.use_stamina(10.0 * dt)  # you hardly recover while holding it in
 		if air <= 0.0:
 			_gasping = true
-			noise.emit(global_position, 0.5)
+			sound("gasp", global_position, 0.5)
 			if not voice.cry("gasp"):
 				sfx.play("slap", head(), 0.0, 0.5)
 	else:
@@ -1632,7 +1645,7 @@ func _breathe(dt: float) -> void:
 	_wheeze_timer += dt
 	if panting > 0.15 and not mouth_covered and _wheeze_timer > 1.5:
 		_wheeze_timer = 0.0
-		noise.emit(global_position, panting * 0.35)
+		sound("breath", global_position, panting * 0.35)
 
 
 ## A bad smell turns your stomach, and you can't keep that to yourself. A hand over your mouth
@@ -1650,7 +1663,7 @@ func _retch(dt: float) -> void:
 	var pitch := randf_range(0.96, 1.05)
 	if not voice.cry(("gag_shut" if mouth_covered else "gag") if bad else "groan"):
 		sfx.play("gag" if bad else "groan", head(), (-3.0 if bad else -7.0) - (9.0 if mouth_covered else 0.0), pitch)
-	noise.emit(global_position, (0.32 if bad else 0.15) * quiet)
+	sound(("retch" if bad else "groan") + (", covered" if mouth_covered else ""), global_position, (0.32 if bad else 0.15) * quiet)
 	retched.emit(bad)
 	for h in hands:
 		h.buzz(0.4 if bad else 0.15, 0.2)

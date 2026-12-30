@@ -668,7 +668,7 @@ class Wall extends Pose:
 			r.unwind(PACE * 1.5 * dt)
 			if _next <= 0.0:
 				_next = HUM_EVERY
-				p.noise.emit(p.global_position, 0.16)
+				p.sound("hum", p.global_position, 0.16)
 
 	func leg(own: OwnBody, k: int) -> Array:
 		var s := r.size()
