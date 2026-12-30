@@ -236,14 +236,28 @@ func rehearse(what: String, way := "") -> void:
 				housing.above = float(how == "above")
 				housing.drawer = float(how == "drawer")
 			start("order")
+		"end toy":
+			for limb in range(BodyHealth.Part.L_ARM, BodyHealth.Part.R_LEG + 1):
+				_p.health.lose(limb, "her teeth")
+				_p.health.bandage(limb)
+			toy.begin()
+			if asked_for() == "mute":
+				toy.days = Toy.TONGUE_AFTER
+				toy.warned = Toy.HUSH.size()
+				_p.voice.mute = true
+			_rehearse_visit("squeeze")
 		_:
-			var part := _part(what)
-			if part != null:
-				part.prepare(what)
-			_f.say(lines_for(what).pick_random(), 4.0)
-			act = "visit"
-			visit = Visit.new(self, _game)
-			visit.begin_held(what)
+			_rehearse_visit(what)
+
+
+func _rehearse_visit(what: String) -> void:
+	var part := _part(what)
+	if part != null:
+		part.prepare(what)
+	_f.say(lines_for(what).pick_random(), 4.0)
+	act = "visit"
+	visit = Visit.new(self, _game)
+	visit.begin_held(what)
 
 
 ## The variant that was chosen for the act that begins now, once. "" is up to her.

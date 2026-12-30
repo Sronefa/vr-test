@@ -27,6 +27,7 @@ const SCENES := [
 	["cramp", "", "", 75.0, false], ["cramp", "", "shake", 50.0, false],
 	["workout", "", "", 90.0, true], ["workout", "", "leave", 90.0, false],
 	["break", "leg", "", 60.0, false], ["break", "arm", "", 60.0, false], ["break", "leg", "shake", 60.0, false], ["break", "arm", "shake", 60.0, false],
+	["free kick", "", "combo", 6.0, false], ["free toes", "", "combo", 9.0, false],
 	["demo", "grape", "", 60.0, false], ["demo", "walnut", "", 50.0, false],
 	["free dance", "", "", 70.0, true], ["free dance", "", "leave", 90.0, false],
 	["free roller", "", "", 120.0, true], ["free roller", "", "shake", 110.0, false],
@@ -117,6 +118,9 @@ func _part() -> String:
 
 
 func _play(id: String, way: String, how: String, most: float, kills: bool) -> void:
+	if how == "combo":
+		await _combo(id, most)
+		return
 	var name_ := "%s%s" % [ActionList.title(id, way), "" if how == "" else ", " + how]
 	game.rehearse(id, way)
 	var wait := 0.0
@@ -210,6 +214,45 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 		check(not pl.is_pinned and not pl.trampled and fr.body.sit < 0.05 and fr.body.bed == 0.0 and fr.body.perch == 0.0, "%s: afterwards all is as before" % name_)
 	game.leave()
 	pl.flat = true
+
+
+## The stomp that misses, and what the same foot does next. All of it is fast, so every tick counts.
+func _combo(id: String, most: float) -> void:
+	var name_ := ActionList.title(id, "")
+	game.rehearse(id, "")
+	pl.health.hp.fill(1000.0)
+	var press := SolePress.new(pl, fr)
+	var state: int = {"free kick": Friend.State.KICK, "free toes": Friend.State.PINNING}[id]
+	var had := false
+	var near := INF
+	var within := 0
+	var jump := 0.0
+	var was := pl.head()
+	var when := []
+	for n in int(most * 72):
+		await physics_frame
+		had = had or fr.state == state and (id == "free toes" or fr._hit_you)
+		if fr.state == Friend.State.GRAB or pl.held:
+			break
+		jump = maxf(jump, pl.head().distance_to(was))
+		was = pl.head()
+		for i in 2:
+			if SolePress.foot_of(fr.body, i).origin.distance_to(pl.head()) > 12.0:
+				continue
+			var gap := INF
+			for eye in pl.eyes():
+				gap = minf(gap, press.nearest(i, eye))
+			var there := press.inside(i, pl.head())
+			within += int(there)
+			near = minf(near, gap)
+			if there or gap < pl.camera.near * CORNER:
+				when.append("%.2f s %.2f m%s, foot %d, %s" % [n / 72.0, gap, " inside" if there else "", i, Friend.State.keys()[fr.state]])
+	if not when.is_empty():
+		print("  (%s)" % ", ".join(when.slice(0, 6) + when.slice(-3)))
+	check(had, "%s: it has you" % name_)
+	check(when.is_empty(), "%s: her foot never gets into your eyes (%.2f m)" % [name_, near])
+	check(jump < JUMP, "%s: your view doesn't jump (%.2f m)" % [name_, jump])
+	game.leave()
 
 
 func _do(how: String, t: float) -> void:

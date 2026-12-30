@@ -23,6 +23,12 @@ const SECTIONS := [
 			["hunt", "SHE COMES FOR YOU"], ["pretend", "SHE PRETENDS"]]},
 		{id = "free stomp", name = "STOMP", changed = "0.77.0", note = "She hunts you across the open floor and stamps.\nA late step to the side saves you."},
 		{id = "free grab", name = "GRAB", changed = "0.55.0", note = "You stand on her living room table.\nShe bows over it and takes you in her hand."},
+		{id = "free feint", name = "FALSE STEP", changed = "0.78.0", note = "You always jump to the same side, and she has noticed.\nShe stamps, stops in the air, and lands where you jump."},
+		{id = "free kick", name = "KICK", changed = "0.78.0", note = "Her foot misses you. If you run from it,\nit kicks you across the floor."},
+		{id = "free toes", name = "TOE GRAB", changed = "0.78.0", note = "Her foot misses you. If you stay near it, her toes close over you\nand her hand comes down. Pull free while you have the strength."},
+		{id = "free back", name = "THE OTHER SIDE", changed = "0.78.0", note = "She taps her foot in front of the thing you hide under.\nThen her hand comes in from behind."},
+		{id = "free wait", name = "SHE HAS TIME", changed = "0.78.0", note = "She can't reach you, so she stands there\nuntil you are out of breath."},
+		{id = "free ponder", name = "SHE THINKS", changed = "0.78.0", note = "You were there, and now you aren't. She doesn't move at all.\nThen she looks the other way."},
 		{id = "free search", name = "SEARCH", changed = "0.48.0", note = "She walks up to where you are, kneels down\nand looks closely."},
 		{id = "free sweep", name = "THE WHOLE ROOM", changed = "0.70.0", note = "Too many noises from one room. She looks under every\npiece of furniture in it, one after the other."},
 		{id = "free startle", name = "EYES OPEN", changed = "0.70.0", note = "She sees you breathing with your eyes closed. She comes\non tiptoe and puts her face right in front of yours."},
@@ -31,6 +37,14 @@ const SECTIONS := [
 		{id = "free double", name = "DOUBLE BACK", changed = "0.48.0", note = "She says she is leaving, walks off loudly\nand creeps back."},
 		{id = "free bait", name = "BAIT", changed = "0.48.0", note = "She lays out food you like and watches it."},
 		{id = "free listen", name = "LISTEN", changed = "0.48.0", note = "She stands still and listens.\nShe hears nearly twice as well."},
+		{id = "free hum", name = "HUMMING PHONE", changed = "0.78.0", note = "Her phone hums in the kitchen, with her voice.\nShe stands at your way out."},
+		{id = "free dumb", name = "PLAYING DUMB", changed = "0.78.0", note = "She searches the wrong place, sighs and gives up.\nShe knew where you were all along."},
+		{id = "free let go", name = "SHE LETS YOU GO", changed = "0.78.0", note = "She sees you and only looks. She wants to know where you live.\nLook back for too long, and she comes."},
+		{id = "free follow", name = "FOLLOWED", changed = "0.78.0", note = "You got away too easily. She is behind you,\nand stands still when you turn round."},
+		{id = "free leave", name = "THE DOOR CLOSES", changed = "0.78.0", note = "She says goodbye and the door falls shut.\nShe is still inside."},
+		{id = "free flour", name = "FLOUR", changed = "0.78.0", note = "She sieves flour where she thinks you come out, and reads it later.\nStay out of it, or keep to the wall.", ways = [["lay", "SHE LAYS IT"], ["read", "SHE READS IT"]]},
+		{id = "free hour", name = "YOUR USUAL TIME", changed = "0.78.0", note = "She has learned when you go out,\nand is already there."},
+		{id = "free weak", name = "YOU ARE HURT", changed = "0.78.0", note = "She saw you bleed. She waits at the next thing\nthat could help you."},
 		{id = "free sock", name = "MOVING SOCK", changed = "0.65.0", note = "You are in her sock on the floor, and she saw it move.", ways = [
 			["look", "SHE LOOKS INSIDE"], ["trample", "SHE STAMPS ON IT"], ["knot", "SHE TIES IT SHUT"], ["wear", "SHE PUTS IT ON"]]},
 		{id = "free shoes", name = "IN HER SHOE", changed = "0.62.0", note = "You hide in her shoe. She picks it up,\nlooks in and shakes you out."},
@@ -53,6 +67,9 @@ const SECTIONS := [
 		{id = "snot", name = "SNEEZE", changed = "0.70.0", note = "She sneezes all over you."},
 		{id = "stare", name = "STARING CONTEST", changed = "0.70.0", note = "You look her in the eyes. Whoever looks away loses."},
 		{id = "nurse", name = "BAD NURSE", changed = "0.70.0", note = "She sets your broken leg, badly."},
+		{id = "eat limb", name = "EATING A LIMB", changed = "0.78.0", note = "She bites off an arm or a leg and chews it in front of you.\nIt never grows back.", ways = [["leg", "A LEG"], ["arm", "AN ARM"]]},
+		{id = "stuffed", name = "STUFFED", changed = "0.78.0", note = "She pushes what she has left over into your mouth, lump by lump,\nand then her sweat."},
+		{id = "tongue", name = "THE TONGUE", changed = "0.78.0", note = "She has warned you twice. Now she takes her nail scissors."},
 		{id = "bell", name = "BELL", changed = "0.70.0", note = "She ties a bell to your ankle.\nFrom now on she hears you."},
 		{id = "collar", name = "COLLAR", changed = "0.70.0", note = "You get a collar with her name on it."},
 		{id = "dress", name = "DOLL DRESS", changed = "0.70.0", note = "She puts a frilly dress over your clothes."},
@@ -60,6 +77,7 @@ const SECTIONS := [
 	{name = "HER FEET", note = "Under them, or in front", color = Color("ffb35c"), actions = [
 		{id = "crush", name = "STEPPED ON", changed = "0.72.0", note = "You lie on your back and her foot comes down on you.", ways = [
 			["flat", "JUST HER FOOT"], ["spit", "SHE SPITS FIRST"], ["heel", "HER HEEL"]]},
+		{id = "break", name = "SHE BREAKS IT", changed = "0.78.0", note = "You got away too often. She counts the times out loud,\nchooses an arm or a leg, and puts her heel on it.", ways = [["leg", "A LEG"], ["arm", "AN ARM"]]},
 		{id = "hover", name = "HOVERING FOOT", changed = "0.72.0", note = "Her foot hangs over you. Stay under it,\nwherever it goes."},
 		{id = "nudge", name = "HER TOES", changed = "0.72.0", note = "Her toes push you over the floor, again and again."},
 		{id = "tease", name = "TWO SOLES", changed = "0.70.0", note = "She holds both soles in front of you.\nLook away, or they draw you in."},
@@ -123,6 +141,7 @@ const SECTIONS := [
 	{name = "DOLLHOUSE", note = "While you live there", color = Color("55c9a0"), actions = [
 		{id = "order", name = "ORDER", changed = "0.70.0", note = "She stands at the window and gives you an order.", ways = [
 			["come", "COME HERE"], ["down", "LIE DOWN"], ["still", "DON'T MOVE"], ["dance", "WAVE AT ME"]]},
+		{id = "ask", name = "WHERE DO YOU LIVE?", changed = "0.78.0", note = "She stands at the window and asks. Point somewhere and close your hand.\nYou can lie."},
 		{id = "gift", name = "GIFT", changed = "0.70.0", note = "She brings you food and water."},
 		{id = "slop", name = "HER LEFTOVERS", changed = "0.36.0", note = "She serves you what she has left over. Eat it.", ways = [["leftover", "FROM HER TEETH"], ["solecrumb", "FROM HER SOLE"]]},
 		{id = "spit", name = "BATH", changed = "0.41.0", note = "You are filthy. She sends you to the bathroom\nof the dollhouse and washes you, with her spit."},
@@ -148,6 +167,7 @@ const SECTIONS := [
 		{id = "end crush", name = "END: HER FOOT", changed = "0.72.0", note = "She ends it with her foot. The run is over."},
 		{id = "end eat", name = "END: EATEN", changed = "0.62.0", note = "She ends it with her mouth. The run is over."},
 		{id = "end toilet", name = "END: FLUSHED", changed = "0.62.0", note = "She ends it over the bathroom drain. The run is over."},
+		{id = "end toy", name = "END: HER TOY", changed = "0.78.0", note = "No arms and no legs left. She doesn't let you die.\nThis goes on until you stop.", ways = [["voice", "YOU CAN STILL CRY"], ["mute", "WITHOUT YOUR TONGUE"]]},
 	]},
 ]
 

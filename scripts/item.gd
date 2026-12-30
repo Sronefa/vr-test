@@ -147,6 +147,7 @@ var helper: Node3D  # the second hand on something heavy
 var bites := 1
 var uses := 1  # of a tool
 var touched := false  # by you
+var _falls := 0.0  # metres per second
 var found := false  # she has noticed that
 var laid := Vector3.ZERO  # where she put it as bait
 var stowed := false:
@@ -565,11 +566,27 @@ func char(burnt: float) -> void:
 	coal.position.z = -0.47 + long / 2.0
 
 
+## Something big that comes down from a height is heard in the whole house.
+func _land() -> void:
+	const HARD := 12.0
+	if not touched or not is_heavy() or freeze:
+		return
+	var v := -linear_velocity.y
+	_falls = maxf(_falls, v)
+	if v > 3.0:
+		return
+	if _falls > HARD:
+		get_tree().call_group("player", "sound", "drop", global_position, 1.0)
+	_falls = 0.0
+
+
 func _physics_process(_dt: float) -> void:
 	if _below != null:
 		_below.visible = holder == null and linear_velocity.length_squared() < 0.5 and global_basis.y.y > 0.95
 	if holder == null:
+		_land()
 		return
+	_falls = 0.0
 	if kind == "hand_drill" and holder is Hand and not stowed:
 		var ahead := Gadgets.aim(holder)
 		global_transform = Transform3D(ahead, holder.global_position - ahead.z * 0.26)

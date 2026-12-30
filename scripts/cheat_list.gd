@@ -116,6 +116,13 @@ static func _evelyn(game: Node3D) -> Dictionary:
 		_row("SHE SEES YOU", "How clearly, right now", func() -> float: return her.sees_player, Callable(), 1.0, 0.0, 9.0, "sees you", _share),
 		_row("SHE THINKS YOU ARE IN", "The room, and how sure she is. HER MAP on the cheats page shows all of it", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "thinks", func(_v: float) -> String: return her.hunch.words()),
 		_row("SHE HEARD", "The last noise of yours, and whether she knows the spot or only where from", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "heard", func(_v: float) -> String: return her.ears.words()),
+		_row("HER MOOD", "It changes how she hunts and what she does with you, never how clever she is", func() -> float: return her.moods.now(), func(v: float) -> void: feel(game, int(v)), 1.0, 0.0, 3.0, "mood", func(v: float) -> String: return Moods.NAMES[int(v)]),
+		_row("HER PLAN", "What she wants, and her next steps", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "plan", func(_v: float) -> String: return her.plan.words()),
+		_row("SHE THINKS YOU LIVE", "Her best guess, and how sure she is", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "your home", func(_v: float) -> String: return her.theories.words()),
+		_row("SHE TAKES YOU FOR", "From what she saw you do", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "takes you for", func(_v: float) -> String: return her.moods.you() if her.moods.you() != "" else "nothing yet"),
+		_row("ESCAPES", "Out of the places she keeps you in. From %d on she thinks of nothing else" % Moods.ALWAYS, func() -> float: return her.moods.escapes, func(v: float) -> void: her.moods.escapes = int(v), 1.0, 0.0, 9.0),
+		_row("GOT AWAY FROM HER", "Chases she has lost. At %d, %d when angry or %d when obsessed the next catch costs you a limb" % [Moods.LOSSES[0], Moods.LOSSES[2], Moods.LOSSES[3]], func() -> float: return her.moods.losses, func(v: float) -> void: her.moods.losses = int(v), 1.0, 0.0, 9.0, "got away"),
+		_row("WHY SHE DOES THIS", "While she keeps you: the reason for what she chose last", func() -> float: return 0.0, Callable(), 1.0, 0.0, 1.0, "why", func(_v: float) -> String: return game.captivity.why.to_lower() if game.captivity != null and game.captivity.why != "" else "no reason"),
 		_row("HEARS TWICE AS FAR", "While she rests, listens or has noticed something", func() -> float: return float(her.careful()), Callable(), 1.0, 0.0, 1.0, "careful", _yes),
 		_row("HOSTILE", "If not, she means no harm", func() -> float: return float(her.hostile), func(v: float) -> void: her.hostile = v > 0.0, 1.0, 0.0, 1.0, "hostile", _yes),
 		_row("SHE KNOWS YOU", "Or takes you for an insect", func() -> float: return float(her.knows), func(v: float) -> void: her.knows = v > 0.0, 1.0, 0.0, 1.0, "knows you", _yes),
@@ -182,7 +189,7 @@ static func heal(game: Node3D) -> void:
 		was.infection[i] = 0.0
 		was.dirt[i] = 0.0
 		was.clot[i] = 0.0
-		for flags: Array[bool] in [was.fractured, was.wounded, was.covered, was.splinted, was.tied, was.crooked]:
+		for flags: Array[bool] in [was.fractured, was.wounded, was.covered, was.splinted, was.tied, was.crooked, was.ruined, was.gone]:
 			flags[i] = false
 	was.blood = BodyHealth.BLOOD_MAX
 
@@ -196,6 +203,15 @@ static func fill(game: Node3D) -> void:
 		you.needs.level[k] = 100.0
 	you.health.stamina_modifiers["needs"] = you.needs.strength()
 	you.health.stamina = you.health.max_stamina()
+
+
+## Puts her in that mood.
+static func feel(game: Node3D, mood: int) -> void:
+	var m: Moods = game.friend.moods
+	m.escapes = mini(m.escapes, Moods.ALWAYS - 1)
+	m.boredom = float(mood == Moods.BORED)
+	m.anger = float(mood == Moods.ANGRY)
+	m.obsession = float(mood == Moods.OBSESSED)
 
 
 ## She gets there as if she had noticed it herself, and knows from where.

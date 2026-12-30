@@ -152,10 +152,10 @@ func _run_stuffed(dt: float) -> void:
 		_c._finish(-0.1, -0.1)
 		return
 	if _lump == null:
-		_lump = Toon.ball(0.055, Toon.mat(Color("6d5a37"), 0.004))
+		_lump = Toon.ball(0.07, Toon.mat(Color("6d5a37"), 0.004))
 		_lump.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_c.add_child(_lump)
-	var from := _p.middle() + (_f.body.eye() - _p.head()).normalized() * 0.25
+	var from := _p.head() + ((_f.body.eye() - _p.head()) * Vector3(1, 0, 1)).normalized() * 0.75 - Vector3(0, 0.22, 0)
 	_lump.visible = part < 0.55
 	_lump.global_position = from.lerp(_mouth(), smoothstep(0.05, 0.55, part))
 	_lump.scale = Vector3(1.0, 0.8 + 0.1 * n, 1.15)
@@ -190,7 +190,7 @@ func _run_tongue(dt: float) -> void:
 		(_tool.get_child(i) as Node3D).rotation.z = (-open if i == 0 else open)
 	# From below and in front, where you see them come.
 	var ahead := (_f.body.eye() - _p.head()) * Vector3(1, 0, 1)
-	var y := (ahead.normalized() * 0.75 + Vector3.DOWN * 0.66).normalized()
+	var y := (ahead.normalized() * 0.95 + Vector3.DOWN * 0.3).normalized()
 	var x := y.cross(Vector3.UP).normalized()
 	var away := lerpf(1.6, 0.0, smoothstep(2.0, 7.5, t)) + 1.8 * smoothstep(CUTS + 1.0, CUTS + 2.6, t)
 	_tool.global_transform = Transform3D(Basis(x, y, x.cross(y)), _mouth() + y * (away + 0.05))

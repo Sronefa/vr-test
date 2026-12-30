@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 72 -s tests/mind_tests.gd
 ## What she hears, where she thinks you are, and that she knows no more than that.
-## Give a to e after -- for one part, so that they can run side by side.
+## Give a to f after -- for one part, so that they can run side by side.
 
 var _failed := 0
 var _count := 0
@@ -89,6 +89,13 @@ func _run() -> void:
 	if part in ["", "e"]:
 		await _nurses()
 		await _toy()
+	if part in ["", "f"]:
+		_plans()
+		await _flour()
+		await _fooled()
+		await _drops()
+		await _lets_you_go()
+		await _keeps_in_mind()
 	print("%d checks, %d failed" % [_count, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -555,7 +562,7 @@ func _asks() -> void:
 		t += 1.0 / 72
 	pl.set_physics_process(true)
 	pl.hands[1].gripping = false
-	check(c.act == "" and fr.past.count("told") > 0, "you point, and she believes it (%d theories)" % (fr.theories.all.size() - theories))
+	check(c.act == "" and fr.past.times("told") > 0, "you point, and she believes it (%d theories)" % (fr.theories.all.size() - theories))
 	Captivity.hurry = false
 
 
@@ -656,3 +663,136 @@ func _toy() -> void:
 	pl.needs.level.energy = 90.0
 	t = await _until(func() -> bool: return pl.health.dead or game.phase != game.Phase.KEPT, 90.0)
 	check(t >= 89.0 and not pl.health.dead and pl.mind.share() >= 0.45 and game.captivity == c and not c.free, "it goes on, with a clear head (%.0f s later)" % t)
+
+
+# --- Plans, and what comes of them ------------------------------------------
+
+func _plans() -> void:
+	game.to_menu()
+	game.start(Friend.Mode.HUNTER)
+	fr.knows = true
+	fr.plan.make(fr)
+	check(fr.plan.goal == "", "without a clue there is nothing to plan")
+	fr.theories.add(Vector3(8.5, 0.1, 45.0) * Kitchen.K, 0.5, "food")
+	fr.plan.make(fr)
+	check(fr.plan.goal == "find your nest" and fr.plan.steps.slice(0, 2) == ["flour", "read flour"], "a theory is tested first (%s)" % fr.plan.words())
+	fr.plan.upset("you were somewhere else")
+	check(fr.plan.goal == "" and fr.plan.steps.is_empty(), "something she didn't count on, and she thinks again")
+	fr.nest_known = true
+	fr.plan.make(fr)
+	check(fr.plan.goal == "catch you" and fr.plan.steps.size() >= 2, "once she knows where you live she is after you (%s)" % fr.plan.words())
+	fr.nest_known = false
+	fr.plan.make(fr)
+	fr.night()
+	check(fr.flour.on, "she lays the flour while you sleep")
+
+
+func _flour() -> void:
+	var home := Vector3(8.5, 0.1, 45.0)
+	for walked: bool in [true, false]:
+		await fresh(Vector3(-4, 0, 8), Vector3(70, 0, 60))
+		fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+		fr.theories.add(home * Kitchen.K, 0.5, "food")
+		var sure: float = fr.theories.top().sure
+		var door := Wits.door_of(fr.kitchen, home * Kitchen.K) * Vector3(1, 0, 1)
+		fr.flour.lay(home * Kitchen.K, door, fr.kitchen)
+		var side := Vector3(Flour.RADIUS + 1.0, 0, 0) * Kitchen.K
+		for i in 60:
+			pl.put(door - side + side * 2.0 * i / 59.0 + Vector3(0, 0.02, 0 if walked else (Flour.RADIUS + 0.5) * Kitchen.K), 0.0)
+			await physics_frame
+			await physics_frame
+		check(fr.flour.trodden() == walked, "%s through it: %d prints" % ["straight" if walked else "not", fr.flour.prints])
+		pl.put(Vector3(-4, 0, 8) * Kitchen.K, 0.0)
+		fr.flour.age = Flour.WAITS + 1.0
+		check(fr.perform(fr.trick_of("read flour")), "she goes to read it")
+		await _until(func() -> bool: return not fr.flour.on, 60.0)
+		check(fr.theories.proven() if walked else fr.theories.near(home * Kitchen.K).is_empty() or fr.theories.near(home * Kitchen.K).sure < sure, "and %s" % ("now she knows" if walked else "believes it less"))
+
+
+## The same trick twice. The second time she looks for whoever sent it.
+func _fooled() -> void:
+	await fresh(Vector3(74, 0, 64.5), Vector3(-14, 0, 2))
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	var at := Vector3(-24, 0.1, 14) * Kitchen.K
+	fr.hear("trap", at, 0.9)
+	check(fr.suspicion.last_known.distance_to(at) < 1.0, "a noise that nobody makes: she comes to it")
+	await _until(func() -> bool: return fr.lessons.decoys > 0, 60.0)
+	check(fr.lessons.decoys == 1, "and finds nobody")
+	fr.suspicion.calm()
+	fr._set_state(Friend.State.ROUTINE)
+	fr._place_at(Vector3(-14, 0, 2) * Kitchen.K, 0.0)
+	fr.hear("trap", at, 0.9)
+	check(fr.suspicion.last_known.distance_to(at) > 2.0 * Kitchen.K, "the next time she looks for whoever did it")
+	check(fr.suspicion.last_known.distance_to(pl.global_position) > 30.0 * Kitchen.K, "without knowing where you really are")
+
+
+func _drops() -> void:
+	await fresh(Vector3(-4, 0, 8), Vector3(70, 0, 60))
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	var heavy := ""
+	for kind: String in Item.KINDS:
+		if Item.KINDS[kind].get("heavy", false):
+			heavy = kind
+			break
+	for high: float in [2.0, 26.0]:
+		fr.ears.last = ""
+		var i: Item = game._add_item(heavy, Vector3(-20, 0, 8) * Kitchen.K + Vector3(0, high, 0))
+		i.touched = true
+		var heard := {}
+		for n in 72 * 4:
+			await physics_frame
+			heard[fr.ears.last] = true
+		check(heard.has("drop") == (high > 10.0), "%s from %.0f m: %s" % [heavy, high, "heard in the whole house" if high > 10.0 else "nothing"])
+		i.queue_free()
+
+
+## She watches you go home, and then she knows.
+func _lets_you_go() -> void:
+	await fresh(Vector3(-2, 0, 46), Vector3(-7, 0, 64))
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	var d := pl.global_position - fr.body.ground
+	fr._place_at(fr.body.ground, atan2(-d.x, -d.z))
+	pl.put(pl.global_position, atan2(-d.x, -d.z))
+	fr.suspicion.last_known = pl.global_position
+	await wait(0.5)
+	check(fr.perform(fr.trick_of("let go")), "she only looks at you")
+	await wait(2.0)
+	check(fr.trick != null and fr.sees_player > 0.0, "and sees you")
+	pl.put(Vector3(8.5, 0, 47) * Kitchen.K, 0.0)
+	await _until(func() -> bool: return fr.trick == null, 25.0)
+	var t: Dictionary = fr.theories.top()
+	check(not t.is_empty() and t.sure >= 0.5 and t.why == "followed", "you went in under something, and she believes that you live there (%s)" % fr.theories.words())
+	await fresh(Vector3(-4, 0, 8), Vector3(-34, 0, -14))
+	fr.traits = Friend.PLAIN.merged({cunning = 1.0}, true)
+	d = pl.global_position - fr.body.ground
+	fr._place_at(fr.body.ground, atan2(-d.x, -d.z))
+	pl.put(pl.global_position, atan2(d.x, d.z))
+	fr.suspicion.last_known = pl.global_position
+	await wait(0.3)
+	fr.perform(fr.trick_of("let go"))
+	await _until(func() -> bool: return fr.state == Friend.State.HUNT, 12.0)
+	check(fr.state == Friend.State.HUNT, "look back for too long, and she comes")
+
+
+func _keeps_in_mind() -> void:
+	await fresh(Vector3(-4, 0, 8), Vector3(70, 0, 60))
+	fr.moods.escapes = 3
+	fr.moods.anger = 0.9
+	fr.moods.tales = [["ran", 0, 1]]
+	fr.lessons.decoys = 2
+	fr.lessons.dodges[1] = 3
+	fr.theories.add(Vector3(8.5, 0.1, 45.0) * Kitchen.K, 0.5, "food")
+	pl.health.ruined[BodyHealth.Part.L_ARM] = true
+	pl.health.gone[BodyHealth.Part.R_LEG] = true
+	pl.health.hp[BodyHealth.Part.R_LEG] = 0.0
+	game._save_run()
+	game.to_menu()
+	fr.forget()
+	game.resume()
+	check(fr.moods.escapes == 3 and fr.moods.is_now(Moods.ANGRY) and fr.moods.tales.size() == 1, "in the morning she is still angry")
+	check(fr.lessons.decoys == 2 and fr.lessons.side() == 1 and fr.theories.all.size() == 1, "and hasn't forgotten a thing")
+	check(pl.health.ruined[BodyHealth.Part.L_ARM] and pl.health.gone[BodyHealth.Part.R_LEG], "nothing has grown back either")
+	game.to_menu()
+	game.start(Friend.Mode.HUNTER)
+	check(fr.moods.escapes == 0 and fr.lessons.decoys == 0 and fr.theories.all.is_empty() and pl.health.limbs() == 4, "a new run, and she knows nothing about you")
+	game._erase_run()

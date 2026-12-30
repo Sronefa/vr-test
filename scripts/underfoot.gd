@@ -147,4 +147,4 @@ func _carry(there: Transform3D, dt: float) -> Transform3D:
 func _clear() -> bool:
 	var now := _press.now(foot)
 	return _press.skin_from(foot, now, _p.head(), Vector3.UP, 0.9, GONE) == INF and not Footprint.contains(_p.head() * Vector3(1, 0, 1), now.origin * Vector3(1, 0, 1), now.basis.get_euler().y, foot) \
-		or now.origin.y > GONE + 1.0
+		or now.origin.y > GONE + 2.4  # her toes hang down while it swings

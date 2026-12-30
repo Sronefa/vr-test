@@ -182,6 +182,7 @@ func _stops() -> int:
 func setup(use_flat: bool, sounds: Sfx) -> void:
 	flat = use_flat
 	sfx = sounds
+	add_to_group("player")
 	collision_layer = Layers.PLAYER
 	collision_mask = _stops()
 	floor_snap_length = 0.15

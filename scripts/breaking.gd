@@ -309,7 +309,6 @@ func _run_teeth(down: float, part: float, dt: float) -> void:
 	maw.threads = false
 	maw.tick(dt)
 	var level: Vector3 = _p.head() + (_f.body.eye() - maw.global_position).project(Vector3.UP)
-	_f.body.look_at_point = level
 	var side := -1.0 if _side == 0 else 1.0  # yours, seen from her: x points to her left
 	var near := Vector3(0, 0.14, 2.3 if _now_in in ["swallows", "pinches", "warns", "counts"] else 1.15)
 	var there := Vector3(-side * 0.05, 0.2, 0.22) if _is_arm() else Vector3(0, 0.22, 0.3)
@@ -318,6 +317,8 @@ func _run_teeth(down: float, part: float, dt: float) -> void:
 		"lays": in_ = smoothstep(0.35, 1.0, part)
 		"weighs", "stops": in_ = 1.0
 		"chews": in_ = 1.0 - smoothstep(0.0, 0.2, part)
+	# You hang a bit to one side, and she must not turn after that, or she would never stop.
+	_f.body.look_at_point = level - (maw.at(Vector3(there.x * in_, 0, 0)) - maw.at(Vector3.ZERO))
 	if _now_in in ["chooses", "lays"]:
 		_p.one_leg = -1 if _is_arm() else _side
 		_p.legs_up = 0.0 if _is_arm() else 1.0
@@ -346,7 +347,6 @@ func _run_teeth(down: float, part: float, dt: float) -> void:
 				_p.marks.smear("saliva", _p.marks.saliva + 0.3)
 			if down >= BREAKS and not _broken:
 				_gives("eat limb", on)
-				_p.goo.splat("saliva", 0.3)
 				_p.one_leg = -1
 				_p.legs_up = 0.0
 				_since = _phases[_n][1]

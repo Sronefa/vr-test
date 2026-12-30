@@ -6,7 +6,7 @@ extends SceneTree
 
 const PATIENCE := 45.0  # seconds from her hand to the start of it
 const RUNS := 14.0  # and how long it is watched after that
-const WINDOW := ["order", "gift", "slop", "spit", "simon", "fists", "housewarming", "move"]
+const WINDOW := ["order", "ask", "gift", "slop", "spit", "simon", "fists", "housewarming", "move"]
 const JUMP := 0.95  # metres in one frame
 const KICKED := 1.25  # at her ankle, where one of her feet can hit you while the other one pulls, as in walkies_tests.gd
 
@@ -73,7 +73,7 @@ func _check_list() -> void:
 	var acts := Captivity.WARNING.keys()
 	for mood: Array in Captivity.ACTS.values():
 		acts.append_array(mood)
-	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play]:
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play, c.breaking, c.toy]:
 		acts.append_array(p.acts())
 	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
 	var missing := {}
@@ -164,11 +164,12 @@ func _check_at_home(id: String) -> void:
 ## She means it, or goes about her day, and you are free. Until her state or her trick says so.
 func _check_free(id: String, way: String) -> void:
 	const STATES := {"stomp": [Friend.State.STOMP], "grab": [Friend.State.GRAB], "stare": [Friend.State.HUNT, Friend.State.PRETEND], "meal": [Friend.State.MEAL], "vacuum": [Friend.State.VACUUM],
-		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK]}
+		"laundry": [Friend.State.LAUNDRY], "film": [Friend.State.SOFA], "bed": [Friend.State.BED], "snack": [Friend.State.SNACK], "kick": [Friend.State.KICK], "toes": [Friend.State.TOES, Friend.State.PINNING]}
 	const TRICKS := {"search": "check", "sweep": "sweep", "startle": "startle", "ambush": "ambush", "double": "double back", "bait": "bait", "listen": "listen", "sock": "sock", "shoes": "shoes", "boot": "old boot", "console": "console",
 		"phone": "phone", "scale": "scale", "arch": "arch", "asleep": "asleep", "ticklish": "ticklish",
 		"wetfloor": "wetfloor", "flipflop": "flipflop", "pebble": "pebble", "file": "file", "splinter": "splinter", "plaster": "plaster", "cream": "cream", "dance": "dance", "roller": "roller", "drain": "drain", "footbath": "footbath", "radiator": "radiator", "bedend": "bedend",
-		"carchase": "car", "carpick": "car", "cartipped": "car", "carplay": "car", "cartread": "car", "carkick": "car", "van": "car", "lurk": "lurk"}
+		"carchase": "car", "carpick": "car", "cartipped": "car", "carplay": "car", "cartread": "car", "carkick": "car", "van": "car", "lurk": "lurk",
+		"hum": "hum phone", "dumb": "play dumb", "let go": "let go", "follow": "follow", "leave": "false leave", "flour": "flour", "hour": "worst hour", "back": "other side", "wait": "wait out", "weak": "weak", "ponder": "ponder"}
 	const STEPS := {"look": "look", "trample": "trample", "knot": "tied", "wear": "walk"}
 	var what := id.trim_prefix("free ")
 	game.rehearse(id, way)
@@ -183,6 +184,10 @@ func _check_free(id: String, way: String) -> void:
 			ok = pl.driving != null and pl.driving.kind == "van"
 		elif STATES.has(what):
 			ok = fr.state in STATES[what] and (way == "" or what != "stare" or (fr.state == Friend.State.PRETEND) == (way == "pretend"))
+		elif what == "feint":
+			ok = fr._re_aim > 0.0
+		elif way == "read":
+			ok = fr.trick is Schemes.ReadFlour and fr._crouch_goal > 0.5
 		elif what == "feet":
 			ok = pl.rest.now is Pose.Calm and pl.rest.now.haunted()
 		elif fr.trick != null and fr.trick.id == TRICKS[what]:
@@ -193,7 +198,11 @@ func _check_free(id: String, way: String) -> void:
 				"carchase", "carpick", "cartipped", "carplay", "cartread", "carkick", "van":
 					ok = not fr.trick.steps.is_empty() and fr.trick.steps[0] == {"carchase": "chase", "carpick": "lift", "cartipped": "wait", "carplay": "roll", "cartread": "trample", "carkick": "kick", "van": "tilt"}[what]
 				"lurk": ok = fr._path.is_empty() and fr._speed < 0.5
-				"ambush": ok = fr.trick.waiting()
+				"ambush", "hum", "leave", "hour", "wait", "weak": ok = fr.trick.waiting()
+				"dumb", "back": ok = fr.trick._step == 2
+				"flour": ok = fr.flour.on and fr.flour.cover >= 0.5
+				"let go", "follow": ok = fr.trick.looked > 0.3
+				"ponder": ok = fr.trick._left < 2.0
 				"bait": ok = fr.trick._laid
 				"double": ok = fr.trick._step == 2
 				"startle": ok = fr.trick._step == "boo"
@@ -258,6 +267,7 @@ func _begun(c: Captivity, id: String) -> bool:
 		"underfoot": return c.trip.at_her_feet() and not pl.held
 		"end crush": return c.finish.steps[0] == "foot"
 		"end eat": return c.act == "taste"
+		"end toy": return c.toy.on and c.act == "squeeze"
 		"end toilet": return c.finish.steps[0] == "squish"
 		"jar", "attic": return c.place == id
 		"shoe": return c.place == "boot"
@@ -268,6 +278,8 @@ func _begun(c: Captivity, id: String) -> bool:
 func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool:
 	match id:
 		"scrub", "lick": return c.posture == way or c.act == "visit" and c._last_posture == way
+		"break", "eat limb": return (c.breaking.limb < BodyHealth.Part.L_LEG) == (way == "arm")
+		"end toy": return pl.voice.mute == (way == "mute")
 		"rag": return c.teasing.harsh == (way == "harsh")
 		"crush": return c.trample.way == way
 		"demo": return c.foot_play.way == way

@@ -85,12 +85,15 @@ var _flick := 6.0  # seconds until her eyes go to the place she suspects
 var _flick_to := Vector3.INF
 var quiet_with_you := 0.0  # how often she doesn't bother to talk to you any more
 var _by_hand := false  # you can't run any more, so she picks you up from the open floor
+var _thing_at := Vector3.INF  # where something made a noise by itself, perhaps
+var misses := 0.0  # metres in front of you where her foot comes down, for the ActionList
 var _feint := false
 var _re_aim := 0.0
 var _aim := Vector3.ZERO  # where you were when her foot was about to come down
 var _kick_way := Vector3.ZERO
 var _kick_far := 0.0  # metres
 var _hit_you := false
+var _pushes := 0.0  # metres per second that her foot still does behind you
 var _stooped := false
 var _tried_back := false
 var startle := Startle.new()  # when she sees you with your eyes closed
@@ -346,6 +349,7 @@ func forget() -> void:
 	life = HerLife.new()
 	nest_known = false
 	quiet_with_you = 0.0
+	_thing_at = Vector3.INF
 	flour.sweep_up()
 
 
@@ -574,6 +578,9 @@ func hear(what: String, pos: Vector3, loudness := 0.5) -> void:
 		var level: int = Ears.KINDS.get(what, Ears.MEDIUM)
 		if not sees_you():
 			hunch.at(self, pos)
+			_thing_at = pos if what in Ears.THINGS and not suspicion.level == Suspicion.Level.HUNTING else Vector3.INF
+			if _thing_at != Vector3.INF and knows and clever() and lessons.decoys > 0:
+				pos = _sent_from(pos)
 		match level:
 			Ears.STEP: suspicion.know(pos, suspicion.value + 7.0)
 			Ears.QUIET: suspicion.know(pos, suspicion.value + 32.0)
@@ -589,6 +596,27 @@ func hear(what: String, pos: Vector3, loudness := 0.5) -> void:
 			elif wits.fed_up(pos):
 				suspicion.value = maxf(suspicion.value, Suspicion.SEARCH_AT + 5.0)
 		wits.note(pos, 0.12 * loudness)
+
+
+## You have fooled her like that before. This time she goes where you could have done it from.
+func _sent_from(pos: Vector3) -> Vector3:
+	const RAN := 7.0  # seconds you may have had
+	hunch.at(self, pos, RAN)
+	hunch.looked(pos)
+	_thing_at = Vector3.INF
+	var next := hunch.best(self)
+	return next if next != Vector3.INF else pos
+
+
+## She has come to a noise, and there is nobody. It was only a thing.
+func _fooled() -> void:
+	if _thing_at == Vector3.INF or suspicion.last_known.distance_to(_thing_at) > 9.0 * K:
+		return
+	_thing_at = Vector3.INF
+	lessons.decoys += 1
+	if knows and clever():
+		moods.annoy(0.08)
+		say(["You threw that. Clever.", "Oh, I see. You wanted me over HERE.", "That's one trick. I know it now."][rng.randi() % 3], 3.0)
 
 
 ## The first noise from far away. She stops, turns her head that way and listens, for as long
@@ -1345,6 +1373,8 @@ func _peek() -> void:
 		return
 	if _time > 7.0:
 		_lost_at = suspicion.last_known
+		if sees_player <= 0.0:
+			_fooled()
 		suspicion.calm()
 		if knows and clever() and sees_player > 0.0:
 			# She can see you and can't get at you.
@@ -1372,6 +1402,7 @@ func _search_on() -> void:
 		return
 	wits.checked(suspicion.last_known)
 	hunch.looked(suspicion.last_known)
+	_fooled()
 	var next := hunch.best(self)
 	if next == Vector3.INF:
 		_patience = 0.0  # she has looked everywhere you could be
@@ -1629,9 +1660,9 @@ func _stomp(dt: float) -> void:
 	elif _feint and _time > RAISE - 0.05:
 		# It was never meant to come down there. You have jumped, and now it does.
 		_feint = false
-		_time = RAISE - 0.32
 		want = _where_you_will_be(0.45)
 		if _flat(want).length() < STOMP_RANGE + 2.5 * K and not kitchen.is_covered(want):
+			_time = RAISE - 0.32
 			_stomp_from = _stomp_target
 			_stomp_from.y = 0.0
 			_stomp_target = Footprint.landing(Vector3(want.x, 0, want.z), body.yaw, _stomp_foot)
@@ -1675,6 +1706,8 @@ func _stomp(dt: float) -> void:
 ## side she counts on that.
 func _where_you_will_be(later: float) -> Vector3:
 	var at := suspicion.last_known
+	if misses > 0.0:
+		return at - _forward() * misses
 	if not clever() or not knows or sees_player <= 0.0:
 		return at
 	if hunch.speed > 1.2:
@@ -1738,12 +1771,22 @@ func _kick(dt: float) -> void:
 		var t := smoothstep(0.0, 1.0, _time / BACK)
 		foot -= _kick_way * 1.6 * K * t
 		foot.y = 0.35 * K * t
+	elif _hit_you:
+		# It has met you, and you fly ahead of it.
+		_pushes = maxf(0.0, _pushes - 60.0 * dt)
+		if _pushes <= 0.0:
+			_kick_far = 0.0
+			_hit_you = false
+			_time = maxf(_time, BACK + THROUGH + 0.25)
+			return
+		foot = body.feet[_stomp_foot] + _kick_way * _pushes * dt
+		foot.y = 0.12 * K
 	elif _time < BACK + THROUGH + 0.25:
 		var t := clampf((_time - BACK) / THROUGH, 0.0, 1.0)
 		foot += _kick_way * lerpf(-1.6 * K, _kick_far, t * t)
 		foot.y = lerpf(0.35, 0.12, t) * K
 		if not _hit_you and t < 1.0:
-			_kick_hits(foot)
+			foot = _kick_hits(foot)
 	elif _swing_foot < 0 and _both_down >= 0.0 and body.feet[_stomp_foot].distance_to(_foot_home(_stomp_foot)) > 1.2 * K:
 		_begin_swing(_stomp_foot, _foot_home(_stomp_foot), 0.5)
 		return
@@ -1756,42 +1799,59 @@ func _kick(dt: float) -> void:
 	body.feet[_stomp_foot] = foot
 
 
-func _kick_hits(foot: Vector3) -> void:
+## Where her foot is then: never further than you.
+func _kick_hits(foot: Vector3) -> Vector3:
 	var off := (player.global_position - foot) * Vector3(1, 0, 1)
 	var along := off.dot(_kick_way)
 	var aside := absf(off.dot(_kick_way.cross(Vector3.UP)))
 	if along > Footprint.HALF.y + 1.4 or along < -0.5 or aside > Footprint.HALF.x + 0.5 or player.global_position.y > 2.0 \
 			or not player.active or player.held or kitchen.is_covered(player.global_position):
-		return
+		return foot
 	_hit_you = true
+	_pushes = 15.0
+	foot -= _kick_way * maxf(0.0, Footprint.HALF.y + 1.4 - along)
 	moods.nearly(0.2)
 	sfx.play("slap", player.global_position, 4.0, 0.7)
 	sfx.play("crush", player.global_position, 0.0, 1.1)
 	player.health.damage(BodyHealth.Part.L_LEG + rng.randi() % 2, 20.0, "kicked across the floor")
 	player.health.damage(BodyHealth.Part.THORAX, 12.0, "kicked across the floor")
 	if player.health.dead:
-		return
+		return foot
 	player.thrown((_kick_way.rotated(Vector3.UP, rng.randf_range(-0.2, 0.2)) + Vector3(0, 0.22, 0)) * rng.randf_range(16.0, 21.0))
 	cut_in(["Off you go~", "Wheee!", "Goal!"][rng.randi() % 3], 2.0)
+	return foot
 
 
 ## Her toes come up, reach over you and press you to the floor. Then she only has to bend down.
 func _toes(dt: float) -> void:
-	const REACH := 0.42
+	const RISES := 0.4  # over your head, and only then over you
+	const DOWN := 0.86
+	const HIGH := 0.95
 	_speed = 0.0
 	body.look_at_point = player.head()
 	var i := _stomp_foot
 	if underfoot == null:
 		underfoot = Underfoot.new(player, self)
-	var over := Footprint.landing(player.global_position * Vector3(1, 0, 1), body.foot_yaw[i], i)
+	var yaw := body.foot_yaw[i]
+	# Once you lie there it comes down on your body and not on your face.
+	var over := player.under_foot(yaw, i) if player.trampled else Footprint.landing(player.global_position * Vector3(1, 0, 1), yaw, i)
 	# No further than she can stretch that foot while she stands on the other one.
 	over = _stomp_from * Vector3(1, 0, 1) + ((over - _stomp_from) * Vector3(1, 0, 1)).limit_length(4.0 * K)
-	if _time < REACH:
-		var t := _time / REACH
-		var foot := (_stomp_from * Vector3(1, 0, 1)).lerp(over, smoothstep(0.0, 1.0, t))
-		foot.y = 0.75 * K * sin(t * PI)
+	if _time < DOWN:
+		var above := body.feet[i].y > player.head().y - player.global_position.y + 0.35 or player.trampled
+		var foot := body.feet[i].lerp(over, minf(1.0, dt * 16.0)) if above else body.feet[i]
+		foot.y = HIGH * K * (smoothstep(0.0, 0.3, _time) if _time < RISES else 1.0 - smoothstep(RISES + 0.12, DOWN, _time))
 		body.feet[i] = foot
+		if _time >= RISES and _time - dt < RISES and not player.prone:
+			var off := (player.global_position - foot) * Vector3(1, 0, 1)
+			var ahead := Vector3.FORWARD.rotated(Vector3.UP, yaw)
+			if absf(off.dot(ahead)) < Footprint.HALF.y + 0.5 and absf(off.dot(ahead.cross(Vector3.UP))) < Footprint.HALF.x + 0.5:
+				# They push you over before they come down.
+				for h in player.hands:
+					h.let_go()
+				player.lie_back(Footprint.heel_way(yaw))
 		return
+	over = body.feet[i] * Vector3(1, 0, 1)
 	body.feet[i] = over
 	if player.take_foot(over, body.foot_yaw[i], TOE_FORCE, "her toes", i) and player.is_pinned:
 		moods.nearly()
@@ -1886,6 +1946,8 @@ func _pinning(dt: float) -> void:
 			_hand = _hand.lerp(player.middle() + Vector3(0, lerpf(9.0, 0.9, smoothstep(1.5, pin.duration, pin.elapsed)) * K, 0), minf(1.0, dt * 3.0))
 			body.grasp = _hand
 			body.grasp_close = 0.0
+			# Her toes let go when her fingers are there.
+			body.feet[_stomp_foot].y = 0.6 * K * smoothstep(pin.duration - 0.45, pin.duration, pin.elapsed)
 	var out := pin.tick(dt, pull)
 	if player.health.dead:
 		return

@@ -30,13 +30,17 @@ const KINDS := {
 	"trap": ROOM, "shock": ROOM, "wrong code": MEDIUM, "jingle": MEDIUM, "television": MEDIUM, "broken figure": QUIET, "toothbrush": QUIET,
 	"roll": QUIET, "roll, softly": STEP, "drag": QUIET, "drag, fast": MEDIUM, "unplug": QUIET, "unplug, fast": MEDIUM,
 	# What comes down
-	"letter": QUIET, "catalogue": MEDIUM, "umbrella": LOUD, "tower": LOUD,
+	"drop": LOUD, "letter": QUIET, "catalogue": MEDIUM, "umbrella": LOUD, "tower": LOUD,
 	# The nest
 	"printer": QUIET, "show": STEP, "music": QUIET,
 	# The cars
 	"car": QUIET, "car, fast": MEDIUM, "engine": QUIET, "horn": ROOM, "boost": MEDIUM, "car bump": QUIET, "car hit": MEDIUM,
 	"car crash": LOUD, "door": QUIET, "repair": QUIET,
 }
+
+## Things that make a noise by themselves, where you don't have to be. The second time she comes
+## to one and finds nobody, she looks for the place it was sent from.
+const THINGS := ["drop", "trap", "umbrella", "car", "car, fast", "car bump", "car hit", "car crash"]
 
 var last := ""  # what she heard last
 var told := NOTHING
