@@ -991,7 +991,7 @@ func _look_aside(dt: float) -> void:
 		_flick_to = Vector3.INF
 	elif _flick < 0.0:
 		if _flick_to == Vector3.INF:
-			var free := state in [State.ROUTINE, State.INVESTIGATE, State.TRICK] and sees_player <= 0.0 and body.sit < 0.1
+			var free := state in [State.ROUTINE, State.INVESTIGATE, State.TRICK] and sees_player <= 0.0 and body.sit < 0.1 and not player.held
 			if trick != null and (trick.has_method("mute") or trick.has_method("staring")) or not free:
 				_flick = rng.randf_range(3.0, 6.0)
 				return
@@ -1004,7 +1004,7 @@ func _look_aside(dt: float) -> void:
 				_flick_to = Vector3.INF
 				_flick = rng.randf_range(4.0, 9.0)
 				return
-		body.look_at_point = _flick_to
+		body.glance = _flick_to
 
 
 func _react(before: int) -> void:

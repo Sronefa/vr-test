@@ -52,6 +52,28 @@ func fresh(pos: Vector3, at: Vector3, yaw := 0.0) -> void:
 	await wait(0.2)
 
 
+## A look at the place she suspects is for her eyes alone. Her head carries you along in some scenes.
+func _glances() -> void:
+	await fresh(Vector3(56, 0, 47), Vector3(28, 0, 4))
+	fr.enabled = false
+	var b := fr.body
+	b.look_at_point = b.eye() + b._forward() * 30.0 * Kitchen.K
+	for i in 72:
+		b.pose(1.0 / 72, false)
+		await physics_frame
+	var straight: Vector2 = b.living.eyes[0]
+	var moved := 0.0
+	var turned := 0.0
+	for i in 40:
+		var was := b.eye()
+		b.glance = b.eye() + (b._forward() * 20.0 + b._side() * 12.0) * Kitchen.K
+		b.pose(1.0 / 72, false)
+		await physics_frame
+		moved = maxf(moved, b.eye().distance_to(was))
+		turned = maxf(turned, straight.distance_to(b.living.eyes[0]))
+	check(turned > 0.1 and moved < 0.1, "she glances aside with her eyes only (%.2f, her head %.3f m in a tick)" % [turned, moved])
+
+
 func _run() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	var part: String = OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else ""
@@ -67,6 +89,7 @@ func _run() -> void:
 		await _measured()
 		await _spreads()
 		await _your_eyes()
+		await _glances()
 	if part in ["", "b"]:
 		await _over_there()
 		await _no_cheating()

@@ -55,6 +55,7 @@ var stare := 0.0  # wide eyes on a blank face
 ## What only her eyes follow, or null when they go along with `look_at_point`. Set it only
 ## while she knows where you are: anything else would give away what she hasn't seen.
 var watching = null
+var glance: Variant = null  # where only her eyes go for a moment, in metres. Her head stays
 var hostile := false
 var sullen := false  # nothing to smile about, whatever she sees
 var living := Face.new()
@@ -941,7 +942,8 @@ func settle() -> void:
 func _show_face(dt: float) -> void:
 	_clock += dt
 	var asleep := bed > 0.0
-	var target := _look if watching == null else (watching as Vector3) / K
+	var target: Vector3 = (watching as Vector3) / K if watching != null else (glance as Vector3) / K if glance != null else _look
+	glance = null  # asked for again every tick
 	var aims: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 	if not asleep:
 		for i in 2:
