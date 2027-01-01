@@ -31,7 +31,7 @@ var _from_kit := Vector3.ZERO
 var _sink := 0.0
 var _turned := 0.0
 var _n := 0
-var _down := 0.0
+var _since_heave := 0.0
 
 
 func begin(end: String, held := false) -> void:
@@ -221,13 +221,13 @@ func _build_grinder() -> void:
 	_things.append(screw)
 	var crank := Node3D.new()
 	_game.add_child(crank)
-	crank.global_position = at + Vector3(0.95, 1.75, 0)
+	crank.global_position = at + Vector3(2.4, 1.5, 0.3)
 	var rod := Toon.box(Vector3(0.1, 1.4, 0.14), iron)
 	rod.position.y = 0.7
 	crank.add_child(rod)
-	var axle := Toon.cylinder(0.09, 0.6, iron)
+	var axle := Toon.cylinder(0.09, 2.3, iron)
 	axle.rotation.z = PI / 2.0
-	axle.position.x = -0.25
+	axle.position.x = -1.1
 	crank.add_child(axle)
 	var grip := Toon.cylinder(0.16, 0.9, Toon.mat(Color("7a4a30"), 0.002))
 	grip.rotation.z = PI / 2.0
@@ -697,12 +697,11 @@ func _spit(dt: float) -> bool:
 # --- The bucket ------------------------------------------------------------------------------------
 
 const BUCKET := 4.2  # metres high
-const SICK := Color("a8a05a")
 
 func _build_bucket() -> void:
 	var tin := Toon.room(Toon.Kind.METAL, Color("9fb4d8"))
 	_lathe([Vector2(0.01, 0.0), Vector2(1.6, 0.0), Vector2(2.2, BUCKET), Vector2(2.32, BUCKET + 0.06), Vector2(2.3, BUCKET - 0.02), Vector2(2.14, BUCKET - 0.08), Vector2(1.55, 0.06), Vector2(0.01, 0.06)], tin, Kitchen.DOLLHOUSE)
-	var level := Toon.cylinder(1.0, 0.03, Insole._shine(SICK))
+	var level := Toon.cylinder(1.0, 0.03, _sick(0.0, 0.0))
 	_game.add_child(level)
 	level.visible = false
 	_things.append(level)
@@ -711,12 +710,25 @@ func _build_bucket() -> void:
 		lump.visible = false
 		_game.add_child(lump)
 		_things.append(lump)
-	for i in 14:
-		var gush := Toon.ball(1.0, Insole._shine(SICK.lightened(0.1)))
-		gush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gush.visible = false
-		_game.add_child(gush)
-		_things.append(gush)
+	var gush := Toon.cylinder(0.2, 1.0, _sick(1.6, 0.09), 0.13)
+	gush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(gush.mesh as CylinderMesh).rings = 40
+	gush.visible = false
+	_game.add_child(gush)
+	_things.append(gush)
+
+
+func _sick(runs: float, wobble: float) -> ShaderMaterial:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.045
+	var picture := noise.get_seamless_image(128, 128)
+	picture.generate_mipmaps()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/sick.gdshader")
+	m.set_shader_parameter("noise", ImageTexture.create_from_image(picture))
+	m.set_shader_parameter("runs", runs)
+	m.set_shader_parameter("wobble", wobble)
+	return m
 
 
 func _bucket(dt: float) -> bool:
@@ -751,7 +763,6 @@ func _bucket(dt: float) -> bool:
 		if _at(l[0], dt):
 			_f.say(l[1], 3.0)
 	_f.body.gape = move_toward(_f.body.gape, 0.8 * heaving, dt * 3.0)
-	_down = want
 	var bottom := Kitchen.DOLLHOUSE + Vector3(0, 0.06, 0)
 	var top := bottom.y + want + 0.02 * sin(time * 3.0)
 	var level := _things[1]
@@ -770,14 +781,14 @@ func _bucket(dt: float) -> bool:
 	# It comes down in front of you, never through you.
 	var mouth := _f.body.mouth()
 	var to := Vector3(eyes.x, top, eyes.z) + ((mouth.origin - eyes) * Vector3(1, 0, 1)).normalized() * 0.62
-	for i in 14:
-		var gush := _things[12 + i]
-		var q := fmod(i / 14.0 + time * 1.5, 1.0)
-		gush.visible = heaving > 0.0
-		var spot := mouth.origin.lerp(to, q)
-		spot.y = lerpf(mouth.origin.y, top, q * q)
-		gush.global_position = spot
-		gush.scale = Vector3(0.22, 0.5 + 0.5 * q, 0.22) * (1.0 + 0.2 * sin(i * 2.0 + time * 9.0))
+	var gush := _things[12]
+	gush.visible = heaving > 0.0
+	var starts := smoothstep(0.0, 0.35, _since_heave)
+	_since_heave = _since_heave + dt if heaving > 0.0 else 0.0
+	var ends := mouth.origin.lerp(to, starts)
+	var y := (mouth.origin - ends).normalized()
+	var x := y.cross(Vector3.BACK).normalized()
+	gush.global_transform = Transform3D(Basis(x, y * mouth.origin.distance_to(ends), x.cross(y)), (mouth.origin + ends) * 0.5)
 	_p.health.stained[P.L_LEG] = maxf(_p.health.stained[P.L_LEG], 0.0)
 	_p.marks.smear("saliva", clampf(want, 0.0, 1.0))
 	if heaving > 0.0 and _at(TIMES[0] + 0.5, dt):

@@ -566,7 +566,7 @@ func _run_dinner(dt: float) -> void:
 	if _mark == null:
 		_mark = _buckle()
 	var t := _t - found
-	_mark.global_position = kit._mouth() + Vector3(0, 0, 0.05).lerp(Vector3(0, 0.1, 0.36), smoothstep(0.6, 2.2, t))
+	_mark.global_position = kit._mouth() + Vector3(0, 0, 0.05).lerp(Vector3(0, 0.15, 0.24), smoothstep(0.6, 2.2, t))
 	_mark.rotation = Vector3(0.3 + 0.5 * sin(t * 0.7), t * 0.4, 0.2)
 	if _at(found + 1.0, dt):
 		_game.hint("There is something hard between your teeth.", 3.0)
@@ -592,6 +592,7 @@ func _buckle() -> Node3D:
 	var strap := Toon.box(Vector3(0.03, 0.018, 0.004), Toon.mat(Color("2a2740"), 0.0))
 	strap.position = Vector3(-0.034, 0, 0)
 	out.add_child(strap)
+	out.scale = Vector3.ONE * 1.7
 	_game.add_child(out)
 	return out
 

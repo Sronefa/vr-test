@@ -125,6 +125,7 @@ func close() -> void:
 	_f.body.gape = 0.0
 	gape = 0.0
 	along = -1.0
+	_hide_her(false)
 	_show_inside(false)
 	_tongue.visible = false
 
@@ -182,12 +183,18 @@ func tick(dt: float) -> void:
 	_tell("pulse", pulse)
 	_molar.visible = rotten
 	_throat.visible = along >= 0.0
+	_hide_her(along >= 0.0)
 	_pool.visible = flood > -0.5
 	_pool.position.y = flood + 0.012 * sin(_time * 5.0)
 	# It gets narrower the further it stretches, and has to fit between her lips.
 	_tell("wide", lerpf(0.36, 0.23, smoothstep(-0.3, 0.1, tip.z)))
 	if inside:
 		_stretch_spit()
+
+
+## Down there you are inside of everything that she wears, and it would cut through her throat.
+func _hide_her(on: bool) -> void:
+	_f.visible = not on
 
 
 func _tell(what: String, value: Variant) -> void:
