@@ -714,7 +714,7 @@ func _fainting() -> void:
 		t += 1.0 / 72
 	check(game.phase == game.Phase.ENDING and t < 25.0, "with your mind gone you soon pass out up there (%.0f s)" % t)
 	t = 0.0
-	while not (pl.held and h.is_open("attic")) and t < 12.0:
+	while not (pl.held and h.is_open("attic")) and t < 18.0:  # with what you see while you are gone
 		await physics_frame
 		t += 1.0 / 72
 	check(pl.held and h.is_open("attic") and c.visit != null, "she lifts the roof off and takes you (%.0f s)" % t)

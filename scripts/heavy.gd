@@ -237,14 +237,14 @@ func _pull_apart(dt: float) -> void:
 	var at := on + away * (1.5 * (1.0 - smoothstep(0.0, 2.6, u)) + 0.05 * pull * (1.0 + 0.3 * sin(u * 9.0)) + 2.2 * smoothstep(GIVES + 0.2, GIVES + 3.0, u))
 	kit._rip._pinch(at, smoothstep(2.4, 3.2, u) if u < EACH - 2.0 else 1.0 - smoothstep(EACH - 2.0, EACH - 1.0, u))
 	if u >= 3.0 and u - dt < 3.0:
-		kit.sound("squelch", -2.0)
+		kit.play("squelch", -2.0)
 		kit.cry("groan")
 	if u > 4.0 and u < GIVES and int(u / 0.8) != int((u - dt) / 0.8):
-		kit.sound("strain" if int(u / 0.8) % 2 == 0 else "stitch_tear", lerpf(-6.0, 1.0, pull), 0.8, 1.0, on)
+		kit.play("strain" if int(u / 0.8) % 2 == 0 else "stitch_tear", lerpf(-6.0, 1.0, pull), 0.8, 1.0, on)
 		_pain(0.2 + 0.3 * pull, dt)
 	if u >= GIVES and u - dt < GIVES:
-		kit.sound("rib_out", 3.0, 0.8, 0.9, on)
-		kit.sound("skin_off", -2.0, 1.2, 1.3, on)
+		kit.play("rib_out", 3.0, 0.8, 0.9, on)
+		kit.play("skin_off", -2.0, 1.2, 1.3, on)
 		_p.health.lose(part, "her fingers")
 		_p.health.bandage(part)
 		_pain(0.65, dt)
@@ -305,7 +305,7 @@ func _tread(dt: float) -> void:
 	_game.sfx.muffle(0.5 * float(u > 0.4 and u < 0.78))
 	if u >= 0.4 and u - dt / EACH < 0.4:
 		_game.sfx.tread(kit.head(), 2.0, 0.7)
-		kit.sound("crush" if n % 2 == 1 else "press", 0.0, 0.85, 1.0)
+		kit.play("crush" if n % 2 == 1 else "press", 0.0, 0.85, 1.0)
 		kit.buzz(1.0, 0.5)
 		_pain(0.5, dt)
 		kit.cry("hurt" if n % 2 == 0 else "broken")
@@ -314,7 +314,7 @@ func _tread(dt: float) -> void:
 		_p.mind.hurt(8.0)
 		_f.bloody(1, _p.under_middle(), 0.2)
 	if u > 0.45 and u < 0.75 and int(since / 0.5) != int((since - dt) / 0.5):
-		kit.sound("grind", -6.0)
+		kit.play("grind", -6.0)
 
 
 # --- Dried on -----------------------------------------------------------------
@@ -481,7 +481,7 @@ func _run_sewn(dt: float) -> void:
 		if _at(1.0, dt):
 			_f.say("Here. I think it goes like this.", 3.5)
 		if _at(HOLDS - 0.9, dt):
-			kit.sound("squelch", 1.0)
+			kit.play("squelch", 1.0)
 			_pain(0.4, dt)
 			kit.cry("hurt")
 		return
@@ -552,12 +552,12 @@ func _run_dinner(dt: float) -> void:
 		piece.visible = u < 0.54
 		if u >= 0.54 and u - dt / EACH < 0.54:
 			_p.needs.level.food = minf(100.0, _p.needs.level.food + 14.0)
-			kit.sound("munch", 1.0, 0.95, 1.05)
+			kit.play("munch", 1.0, 0.95, 1.05)
 		if u >= 0.72 and u - dt / EACH < 0.72:
-			kit.sound("munch", 0.0, 0.9, 1.0)
+			kit.play("munch", 0.0, 0.9, 1.0)
 			if n == BITES - 1:
-				kit.sound("tooth_click", 2.0)
-				kit.sound("tooth_scrape", 0.0)
+				kit.play("tooth_click", 2.0)
+				kit.play("tooth_scrape", 0.0)
 		if n in [0, 2] and u >= 0.8 and u - dt / EACH < 0.8:
 			_f.say(["Good, isn't it? So tender.", "You eat so nicely. One more."][n / 2], 3.0)
 		if n == 1 and u >= 0.85 and u - dt / EACH < 0.85:
@@ -578,7 +578,7 @@ func _run_dinner(dt: float) -> void:
 		_game.hint("There is something hard between your teeth.", 3.0)
 	if _at(found + 4.0, dt):
 		_game.hint("A buckle. From a very small shoe.", 4.0)
-		kit.sound("gag", 0.0)
+		kit.play("gag", 0.0)
 		kit.cry("gag")
 		_p.mind.hurt(60.0)
 		kit.buzz(1.0, 0.6)
@@ -640,7 +640,7 @@ func _run_good_day(dt: float) -> void:
 		kit.s.squeeze(0.07)
 		kit.hold_tool(kit.s.tweezers, at, Vector3(0.8, 0.85, 0.7), 3.4)
 		if u >= 0.3 and u - dt / 4.0 < 0.3:
-			kit.sound("wipe", -8.0, 0.8, 0.9)
+			kit.play("wipe", -8.0, 0.8, 0.9)
 			if not h.gone[part]:
 				h.restore(part)
 				h.hp[part] = BodyHealth.MAX_HP[part]
@@ -712,7 +712,7 @@ func _real_food(dt: float) -> void:
 	kit._rip._pinch(at + Vector3(0, 0.08 + 1.0 * (1.0 - smoothstep(0.0, 0.2, u)) + 1.2 * smoothstep(0.86, 1.0, u), 0.1))
 	for p: float in [0.6, 0.72, 0.84]:
 		if u >= p and u - dt / EACH < p:
-			kit.sound("munch", -3.0, 1.0, 1.1)
+			kit.play("munch", -3.0, 1.0, 1.1)
 			_p.needs.level.food = minf(100.0, _p.needs.level.food + 15.0)
 			_p.needs.level.water = minf(100.0, _p.needs.level.water + 15.0)
 	if n == 1 and u >= 0.9 and u - dt / EACH < 0.9:
@@ -735,7 +735,7 @@ func _bath(dt: float) -> void:
 		_game.add_child(water)
 		_bits.append(water)
 		_f.say("And now a bath. It's warm. I tried it with my finger.", 4.0)
-		kit.sound("splash", -4.0, 0.8, 0.9)
+		kit.play("splash", -4.0, 0.8, 0.9)
 		_p.in_water = true
 	var fill := smoothstep(0.0, 5.0, t)
 	_bits[1].global_position = kit.beside(0.0, 0.03 + 0.19 * fill + 0.006 * sin(t * 1.9), 0.35)
@@ -748,8 +748,8 @@ func _bath(dt: float) -> void:
 		var at := kit.beside(0.12 * sin(t * 1.3), 0.14, 0.85 + 0.12 * cos(t * 1.3))
 		kit._rip._finger(at + Vector3(0, 1.4 * (1.0 - smoothstep(7.0, 8.6, t)) + 1.6 * smoothstep(22.5, 24.0, t), 0), Vector3(0, 0.45, 1.0))
 		if int(t / 2.4) != int((t - dt) / 2.4):
-			kit.sound("drip", -8.0)
-			kit.sound("wipe", -12.0, 0.7, 0.8)
+			kit.play("drip", -8.0)
+			kit.play("wipe", -12.0, 0.7, 0.8)
 	else:
 		kit._rip._no_finger()
 	if t >= 12.0 and t - dt < 12.0:

@@ -25,6 +25,7 @@ const SAYS := {
 
 var kit: Enthralled
 var _maw: Maw
+var _start := Vector3.INF  # where your eyes should be, in her hand before it begins
 var _things: Array[Node3D] = []
 var _limbs: Array = []
 var _from_kit := Vector3.ZERO
@@ -36,6 +37,7 @@ var _since_heave := 0.0
 
 func begin(end: String, held := false) -> void:
 	how = end
+	var was := _p.head() if _p.held else Vector3.INF  # not quite where this begins
 	_quieten()
 	steps.assign(["look", "beside", "reach", "close", "lift"])
 	match how:
@@ -49,6 +51,10 @@ func begin(end: String, held := false) -> void:
 			_c.visit.clear()
 			_c.visit = null
 		seize(_f.body.ground, _f.body.yaw)
+		_start = head_now()
+		if was.distance_to(_start) < 4.0 * Kitchen.K:
+			put_head(was)
+			hold(1.0)
 	_next()
 
 
@@ -95,6 +101,8 @@ func _do(step: String, dt: float) -> bool:
 		_p.fx.blackout = maxf(0.0, 1.0 - time / DIP) if step in HARD or step == "spit" else 0.0
 	match step:
 		"dip":
+			if _start != Vector3.INF:
+				bring(_start, dt, 1.5)
 			hold(dt)
 			_f.body.look_at_point = _p.head()
 			_p.fx.set_layer("carried", 0.3)

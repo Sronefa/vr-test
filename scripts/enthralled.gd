@@ -364,7 +364,7 @@ func once(what: String) -> bool:
 	return true
 
 
-func sound(what: String, loud := 0.0, low := 0.92, high := 1.08, at := Vector3.INF) -> void:
+func play(what: String, loud := 0.0, low := 0.92, high := 1.08, at := Vector3.INF) -> void:
 	_game.sfx.play(what, _p.head() if at == Vector3.INF else at, loud, Sfx.vary(low, high))
 
 
@@ -404,7 +404,7 @@ func forget(text: String) -> String:
 
 func cry(kind: String) -> void:
 	if not _p.voice.cry(kind) and kind in ["gag", "groan"]:
-		sound(kind, -2.0)
+		play(kind, -2.0)
 
 
 ## A loop that is only there in this ending.
@@ -603,7 +603,7 @@ func _wake(dt: float) -> bool:
 	# Her steps come closer.
 	for i in 5:
 		if _at(1.6 + i * 1.0, dt):
-			sound("thud", -18.0 + 4.0 * i, 0.85, 0.95, head() + Vector3(0, 0, 1))
+			play("thud", -18.0 + 4.0 * i, 0.85, 0.95, head() + Vector3(0, 0, 1))
 	if _at(DARK - 0.1, dt):
 		_on_table(false)
 		_p.fx.blackout = 1.0
@@ -639,7 +639,7 @@ func _pull_teeth(dt: float) -> bool:
 		_f.body.probe_palm = s.global_basis.z
 		_f.body.probe = mouth + up.normalized() * lerpf(2.4, 0.2, t) + s.global_basis.z * 0.5 * t + Vector3(0, -0.06, 0) * smoothstep(1.8, 3.2, _t)
 		if _at(1.9, dt):
-			sound("strain", 0.0)
+			play("strain", 0.0)
 			buzz(0.6, 1.0)
 		if _at(3.0, dt):
 			cry("groan")
@@ -686,17 +686,17 @@ func _pull_teeth(dt: float) -> bool:
 	tooth.visible = u > 0.62
 	tooth.global_transform = Transform3D(Basis(Vector3.RIGHT, 0.2), tip - Vector3(0, 0.012, 0))
 	if u >= 0.17 and was < 0.17:
-		sound("tooth_scrape", -1.0)
+		play("tooth_scrape", -1.0)
 		buzz(0.5, 0.3)
 	if u > 0.22 and u < 0.58 and int(since / 0.62) != int((since - dt) / 0.62):
-		sound("tooth_rock", lerpf(-7.0, 0.0, (u - 0.2) * 2.5))
+		play("tooth_rock", lerpf(-7.0, 0.0, (u - 0.2) * 2.5))
 		buzz(0.3 + 0.5 * u, 0.25)
 	var cracks := 0.62
 	if u >= cracks and was < cracks:
 		if _game.sfx.sounds.has("tooth"):
-			sound("tooth", 2.0 * hard)
+			play("tooth", 2.0 * hard)
 		else:
-			sound("tooth_out", 2.0 * hard)
+			play("tooth_out", 2.0 * hard)
 		buzz(1.0, 0.5)
 		_p.fx.set_layer("pain", 0.5 * hard, Color(0.45, 0.0, 0.03))
 		_p.health.stained[BodyHealth.Part.HEAD] = 1.0
@@ -710,16 +710,16 @@ func _pull_teeth(dt: float) -> bool:
 			say(HERS.broke[0] if broke else COUNTS[_n], 1.8)
 	if broke and u > 0.84 and once("again"):
 		# Back in for the root.
-		sound("tooth_rock", 1.0)
-		sound("tooth_out", 2.0)
+		play("tooth_rock", 1.0)
+		play("tooth_out", 2.0)
 		cry("broken")
 		buzz(1.0, 0.8)
 	if _n == 9 and u > 0.9 and once("helps"):
 		_her("helps")
-		sound("thanks_wet", -4.0)
+		play("thanks_wet", -4.0)
 	# It runs down your throat. She tips your head, and it runs out.
 	if _n % 3 == 2 and u >= 0.86 and was < 0.86:
-		sound("gargle", minf(0.0, -8.0 + _n * 0.5))
+		play("gargle", minf(0.0, -8.0 + _n * 0.5))
 		if _n % 2 == 0:
 			cry("gag")
 	return false
@@ -730,7 +730,7 @@ func _row_spot(n: int) -> Vector3:
 
 
 func _lay_down_tooth() -> void:
-	sound("tooth_click", -6.0, 0.9, 1.1, _row_spot(_n))
+	play("tooth_click", -6.0, 0.9, 1.1, _row_spot(_n))
 	var t := s.loose.get_child(0) as Node3D
 	s.loose.remove_child(t)
 	s.row.add_child(t)
@@ -833,7 +833,7 @@ func _bites(dt: float) -> bool:
 	var on := _maw.at(Vector3(there.x, 0, -0.08))
 	if t >= 1.0 and was < 1.0:
 		_f.voice.utter("breath_out")
-		sound("lips", 0.0)
+		play("lips", 0.0)
 		if which == 1:
 			_her("other")
 	if t < COMES:
@@ -855,16 +855,16 @@ func _bites(dt: float) -> bool:
 	_game.sfx.muffle(0.25 * down)
 	if grinding:
 		if int(t / 0.68) != int(was / 0.68):
-			sound("grind", 2.0, 0.7, 0.9, on)
+			play("grind", 2.0, 0.7, 0.9, on)
 			if int(t / 0.68) % 2 == 0:
-				sound("bone_grate", 0.0)
+				play("bone_grate", 0.0)
 			_shake(k, 0.9, 0.4)
 		if t >= ALL - 1.0 and was < ALL - 1.0:
 			cry("cry")
 		return false
 	var w := clampf((was - COMES - bite * EACH) / EACH, 0.0, 1.0)
 	if u >= 0.1 and w < 0.1:
-		sound("squelch", 1.0, 0.8, 0.95, on)
+		play("squelch", 1.0, 0.8, 0.95, on)
 		_p.health.wounded[BodyHealth.Part.L_ARM + k] = true
 		_p.health.bleed[BodyHealth.Part.L_ARM + k] = BodyHealth.Bleed.LIGHT
 		_p.marks.smear("saliva", minf(1.0, _p.marks.saliva + 0.2))
@@ -873,14 +873,14 @@ func _bites(dt: float) -> bool:
 	if u >= 0.24 and w < 0.24 and which == 0 and bite == 0:
 		_her("bone")
 	if u > 0.48 and u < snaps and int(t / 0.4) != int(was / 0.4):
-		sound("strain", lerpf(-4.0, 4.0, (u - 0.48) * 5.0), 0.75, 0.95, on)
+		play("strain", lerpf(-4.0, 4.0, (u - 0.48) * 5.0), 0.75, 0.95, on)
 		_shake(k, 0.7, 0.3)
 	if u >= snaps and w < snaps:
 		if _game.sfx.sounds.has("arm_bite"):
-			sound("arm_bite", 3.0)
+			play("arm_bite", 3.0)
 		else:
-			sound("bone", 5.0, 0.72, 0.85, on)
-			sound("crack", 2.0, 0.6, 0.75, on)
+			play("bone", 5.0, 0.72, 0.85, on)
+			play("crack", 2.0, 0.6, 0.75, on)
 		_shake(k, 1.0, 0.9)
 		_p.fx.set_layer("pain", 0.5, Color(0.45, 0.0, 0.03))
 		_break_arm(k)
@@ -1021,7 +1021,7 @@ func _sew(dt: float, again := false) -> bool:
 			var lips := _f.body.mouth().origin
 			hold_tool(s.needle, head().lerp(lips, 0.72 * sin(PI * t)) + Vector3(0.12, 0.35, 0.5), Vector3(0.4, 1.0, 0.1), 1.35)
 			if since >= 3.0 and since - dt < 3.0:
-				sound("lick_lips" if _game.sfx.sounds.get("lick_lips") != null else "lick", -3.0, 1.1, 1.2, lips)
+				play("lick_lips" if _game.sfx.sounds.get("lick_lips") != null else "lick", -3.0, 1.1, 1.2, lips)
 			if s.thread != null:
 				s.thread.visible = false
 			return false
@@ -1061,9 +1061,9 @@ func _sew(dt: float, again := false) -> bool:
 		var w := lean.normalized()
 		_p.own.rig._look.give({sag_at = Vector4(a.x, a.y, a.z, dent), sag_way = Vector4(w.x, w.y, w.z, 0.085)} if dent > 0.001 else {})
 	if u >= 0.17 and was < 0.17:
-		sound("strain", -8.0, 1.2, 1.4, a)
+		play("strain", -8.0, 1.2, 1.4, a)
 	if u >= 0.345 and was < 0.345:
-		sound("needle_pop", 0.0, 0.9, 1.1, a)
+		play("needle_pop", 0.0, 0.9, 1.1, a)
 		buzz(1.0, 0.2)
 		_p.health.wounded[h[0]] = true
 		_p.health.stained[h[0]] = minf(1.0, _p.health.stained[h[0]] + 0.25)
@@ -1071,11 +1071,11 @@ func _sew(dt: float, again := false) -> bool:
 		if _n in [0, 1, 5, 9, 14, 18, 20]:
 			cry("hurt" if _n % 2 == 0 else "ouch")
 		if again and day > 12:
-			sound("crack", -2.0, 0.9, 1.0, a)  # by now it has to go through bone
+			play("crack", -2.0, 0.9, 1.0, a)  # by now it has to go through bone
 	if u >= 0.46 and was < 0.46:
-		sound("needle_punch", 0.0, 0.9, 1.1, a)
+		play("needle_punch", 0.0, 0.9, 1.1, a)
 	if u >= 0.56 and was < 0.56:
-		sound("thread_drag", 0.0, 0.92, 1.08, b)
+		play("thread_drag", 0.0, 0.92, 1.08, b)
 		buzz(0.35, 1.2)
 	_p.fx.set_layer("pain", maxf(0.0, _p.fx.narrow_of("pain") - dt * 0.3), Color(0.45, 0.0, 0.03))
 	return false
@@ -1083,7 +1083,7 @@ func _sew(dt: float, again := false) -> bool:
 
 func _tighten() -> void:
 	_sew_shut(_n, clampf(day / 12.0, 0.0, 1.0))
-	sound("leather", -6.0, 0.95, 1.1)
+	play("leather", -6.0, 0.95, 1.1)
 	buzz(0.7, 0.2)
 
 
@@ -1116,7 +1116,7 @@ func _press_bone(dt: float, again: bool) -> bool:
 	if _passes(t, 3.3, dt):
 		_her("bump")
 	if _passes(t, 4.1, dt):
-		sound("bone", 4.0, 0.7, 0.8)
+		play("bone", 4.0, 0.7, 0.8)
 		buzz(1.0, 0.7)
 		cry("broken")
 	return false
@@ -1219,22 +1219,22 @@ func _comes_in(dt: float) -> bool:
 	if u >= 1.0:
 		_f.body.toe_grip[1] = 0.5 + 0.5 * sin((_t - TAKES) * 4.0)
 	if _at(0.3, dt):
-		sound("laces", -4.0, 0.95, 1.05, s.to_global(Vector3(0, 3.0, 1.0) * Kitchen.K))
+		play("laces", -4.0, 0.95, 1.05, s.to_global(Vector3(0, 3.0, 1.0) * Kitchen.K))
 	if _at(2.4, dt) or _at(4.2, dt):
-		sound("leather", -2.0)
+		play("leather", -2.0)
 	if _at(4.9, dt):
-		sound("skin_drag", 0.0)
+		play("skin_drag", 0.0)
 	if _at(5.7, dt) or _at(6.5, dt):
-		sound("stitch_tear", -1.0)
+		play("stitch_tear", -1.0)
 		buzz(0.6, 0.3)
 	if _at(7.9, dt):
-		sound("foam", 1.0)
+		play("foam", 1.0)
 		cry("relieved")
 		_f.voice.utter("sigh")
 	if _at(8.3, dt) and _only != "" and day == 1 or _at(8.3, dt) and _steps.size() > 2:
 		_morning()
 	if _at(8.8, dt) and not _tongue():
-		sound("thanks_wet", -8.0, 0.95, 1.05)
+		play("thanks_wet", -8.0, 0.95, 1.05)
 	return _t > TAKES + 3.6
 
 
@@ -1281,7 +1281,7 @@ func _carry(dt: float, out: bool) -> bool:
 			_mist()
 			_put_foot(1.0 - smoothstep(0.0, LEAVES, t))
 			if _at(0.3, dt):
-				sound("suck_off", 1.0)
+				play("suck_off", 1.0)
 			return false
 		t -= LEAVES
 		if t - dt <= 0.0:
@@ -1332,11 +1332,11 @@ func _carry(dt: float, out: bool) -> bool:
 	var now := clampf(t / TAKES, 0.0, 1.0)
 	for n: float in [0.06, 0.34, 0.6, 0.8]:
 		if now >= n and was < n:
-			sound("leather", -2.0)
+			play("leather", -2.0)
 			if broken[0] and not out:
-				sound("bone_grate", -6.0)
+				play("bone_grate", -6.0)
 	if not out and now >= 0.94 and was < 0.94:
-		sound("foam", 0.0)
+		play("foam", 0.0)
 	return t > TAKES + 0.3
 
 
@@ -1355,18 +1355,18 @@ func _first_steps(dt: float, line: String) -> bool:
 	# They find your face, wriggle, and settle.
 	_f.body.toe_grip[1] = (0.5 + 0.5 * sin(_t * 4.0)) * smoothstep(0.85, 1.0, u) * (1.0 - smoothstep(ENDS - 1.0, ENDS, _t))
 	if _at(1.5, dt) or _at(3.6, dt):
-		sound("leather", -2.0)
+		play("leather", -2.0)
 	if _at(4.6, dt):
-		sound("skin_drag", 0.0)
+		play("skin_drag", 0.0)
 	if _at(TAKES, dt):
-		sound("foam", 1.0)
+		play("foam", 1.0)
 		cry("gag")
 	for n in 2:
 		if _at(TAKES + 1.0 + n * STEP, dt):
 			_game.sfx.tread(s.to_global(Vector3.ZERO), 0.0, 0.7)
-			sound("foam", 1.0)
+			play("foam", 1.0)
 			if broken[0]:
-				sound("bone_grate", -4.0)
+				play("bone_grate", -4.0)
 			buzz(0.9, 0.3)
 	if _at(ENDS + 0.6, dt):
 		if line == "try":
@@ -1374,7 +1374,7 @@ func _first_steps(dt: float, line: String) -> bool:
 		else:
 			_above(line)
 	if _at(ENDS + 3.6, dt) and line == "try":
-		sound("thanks_wet", 0.0, 0.95, 1.05)
+		play("thanks_wet", 0.0, 0.95, 1.05)
 		think("You say thank you. There is nothing left to say it with.")
 	return _t > ENDS + (7.0 if line == "try" else 3.0)
 
@@ -1393,7 +1393,7 @@ func _morning() -> void:
 		if day >= m[0] and not taken.has("day%d" % m[0]):
 			taken["day%d" % m[0]] = true
 			if m[0] == 17:
-				sound("scream_far", -6.0, 0.95, 1.05, s.to_global(Vector3(-5.0, 1.0, 0) * Kitchen.K))
+				play("scream_far", -6.0, 0.95, 1.05, s.to_global(Vector3(-5.0, 1.0, 0) * Kitchen.K))
 			think(m[1])
 			return
 	if taken.has("cupboard now"):
@@ -1427,17 +1427,17 @@ func _walk(dt: float, steps: int) -> bool:
 	_f.body.look_at_point = _f.body.ground + Vector3(0, 20, -30) * Kitchen.K
 	if was < 0.0 or n == 0 and _t - dt <= 0.0:
 		_game.sfx.tread(s.to_global(Vector3.ZERO), 0.0, 0.7)
-		sound("foam", lerpf(-2.0, 2.0, Sfx.dice.randf()))
+		play("foam", lerpf(-2.0, 2.0, Sfx.dice.randf()))
 		buzz(0.8, 0.22)
 		if n % 2 == 0 and broken[0]:
-			sound("bone_grate", -5.0)
+			play("bone_grate", -5.0)
 		if taken.has("stuffed"):
-			sound("fluff", -8.0)
+			play("fluff", -8.0)
 		if n % 5 == 3:
-			sound("leather", -6.0)
+			play("leather", -6.0)
 		if day >= 17 and day < 20:
 			if n % 4 == 1:
-				sound("scream_far", -12.0, 0.95, 1.05, s.to_global(Vector3(-5.0, 1.0, 0) * Kitchen.K))
+				play("scream_far", -12.0, 0.95, 1.05, s.to_global(Vector3(-5.0, 1.0, 0) * Kitchen.K))
 	if day >= 17 and _passes(part * STEP, STEP * 0.5, dt):
 		_game.sfx.tread(s.to_global(Vector3(-4.0, 0, 0) * Kitchen.K), -6.0, 0.75)
 	_breathe(part, was, n)
@@ -1455,12 +1455,12 @@ func _breathe(part: float, was: float, n: int) -> void:
 	if _breathed and part > LANDS and once("breath%d" % n):
 		breaths += 1
 		missed = 0
-		sound("inhale", -4.0, 1.3, 1.45)
+		play("inhale", -4.0, 1.3, 1.45)
 	if was < 0.0 and n > 1 and not _told.has("breath%d" % (n - 1)):
 		missed += 1
 		if missed == CHOKES:
 			cry("gag")
-			sound("gargle", -4.0)
+			play("gargle", -4.0)
 	var chokes := clampf((missed - CHOKES + 1) / 4.0, 0.0, 1.0)
 	_p.fx.set_layer("air", 0.5 * chokes, Color(0.28, 0.02, 0.1))
 	if chokes > 0.0 and part > LANDS and was <= LANDS:
@@ -1479,10 +1479,10 @@ func _sit_there(dt: float) -> bool:
 	_put_foot(1.0, 0.02 * (1.0 - knead), 0.07 * sin(_t * 0.6))
 	var here: Dictionary = PLACES[_place]
 	if int(_t / 2.4) != int((_t - dt) / 2.4):
-		sound("foam" if randf() < 0.5 else "skin_drag", -9.0)
+		play("foam" if randf() < 0.5 else "skin_drag", -9.0)
 		buzz(0.3 * knead, 0.4)
 	if int((_t + 1.0) / 3.7) != int((_t + 1.0 - dt) / 3.7):
-		sound(here.now, -14.0, 0.9, 1.1, s.to_global(Vector3(3, 14, -6) * Kitchen.K))
+		play(here.now, -14.0, 0.9, 1.1, s.to_global(Vector3(3, 14, -6) * Kitchen.K))
 	var line := int((_t - 4.0) / 10.0)
 	if _t > 4.0 and line < 4 and once("line%d" % line):
 		if line == 2:
@@ -1508,10 +1508,10 @@ func _goes_out(dt: float) -> bool:
 	_mist(-0.1 * (1.0 - u))
 	_put_foot(u)
 	if _at(0.3, dt):
-		sound("suck_off", 1.0)
+		play("suck_off", 1.0)
 		buzz(0.6, 0.8)
 	if _at(1.5, dt):
-		sound("stitch_tear", -4.0)
+		play("stitch_tear", -4.0)
 		cry("cry")
 	if _at(2.2, dt):
 		think(["No. Don't go.", "Come back. Come back.", "It is getting cold.", "When is tomorrow?"][day % 4])

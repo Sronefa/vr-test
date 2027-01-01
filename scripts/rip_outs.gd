@@ -183,13 +183,13 @@ func _peel(dt: float) -> bool:
 	if _at(0.6, dt):
 		_e.say("Come off. Come OFF.", 2.5)
 	if _at(HOOKS - 0.4, dt):
-		_e.sound("leather", -2.0)
+		_e.play("leather", -2.0)
 	if _at(HOOKS, dt) or _at(HOOKS + 3.4, dt):
-		_e.sound("skin_off", 0.0, 0.94, 1.04)
+		_e.play("skin_off", 0.0, 0.94, 1.04)
 	var gone := int(off * maxi(1, seams.size()))
 	if gone > _n:
 		_n = gone
-		_e.sound("stitch_tear", 1.0)
+		_e.play("stitch_tear", 1.0)
 		_pain(0.4, dt)
 		_e.buzz(1.0, 0.18)
 		# The thread stays in the leather. What was around it went along with you.
@@ -202,12 +202,12 @@ func _peel(dt: float) -> bool:
 	_pain(0.0, dt)
 	if _at(TORN, dt):
 		s.leave_back(_e._eyes)
-		_e.sound("suck_off", 1.0)
+		_e.play("suck_off", 1.0)
 		_hurt("broken")
 		for part in [BodyHealth.Part.THORAX, BodyHealth.Part.STOMACH]:
 			_p.health.stained[part] = 1.0
 	if _at(LIFTED, dt):
-		_e.sound("slap", -4.0, 0.8, 0.9)
+		_e.play("slap", -4.0, 0.8, 0.9)
 		_e.think("That is your back, over there.")
 	if _t > LIFTED + 0.6:
 		_no_pinch()
@@ -228,8 +228,8 @@ func _lay_back(dt: float) -> bool:
 	_pinch(_e.beside(0.0, 0.2, 0.42) + Vector3(0, 1.4 * (1.0 - smoothstep(0.0, 0.7, _t)), 0) + Vector3(0, 2.0, 1.6) * smoothstep(TAKES, TAKES + AWAY, _t),
 		smoothstep(0.3, 0.7, _t) * (1.0 - 0.6 * smoothstep(TAKES, TAKES + 0.3, _t)))
 	if _at(TAKES - 0.4, dt):
-		_e.sound("foam", 0.0)
-		_e.sound("squelch", 0.0)
+		_e.play("foam", 0.0)
+		_e.play("squelch", 0.0)
 	if _t < TAKES + AWAY:
 		return false
 	_e._lift = Vector3.ZERO
@@ -250,8 +250,8 @@ func _press_in(dt: float) -> bool:
 	var spot: Array = spots[mini(n, 4)]
 	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(-0.8, 1.8, 1.8) * (1.0 - smoothstep(0.0, 0.9, _t)), Vector3(0, 0.75, 0.6), true)
 	if int((_t + 1.0) / 2.0) != int((_t + 1.0 - dt) / 2.0):
-		_e.sound("foam", 0.0)
-		_e.sound("skin_drag", -3.0)
+		_e.play("foam", 0.0)
+		_e.play("skin_drag", -3.0)
 		_e.buzz(0.7, 0.4)
 	if _t < TAKES:
 		return false
@@ -313,7 +313,7 @@ func _borrow(what: String, way: String, dt: float) -> bool:
 		if what == "toes":
 			_polish(c.time, dt)
 		elif int(c.time / 1.7) != int((c.time - dt) / 1.7):
-			_e.sound("bone_grate" if int(c.time) % 2 == 0 else "stitch_tear", -5.0)
+			_e.play("bone_grate" if int(c.time) % 2 == 0 else "stitch_tear", -5.0)
 			_p.fx.set_layer("pain", 0.25, Color(0.45, 0.0, 0.03))
 		_pain(0.0, dt)
 	if _n == 2 and c.act != what or _t > 110.0:
@@ -345,14 +345,14 @@ func _end_act() -> void:
 func _polish(t: float, dt: float) -> void:
 	for n: float in [1.0, 2.6, 4.2]:
 		if t >= n and t - dt < n:
-			_e.sound("wipe", -9.0, 0.7, 0.8)
+			_e.play("wipe", -9.0, 0.7, 0.8)
 	if t >= 5.4 and t - dt < 5.4:
 		_e.say("Oops. That one went wrong. Where's the remover?", 3.0)
-		_e.sound("drip", -2.0)
+		_e.play("drip", -2.0)
 	_p.fx.set_layer("polish", 0.3 * smoothstep(5.4, 6.0, t) * (1.0 - smoothstep(8.4, 9.4, t)), Color("b3123e"))
 	if t >= 8.4 and t - dt < 8.4:
-		_e.sound("spray", -4.0, 0.6, 0.7)
-		_e.sound("suck_off", -5.0, 1.3, 1.4)
+		_e.play("spray", -4.0, 0.6, 0.7)
+		_e.play("suck_off", -5.0, 1.3, 1.4)
 		_hurt("broken")
 		burning = 60.0
 	if burning > 0.0:
@@ -406,9 +406,9 @@ func _chew(dt: float) -> bool:
 		_maw.lick(Vector3(0.2 * sin(_t * 1.9), 0.06, 0.1), Vector3(0.8 * cos(_t * 1.9), 0.6, 0.5), 5.0)
 		if int(_t * 4.4 / TAU) != int((_t - dt) * 4.4 / TAU):
 			_n += 1
-			_e.sound("chew", 1.0, 0.85, 1.05)
+			_e.play("chew", 1.0, 0.85, 1.05)
 			if _n % 3 == 0:
-				_e.sound("grind" if _n < 12 else "squelch", -1.0, 0.75, 0.95)
+				_e.play("grind" if _n < 12 else "squelch", -1.0, 0.75, 0.95)
 			_e.buzz(0.7, 0.3)
 			_pain(0.3, dt)
 			if _n % 6 == 2:
@@ -428,7 +428,7 @@ func _chew(dt: float) -> bool:
 	for m: Array in [[TURNS - 0.8, "Still a hard bit in there."], [TURNS * 2.0 - 0.8, "Shh. This is the good part."], [TURNS * 3.0 - 0.8, "There. All soft."]]:
 		if _at(m[0], dt):
 			_e.say(m[1], 2.6)
-			_e.sound("suck_off", -4.0)
+			_e.play("suck_off", -4.0)
 	if _t > all - DIP:
 		_p.fx.blackout = clampf((_t - all + DIP) / DIP, 0.0, 1.0)
 	if _t < all:
@@ -475,8 +475,8 @@ func _stuff(dt: float) -> bool:
 		tools.squeeze(0.07 if u < 0.84 else 0.14)
 		_e.hold_tool(tools.tweezers, tip, up, 3.4)
 		if _passes(u, 0.54, dt / EACH) or _passes(u, 0.7, dt / EACH):
-			_e.sound("fluff", 1.0)
-			_e.sound("squelch", -2.0, 0.8, 1.0)
+			_e.play("fluff", 1.0)
+			_e.play("squelch", -2.0, 0.8, 1.0)
 			_e.buzz(0.7, 0.4)
 			_pain(0.34, dt)
 			if n % 2 == 0:
@@ -500,10 +500,10 @@ func _stuff(dt: float) -> bool:
 	var hole := _belly(0.3 + 0.22 * m) + Vector3(0.04 - 0.08 * smoothstep(0.3, 0.6, v), 0, 0)
 	_e.hold_tool(_e.s.needle, hole + Vector3(0.1, 1.0, 0.4).normalized() * (0.4 * (1.0 - smoothstep(0.0, 0.25, v)) - 0.1 * sin(PI * clampf((v - 0.25) / 0.4, 0.0, 1.0)) + 0.6 * smoothstep(0.65, 1.0, v)), Vector3(0.1, 1.0, 0.4), 1.35)
 	if _passes(v, 0.28, dt / 1.9):
-		_e.sound("needle_pop", 0.0)
+		_e.play("needle_pop", 0.0)
 		_pain(0.3, dt)
 	if _passes(v, 0.6, dt / 1.9):
-		_e.sound("thread_drag", -2.0, 1.1, 1.25)
+		_e.play("thread_drag", -2.0, 1.1, 1.25)
 		_blot.scale.x *= 0.72
 	_pain(0.0, dt)
 	return false
@@ -526,13 +526,13 @@ func _cut(from: Vector3, to: Vector3, up: Vector3, ends: float, dt: float) -> vo
 	s.snip(0.1 + 0.08 * sin(_t * 9.0) if _t > starts else 0.14)
 	_e.hold_tool(s.scissors, from.lerp(to, t) - up * 0.03 * smoothstep(starts - 0.3, starts, _t) + up * (1.6 * (1.0 - smoothstep(0.1, starts - 0.2, _t)) + 1.2 * smoothstep(ends - 0.4, ends, _t)), up, 2.9)
 	if _at(starts, dt):
-		_e.sound("needle_pop", 2.0, 0.7, 0.8)
+		_e.play("needle_pop", 2.0, 0.7, 0.8)
 		_hurt("broken")
 		_pain(0.45, dt)
 		if _blot == null:
 			_blot = _wound(from, Vector3(0.03, 0.014, 0.02))
 	if _t > starts and int(_t / 0.45) != int((_t - dt) / 0.45):
-		_e.sound("stitch_tear", -1.0, 0.8, 1.0)
+		_e.play("stitch_tear", -1.0, 0.8, 1.0)
 		_e.buzz(0.7, 0.2)
 	if _blot != null:
 		_blot.global_position = from.lerp(to, t * 0.5)
@@ -588,11 +588,11 @@ func _clip(dt: float) -> bool:
 		return false
 	if _t < COMES + CUTS * EACH:
 		if _passes(u, 0.14, dt / EACH):
-			_e.sound("strain", -3.0)
+			_e.play("strain", -3.0)
 			_e.buzz(0.6, 0.6)
 		if _passes(u, 0.42, dt / EACH):
-			_e.sound("clipper", 3.0)
-			_e.sound("bone", 0.0, 1.0, 1.2)
+			_e.play("clipper", 3.0)
+			_e.play("bone", 0.0, 1.0, 1.2)
 			_e.buzz(1.0, 0.4)
 			_pain(0.55, dt)
 			_hurt(["hurt", "broken"][n % 2])
@@ -635,12 +635,12 @@ func _tongue(dt: float) -> bool:
 	s.squeeze(lerpf(0.09, 0.022, smoothstep(4.6, 5.4, _t)))
 	_e.hold_tool(s.tweezers, tip, up, 3.4)
 	if _at(1.2, dt):
-		_e.sound("thanks_wet", -2.0)
+		_e.play("thanks_wet", -2.0)
 	if _at(4.3, dt):
-		_e.sound("tooth_scrape", -4.0)
+		_e.play("tooth_scrape", -4.0)
 		_e.cry("gag")
 	if _at(5.2, dt):
-		_e.sound("squelch", 0.0)
+		_e.play("squelch", 0.0)
 		_hurt("hurt")
 	if _t > 5.2:
 		if _strip == null:
@@ -654,7 +654,7 @@ func _tongue(dt: float) -> bool:
 		var x := up.cross(Vector3.UP).normalized()
 		_strip.global_transform = Transform3D(Basis(x * wide * 2.3, up * long * 0.52, up.cross(x) * wide * 0.3), from.lerp(tip, 0.5))
 	if _at(GIVES - 2.75, dt):
-		_e.sound("tongue_stretch", 2.0, 0.99, 1.01)
+		_e.play("tongue_stretch", 2.0, 0.99, 1.01)
 		_e.cry("broken")
 	if _t > GRIPS and _t < GIVES:
 		_p.fx.set_layer("pain", 0.5 * (pull - 0.05) / 0.62, Color(0.45, 0.0, 0.03))
@@ -667,7 +667,7 @@ func _tongue(dt: float) -> bool:
 		_e.taken["tongue"] = true
 		_p.voice.mute = true
 	if _at(GIVES + 0.8, dt):
-		_e.sound("gargle", -1.0)
+		_e.play("gargle", -1.0)
 		_p.health.stained[BodyHealth.Part.HEAD] = 1.0
 	if _at(GIVES + 2.2, dt):
 		_e.say("Much better. Listen to that.", 3.0)
@@ -701,13 +701,13 @@ func _ribs(dt: float) -> bool:
 	s.squeeze(0.03 + 0.03 * searching * (0.5 + 0.5 * sin(_t * 6.0)))
 	_e.hold_tool(s.tweezers, tip, up, 3.4, 0.25 * sin(_t * 1.9) * searching)
 	if searching > 0.5 and int(_t / 0.9) != int((_t - dt) / 0.9):
-		_e.sound(["tooth_rock", "squelch", "bone_grate"][int(_t / 0.9) % 3], -2.0)
+		_e.play(["tooth_rock", "squelch", "bone_grate"][int(_t / 0.9) % 3], -2.0)
 		_e.buzz(0.6, 0.4)
 		_pain(0.34, dt)
 		if int(_t / 0.9) % 2 == 0:
 			_hurt("groan", 0.6)
 	if _at(FOUND, dt):
-		_e.sound("rib_out", 2.0)
+		_e.play("rib_out", 2.0)
 		_pain(0.6, dt)
 		_hurt("broken")
 		var r := s.rib()
@@ -770,10 +770,10 @@ func _wash(dt: float) -> bool:
 		_shoes[k].position = Vector3(cos(round_) * 0.5 * r, sin(round_) * 0.42 * r + 0.1 * r, (far * (1.0 if k == 0 else 0.92) * 1.9 - 2.6) * 1.0)
 		_shoes[k].rotation = Vector3(a * 0.9 + k, a * 0.6, round_)
 		if int(round_ / PI) != int((was + PI * k) / PI):
-			_e.sound("thud", -1.0 - 4.0 * spin, 0.6, 0.75, _shoes[k].global_position)
+			_e.play("thud", -1.0 - 4.0 * spin, 0.6, 0.75, _shoes[k].global_position)
 			_e.buzz(0.7, 0.3)
 			if k == 0 and spin < 0.5:
-				_e.sound("crush" if randf() < 0.3 else "bone", -4.0, 0.8, 0.95)
+				_e.play("crush" if randf() < 0.3 else "bone", -4.0, 0.8, 0.95)
 				_pain(0.4, dt)
 				_hurt("hurt", 1.0)
 	_pain(0.0, dt)
@@ -785,17 +785,17 @@ func _wash(dt: float) -> bool:
 		_e._loop.volume_db = lerpf(-30.0, -9.0, clampf(fast / 2.2, 0.0, 1.0))
 		_e._loop.pitch_scale = 0.8 + 0.12 * fast
 	if _at(0.9, dt):
-		_e.sound("splash", -2.0)
+		_e.play("splash", -2.0)
 	if _at(3.0, dt):
-		_e.sound("splash", 0.0, 0.7, 0.8)
+		_e.play("splash", 0.0, 0.7, 0.8)
 		_e.think("It is so hot. She wants you clean. She thought of you.")
 	if int(_t / 5.3) != int((_t - dt) / 5.3) and _t < SPINS:
 		_e.cry("gag")
-		_e.sound("gargle", -2.0)
+		_e.play("gargle", -2.0)
 	if _at(SPINS + 1.0, dt):
 		_e.think("It gets faster.")
 	if _at(SPINS + 4.5, dt):
-		_e.sound("strain", 2.0, 0.7, 0.8)
+		_e.play("strain", 2.0, 0.7, 0.8)
 		_hurt("broken")
 	if _t > TAKES.wash - DIP:
 		_p.fx.blackout = clampf((_t - TAKES.wash + DIP) / DIP, 0.0, 1.0)

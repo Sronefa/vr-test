@@ -250,7 +250,7 @@ func _check_action(id: String, way: String) -> void:
 			seen["drawer"] = true
 		if c._fate != "":
 			seen["fate " + c._fate] = true
-		var unseen: bool = (id in DARK or id.trim_prefix("end ") in Executions.HARD) and pl.fx.blackout > 0.95
+		var unseen: bool = (id in DARK or _hard(id)) and pl.fx.blackout > 0.95
 		if pl.head().distance_to(was) > worst and not unseen:
 			worst = pl.head().distance_to(was)
 			where = "%s at %.1f s" % [c.act, t]
@@ -264,6 +264,10 @@ func _check_action(id: String, way: String) -> void:
 		check(_right_way(c, id, way, seen), "%s: and it is the one you chose" % name_)
 	if id in WINDOW:
 		check(seen.has("dollhouse"), "%s: in the dollhouse" % name_)
+
+
+func _hard(id: String) -> bool:
+	return id.begins_with("end ") and id.trim_prefix("end ") in Executions.HARD
 
 
 ## What comes after you lost: tests/ending_tests.gd plays these to the end.
@@ -280,7 +284,7 @@ func _check_last(id: String, way: String) -> void:
 
 
 func _begun(c: Captivity, id: String) -> bool:
-	if id.trim_prefix("end ") in Executions.HARD:
+	if _hard(id):
 		return c.finish != null and c.finish.steps[0] in ["taste", "dip"]
 	if id == "last visit":
 		return c.finish != null

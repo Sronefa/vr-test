@@ -290,7 +290,7 @@ func _begun(id: String, way: String) -> bool:
 	var c: Captivity = game.captivity
 	if c == null:
 		return false
-	if id.trim_prefix("end ") in Executions.HARD:
+	if id.begins_with("end ") and id.trim_prefix("end ") in Executions.HARD:
 		return c.finish != null
 	match id:
 		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
