@@ -240,20 +240,22 @@ func _lay_back(dt: float) -> bool:
 ## By now your skin and the leather only have to touch.
 func _press_in(dt: float) -> bool:
 	const TAKES := 9.0
+	const COMES := 1.5  # seconds until her hand is there, and it stays high until then
 	_lies(dt)
 	_e.sewn = true
 	if _at(0.5, dt):
 		_e._her("grown")
-	var n := int(_t / 2.0)
-	var down := maxf(0.0, sin(PI * fmod(_t, 2.0) / 2.0)) if n > 0 else maxf(0.0, sin(PI * (_t - 0.8) / 1.2))
+	var t := _t - COMES
+	var n := maxi(0, int(t / 2.0))
+	var down := maxf(0.0, sin(PI * fmod(maxf(0.0, t), 2.0) / 2.0))
 	var spots := [[0.4, 0.66], [-0.4, 0.66], [0.05, 0.95], [0.1, 1.1], [-0.1, 1.15]]
 	var spot: Array = spots[mini(n, 4)]
-	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(-0.8, 1.8, 1.8) * (1.0 - smoothstep(0.0, 0.9, _t)), Vector3(0, 0.75, 0.6), true)
-	if int((_t + 1.0) / 2.0) != int((_t + 1.0 - dt) / 2.0):
+	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(-0.8, 1.8, 1.8) * (1.0 - smoothstep(-0.4, 0.5, t)), Vector3(0, 0.75, 0.6), true)
+	if t > 0.0 and int((t + 1.0) / 2.0) != int((t + 1.0 - dt) / 2.0):
 		_e.play("foam", 0.0)
 		_e.play("skin_drag", -3.0)
 		_e.buzz(0.7, 0.4)
-	if _t < TAKES:
+	if t < TAKES:
 		return false
 	_no_finger()
 	_e.s.grow(clampf((_e.day - 2) / 24.0, 0.0, 1.0), _e._eyes)
