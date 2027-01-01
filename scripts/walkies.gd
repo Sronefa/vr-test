@@ -593,7 +593,7 @@ func _toe(dt: float) -> void:
 	if over >= 0.0 and _t > over + 5.2:
 		gone = true
 		body.foot_lay[1] = null
-		body.feet[1] = _true + _back()
+		body.feet[1] = _true  # _off_you has taken it back already
 		_c._let_go()
 		_c._finish(-0.45, -0.45)
 
