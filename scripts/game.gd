@@ -687,7 +687,9 @@ func _on_consumed(kind: String) -> void:
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
 	var dry: bool = player.needs.level.water < 30.0
-	player.needs.consume(kind, player.portion)
+	if kind == "water" and player.senses.taste:
+		player.senses.rinsed = Senses.RINSED
+	player.needs.consume(kind, player.portion * (1.0 if kind == "water" else player.senses.portion()))
 	if phase == Phase.PLAYING and not at_home():
 		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
@@ -707,6 +709,9 @@ func _on_consumed(kind: String) -> void:
 		return
 	if sick:
 		hint("That was rotten. Your stomach turns.", 4.0)
+		return
+	if player.senses.taste:
+		hint("For a few minutes you taste nothing at all." if kind == "water" else "It tastes of her feet." if player.senses.rinsed <= 0.0 else "Almost like food.", 3.0)
 		return
 	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste.",
 		"real_apple": "It is real!", "real_cheese": "It is real!", "real_cake": "It is real!", "real_egg": "It is real!"}.get(kind, "Crunchy."), 2.0)
@@ -767,7 +772,12 @@ func _smell(dt: float) -> void:
 	if player.marks.reek() > strongest:
 		strongest = player.marks.reek()
 		player.smell_from = Vector3.INF  # it comes along
-	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief(), player.rest.shelter())
+	player.senses.tick(player, dt)
+	if player.senses.mask > 0.0 and Senses.SOCK > strongest:
+		strongest = Senses.SOCK
+		player.smell_from = Vector3.INF
+	sfx.dull(player.senses.ear)
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief(), player.rest.shelter(), player.senses.mending())
 	var health := 0.0
 	for hp in player.health.hp:
 		health += hp
@@ -1005,6 +1015,8 @@ func _wake_up() -> void:
 	var night := van_trick.night(van) if van != null else ""
 	day += 1
 	friend.past.day = day
+	player.senses.pass_time(maxf(0.0, 1.0 - clock / Needs.DAY))
+	player.harm.rest()
 	clock = 0.0
 	player.needs.sleep()
 	player.mind.sleep()
@@ -1075,6 +1087,7 @@ func _save_run() -> void:
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
 	f.set_value("run", "marks", player.marks.to_dict())
+	f.set_value("run", "senses", player.senses.to_dict())
 	f.set_value("run", "gadgets", player.gadgets.to_dict())
 	f.set_value("run", "den", den.to_dict())
 	f.set_value("run", "nest", nest.to_dict())
@@ -1126,6 +1139,7 @@ func resume() -> void:
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	player.marks.from_dict(f.get_value("run", "marks", {}))
+	player.senses.from_dict(f.get_value("run", "senses", {}))
 	player.gadgets.from_dict(f.get_value("run", "gadgets", {}))
 	var house: Dictionary = f.get_value("run", "dollhouse", {})
 	kitchen.dollhouse.console = house.get("console", Console.HIDDEN)

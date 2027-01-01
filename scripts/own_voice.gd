@@ -52,7 +52,7 @@ func cry(kind: String, loud := 0.0, every := 0.0) -> bool:
 	var rank: int = RANK.get(kind, 1)
 	if n == 0:
 		return false
-	if mute and kind not in ["broken", "hurt", "ouch", "groan", "cry", "gag", "gasp"]:
+	if (mute or _p.senses.lips > 0.0) and kind not in ["broken", "hurt", "ouch", "groan", "cry", "gag", "gasp"]:
 		return true
 	if not on or _wait.get(kind, 0.0) > 0.0 or _left > 0.0 and rank <= _rank:
 		return true  # you have only one mouth
@@ -61,7 +61,8 @@ func cry(kind: String, loud := 0.0, every := 0.0) -> bool:
 		i = i % n + 1
 	_took[kind] = i
 	last = kind
-	bus = &"Walls" if mute else Sfx.CLOSE  # nothing in there to make words or a scream with
+	var shut := mute or _p.senses.lips > 0.0
+	bus = &"Walls" if shut else Sfx.CLOSE  # nothing in there to make words or a scream with
 	stream = Voice.stream_of("you_%s_%d" % [kind, i])
 	volume_db = loud + LOUDER.get(kind, 0.0) + (COVERED if _p.mouth_covered and kind != "gag_shut" else 0.0)
 	pitch_scale = Sfx.vary(0.98, 1.03)

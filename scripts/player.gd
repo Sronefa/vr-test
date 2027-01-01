@@ -110,6 +110,8 @@ const WARMS_UP := 60.0  # seconds
 var cold := 0.0  # 1 when you are freezing to death
 var weak := 0.0  # 1 just before you pass out
 var marks := Marks.new()  # what she has put on you
+var senses := Senses.new()  # and what she has ruined of them
+var harm := EyeHarm.new(self)  # what you see of that
 var in_water := false  # set by the game
 var portion := 1.0  # how much was left of what you have just eaten
 var lit := 1.0  # how much easier she sees you with a flame in your hand, set by the game
@@ -204,6 +206,7 @@ func setup(use_flat: bool, sounds: Sfx) -> void:
 	goo.player = self
 	goo.sfx = sfx
 	camera.add_child(goo)
+	camera.add_child(harm)
 	if flat:
 		camera.position.y = 1.6
 		camera.fov = 85.0
@@ -237,6 +240,8 @@ func reset(pos: Vector3, yaw: float) -> void:
 	needs = Needs.new()
 	mind = Mind.new()
 	marks = Marks.new()
+	senses = Senses.new()
+	harm.rest()
 	rest.fresh()
 	cold = 0.0
 	carry.clear()
@@ -1043,7 +1048,8 @@ func seat() -> Transform3D:
 func _walk(dt: float) -> void:
 	var stick := _stick()
 	var f := facing()
-	var dir := f * stick.y + f.cross(Vector3.UP) * stick.x
+	# After her soles have spun you, your feet don't go where you send them. Your view stays still.
+	var dir := (f * stick.y + f.cross(Vector3.UP) * stick.x).rotated(Vector3.UP, senses.sway())
 	var speed := WALK
 	var step_noise := 0.12
 	var step := "walk"
@@ -1725,6 +1731,9 @@ func _eat(dt: float) -> void:
 			continue
 		var at_mouth := Input.is_key_pressed(KEY_E) if flat \
 			else h.item.global_position.distance_to(head() - Vector3(0, 0.08, 0)) < (0.6 if h.item.is_heavy() or h.item.kind == "popcorn" else 0.27)
+		if at_mouth and senses.lips > 0.0:
+			refuse("Your lips are glued shut")
+			return
 		if at_mouth:
 			_eating += dt
 			if _eating > 0.6:
@@ -1888,7 +1897,7 @@ func _update_effects(dt: float) -> void:
 		_blink = 1.6  # nodding off
 	fx.set_layer("dread", dread * 0.3)
 	# Green from the edges in: just there when something smells, and closer the worse it is.
-	fx.set_layer("smell", smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell) * hides, Color(0.2, 0.62, 0.1))
+	fx.set_layer("smell", 0.0 if senses.nose > 0.0 else smoothstep(0.05, 0.16, mind.smell) * lerpf(0.34, 0.58, mind.smell) * hides, Color(0.2, 0.62, 0.1))
 	fx.set_layer("mind", clampf(1.0 - mind.share() * 2.0, 0.0, 1.0) * 0.45, Color(0.3, 0.08, 0.32))
 	fx.set_layer("air", clampf(1.0 - air / AIR, 0.0, 1.0) * 0.5)
 	fx.set_layer("ride", 0.45 if riding else 0.0)

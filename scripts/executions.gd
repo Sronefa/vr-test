@@ -39,7 +39,7 @@ func begin(end: String, held := false) -> void:
 	_quieten()
 	steps.assign(["look", "beside", "reach", "close", "lift"])
 	match how:
-		"throat": steps.append_array(["taste", "gullet"])
+		"throat": steps.append_array(["taste"])
 		"bites", "tongue": steps.append_array(["dip", how, "taste"])
 		"spat": steps.append_array(["dip", "spat", "spit", "foot"])
 		_: steps.append_array(["dip", how])
@@ -111,16 +111,19 @@ func _do(step: String, dt: float) -> bool:
 		"spat": return _chewed(dt)
 		"spit": return _spit(dt)
 		"bucket": return _bucket(dt)
-		"gullet": return _gullet(dt)
 		"taste":
 			if how in ["bites", "tongue"] and time - dt <= 0.0:
 				# Only the end is left, with what is left of you.
 				_c.tasting.go_on("swallowed")
 				_c.tasting.maw.threads = false
-			if how == "throat":
-				super(step, dt)
-				var t := _c.time - Tasting.IN - Tasting.BITES * Tasting.BITE
-				return _c.tasting.maw != null and _c.tasting.maw.swallow >= 1.0 and _p.fx.narrow_of("mouth") > 0.9 or t > 60.0
+			super(step, dt)
+			var eats := _c.tasting.eating
+			if eats != null and eats.part == "sucks" and (how != "throat" or eats._in > 6.0):
+				# No teeth this time. Only down, and for throat that takes long.
+				eats.bites = Eating.BITES
+				eats.slow = 2.2 if how == "throat" else 1.0
+				eats._go("rests")
+			return false
 	return super(step, dt)
 
 
@@ -800,75 +803,4 @@ func _bucket(dt: float) -> bool:
 		_hurt(P.STOMACH, 10.0, "drowned in her sick bucket")
 	if end > 9.5:
 		_kill("drowned in her sick bucket")
-	return false
-
-
-# --- All the way down ------------------------------------------------------------------------------
-
-func _gullet(dt: float) -> bool:
-	const ALL := 30.0
-	if time - dt <= 0.0:
-		_c.tasting.clear()
-		let_go()
-		_p.is_pinned = true
-		_p.active = false
-		_f.visible = false
-		_from_kit = _p.global_position
-		var tube := CylinderMesh.new()
-		tube.cap_top = false
-		tube.cap_bottom = false
-		tube.top_radius = 0.34
-		tube.bottom_radius = 0.34
-		tube.height = 6.0
-		tube.rings = 110
-		tube.radial_segments = 24
-		var look := ShaderMaterial.new()
-		look.shader = preload("res://shaders/gullet.gdshader")
-		var m := MeshInstance3D.new()
-		m.mesh = tube
-		m.material_override = look
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_game.add_child(m)
-		_things.append(m)
-	var t := clampf(time / ALL, 0.0, 1.0)
-	_p.fx.set_layer("mouth", 1.0 - smoothstep(0.0, 1.6, time) if t < 0.5 else 0.0, Color(0.2, 0.02, 0.04))
-	var push := pow(maxf(0.0, sin(time * 1.5)), 2.0)
-	_down += dt * (0.05 + 0.4 * push)
-	_things[0].global_position = _p.head()
-	var look: ShaderMaterial = _things[0].material_override
-	look.set_shader_parameter("gone", _down)
-	look.set_shader_parameter("squeeze", push * (0.4 + 0.6 * t))
-	look.set_shader_parameter("dark", 0.55 * smoothstep(0.2, 1.0, t))
-	_game.sfx.muffle(0.55)
-	_p.in_water = true
-	_p.fx.set_layer("grip", 0.3 * push * (0.5 + t), Color(0.3, 0.0, 0.03))
-	_p.marks.smear("saliva", 1.0)
-	if sin(time * 1.5) > 0.0 and sin((time - dt) * 1.5) <= 0.0:
-		_count += 1
-		_sound("squelch" if _count % 2 else "gulp", 0.0, 0.6, 0.75)
-		buzz(0.9, 0.7)
-		_hurt(P.STOMACH if _count % 2 else P.L_ARM + _count % 4, 4.0, "swallowed slowly")
-		if _count in [5, 9]:
-			_sound("bone", 1.0)
-			_p.health.ruin(P.L_ARM if _count == 5 else P.R_ARM, "swallowed slowly")
-			_pain(0.5, dt)
-			_p.voice.cry("broken")
-		elif _count % 2 == 0:
-			_p.voice.cry("groan")
-	_pain(0.0, dt)
-	for l: Array in [[3.0, "Mmh. I can feel you."], [11.0, "You're stuck. Shall I drink something?"], [20.0, "There. Just behind my ribs now."]]:
-		if _at(l[0], dt):
-			_f.say(l[1], 3.5)
-	if _at(6.0, dt):
-		_game.hint("It pushes you down a little with every swallow.\nHer heart beats right next to your ear.", 5.0)
-	if _at(23.0, dt):
-		_game.hint("It gets warm around your feet, and then it burns.", 4.0)
-		_p.voice.cry("hurt")
-	_p.fx.set_layer("water", smoothstep(23.0, ALL, time), Color(0.25, 0.16, 0.02).lerp(Color.BLACK, smoothstep(26.0, ALL, time)))
-	if time > 23.0 and _every(0.8, dt):
-		_sound("foam", 0.0)
-		for leg: int in [P.L_LEG, P.R_LEG]:
-			_hurt(leg, 12.0, "swallowed slowly")
-	if t >= 1.0:
-		_kill("swallowed slowly, all the way down")
 	return false

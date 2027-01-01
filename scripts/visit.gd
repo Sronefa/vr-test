@@ -4,7 +4,7 @@ extends InHand
 ## what she came for in her hand, on the floor or in some box, and puts you back. You are
 ## with her every second of it: nothing jumps.
 
-const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue", "awake", "sewn back", "dinner", "good day"]
+const IN_HAND := ["squeeze", "taste", "smear", "tooth", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue", "awake", "sewn back", "dinner", "good day"]
 const SITTING := ["scrub", "lick", "tease", "book"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0
@@ -312,7 +312,8 @@ func _run_step(now: Array, dt: float) -> bool:
 	match now[0]:
 		"act":
 			_c.perform(what, dt)
-			if _act_on and _p.held:
+			# On her thread you are held by her foot, and that turns you already.
+			if _act_on and _p.held and what != "leash":
 				hold(dt, _c.pinching)
 			return false  # Captivity says when it is over
 		"window out":

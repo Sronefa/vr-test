@@ -17,7 +17,7 @@ const LEVELS := ["calm", "curious", "searching", "hunting"]
 
 
 static func all(game: Node3D) -> Array:
-	return [_health(game), _wounds(game), _needs(game), _mind(game), _evelyn(game), _nest(game), _cars(game), _run(game)]
+	return [_health(game), _wounds(game), _needs(game), _mind(game), _senses(game), _evelyn(game), _nest(game), _cars(game), _run(game)]
 
 
 static func _row(name: String, note: String, get_: Callable, set_to := Callable(), step := 1.0, least := 0.0, most := 100.0, short := "", say := Callable()) -> Dictionary:
@@ -102,6 +102,36 @@ static func _mind(game: Node3D) -> Dictionary:
 			you.mind = Mind.new()
 			for what: String in ["saliva", "snot", "dirt"]:
 				you.marks.set(what, 0.0)]]}
+
+
+static func _side(v: float) -> String:
+	return "no" if v < 0.0 else "left" if v < 0.5 else "right"
+
+
+static func _days(v: float) -> String:
+	return "%.1f days" % v
+
+
+static func _senses(game: Node3D) -> Dictionary:
+	var you: Player = game.player
+	var senses := func() -> Object: return you.senses
+	return {name = "YOUR SENSES", note = "What she has ruined of them", color = Color("ffb35c"), rows = [
+		_of("HURT EYE", "From the needle. Red and cloudy for good", senses, "eye", 1.0, -1.0, 1.0, "", _side),
+		_of("DULL EAR", "From the cotton bud. For good", senses, "ear", 1.0, -1.0, 1.0, "", _side),
+		_of("STEPS IN ONE EAR", "From being under her sole. For good", senses, "steps", 1.0, -1.0, 1.0, "", _side),
+		_row("TASTE OF HER FEET", "Food fills you half. Water helps for a few minutes", func() -> float: return float(you.senses.taste),
+			func(v: float) -> void: you.senses.taste = v > 0.0, 1.0, 0.0, 1.0, "", _yes),
+		_of("NO NOSE", "Smells wear you down, and nothing warns you", senses, "nose", 0.5, 0.0, Senses.NOSE, "", _days),
+		_of("PRINT OF HER TOE", "In the middle of your view", senses, "print_", 0.5, 0.0, Senses.PRINT, "", _days),
+		_of("HER SOCK ON YOUR FACE", "You can't take it off", senses, "mask", 0.25, 0.0, Senses.WEARS, "", _days),
+		_of("AIR SMELLS WRONG", "Your mind mends half as fast", senses, "wrong_air", 0.5, 0.0, Senses.WRONG, "", _days),
+		_row("RAW CHEEK", "Touch it and it stings", func() -> float: return you.senses.raw, func(v: float) -> void:
+			you.senses.raw = v
+			if you.senses.cheek == 0:
+				you.senses.cheek = 1, 0.5, 0.0, Senses.RAW, "", _days),
+		_of("DIZZY", "Your steps drift", senses, "dizzy", 0.25, 0.0, Senses.DIZZY, "", _days),
+		_of("GLUED LIPS", "Pull them apart with your hand", senses, "lips", 1.0, 0.0, 1.0, "", _yes),
+	], buttons = [["ALL WELL", "As good as new", func() -> void: you.senses = Senses.new()]]}
 
 
 # --- Her -----------------------------------------------------------------
