@@ -34,7 +34,7 @@ const KINDS := [
 	["sitting down", "sat on"], ["lying down", "sat on"], ["getting up", "sat on"], ["turning over", "sat on"],
 	["inside her sock", "sock"],
 	["her old boot", "boot"],
-	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heels", "foot"], ["stepped on", "foot"], ["sole", "foot"],
+	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heel", "foot"], ["stepped on", "foot"], ["sole", "foot"],
 	["fingers", "hand"], ["clock", "slap"], ["snooze", "slap"], ["shaken out", "hand"], ["first aid", "hand"],
 ]
 const OTHER := "house"  # her traps and everything else that lies around

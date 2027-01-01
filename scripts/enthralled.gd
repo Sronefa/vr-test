@@ -1109,7 +1109,7 @@ func _press_bone(dt: float, again: bool) -> bool:
 	_f.body.probe_pads = true
 	_f.body.probe_way = Vector3(0.1, -0.55, -0.8)
 	_f.body.probe_palm = Vector3(0, -0.8, 0.55)
-	var path := beside(-0.25 + 0.5 * smoothstep(0.0, 3.0, t), 0.2, lerpf(0.9, 0.3, smoothstep(0.0, 3.2, t)))
+	var path := beside(-0.2 + 0.4 * smoothstep(0.0, 3.0, t), 0.2, lerpf(1.4, 0.95, smoothstep(0.0, 3.2, t)))
 	path.y -= 0.1 * smoothstep(3.6, 4.2, t) * (1.0 - smoothstep(4.8, 5.5, t))
 	path.y += 1.8 * (1.0 - smoothstep(0.0, 0.8, t)) + 1.8 * smoothstep(5.2, 6.2, t)
 	_f.body.probe = path
@@ -1322,6 +1322,7 @@ func _carry(dt: float, out: bool) -> bool:
 	if u < 0.62:
 		var grip := s.to_global(_eyes + Vector3(0, 0.02, 1.95 * s.pad.scale.z + 0.1))
 		grip.y = maxf(grip.y, there.y + RIM * k * 0.9 if u > 0.45 else -INF)
+		grip.z += 0.9 * smoothstep(0.44, 0.52, u)  # or you would fall past her fingertips
 		_f.body.grasp = grip
 		_f.body.grasp_close = 1.0
 		_f.body.grasp_above = true

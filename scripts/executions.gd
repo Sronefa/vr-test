@@ -103,6 +103,7 @@ func _do(step: String, dt: float) -> bool:
 				return false
 			_p.fx.set_layer("carried", 0.0)
 			_set_the_table()
+			_p.fx.blackout = 1.0
 			return true
 		"grinder": return _grinder(dt)
 		"wrung": return _wrung(dt)

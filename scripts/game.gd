@@ -544,12 +544,19 @@ func _physics_process(dt: float) -> void:
 			if not _confirm_pressed():
 				_card_read = true
 			elif _card_read:
-				var false_end := _false_end
-				_false_end = null
-				to_menu()
-				if false_end != null:
-					_false_end = false_end
-					_false_end.begin()
+				if _false_end != null:
+					start_false_end()
+				else:
+					to_menu()
+
+
+## It looks like the menu, and it is where the menu would be.
+func start_false_end() -> void:
+	var it := _false_end
+	_false_end = null
+	to_menu()
+	_false_end = it
+	it.begin()
 
 
 func _process(dt: float) -> void:

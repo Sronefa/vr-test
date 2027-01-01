@@ -160,22 +160,26 @@ func _lies(dt: float) -> void:
 func _peel(dt: float) -> bool:
 	const HOOKS := 2.6
 	const TORN := 10.5
+	const AWAY := 11.0
 	const LIFTED := 15.0
 	_e.sewn = _t < HOOKS
 	_lies(dt)
 	var s := _e.s
 	var seams := s.seams.get_children()
 	var off := smoothstep(HOOKS, TORN, _t)
-	if _t < TORN:
+	if _t < AWAY:
 		_e._lift = Vector3(0, 0.32 * off, 0)
-		var side := 0.34 - 0.1 * smoothstep(0.0, HOOKS, _t)
+		var side := 0.44 - 0.1 * smoothstep(0.0, HOOKS, _t)
 		var from := Vector3(-0.9, 0.5, 0.35)
-		_finger(_e.beside(side, 0.0, 0.2) + from.normalized() * 1.6 * (1.0 - smoothstep(0.3, HOOKS, _t)), from)
+		_finger(_e.beside(side, 0.0, 0.38) + from.normalized() * (1.6 * (1.0 - smoothstep(0.3, HOOKS, _t)) + 2.6 * smoothstep(TORN + 0.05, AWAY, _t)), from)
 	else:
 		_no_finger()
-		var t := smoothstep(TORN + 0.8, LIFTED, _t)
+		var t := smoothstep(AWAY + 1.3, LIFTED, _t)
+		# Away from your face first, and then from above.
+		var wide := 1.0 - smoothstep(AWAY + 0.3, AWAY + 0.9, _t)
+		var down := 1.0 - smoothstep(AWAY + 0.5, AWAY + 1.1, _t)
 		_e._lift = Vector3(0, 0.32 + 0.75 * sin(PI * clampf(t * 0.94 + 0.12, 0.0, 1.0)), 0) * (1.0 - t) + Enthralled.ASIDE * t + Vector3(0, 0.4 * sin(PI * t), 0)
-		_pinch(_e.beside(0.0, 0.2, 0.42) + Vector3(0, 1.4 * (1.0 - smoothstep(TORN, TORN + 0.8, _t)), 0), smoothstep(TORN + 0.3, TORN + 0.8, _t) * (1.0 - smoothstep(LIFTED, LIFTED + 0.5, _t)))
+		_pinch(_e.beside(0.0, 0.2, 0.42) + Vector3(-2.2 * wide, 2.4 * down, 0.9 * down), smoothstep(AWAY + 0.8, AWAY + 1.3, _t) * (1.0 - smoothstep(LIFTED, LIFTED + 0.5, _t)))
 	if _at(0.6, dt):
 		_e.say("Come off. Come OFF.", 2.5)
 	if _at(HOOKS - 0.4, dt):
