@@ -8,6 +8,7 @@ const PATIENCE := 45.0  # seconds from her hand to the start of it
 const RUNS := 14.0  # and how long it is watched after that
 const WINDOW := ["order", "ask", "gift", "slop", "spit", "simon", "fists", "housewarming", "move"]
 const JUMP := 0.95  # metres in one frame
+const DARK := ["awake", "sewn back", "dinner", "good day", "last visit"]  # and every hard ending: she takes you somewhere else while you see nothing
 const KICKED := 1.25  # at her ankle, where one of her feet can hit you while the other one pulls, as in walkies_tests.gd
 
 var _failed := 0
@@ -73,9 +74,9 @@ func _check_list() -> void:
 	var acts := Captivity.WARNING.keys()
 	for mood: Array in Captivity.ACTS.values():
 		acts.append_array(mood)
-	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play, c.breaking, c.toy]:
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play, c.foot_senses, c.ruining, c.savour, c.breaking, c.toy, c.heavy]:
 		acts.append_array(p.acts())
-	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
+	acts.append_array((Finish.ENDS + Executions.HARD).map(func(e: String) -> String: return "end " + e))
 	var missing := {}
 	for a: String in acts:
 		if ActionList.find(a).is_empty():
@@ -219,6 +220,9 @@ func _check_action(id: String, way: String) -> void:
 	if id.begins_with("free "):
 		await _check_free(id, way)
 		return
+	if id in ["insole", "false end"]:
+		await _check_last(id, way)
+		return
 	if id.begins_with("nest "):
 		await _check_at_home(id)
 		return
@@ -246,7 +250,8 @@ func _check_action(id: String, way: String) -> void:
 			seen["drawer"] = true
 		if c._fate != "":
 			seen["fate " + c._fate] = true
-		if pl.head().distance_to(was) > worst:
+		var unseen: bool = (id in DARK or _hard(id)) and pl.fx.blackout > 0.95
+		if pl.head().distance_to(was) > worst and not unseen:
 			worst = pl.head().distance_to(was)
 			where = "%s at %.1f s" % [c.act, t]
 		was = pl.head()
@@ -261,7 +266,28 @@ func _check_action(id: String, way: String) -> void:
 		check(seen.has("dollhouse"), "%s: in the dollhouse" % name_)
 
 
+func _hard(id: String) -> bool:
+	return id.begins_with("end ") and id.trim_prefix("end ") in Executions.HARD
+
+
+## What comes after you lost: tests/ending_tests.gd plays these to the end.
+func _check_last(id: String, way: String) -> void:
+	var name_ := ActionList.title(id, way)
+	game.rehearse(id, way)
+	await wait(3.0)
+	if id == "insole":
+		check(game._enthralled != null and game._enthralled._only in [way, "on"] and game.phase == game.Phase.ENDING, "%s: it has you" % name_)
+	else:
+		check(game._false_end != null and pl.health.dead, "%s: you are dead, or so it seems" % name_)
+	game.leave()
+	check(game.phase == game.Phase.MENU and game._enthralled == null and game._false_end == null, "%s: and you can leave" % name_)
+
+
 func _begun(c: Captivity, id: String) -> bool:
+	if _hard(id):
+		return c.finish != null and c.finish.steps[0] in ["taste", "dip"]
+	if id == "last visit":
+		return c.finish != null
 	match id:
 		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
 		"underfoot": return c.trip.at_her_feet() and not pl.held
@@ -283,8 +309,10 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"rag": return c.teasing.harsh == (way == "harsh")
 		"crush": return c.trample.way == way
 		"demo": return c.foot_play.way == way
+		"needle": return c.ruining.way == way
 		"nail", "ceiling": return c.under_sole.way == way
 		"taste": return c.tasting.legs == (way == "legs") and seen.has("fate " + (way if way in ["swallowed", "finished"] else "spat"))
+		"awake": return c.heavy._way == way
 		"leash": return c.owning.tied_to == way
 		"slop": return c.owning._meal == way
 		"order": return true if c.act != "order" else c._order == way

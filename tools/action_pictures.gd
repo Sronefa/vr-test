@@ -48,7 +48,15 @@ const SHOTS := {
 	"free hum": [1.0, "her"], "free dumb": [0.2, "her"], "free let go": [1.0, "you"], "free follow": [0.5, "you"], "free leave": [1.0, "her"], "free flour": [1.0, "out"], "free flour read": [1.0, "out"], "free hour": [1.5, "out"], "free weak": [1.5, "her"],
 	"break": [1.0, "low"], "break arm": [0.6, "you"], "break leg": [0.6, "you"], "eat limb": [0.4, "you"], "eat limb arm": [1.0, "hand", 35.0, 0.45], "eat limb leg": [1.0, "hand", 35.0, 0.45], "stuffed": [4.0, "you"], "tongue": [7.0, "you"],
 	"ask": [4.0, "you"], "end toy": [5.0, "hand"], "end toy voice": [8.0, "you"], "end toy mute": [5.0, "hand"],
+	"tooth": [12.0, "you"], "hotcold": [4.0, "you"], "needle": [30.0, "you"], "needle miss": [20.0, "you"], "needle touch": [63.0, "you"], "bud": [5.0, "you"], "glue": [7.0, "you"], "mask": [4.0, "you"], "five": [8.0, "you"],
+	"savour": [17.0, "you"], "ear": [7.5, "you"], "blind": [13.0, "you"], "stuck": [33.0, "you"], "spun": [2.0, "you"], "tape": [25.0, "you"], "burnt": [2.5, "you"], "alone": [12.0, "you"],
 	"cramp": [15.0, "you"], "workout": [4.0, "low"], "demo": [8.0, "low"],
+	"awake": [29.0, "you"], "awake feet": [21.0, "you"], "dried on": [38.0, "you"], "sewn back": [14.0, "you"], "dinner": [8.0, "you"], "good day": [29.0, "you"],
+	"last visit": [14.0, "you"], "false end": [8.0, "you"], "insole": [21.0, "you"], "insole teeth": [38.0, "you"], "insole arms": [3.0, "you"], "insole needle": [29.0, "you"],
+	"insole try": [8.0, "you"], "insole day": [21.0, "you"], "insole rag": [14.0, "you"], "insole chew": [3.0, "you"], "insole stuffing": [27.0, "you"], "insole wash": [15.0, "you"],
+	"insole clippers": [10.0, "you"], "insole polish": [15.0, "you"], "insole tongue": [3.0, "you"], "insole ribs": [10.0, "you"],
+	"end grinder": [21.0, "you"], "end wrung": [29.0, "you"], "end bites": [8.0, "you"], "end toes": [38.0, "you"], "end heel": [14.0, "you"], "end throat": [37.0, "you"],
+	"end tongue": [48.0, "you"], "end spat": [8.0, "you"], "end bucket": [29.0, "you"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],
 }
 const USUAL := [1.5, "you"]
@@ -270,12 +278,20 @@ func _begun(id: String, way: String) -> bool:
 				return pl.driving != null
 			return trick is CarTrick and trick.steps[0] == {"": "peek", "finger": "poke", "toilet": "bowl", "swallowed": "pour"}.get(way, "lips")
 		"free boot": return trick is Heists.OldBoot and trick._t > 0.0
+	if id == "insole":
+		return game._enthralled != null and (way in ["", "day"] or game._enthralled._now == ("into it" if way == "try" else way))
+	if id == "false end":
+		if game.phase == game.Phase.CARD:
+			game.start_false_end()
+		return game.nest.scene.on and game.nest.scene.steps[0] == "poke"
 	if id.begins_with("nest "):
 		var step: String = {"warn": "wonder", "sock": "guard", "finger": "feel", "breath": "breathe", "tape": "shut"}.get(id.trim_prefix("nest "), id.trim_prefix("nest "))
 		return game.nest.scene.on and game.nest.scene.steps[0] == step
 	var c: Captivity = game.captivity
 	if c == null:
 		return false
+	if id.begins_with("end ") and id.trim_prefix("end ") in Executions.HARD:
+		return c.finish != null
 	match id:
 		"picked up", "carried": return pl.held and c.trip != null and c.trip.step == Trip.Step.WALK
 		"break": return c.breaking._now_in == ("weighs" if way == "" else "grinds")

@@ -90,8 +90,9 @@ func edge(z: float, reach: float, high: float) -> float:
 	return out
 
 
-## The nearest place on that height where a head has room beside both of her feet.
-static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head := HEAD) -> Vector3:
+## The nearest place on that height where a head has room beside both of her feet, and with
+## `side` only one that lies that way.
+static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head := HEAD, side := Vector3.ZERO) -> Vector3:
 	if free_at(at, zones, feet, under, head):
 		return at
 	const WAYS := 20
@@ -100,6 +101,8 @@ static func beside(at: Vector3, zones: Array, feet: Array, under := 0.0, head :=
 	while r < 2.4 * Kitchen.K:
 		for n in WAYS:
 			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * n / WAYS)
+			if way.dot(side) < 0.0:
+				continue
 			if free_at(at + way * r, zones, feet, under, head):
 				var no := r / MORE
 				var yes := r

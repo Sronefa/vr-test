@@ -145,14 +145,14 @@ func _rules() -> void:
 	for i in 72 * 90:
 		filthy.tick(1.0 / 72, 1.0)
 	check(filthy.broken and filthy.passing_out(), "staying in it breaks the mind, then you pass out")
-	check(not filthy.black_out() and filthy.most == 150.0 and not filthy.broken, "a blackout takes some of the mind for good")
+	check(not filthy.black_out() and filthy.most == Mind.FULL - Mind.SCAR and not filthy.broken, "a blackout takes some of the mind for good")
 	var scar: int = filthy.scars[0]
 	filthy.scars.clear()
 	for i in 72 * 600:
 		filthy.tick(1.0 / 72, 0.0)
-	check(is_equal_approx(filthy.level, 150.0), "clean air heals the rest, but never past the scar")
+	check(is_equal_approx(filthy.level, Mind.FULL - Mind.SCAR), "clean air heals the rest, but never past the scar")
 	filthy.scars.assign([Mind.Scar.CRAVING])
-	for i in 72 * 800:
+	for i in 72 * 1100:
 		filthy.tick(1.0 / 72, 0.0)
 	check(is_equal_approx(filthy.level, 60.0), "unless you crave the smell, then clean air wears you down")
 	filthy.scars.assign([scar])
@@ -176,7 +176,10 @@ func _rules() -> void:
 	check(saved.scars == filthy.scars and saved.most == filthy.most, "which stay with a saved run")
 	saved.from_dict({"level": 40.0, "most": 75.0})
 	check(saved.level == 80.0 and saved.most == 150.0, "a run saved with the short bar keeps its share")
-	check(filthy.black_out(), "the third blackout is the last")
+	for i in Mind.LAST_BLACKOUT - 3:
+		check(not filthy.black_out() and filthy.scars.size() == i + 3, "blackout %d leaves one more" % [i + 3])
+	check(filthy.most == Mind.FULL - Mind.SCAR * (Mind.LAST_BLACKOUT - 1), "and takes as much again (%.0f left)" % filthy.most)
+	check(filthy.black_out(), "the sixth blackout is the last")
 	filthy.level = 5.0
 	filthy.pain(50.0)
 	check(filthy.level == 5.0, "after which pain changes nothing")
@@ -765,15 +768,17 @@ func _her_things() -> void:
 		var pull := pl._held_back(out * 2.0, Vector3.ONE)
 		check(pl.mind.broken and pull.dot(out) < 0.4, "with a broken mind your arms won't pull you out (%.2f)" % pull.dot(out))
 		check(pl._held_back(-out, Vector3.ONE).dot(-out) > 0.6, "only further in")
-		pl.mind.blackouts = 2
+		pl.mind.blackouts = Mind.LAST_BLACKOUT - 1
+		Enthralled.fate = "insole"
 		pl.mind.broken_for = Mind.BLACKOUT
 		await wait(6.0)
-		check(game._ending_kind == "enthralled" and not FileAccess.file_exists(game.SAVE), "the third time the run is over")
+		check(game._ending_kind == "enthralled" and not FileAccess.file_exists(game.SAVE), "the sixth time the run is over")
+		Enthralled.fate = ""
 		await wait(5.0)
 		check(pl.fx.blackout == 1.0, "and you wake only when she comes")
-		await wait(17.0)
-		var toes: float = game.friend.body.feet[1].distance_to(pl.global_position)
-		check(toes < Footprint.HALF.y + 1.2 and pl.limp and not pl.active, "with her foot in the sock (%.1f)" % toes)
+		await wait(8.0)
+		var hers: Vector3 = game.friend.body.eye()
+		check(pl.fx.blackout < 0.1 and pl.is_pinned and not pl.active and hers.distance_to(pl.head()) < 9.0 * Kitchen.K, "to her table, in front of her (she is at %s, you are at %s, blackout %.1f, %s)" % [hers, pl.head(), pl.fx.blackout, game._enthralled._now])
 		var stuck := pl.global_position
 		await wait(60.0)
 		check(game.phase == game.Phase.ENDING and pl.global_position.distance_to(stuck) < 0.3, "it does not end, and there is no way out")
@@ -870,7 +875,7 @@ func _kept() -> void:
 		c._fate = fate
 		await wait(2.0)
 		check(_face_to_face(), "you see her face up close")
-		for i in 72 * 45:
+		for i in 72 * 170:  # she takes her time with you in her mouth
 			if c.act == "" or pl.health.dead:
 				break
 			if c.time > 9.0 and c.time < 9.1 and not c.tasting.legs:

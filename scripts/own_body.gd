@@ -393,6 +393,7 @@ func follow(player: Player, dt: float) -> void:
 		_dangle_legs(player, dt)
 	_show_shoes(player.rest)
 	_leave_out(player.health)
+	_shorten()
 	rig.hide_head()
 	rig._follow()
 	rig._center.position = rig.joint("hips")
@@ -1017,6 +1018,27 @@ func _leg(k: int, ankle: Vector3, toes: Basis, knees: Vector3) -> void:
 
 const STUMP := 0.42  # of the thigh or the upper arm is left
 var _stumps: Array[MeshInstance3D] = [null, null, null, null]
+var cut := 0.0  # how much of your feet she has clipped off: 1 is up to the ankle
+var _raw: Array[MeshInstance3D] = [null, null]
+
+
+## Feet that were too long for her boot.
+func _shorten() -> void:
+	if cut <= 0.0 and _raw[0] == null:
+		return
+	for k in 2:
+		var foot: int = rig.bones[SIDES[k] + "Foot"]
+		rig.skeleton.set_bone_pose_scale(foot, rig.skeleton.get_bone_rest(foot).basis.get_scale() * lerpf(1.0, 0.3, cut))
+		if _raw[k] == null:
+			_raw[k] = Toon.ball(0.036, Toon.mat(Color("6e1018"), 0.0))
+			_raw[k].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_raw[k])
+		_raw[k].visible = cut > 0.0
+		_raw[k].position = rig.joint(SIDES[k] + ("Toes" if rig.bones.has(SIDES[k] + "Toes") else "Foot"))
+	if cut <= 0.0:
+		for k in 2:
+			_raw[k].queue_free()
+			_raw[k] = null
 
 
 ## The arms and legs that are gone: a stump with a raw end, and nothing after it.

@@ -1,0 +1,107 @@
+// Eating you, one bite at a time, and what goes on in the rotten tooth.
+// What she says with her mouth full.
+
+# sucks on you
+Mmm. You lasht longer than a shweet.
+Shtop kicking. You'll only melt fashter.
+[1] You tashte like dusht. And a little bit like shcared.
+Other cheek. Nuh-uh. Other one.
+[1] I'm shaving the crunchy bit.
+[2] I can feel your heart with my tongue. It'sh going like mad.
+Mmf. Shomebody'sh wriggly.
+
+# holds her tooth
+Oh? Are you pushing? Thatsh adorable.
+[1] You're holding my tooth. Keep holding it. Let'sh shee how long.
+[2] Two arms. Against a jaw. Go on, I'll wait.
+Hah! I can feel that. Harder.
+
+# chews you
+[1] Mm. That wash the lef' one.
+Crunchy on the outshide.
+[2] Don't faint. You'll missh it.
+[1] Wait. I want to tashte that one properly.
+[2] I chew everything thirty timesh. I'm being nice. You only get five.
+Hm. Chewy.
+[2] You're very quiet now. Are we on the shame page?
+
+# not your head
+[1] No. Not the head. I want you to be awake for the next part.
+[2] I could. Did you feel how close that wash? I won't. You should shee where you're going.
+Ah-ah. That bit goesh down whole.
+
+# down her throat
+[1] Oh, I can feel you. You're about... here.
+Mmh. Down you go.
+[2] You're behind my ribs now. Shay hello to my heart.
+[1] That tickles. All the way down.
+
+# tooth begins
+= Something's wrong with one of my teeth. Have a look for me.
+= Open wide. Me, I mean. You only have to go in.
+[1] One of my teeth has a hole in it. I think you'd fit.
+My tooth hurts. You're small. Do something about it.
+[2] The dentist costs money. You don't.
+
+# where did it go
+Mh? Where did you go?
+Huh. I bit on something, and now it's gone.
+[1] Did I swallow you? I don't think I swallowed you.
+Ow. Wait. That's the bad tooth.
+
+# something in her tooth
+There's something in there. I can feel it with my tongue.
+[1] Stop moving around in there. It feels disgusting.
+[2] You're stuck, aren't you? Good. Stay. I'm busy.
+Mmh. It's annoying. It's so annoying. I can't leave it alone.
+[1] Did you just push my tongue?
+
+# lunch with you in it
+[1] Mind your head. It's only noodles.
+Mmh. I shouldn't chew on that side. Oh well.
+[2] You can have what gets stuck. That's fair.
+Ow. Ow. Yes, hello, I know you're there.
+
+# toothpick
+Right. That's enough. Where are my toothpicks?
+[1] Hold still. I can't see what I'm doing.
+[2] If I poke something soft, that's you.
+I can't sleep with that in there. Say aah. Aaah.
+
+# there you are, tooth
+There you are! Ew. You've been in there all day.
+[1] Look at you. You smell like my tooth.
+[2] You know what's sad? My tooth feels empty now.
+Oh, that's so much better. For me.
+
+# hotcold begins
+= Let's play hot and cold. I'll tie this over your eyes.
+= Close your eyes. I hid something for you. Warm means you're close.
+
+# hotcold go
+Crawl, little one. Follow my voice.
+[1] No peeking. I'd know.
+
+# hotcold cold
+Cold.
+Brrr. Cold.
+Colder~
+[1] Ice cold. Are you even trying?
+
+# hotcold warm
+Warm.
+Warmer~
+Ooh, getting warmer.
+
+# hotcold hot
+Hot. Hot!
+Aah, so hot. Keep going.
+[1] You can feel it, can't you? Just a bit further.
+
+# hotcold fetch
+You're no fun. Then it comes to you.
+
+# hotcold found
+Found it~
+[1] Aaah. You crawled in all by yourself.
+[2] You win. Now don't move, I'm swallowing the prize.

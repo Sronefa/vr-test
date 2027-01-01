@@ -6,6 +6,11 @@ extends Node3D
 ## past her lips, her face makes way for the inside.
 
 const DEEP := 2.3  # from her lips to where her throat goes down
+const GULLET := 5.2  # and how far that goes
+const TIGHT := 0.115  # half as wide as it is where you are
+const BEND := 0.7
+const MOLAR := Vector3(0.43, -0.2, -0.66)  # the rotten one, lower right as you look in
+const CAVITY := 0.1  # half the width of the hole in it
 
 var gape := 0.0  # how far her mouth opens
 var swallow := 0.0
@@ -14,6 +19,12 @@ var bite := 0.0  # 1 with her back teeth together
 var tip := Vector3(0, -0.2, -0.25)  # where the tip of her tongue is, and
 var way := Vector3(0, 0, 1)  # which way it points
 var ripple := 0.0
+var push := Vector4.ZERO  # where you push her cheek out: the spot, and how far
+var steady := false  # her lower teeth stay where they are, and only the upper ones come
+var rotten := false  # she has that molar
+var along := -1.0  # how far down her throat you are, or -1 if you are not in it
+var pulse := 0.0  # 1 with each beat of her heart
+var flood := -1.0  # what she drinks stands this high in there, in mouth space, or below -0.5 for none
 var inside := false
 var _f: Friend
 var _camera: Camera3D
@@ -23,6 +34,9 @@ var _haste := 3.0
 var _speed := Vector3.ZERO
 var _cave := Node3D.new()
 var _tongue: MeshInstance3D
+var _throat: MeshInstance3D
+var _molar: MeshInstance3D
+var _pool: MeshInstance3D
 var _strands: Array[MeshInstance3D] = []
 var _mats: Array[ShaderMaterial] = []
 var _time := 0.0
@@ -33,13 +47,6 @@ static var _speckle: ImageTexture
 func _init(friend: Friend, camera: Camera3D) -> void:
 	_f = friend
 	_camera = camera
-	if _speckle == null:
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.05
-		noise.fractal_octaves = 2
-		var picture := noise.get_seamless_image(128, 128)
-		picture.generate_mipmaps()
-		_speckle = ImageTexture.create_from_image(picture)
 	add_child(_cave)
 	_cave.visible = false
 	_part(_walls(), 0, _cave)
@@ -53,6 +60,14 @@ func _init(friend: Friend, camera: Camera3D) -> void:
 	var st := SurfaceTool.new()
 	st.append_from(bell, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.16, -1.62)))
 	_part(st.commit(), 0, _cave)
+	_molar = _part(_hole(), 3, _cave)
+	_throat = _part(_tube(), 4, _cave)
+	_pool = Toon.mesh(null, _drink(Color(0.34, 0.16, 0.05, 0.72)))
+	var top := PlaneMesh.new()
+	top.size = Vector2(1.5, 2.4)
+	_pool.mesh = top
+	_pool.position.z = -1.15
+	_cave.add_child(_pool)
 	_tongue = _part(_sheet(), 2, self)
 	_tongue.visible = false
 	_tell("within", 0.0)
@@ -66,11 +81,22 @@ func _init(friend: Friend, camera: Camera3D) -> void:
 		_strands.append(strand)
 
 
+static func speckle() -> ImageTexture:
+	if _speckle == null:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.05
+		noise.fractal_octaves = 2
+		var picture := noise.get_seamless_image(128, 128)
+		picture.generate_mipmaps()
+		_speckle = ImageTexture.create_from_image(picture)
+	return _speckle
+
+
 func _part(mesh: Mesh, kind: int, to: Node3D) -> MeshInstance3D:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/maw.gdshader")
 	mat.set_shader_parameter("kind", kind)
-	mat.set_shader_parameter("speckle", _speckle)
+	mat.set_shader_parameter("speckle", speckle())
 	_mats.append(mat)
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
@@ -78,6 +104,15 @@ func _part(mesh: Mesh, kind: int, to: Node3D) -> MeshInstance3D:
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.extra_cull_margin = 10.0
 	to.add_child(m)
+	return m
+
+
+static func _drink(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = color
 	return m
 
 
@@ -89,6 +124,8 @@ func _exit_tree() -> void:
 func close() -> void:
 	_f.body.gape = 0.0
 	gape = 0.0
+	along = -1.0
+	_hide_her(false)
 	_show_inside(false)
 	_tongue.visible = false
 
@@ -126,7 +163,7 @@ func tick(dt: float) -> void:
 	tip += _speed * dt
 	way = way.lerp(_goal_way, minf(1.0, dt * _haste)).normalized()
 	var eye := to_local(_camera.global_position)
-	var past := absf(eye.x) < 0.7 and absf(eye.y) < 0.6 and eye.z > -DEEP - 1.0
+	var past := absf(eye.x) < 1.1 and absf(eye.y) < 0.7 and eye.z > -DEEP - 1.0 or along >= 0.0
 	_show_inside(past and eye.z < (0.0 if inside else -0.03))
 	_tongue.visible = inside or tip.z > -0.1
 	# From outside it must not stick out under her chin.
@@ -140,10 +177,24 @@ func tick(dt: float) -> void:
 	_tell("swallow", swallow)
 	_tell("bite", bite)
 	_tell("open", clampf(gape, 0.0, 1.0))
+	_tell("push", push)
+	_tell("steady", float(steady))
+	_tell("you_at", along)
+	_tell("pulse", pulse)
+	_molar.visible = rotten
+	_throat.visible = along >= 0.0
+	_hide_her(along >= 0.0)
+	_pool.visible = flood > -0.5
+	_pool.position.y = flood + 0.012 * sin(_time * 5.0)
 	# It gets narrower the further it stretches, and has to fit between her lips.
 	_tell("wide", lerpf(0.36, 0.23, smoothstep(-0.3, 0.1, tip.z)))
 	if inside:
 		_stretch_spit()
+
+
+## Down there you are inside of everything that she wears, and it would cut through her throat.
+func _hide_her(on: bool) -> void:
+	_f.visible = not on
 
 
 func _tell(what: String, value: Variant) -> void:
@@ -172,6 +223,32 @@ func _stretch_spit() -> void:
 		var y := (b - a).normalized()
 		var side := y.cross(Vector3.BACK).normalized()
 		_strands[i].transform = Transform3D(Basis(side, y * a.distance_to(b), side.cross(y)), (a + b) / 2.0)
+
+
+## Where a spot of her jaws is by now, just as the shader moves it.
+func jaw(spot: Vector3) -> Vector3:
+	var shut := 1.0 - clampf(gape, 0.0, 1.0)
+	var near := smoothstep(-0.9, 0.0, spot.z)
+	var y := spot.y
+	var much := 0.0 if steady and y < 0.0 else 1.0
+	y -= signf(y) * minf(absf(y), 0.23) * bite * much * smoothstep(-1.7, -1.1, spot.z) * smoothstep(0.05, -0.15, spot.z)
+	y = y * (1.0 - 0.75 * shut * near) + 0.1 * shut * near if y < 0.0 else y * (1.0 - 0.45 * shut * near)
+	return Vector3(spot.x, y, spot.z)
+
+
+## The underside of the upper molars on that side (-1 or 1), in mouth space.
+func grinder(side: float) -> Vector3:
+	return jaw(Vector3(0.45 * side, 0.21, -0.62))
+
+
+## The middle of her throat `far` down it: back first, then over the edge and straight down.
+static func down_there(far: float) -> Vector3:
+	var from := Vector3(0, -0.8, -DEEP + 0.12)
+	var quarter := BEND * PI / 2.0
+	if far < quarter:
+		var a := maxf(far, 0.0) / BEND
+		return from + Vector3(0, -BEND * (1.0 - cos(a)), -BEND * sin(a))
+	return from + Vector3(0, -BEND - (far - quarter), -BEND)
 
 
 # --- Shapes ---------------------------------------------------------------
@@ -265,5 +342,58 @@ static func _sheet() -> ArrayMesh:
 			var a := r * (ROUND + 1) + i
 			var b := a + ROUND + 1
 			for n: int in [a, a + 1, b, a + 1, b + 1, b]:
+				st.add_index(n)
+	return st.commit()
+
+
+## A molar that has gone bad: swollen, with a crater in it as wide as you are, and black down there.
+static func _hole() -> ArrayMesh:
+	const SIDES := 30
+	# How far from the middle, how high, and how rotten it is there.
+	const SHAPE := [Vector3(0.175, -0.3, 0.1), Vector3(0.2, -0.12, 0.0), Vector3(0.198, 0.0, 0.05), Vector3(0.18, 0.05, 0.2), Vector3(0.152, 0.068, 0.45),
+		Vector3(0.125, 0.045, 0.75), Vector3(CAVITY + 0.005, 0.0, 0.9), Vector3(CAVITY - 0.01, -0.07, 1.0), Vector3(CAVITY, -0.2, 1.0), Vector3(0.0, -0.3, 1.0)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in SHAPE.size():
+		var s: Vector3 = SHAPE[r]
+		for i in SIDES + 1:
+			var a := TAU * i / SIDES
+			# Four corners, like any molar, and an edge that has crumbled away.
+			var wide := s.x * (1.0 + 0.07 * cos(a * 4.0 + 0.6) * (1.0 - s.z)) + 0.011 * sin(a * 7.0 + r) * smoothstep(0.2, 0.7, s.z) * float(s.x > 0.0)
+			var high := s.y + 0.022 * sin(a * 3.0 + 0.5) * smoothstep(-0.05, 0.05, s.y) + 0.012 * sin(a * 9.0 + r * 2.0) * smoothstep(0.1, 0.6, s.z)
+			st.set_uv(Vector2(float(i) / SIDES * 3.0, s.z))
+			st.add_vertex(MOLAR + Vector3(cos(a) * wide, high, sin(a) * wide))
+	for r in SHAPE.size() - 1:
+		for i in SIDES:
+			var a := r * (SIDES + 1) + i
+			var b := a + SIDES + 1
+			for n: int in [a, b, a + 1, a + 1, b, b + 1]:
+				st.add_index(n)
+	st.generate_normals()
+	return st.commit()
+
+
+## Her throat, all of it. The shader closes it above you and below you.
+static func _tube() -> ArrayMesh:
+	const RINGS := 110
+	const SIDES := 22
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in RINGS + 1:
+		var far := GULLET * r / RINGS
+		var at := down_there(far)
+		var way := (down_there(far + 0.01) - at).normalized()
+		var up := Vector3.RIGHT.cross(way)
+		for i in SIDES + 1:
+			var a := TAU * i / SIDES
+			var out := Vector3.RIGHT * cos(a) + up * sin(a)
+			st.set_uv(Vector2(float(i) / SIDES, far))
+			st.set_normal(-out)
+			st.add_vertex(at + out * 0.24)
+	for r in RINGS:
+		for i in SIDES:
+			var a := r * (SIDES + 1) + i
+			var b := a + SIDES + 1
+			for n: int in [a, b, a + 1, a + 1, b, b + 1]:
 				st.add_index(n)
 	return st.commit()

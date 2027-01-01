@@ -21,6 +21,7 @@ const MISSES := 2  # so many mistakes lose the game
 const COLORS := {"red": Color("ff5a5f"), "blue": Color("4d8dff"), "yellow": Color("ffd23f"), "green": Color("4fcf7a")}
 const SQUARE := 5.0
 const APART := 6.6  # wider than her foot
+const FLAT := 0.1  # seconds into her stamp when you go down under it
 const START_LINE := 13.0  # from you to her toe
 const ORDERS := {"up": "hands up", "head": "touch your head", "eyes": "cover your eyes", "down": "lie down",
 	"wave": "wave at me", "still": "don't move", "away": "turn around"}
@@ -83,6 +84,7 @@ func clear() -> void:
 	for s: Node3D in _squares.values():
 		s.queue_free()
 	_squares.clear()
+	_foot_solid(true)
 	_f.body.stare = 0.0
 
 
@@ -210,6 +212,8 @@ func _run_music(dt: float) -> void:
 				_idle = 0.0
 				_f.cut_in("Dance!", 1.5)
 				_p.mind.hurt(3.0)
+			if _at_clock(0.6, dt):
+				_foot_solid(true)  # it is well above you again
 			if _done():
 				_game.sfx.set_loop(_game.sfx.hum, false)
 				_call_square()
@@ -225,20 +229,23 @@ func _run_music(dt: float) -> void:
 				_limit += 1.0
 			if _done():
 				_foot_at = _p.global_position if not safe() else _squares[_wrong_square()].position
+				_foot_solid(false)
 				_enter("stomp", 0.9)
 		"stomp":
 			# Flat on the floor, or on what is left of you.
 			high = lerpf(5.0, 0.25 if _p.prone or _p.is_pinned else 0.0, smoothstep(0.0, 0.35, _clock))
 			if _clock < 0.25 and not safe():
 				_foot_at = _p.global_position
+			if _at_clock(FLAT, dt) and not safe() and not _p.prone and _under_it():
+				_p.knock_down()  # before it is there, or it would come down through your eyes
 			if _at_clock(0.35, dt):
 				_game.sfx.play("thud", _foot_at, 8.0, 0.8)
 				_game._on_step(_foot_at, 1.0)
-				var under := Footprint.landing(_foot_at * Vector3(1, 0, 1), _f.body.foot_yaw[1])
 				if not safe():
 					# Thrown clear at the last moment, you lose the round but keep your ribs.
-					if Footprint.coverage(_p.body_points(), under, _f.body.foot_yaw[1]).max() > 0.0:
-						_p.knock_down()
+					if _under_it():
+						if not _p.prone:
+							_p.knock_down()
 						_hurt(17.0, "musical feet")
 						_f.cut_in("Squish~", 2.0)
 					else:
@@ -256,6 +263,21 @@ func _run_music(dt: float) -> void:
 	# Down it comes as fast as she likes, but it doesn't jump back up.
 	_foot_high = high if Captivity.hurry or not _c._on_you else minf(high, _foot_high + 12.0 * dt)
 	_c.step_to(Footprint.landing(_foot_now * Vector3(1, 0, 1), _f.body.foot_yaw[1]) + Vector3(0, _foot_high, 0))
+
+
+## Whether her foot is going to land on some of you.
+func _under_it() -> bool:
+	var under := Footprint.landing(_foot_at * Vector3(1, 0, 1), _f.body.foot_yaw[1])
+	return Footprint.coverage(_p.body_points(), under, _f.body.foot_yaw[1]).max() > 0.0
+
+
+## While it stamps, her foot doesn't shove you: it would push you down through the floor.
+func _foot_solid(on: bool) -> void:
+	for foot in _f._foot_bodies:
+		if on:
+			_p.remove_collision_exception_with(foot)
+		else:
+			_p.add_collision_exception_with(foot)
 
 
 func _at_clock(t: float, dt: float) -> bool:

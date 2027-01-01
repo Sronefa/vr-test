@@ -22,7 +22,7 @@ const VOICES := 24
 const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living",
 	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat", "engine_race", "engine_van", "engine_city", "skid",
-	"in_sock", "crackle", "engine", "engine_rug"]
+	"in_sock", "crackle", "engine", "engine_rug", "crowd", "tram", "drum"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
 const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
@@ -42,7 +42,9 @@ const LISTEN := 5.0  # this close to a closed door you hear more of what is behi
 const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
 const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "strain", "press", "chew", "groan", "gag",
-	"toes", "sole_press", "fist", "skull_press", "candy"]  # nothing ever comes between you and these
+	"toes", "sole_press", "fist", "skull_press", "candy",
+	"tooth", "arm_bite", "tooth_scrape", "tooth_rock", "tooth_out", "gargle", "needle_pop", "needle_punch", "thread_drag", "stitch_tear", "skin_off", "foam", "bone_grate", "rib_out",
+	"clipper", "fluff", "tongue_stretch", "thanks_wet", "suck_off"]  # nothing ever comes between you and these
 const BONES := {bone = 5.0, crack = 4.0, crush = 5.0, crush_slow = 5.0, grind = 5.0, skull = 5.0, skull_press = 3.0, strain = 3.0}  # dB more: you hear them through your own body
 const PEELS := 9.0  # layout units; so near you hear her bare sole come off the floor
 const ARM := 1.9  # metres; so near, a sound is in there with you
@@ -76,6 +78,8 @@ var _next := 0
 var _snapped := -1000  # when a bone was last heard, in ms
 var _filter := AudioEffectLowPassFilter.new()
 var _limiter := AudioEffectHardLimiter.new()
+var _panner := AudioEffectPanner.new()
+var _ghost := AudioStreamPlayer3D.new()  # steps that only one of your ears hears
 var _kitchen: Kitchen
 var trod := -1000  # the physics frame in which a foot of hers was last heard
 var _stepped := Vector3.INF  # where she stepped last
@@ -110,6 +114,10 @@ func _ready() -> void:
 	# A stomp on top of everything else would be too much for the speakers.
 	_limiter.ceiling_db = -0.5
 	AudioServer.add_bus_effect(0, _limiter)
+	AudioServer.add_bus_effect(0, _panner)
+	_ghost.panning_strength = SIDES
+	_ghost.bus = CLOSE
+	add_child(_ghost)
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.max_distance = 158.0 * Kitchen.K
@@ -205,7 +213,7 @@ static func _make_buses() -> void:
 
 func _exit_tree() -> void:
 	for i in range(AudioServer.get_bus_effect_count(0) - 1, -1, -1):
-		if AudioServer.get_bus_effect(0, i) in [_filter, _limiter]:
+		if AudioServer.get_bus_effect(0, i) in [_filter, _limiter, _panner]:
 			AudioServer.remove_bus_effect(0, i)
 
 
@@ -244,6 +252,24 @@ func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
 	if sound in OWN:
 		p.bus = CLOSE
 	p.play()
+
+
+## One of your ears is dull: -1 none, 0 the left one, 1 the right one. What is left of that side
+## you hear in the other ear, so you can't tell any more where it comes from.
+func dull(side: int) -> void:
+	_panner.pan = 0.0 if side < 0 else (0.86 if side == 0 else -0.86)
+
+
+## Her foot, far away, in one of your ears and nowhere else.
+func ghost_step(side: int, volume: float) -> void:
+	if focus > 0.5:
+		return
+	_ghost.stream = _once("step_wood")
+	_ghost.volume_db = volume
+	_ghost.pitch_scale = vary(0.72, 0.8)
+	var right := get_viewport().get_camera_3d().global_basis.x.normalized()
+	_ghost.global_position = _ears + right * (1.5 if side == 1 else -1.5)
+	_ghost.play()
 
 
 static func vary(low: float, high: float) -> float:

@@ -16,6 +16,9 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 
 ## The first word that is part of the cause decides what she talks about.
 const KINDS := [
+	["meat grinder", "grinder"], ["wrung out", "wrung"], ["sick bucket", "bucket"], ["in your sleep", "foot"], ["stitches", "hand"],
+	["rotten tooth", "tooth"], ["her needle", "needle"], ["cotton bud", "needle"], ["her glue", "glue"], ["her tape", "tape"],
+	["stuck to her sole", "taste"], ["in your cheeks", "taste"], ["step by step", "walkies"], ["yours on it", "stuck"], ["on your eyes", "toe"], ["between her soles", "spun"],
 	["wet sole", "wet"], ["flip-flop", "flipflop"], ["pebble", "pebble"], ["foot file", "file"], ["danced on", "dance"], ["foot roller", "roller"], ["in the shower", "drain"],
 	["jumping jacks", "workout"], ["like the grape", "science"], ["like the walnut", "science"],
 	["kicked across", "kick"], ["her toes", "foot"],
@@ -32,14 +35,25 @@ const KINDS := [
 	["fall", "fall"], ["a slip", "fall"],
 	["sitting down", "sat on"], ["lying down", "sat on"], ["getting up", "sat on"], ["turning over", "sat on"],
 	["inside her sock", "sock"],
-	["her old boot", "boot"],
-	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heels", "foot"], ["stepped on", "foot"], ["sole", "foot"],
+	["her old boot", "boot"], ["her boot", "boot"],
+	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heel", "foot"], ["stepped on", "foot"], ["sole", "foot"],
 	["fingers", "hand"], ["clock", "slap"], ["snooze", "slap"], ["shaken out", "hand"], ["first aid", "hand"],
 ]
 const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"grinder": ["I made meatballs. Small ones.", "It takes ages to clean that thing."],
+	"wrung": ["Not a drop left in you. I checked.", "I hung you over the tap to dry."],
+	"bucket": ["I feel SO much better now.", "Never again. I mean the shrimp. Not you."],
+	"tooth": ["My tooth stopped hurting. So did you, I guess.", "I got you out with a toothpick in the end."],
+	"needle": ["I said hold still.", "It only had to go in a tiny bit."],
+	"glue": ["Finally, some quiet.", "I did tell you to stop making that noise."],
+	"tape": ["You saw it coming, at least. You had to.", "Your eyes are still open. That's a bit creepy."],
+	"taste": ["You missed the best bit.", "My feet have never been this clean."],
+	"stuck": ["Some of you is still on there. I left it.", "You came off in the end. Mostly."],
+	"toe": ["I only wanted to close your eyes.", "You didn't even blink. Oh. Right."],
+	"spun": ["You were the best spinning top I ever had.", "I got a bit carried away. Round and round~"],
 	"wet": ["I left footprints all over the house. You're in every one.", "Mopping is so much work. Look what you made me do."],
 	"flipflop": ["Slap, slap, slap. The third one was the best.", "You were a better insole than the insole."],
 	"pebble": ["I KNEW something was in my slipper.", "You should have been a softer pebble."],
@@ -79,6 +93,9 @@ const KNOWING := {
 }
 ## If you were never more to her than a noise, or a bug.
 const CLUELESS := {
+	"grinder": ["Something's stuck in the grinder."],
+	"wrung": ["That cloth was really dirty."],
+	"bucket": ["I think I ate something bad."],
 	"wet": ["Why are my footprints red?", "I just mopped here! What IS that?"],
 	"flipflop": ["Something keeps sticking to my flip-flop."],
 	"pebble": ["Finally. That pebble's gone. ...Ew, what's that?"],

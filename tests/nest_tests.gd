@@ -258,7 +258,7 @@ func _sock() -> void:
 		await physics_frame
 		t += 1.0 / 72.0
 	check(game.phase == game.Phase.ENDING and game._ending_kind == "mind gave out", "in the end you pass out (%.0f s)" % t)
-	await wait(6.0)
+	await wait(12.0)  # with what you see while you are gone
 	check(game.phase == game.Phase.KEPT and pl.held, "and wake up in her hand")
 	check(not nest.plug.has_sock() and nest.stink > 0.5 and nest.found, "the sock is gone, the smell isn't, and she remembers")
 	game.leave()

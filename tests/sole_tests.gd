@@ -27,6 +27,7 @@ const SCENES := [
 	["cramp", "", "", 75.0, false], ["cramp", "", "shake", 50.0, false],
 	["workout", "", "", 90.0, true], ["workout", "", "leave", 90.0, false],
 	["break", "leg", "", 60.0, false], ["break", "arm", "", 60.0, false], ["break", "leg", "shake", 60.0, false], ["break", "arm", "shake", 60.0, false],
+	["ear", "", "", 110.0, false], ["stuck", "", "", 110.0, false], ["blind", "", "", 60.0, false], ["blind", "", "shake", 60.0, false], ["spun", "", "", 60.0, false],
 	["free kick", "", "combo", 6.0, false], ["free toes", "", "combo", 9.0, false],
 	["demo", "grape", "", 60.0, false], ["demo", "walnut", "", 50.0, false],
 	["free dance", "", "", 70.0, true], ["free dance", "", "leave", 90.0, false],
@@ -37,7 +38,7 @@ const SCENES := [
 	["free bedend", "", "", 120.0, false], ["free bedend", "", "slow", 110.0, false],
 ]
 ## Here her foot takes you along with it, as fast as it goes.
-const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream", "free footbath"]
+const CARRIED := ["free wetfloor", "free flipflop", "free pebble", "free file", "free splinter", "free plaster", "free cream", "free footbath", "ear", "stuck"]
 const SWUNG := 0.95
 const TURNS := 2.6  # radians a second your view may turn while she rolls you: slow enough to see
 
@@ -101,6 +102,8 @@ func _check_skin() -> void:
 
 func _press() -> SolePress:
 	if game.captivity != null:
+		if game.captivity.act in FootSenses.THESE:
+			return game.captivity.foot_senses.press
 		if game.captivity.act in FootPlay.PLAY:
 			return game.captivity.foot_play.press
 		if game.captivity.act == "break":
@@ -110,7 +113,7 @@ func _press() -> SolePress:
 
 
 func _on() -> bool:
-	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST + FootPlay.PLAY + ["break"] or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
+	return fr.trick is SoleTricks.OnYou if game.captivity == null else game.captivity.act in UnderSole.LIST + FootPlay.PLAY + FootSenses.THESE + ["break"] or game.captivity.act == "crush" or game.captivity.finish != null and game.captivity.finish.how == "crush"
 
 
 func _part() -> String:
@@ -187,7 +190,7 @@ func _play(id: String, way: String, how: String, most: float, kills: bool) -> vo
 		# The last few seconds of a scene that kills are not for the eyes any more.
 		near = minf(near, gap if gap > CLEAR or not kills else gap + CLEAR - CRUSHED)
 	if not when.is_empty():
-		print("  (%s)" % ", ".join(when.slice(0, 8)))
+		print("  (%s)" % ", ".join(when.filter(func(w: String) -> bool: return not w.begins_with("jump")).slice(0, 8) + when.slice(0, 2) + when.slice(-2)))
 	check(t > 3.0, "%s begins" % name_)
 	check(pl.health.dead == kills, "%s %s (%.0f s, %s)" % [name_, "kills you" if kills else "leaves you alive", t, pl.health.cause if pl.health.dead else "alive"])
 	check(kills or not _on(), "%s comes to an end" % name_)

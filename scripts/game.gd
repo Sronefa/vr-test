@@ -55,6 +55,8 @@ var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
 var _enthralled: Enthralled
+var _false_end: FalseEnd  # you aren't dead at all
+var _glimpse: Glimpse
 var captivity: Captivity:  # while she keeps you
 	set(to):
 		captivity = to
@@ -63,6 +65,7 @@ var _lost_in := ""  # which of her things you blacked out in
 var _health_before := -1.0
 var _phantom := 0.0  # seconds until you hear steps that aren't there
 var _phantom_steps := 0
+var _stood := 0.0  # seconds that you stand still near her smell, and your feet begin to think
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
@@ -150,7 +153,10 @@ func _ready() -> void:
 	player.treated.connect(func(kind: String, part: int) -> void:
 		player.voice.cry("sting" if kind in ["ointment", "water"] else ("better" if player.health.bleed.max() == BodyHealth.Bleed.NONE and kind != "match" else "bandage"))
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
-	player.retched.connect(func(_bad: bool) -> void:
+	player.retched.connect(func(bad: bool) -> void:
+		# She can't stand that noise. Keep a hand over your mouth, or she sees to it herself.
+		if bad and phase == Phase.KEPT and not testing and not player.mouth_covered and captivity.visit != null and captivity.forfeit == "" and player.senses.lips <= 0.0 and player.senses.mask <= 0.0 and randf() < 0.3:
+			captivity.forfeit = "glue"
 		if phase == Phase.KEPT and captivity.act in ["scrub", "lick", "tease", "toes", "rag"] and friend.quiet() and randf() < 0.25:
 			friend.say(Talk.pick("you gagged"), 3.0))
 	player.consumed.connect(_on_consumed)
@@ -342,13 +348,18 @@ func can_pause() -> bool:
 
 
 func what_leaving_costs() -> String:
+	if _enthralled != null:
+		return "She keeps walking on you.\nDay %d is kept" % _enthralled.day if Enthralled.saved() and not testing else "This run isn't saved.\nIt will be gone"
 	return "Your last saved morning\nis kept" if FileAccess.file_exists(SAVE) else "This run isn't saved.\nIt will be gone"
 
 
 ## Out of a run from the pause menu, at any moment.
 func leave() -> void:
-	_enthralled = null
-	friend.body.toe_grip[1] = 0.0
+	_drop_false_end()
+	_end_enthralled()
+	if _glimpse != null:
+		_glimpse.end()
+		_glimpse = null
 	_quieten()
 	_hands_clear = false
 	to_menu()
@@ -365,8 +376,18 @@ func rehearse(what: String, way := "") -> void:
 	start(mode)
 	testing = true
 	_hint_time = 0.0
+	if what == "false end":
+		day = FalseEnd.SINCE
+		FalseEnd.fate = "yes"
+		player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot")
+		FalseEnd.fate = ""
+		return
 	if what.begins_with("nest "):
 		nest.rehearse(what.trim_prefix("nest "))
+		return
+	if what == "insole":
+		_enthralled = Enthralled.new(self, "", way)
+		_begin_ending("enthralled")
 		return
 	if what.begins_with("free "):
 		OutThere.rehearse(self, what.trim_prefix("free "), way)
@@ -381,6 +402,8 @@ func rehearse(what: String, way := "") -> void:
 func hide_signs(on: bool) -> void:
 	_hint.visible = _hint_time > 0.0 and not on
 	_menu.visible = phase == Phase.MENU and not on
+	if _false_end != null and _false_end.is_inside_tree():
+		_false_end.hide_cards(on)
 
 
 func _remember(section: String, key: String, value: Variant) -> void:
@@ -391,6 +414,7 @@ func _remember(section: String, key: String, value: Variant) -> void:
 
 
 func to_menu() -> void:
+	_drop_false_end()
 	phase = Phase.MENU
 	day = 1
 	clock = 0.0
@@ -402,7 +426,7 @@ func to_menu() -> void:
 	den.leave()
 	nest.leave()
 	heists.tow.clear()
-	_buttons[3].visible = FileAccess.file_exists(SAVE)
+	_buttons[3].visible = FileAccess.file_exists(SAVE) or Enthralled.saved()
 	player.active = false
 	player.reset(Kitchen.HOME, START_YAW)
 	sfx.muffle(0.0)
@@ -471,6 +495,8 @@ func _physics_process(dt: float) -> void:
 		Phase.MENU:
 			_check_menu()
 		Phase.PLAYING:
+			if _false_end != null and _false_end.tick(dt):
+				_drop_false_end()
 			survived += dt
 			var hours := dt * nest.pace()  # they pass faster while she waits for you
 			friend.wits.hour = clock / Needs.DAY
@@ -521,7 +547,19 @@ func _physics_process(dt: float) -> void:
 			if not _confirm_pressed():
 				_card_read = true
 			elif _card_read:
-				to_menu()
+				if _false_end != null:
+					start_false_end()
+				else:
+					to_menu()
+
+
+## It looks like the menu, and it is where the menu would be.
+func start_false_end() -> void:
+	var it := _false_end
+	_false_end = null
+	to_menu()
+	_false_end = it
+	it.begin()
 
 
 func _process(dt: float) -> void:
@@ -548,7 +586,7 @@ func _process(dt: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT]:
 		var fear := friend.dread() if phase == Phase.PLAYING else captivity.dread()
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else fear * (1.0 - player.rest.away()), dt * 0.8)
-	player.voice.on = phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead
+	player.voice.on = (phase in [Phase.PLAYING, Phase.KEPT] or _enthralled != null) and not player.health.dead
 	player.voice.shut_in = phase == Phase.KEPT and captivity != null and captivity.act == ""
 	player.voice.squeezed = captivity != null and captivity.act == "squeeze" and captivity.pinching > 0.6
 	if phase == Phase.PLAYING:
@@ -677,7 +715,9 @@ func _on_consumed(kind: String) -> void:
 		sfx.play("crack", player.head(), -14.0, 1.8)
 		return
 	var dry: bool = player.needs.level.water < 30.0
-	player.needs.consume(kind, player.portion)
+	if kind == "water" and player.senses.taste:
+		player.senses.rinsed = Senses.RINSED
+	player.needs.consume(kind, player.portion * (1.0 if kind == "water" else player.senses.portion()))
 	if phase == Phase.PLAYING and not at_home():
 		friend.wits.trace("food", player.global_position, kind)  # crumbs
 	if captivity != null:
@@ -697,6 +737,9 @@ func _on_consumed(kind: String) -> void:
 		return
 	if sick:
 		hint("That was rotten. Your stomach turns.", 4.0)
+		return
+	if player.senses.taste:
+		hint("For a few minutes you taste nothing at all." if kind == "water" else "It tastes of her feet." if player.senses.rinsed <= 0.0 else "Almost like food.", 3.0)
 		return
 	hint({"water": "Cold. Tastes like floor.", "cheese": "Oh, that is good.", "stale": "Stale. You got lucky.", "grape": "Sweet and wet.", "tiny": "Hardly a taste.",
 		"real_apple": "It is real!", "real_cheese": "It is real!", "real_cake": "It is real!", "real_egg": "It is real!"}.get(kind, "Crunchy."), 2.0)
@@ -757,7 +800,12 @@ func _smell(dt: float) -> void:
 	if player.marks.reek() > strongest:
 		strongest = player.marks.reek()
 		player.smell_from = Vector3.INF  # it comes along
-	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief(), player.rest.shelter())
+	player.senses.tick(player, dt)
+	if player.senses.mask > 0.0 and Senses.SOCK > strongest:
+		strongest = Senses.SOCK
+		player.smell_from = Vector3.INF
+	sfx.dull(player.senses.ear)
+	mind.tick(dt, strongest * (0.5 if player.mouth_covered else 1.0), player.marks.grief(), player.rest.shelter(), player.senses.mending())
 	var health := 0.0
 	for hp in player.health.hp:
 		health += hp
@@ -914,6 +962,7 @@ func _live_with_scars(dt: float) -> void:
 	var scars := player.mind.scars
 	for h in player.hands:
 		h.tremble(Mind.Scar.SHAKING in scars)
+	_be_drawn(dt)
 	if Mind.Scar.STEPS not in scars:
 		return
 	_phantom -= dt
@@ -927,6 +976,25 @@ func _live_with_scars(dt: float) -> void:
 	if _phantom_steps >= 4:
 		_phantom_steps = 0
 		_phantom = randf_range(40.0, 120.0)
+
+
+## The fifth scar: whoever stands still near her smell finds that their feet have taken a step
+## towards it. One, and then a while nothing. Any push of the stick is stronger.
+func _be_drawn(dt: float) -> void:
+	const AFTER := 3.0  # seconds
+	const STEP := 0.55  # seconds, for about half a metre
+	player.drawn = Vector3.ZERO
+	var to := (player.smell_from - player.global_position) * Vector3(1, 0, 1) if player.smell_from != Vector3.INF else Vector3.ZERO
+	if Mind.Scar.DRAWN not in player.mind.scars or player.mind.smell < 0.12 or to.length() < 1.2 or not player.active or player.is_pinned \
+			or player.held or player.rest.on or player.driving != null or not player.is_on_floor() or player.climbing() or player.raw_stick().length() > 0.2:
+		_stood = 0.0
+		return
+	_stood += dt
+	if _stood > AFTER:
+		player.drawn = to.normalized() * 0.9 * sin(PI * (_stood - AFTER) / STEP)
+	if _stood > AFTER + STEP:
+		_stood = 0.0
+		player.drawn = Vector3.ZERO
 
 
 ## You pass out in her hands: there was no air left in whatever she did to you. It counts like
@@ -975,6 +1043,8 @@ func _wake_up() -> void:
 	var night := van_trick.night(van) if van != null else ""
 	day += 1
 	friend.past.day = day
+	player.senses.pass_time(maxf(0.0, 1.0 - clock / Needs.DAY))
+	player.harm.rest()
 	clock = 0.0
 	player.needs.sleep()
 	player.mind.sleep()
@@ -1025,6 +1095,12 @@ func _wake_up() -> void:
 func _save_run() -> void:
 	if testing:
 		return
+	Enthralled.erase()  # there is only ever one run of yours
+	run_now().save(SAVE)
+
+
+## All there is to know about this run.
+func run_now() -> ConfigFile:
 	var f := ConfigFile.new()
 	f.set_value("run", "day", day)
 	f.set_value("run", "mode", friend.mode)
@@ -1044,6 +1120,7 @@ func _save_run() -> void:
 	f.set_value("run", "mind", player.mind.to_dict())
 	f.set_value("run", "health", player.health.to_dict())
 	f.set_value("run", "marks", player.marks.to_dict())
+	f.set_value("run", "senses", player.senses.to_dict())
 	f.set_value("run", "gadgets", player.gadgets.to_dict())
 	f.set_value("run", "den", den.to_dict())
 	f.set_value("run", "nest", nest.to_dict())
@@ -1053,7 +1130,7 @@ func _save_run() -> void:
 	f.set_value("run", "drawings", gallery.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
-	f.save(SAVE)
+	return f
 
 
 ## What stays when a new day comes: tools anywhere, and everything in the mouse hole.
@@ -1078,7 +1155,16 @@ func _erase_run() -> void:
 func resume() -> void:
 	var f := ConfigFile.new()
 	if f.load(SAVE) != OK:
+		if Enthralled.saved():
+			start(Friend.Mode.HUNTER)
+			_enthralled = Enthralled.new(self, "", "saved")
+			_enthralled.go_on()
+			_begin_ending("enthralled")
 		return
+	restore(f)
+
+
+func restore(f: ConfigFile) -> void:
 	# Runs from when you could choose your size: every place in the house was elsewhere then.
 	var moved: bool = f.get_value("run", "size_cm", Kitchen.size_cm) != Kitchen.size_cm
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
@@ -1090,6 +1176,7 @@ func resume() -> void:
 	player.needs.level.merge(f.get_value("run", "needs", {}), true)
 	player.health.from_dict(f.get_value("run", "health", player.health.to_dict()))
 	player.marks.from_dict(f.get_value("run", "marks", {}))
+	player.senses.from_dict(f.get_value("run", "senses", {}))
 	player.gadgets.from_dict(f.get_value("run", "gadgets", {}))
 	var house: Dictionary = f.get_value("run", "dollhouse", {})
 	kitchen.dollhouse.console = house.get("console", Console.HIDDEN)
@@ -1183,6 +1270,8 @@ func _on_pinned() -> void:
 
 func _on_died(_cause: String) -> void:
 	player.active = false
+	if _false_end == null and FalseEnd.happens(self):
+		_false_end = FalseEnd.new(self)
 	player.collapse()
 	_begin_ending("died")
 
@@ -1217,6 +1306,7 @@ func tied_in_sock() -> void:
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
+	_drop_false_end()
 	kitchen.paper.let_go(player)
 	den.leave()
 	nest.taken()
@@ -1264,7 +1354,7 @@ func _begin_ending(kind: String) -> void:
 	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind
-	if kind in ["died", "enthralled"]:
+	if kind == "enthralled" or kind == "died" and _false_end == null:
 		_erase_run()
 	_hint_time = 0.0
 	if kind != "died":
@@ -1303,30 +1393,59 @@ func _run_ending(dt: float) -> void:
 					if captivity != null and captivity.place == "attic":
 						captivity.found_out()
 		"mind gave out":
-			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9, Color(0.36, 0.38, 0.08))
+			var last := player.mind.blackouts + 1 >= Mind.LAST_BLACKOUT
+			var whole := player.mind.blackouts + 2 == Mind.LAST_BLACKOUT
+			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9 * float(_ending < 3.5), Color(0.36, 0.38, 0.08))
 			fx.blackout = clampf((_ending - 2.0) / 1.5, 0.0, 1.0)
-			if _ending > 5.0:
+			if not last and _ending > 3.5:
+				if _glimpse == null:
+					_glimpse = Glimpse.new(self, whole)
+					_glimpse.begin()
+				fx.blackout = _glimpse.run(_ending, dt)
+			if _ending > (5.0 if last else Glimpse.lasts(whole)):
 				fx.set_layer("smell", 0.0)
-				# After the last blackout you only wake because she has you.
-				if player.mind.black_out():
-					_end_captivity()
-					_enthralled = Enthralled.new(self, _lost_in)
-					_begin_ending("enthralled")
-				elif _found_asleep():
-					_be_taken(true)
-				elif captivity != null and captivity.place == "attic":
-					# It went quiet up there. No night goes by: the roof comes off.
-					phase = Phase.KEPT
-					captivity.found_out()
-					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
-				else:
-					_wake_up()
-					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+				if _glimpse != null:
+					_glimpse.end()
+					_glimpse = null
+				_come_to()
 		"enthralled":
 			if _enthralled.run(dt, _confirm_pressed()):
-				_enthralled = null
-				friend.body.toe_grip[1] = 0.0
+				Enthralled.erase()
+				day = _enthralled.day
+				_end_enthralled()
 				_show_recap("your own mind: you never left her")
+
+
+## After a blackout of your mind. After the last one you only wake because she has you.
+func _come_to() -> void:
+	if player.mind.black_out():
+		if Enthralled.fate == "execution" or Enthralled.fate == "" and randf() >= Enthralled.INSOLE:
+			_be_taken(true, Executions.HARD.pick_random())
+			return
+		_end_captivity()
+		_enthralled = Enthralled.new(self, _lost_in)
+		_begin_ending("enthralled")
+	elif _found_asleep():
+		_be_taken(true)
+	elif captivity != null and captivity.place == "attic":
+		# It went quiet up there. No night goes by: the roof comes off.
+		phase = Phase.KEPT
+		captivity.found_out()
+		hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+	else:
+		_wake_up()
+		hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+
+
+func _end_enthralled() -> void:
+	friend.body.toe_grip[1] = 0.0
+	if _enthralled == null:
+		return
+	_enthralled.stop()
+	_enthralled = null
+	player.voice.mute = false
+	friend.reset(friend.mode)
+	player.reset(Kitchen.HOME, START_YAW)
 
 
 ## A full stomp: the light goes out before you know it.
@@ -1466,6 +1585,12 @@ func _record_key() -> String:
 
 
 ## Every morning, so that leaving a run doesn't lose it.
+func _drop_false_end() -> void:
+	if _false_end != null:
+		_false_end.queue_free()
+		_false_end = null
+
+
 func _keep_record() -> void:
 	if testing or day <= best:
 		return
@@ -1494,9 +1619,10 @@ func _show_recap(cause: String) -> void:
 	_card_read = false
 	_quieten()
 	player.fx.blackout = 1.0
-	_keep_record()
+	if _false_end == null:
+		_keep_record()
 	var aware := friend.mode != Friend.Mode.CLUELESS and (friend.knows or captivity != null)
-	recap.show_run(day, best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
+	recap.show_run(day, maxi(day, best) if _false_end != null else best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
 		friend.body.who.title, "R" if player.flat else "A")
 	recap.hang(player.camera.global_transform, player.facing())
 	friend.voice.tell(recap.comment, "", true)

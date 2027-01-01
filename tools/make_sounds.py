@@ -1264,7 +1264,240 @@ def spray():
     return x
 
 
+
+# --- Under her foot for good: teeth, needle, foam, and her day far above you -----------------
+
+def tooth_scrape():
+    """Steel slips over enamel. Dry, and right inside your head."""
+    n = rng.uniform(0.35, 0.5)
+    x = stutter(n, 140, 60, 0.15) * swell(n + 0.1, [(0, 0), (0.05, 1), (n, 0.3), (n + 0.1, 0)])[:int(n * RATE)]
+    return hard(x + 0.35 * band(hiss(n), 2500, 7000) * rough(n, 30, 120), 1.8)
+
+
+def tooth_rock():
+    """It moves in its socket: gum tears like wet cloth, and the bone around it ticks."""
+    n = 0.6
+    x = 0.7 * wet(n, 180, 1500) * swell(n, [(0, 0), (0.2, 1), (n, 0)])
+    onto(x, fibres(0.4, 24, 1.0), 0.05, 0.6)
+    return hard(onto(x, split(0.5), rng.uniform(0.15, 0.3), 0.6), 1.8)
+
+
+def tooth_out():
+    """A long wet crack, and then the hole it leaves."""
+    x = np.zeros(int(1.15 * RATE))
+    onto(x, stutter(0.45, 30, 120, 0.35), 0.0, 0.5)
+    onto(x, twig(1.7), 0.42, 1.0)
+    onto(x, fibres(0.35, 50, 1.4), 0.43, 0.6)
+    onto(x, wet(0.6, 160, 1900) * swell(0.6, [(0, 0), (0.05, 1), (0.6, 0)]), 0.44, 0.6)
+    onto(x, smacks(0.35, 22, 1.2, 300, 2000), 0.55, 0.5)
+    return hard(x, 2.1)
+
+
+def tooth_click():
+    x = np.zeros(int(0.2 * RATE))
+    at = 0.003
+    for size in [1.0, 0.45, 0.25]:
+        onto(x, split(0.35), at, size)
+        at += rng.uniform(0.025, 0.05)
+    return x
+
+
+def gargle():
+    """Too much in your mouth, and air that has to go through it."""
+    n = rng.uniform(1.1, 1.5)
+    x = throat(n, [(0, 150), (0.5 * n, 185), (n, 130)], [(0, 380, 900), (n, 480, 1100)], 1.0) * rough(n, 9, 24, 0.1)
+    x = unit(x) + 0.8 * unit(bubbles(n, 40, 180, 900)) + 0.5 * wet(n, 200, 1500)
+    return hard(x * swell(n, [(0, 0), (0.1, 1), (0.75 * n, 0.8), (n, 0)]), 1.7)
+
+
+def needle_pop():
+    """Skin that holds, and holds, and doesn't."""
+    x = np.zeros(int(0.45 * RATE))
+    onto(x, skin(7, 300, 2400), 0.01, 1.0)
+    onto(x, split(0.3), 0.011, 0.6)
+    onto(x, wet(0.38, 250, 2600) * swell(0.38, [(0, 0), (0.04, 1), (0.38, 0)]), 0.03, 0.6)
+    return hard(x, 1.8)
+
+
+def needle_punch():
+    """Through the leather under you."""
+    x = np.zeros(int(0.4 * RATE))
+    onto(x, blow(0.25, 22, 120, 700), 0.003, 1.0)
+    onto(x, skin(6, 900, 5000), 0.004, 0.6)
+    return hard(onto(x, stutter(0.22, 120, 50, 0.15), 0.03, 0.5), 1.8)
+
+
+def thread_drag():
+    """Rough thread, all of it, through a hole that is too small."""
+    n = 1.5
+    x = stutter(n, 190, 150, 0.15)[:int(n * RATE)] * swell(n, [(0, 0), (0.1, 0.8), (1.1, 1), (n, 0)])
+    return hard(x + 0.5 * band(hiss(n), 700, 4200) * rough(n, 40, 160) * swell(n, [(0, 0), (0.15, 1), (1.2, 0.9), (n, 0)]) + 0.35 * wet(n, 200, 1200), 1.6)
+
+
+def stitch_tear():
+    """One stitch comes out through your skin."""
+    x = np.zeros(int(0.5 * RATE))
+    onto(x, fibres(0.1, 20, 0.6), 0.0, 0.5)
+    onto(x, split(0.8), 0.08, 0.9)
+    onto(x, skin(8, 400, 4000), 0.082, 0.9)
+    return hard(onto(x, smacks(0.35, 26, 1.5, 400, 3000), 0.09, 0.7), 1.9)
+
+
+def skin_off():
+    """Like a plaster from wet skin, only much longer."""
+    n = 3.2
+    x = fibres(n, 420, 1.0) * swell(n, [(0, 0.2), (1.2, 0.8), (2.6, 1), (n, 0)])
+    x += 0.8 * slur(n, [(0, 700), (1.5, 1500), (2.8, 2600), (n, 1200)]) * rough(n, 25, 110, 0.1) * swell(n, [(0, 0), (0.2, 0.6), (2.6, 1), (n, 0)])
+    return hard(onto(x, smacks(2.9, 150, 1.0, 300, 3200), 0.1, 0.7), 1.9)
+
+
+def skin_drag():
+    """Damp skin slides over leather, and over you."""
+    n = 1.3
+    x = slur(n, [(0, 380), (0.5, 800), (n, 420)]) * rough(n, 10, 45, 0.15) * swell(n, [(0, 0), (0.25, 1), (0.9, 0.8), (n, 0)])
+    return hard(onto(x, smacks(1.0, 24, 1.0, 300, 1700), 0.15, 0.4), 1.5)
+
+
+def foam():
+    """All of her weight squeezes an old insole, and it drinks it up again."""
+    x = np.zeros(int(1.1 * RATE))
+    onto(x, blow(0.4, 70, 60, 260), 0.003, 1.0)
+    onto(x, slur(0.4, [(0, 900), (0.4, 260)]) * rough(0.4, 20, 80, 0.2) * swell(0.4, [(0, 0), (0.05, 1), (0.4, 0)]), 0.01, 0.7)
+    onto(x, unit(smear(0.45, 140, 900, 16)) * swell(0.45, [(0, 0), (0.1, 1), (0.45, 0)]), 0.06, 0.7)
+    onto(x, slur(0.4, [(0, 240), (0.4, 1000)]) * rough(0.4, 24, 90, 0.1) * swell(0.4, [(0, 0), (0.3, 1), (0.4, 0)]), 0.62, 0.45)
+    return hard(onto(x, smacks(0.4, 30, 0.8, 250, 1800), 0.62, 0.45), 1.8)
+
+
+def bone_grate():
+    """Two ends that don't fit any more."""
+    n = 0.5
+    x = stutter(n, 70, 110, 0.3)[:int(n * RATE)] * swell(n, [(0, 0), (0.15, 1), (n, 0)])
+    return hard(x + 0.3 * wet(n, 160, 1000), 1.9)
+
+
+def rib_out():
+    x = np.zeros(int(1.0 * RATE))
+    onto(x, wet(0.5, 160, 1500) * swell(0.5, [(0, 0), (0.3, 1), (0.5, 0.4)]), 0.0, 0.6)
+    onto(x, twig(1.5), 0.45, 1.0)
+    onto(x, fibres(0.3, 40, 1.4), 0.46, 0.6)
+    return hard(onto(x, smacks(0.4, 30, 1.0, 300, 2400), 0.5, 0.7), 2.0)
+
+
+def clipper():
+    """The blades meet in whatever was between them."""
+    x = np.zeros(int(0.35 * RATE))
+    onto(x, split(1.0), 0.004, 1.0)
+    onto(x, skin(5, 1500, 9000), 0.005, 0.7)
+    onto(x, blow(0.15, 14, 200, 900), 0.006, 0.6)
+    onto(x, split(0.4), 0.12 + rng.uniform(0, 0.03), 0.35)
+    return hard(onto(x, wet(0.2, 300, 2500) * swell(0.2, [(0, 1), (0.2, 0)]), 0.01, 0.4), 1.8)
+
+
+def fluff():
+    """Something dry in something wet."""
+    n = 0.55
+    x = grit(n, 500, 600, 5000) * swell(n, [(0, 0), (0.15, 1), (n, 0)])
+    return hard(unit(x) + 0.5 * wet(n, 180, 900) * swell(n, [(0, 0), (0.3, 1), (n, 0)]), 1.4)
+
+
+def leather():
+    """An old boot bends."""
+    n = rng.uniform(0.5, 0.8)
+    x = stutter(n, rng.uniform(35, 50), rng.uniform(18, 26), 0.35)[:int(n * RATE)] * swell(n, [(0, 0.2), (0.4 * n, 1), (n, 0)])
+    return band(hard(x, 1.6), 120, 3200)
+
+
+def laces():
+    x = np.zeros(int(1.6 * RATE))
+    for at in [0.0, 0.5, 1.0]:
+        onto(x, band(hiss(0.35), 900, 5000) * rough(0.35, 40, 150) * swell(0.35, [(0, 0), (0.1, 1), (0.35, 0)]), at, rng.uniform(0.6, 1))
+        onto(x, blow(0.1, 12, 200, 900), at + 0.33, 0.8)
+    return x
+
+
+def suck_off():
+    """It lets go of you, and doesn't want to."""
+    n = 1.6
+    x = slur(n, [(0, 260), (1.0, 700), (1.25, 1900), (n, 800)]) * rough(n, 16, 70, 0.1) * swell(n, [(0, 0), (0.9, 0.8), (1.2, 1), (n, 0)])
+    onto(x, smacks(1.3, 90, 0.7, 250, 2600), 0.1, 0.7)
+    return hard(onto(x, skin(14, 250, 2200), 1.2, 0.9), 1.8)
+
+
+def tongue_stretch():
+    """It gets longer and thinner, until it can't."""
+    n = 3.0
+    x = slur(n, [(0, 350), (1.5, 800), (2.7, 2300), (n, 2600)], 1.6) * rough(n, 30, 130, 0.1) * swell(n, [(0, 0), (0.4, 0.5), (2.7, 1), (2.75, 0), (n, 0)])
+    onto(x, fibres(1.4, 60, 0.4), 1.3, 0.5)
+    onto(x, split(1.1), 2.72, 1.0)
+    return hard(onto(x, smacks(0.25, 25, 1.5, 300, 2600), 2.73, 0.9), 1.8)
+
+
+def thanks_wet():
+    """Thank you, without teeth."""
+    n = 1.25
+    x = throat(n, [(0, 250), (0.35, 285), (0.7, 260), (n, 215)], [(0, 700, 1250), (0.4, 560, 1100), (0.62, 330, 1900), (0.8, 380, 1500), (n, 330, 800)], 0.35)
+    x = unit(x) * swell(n, [(0, 0), (0.1, 1), (0.42, 0.7), (0.52, 0.08), (0.62, 0.9), (0.95, 0.6), (n, 0)])
+    return hard(x + 0.35 * unit(smacks(n, 40, 1.0, 400, 3000)) + 0.3 * wet(n, 300, 1800) * swell(n, [(0, 0), (0.5, 1), (n, 0)]), 1.4)
+
+
+def scream_far():
+    """Somebody in the other boot."""
+    n = rng.uniform(1.4, 2.0)
+    x = throat(n, [(0, 380), (0.15, 620), (0.7 * n, 560), (n, 330)], [(0, 800, 1500), (n, 700, 1300)], 0.8)
+    x = unit(x) * swell(n, [(0, 0), (0.08, 1), (0.7 * n, 0.8), (n, 0)])
+    return band(x, 150, 900)
+
+
+def far(long, people, low, high):
+    """Voices through a wall of skin: none of them is a language, and nobody asks where you are."""
+    x = 0.25 * rounds(long, low, high, -3)
+    for _ in range(people):
+        at = rng.uniform(0, long)
+        base = rng.choice([125, 145, 210, 235, 260])
+        for _ in range(rng.integers(4, 11)):
+            n = rng.uniform(0.1, 0.24)
+            t = span(n)
+            mouth = rng.uniform(380, 850)
+            tone = signal.sawtooth(TAU * np.cumsum(base * rng.uniform(0.85, 1.2) * (1 - 0.15 * t / n)) / RATE)
+            around(x, unit(band(tone + 0.3 * hiss(n), mouth * 0.75, mouth * 1.3)) * np.sin(np.pi * t / n), at % long, rng.uniform(0.1, 0.35))
+            at += n + 0.03
+    return x
+
+
+def tram():
+    long = 8.0
+    x = rounds(long, 35, 160, -5)
+    for at in [0.4, 0.62, 2.4, 2.62, 4.4, 4.62, 6.4, 6.62]:
+        around(x, blow(0.3, 40, 60, 300), at, 0.8)
+    return hard(x, 1.6) + 0.4 * far(long, 5, 60, 300)
+
+
+def drum():
+    """The inside of a washing machine: water that is thrown around, and metal that turns."""
+    long = 4.0
+    x = 0.6 * rounds(long, 60, 420, -3)
+    for n in range(4):
+        around(x, blow(0.7, 130, 50, 320), n * 1.0 + 0.1, 1.2)
+        around(x, unit(band(hiss(0.8), 250, 1800)) * swell(0.8, [(0, 0), (0.2, 1), (0.8, 0)]), n * 1.0 + 0.25, 0.35)
+        around(x, bubbles(0.7, 50, 150, 900), n * 1.0 + 0.4, 0.3)
+    return hard(x, 1.5)
+
+
+def cups():
+    """Somebody puts a cup down."""
+    x = np.zeros(int(0.35 * RATE))
+    onto(x, split(0.5), 0.004, 0.9)
+    onto(x, skin(6, 700, 4200), 0.006, 0.8)
+    return onto(x, split(0.35), rng.uniform(0.08, 0.16), 0.5)
+
+
 SOUNDS = {
+    "tooth_scrape": (tooth_scrape, HIT, -5, 3), "tooth_rock": (tooth_rock, HIT, -4, 4), "tooth_out": (tooth_out, HIT, -1, 4), "tooth_click": (tooth_click, HIT, -8, 3),
+    "gargle": (gargle, HIT, -4, 4), "needle_pop": (needle_pop, HIT, -4, 4), "needle_punch": (needle_punch, HIT, -5, 3), "thread_drag": (thread_drag, HIT, -6, 4),
+    "stitch_tear": (stitch_tear, HIT, -2, 4), "skin_off": (skin_off, HIT, -2, 1), "skin_drag": (skin_drag, HIT, -6, 3), "foam": (foam, HIT, -4, 5),
+    "bone_grate": (bone_grate, HIT, -4, 4), "rib_out": (rib_out, HIT, -1, 2), "clipper": (clipper, HIT, -2, 3), "fluff": (fluff, HIT, -7, 3), "leather": (leather, HIT, -7, 4),
+    "laces": (laces, HIT, -6, 1), "suck_off": (suck_off, HIT, -3, 2), "tongue_stretch": (tongue_stretch, HIT, -2, 1), "thanks_wet": (thanks_wet, HIT, -6, 2),
+    "scream_far": (scream_far, HIT, -6, 3), "crowd": (lambda: far(9.0, 22, 90, 700), BED, -20, 0), "tram": (tram, BED, -19, 0), "drum": (drum, BED, -15, 0), "cups": (cups, HIT, -6, 3),
     "stuff": (stuff, HIT, -3, 2), "yarn": (yarn, HIT, -6, 3), "gust": (gust, BED, -21, 1), "draw": (draw, BED, -22, 1), "beads": (beads, HIT, -5, 3),
     "sweep": (sweep, HIT, -9, 3), "tape": (tape, HIT, -6, 2), "shutter": (shutter, HIT, -4, 1), "feed": (feed, HIT, -8, 2), "beat": (beat, BED, -19, 0),
     "jingle": (jingle, HIT, -3, 2), "roll": (roll, BED, -20, 0), "scrape": (scrape, BED, -20, 0), "spark": (spark, HIT, -2, 2),
@@ -1324,7 +1557,8 @@ def finish(x, kind, level, loops):
 # Sronefa picked these takes of them.
 PICKED = ["step_tile", "step_wood", "step_bath", "stomp", "creep", "creak", "joint", "door_open", "door_shut", "thud", "slap", "splat", "wipe", "gulp", "sneeze"]
 SHARP = PICKED + ["crack", "bone", "crush", "grind", "skull", "crush_slow", "chew", "jingle", "roll", "scrape", "spark", "plug", "whirr", "sweep", "tape", "shutter", "feed", "beat", "stuff", "yarn", "gust", "draw", "beads", "strain", "press", "springs",
-    "engine_race", "engine_van", "engine_city", "skid", "engine_start", "car_door", "car_bump", "car_crash", "car_crush", "glass_crack", "glass_break", "glass_tap", "horn", "boost", "spray"]
+    "engine_race", "engine_van", "engine_city", "skid", "engine_start", "car_door", "car_bump", "car_crash", "car_crush", "glass_crack", "glass_break", "glass_tap", "horn", "boost", "spray",
+    "tooth_scrape", "tooth_rock", "tooth_out", "tooth_click", "needle_pop", "needle_punch", "thread_drag", "stitch_tear", "skin_off", "rib_out", "clipper", "bone_grate", "cups", "leather", "tongue_stretch", "fluff"]
 
 
 def main():

@@ -232,7 +232,7 @@ func _check_spat_out() -> void:
 		game.rehearse("taste", "finished")
 		var t := 0.0
 		var near := INF
-		while not pl.health.dead and t < 90.0:
+		while not pl.health.dead and t < 150.0:
 			await physics_frame
 			t += 1.0 / 72
 			if pl.trampled and fr.body.foot_lay[1] != null and Footprint.soles[1] != null and skin_over(pl.camera.global_position).y < INF:
@@ -263,7 +263,7 @@ func _check_endings() -> void:
 		var low := INF
 		var bitten := 0
 		var shut := false
-		while not pl.health.dead and t < 90.0:
+		while not pl.health.dead and t < 150.0:
 			await physics_frame
 			t += 1.0 / 72
 			if pl.fx.blackout > 0.9:
@@ -274,9 +274,8 @@ func _check_endings() -> void:
 					near = skin.x
 					near_at = game.captivity.finish.time
 			if end[0] == "eat" and game.captivity.tasting.maw != null:
-				var now: bool = game.captivity.tasting.maw.bite > 0.9
-				bitten += int(now and not shut)
-				shut = now
+				bitten = maxi(bitten, game.captivity.tasting.eating.bites if game.captivity.tasting.eating != null else 0)
+				shut = shut or game.captivity.tasting.maw.bite > 0.95
 		check(pl.health.cause == end[1] and t > 20.0, "%s: slow (%.0f s), and then it is over: %s" % [end[0], t, pl.health.cause])
 		check(dark < 2.0, "and you see nearly all of it (%.1f s dark)" % dark)
 		if end[0] == "crush":
@@ -285,7 +284,7 @@ func _check_endings() -> void:
 			check(low < 0.6 and (fr.body.foot_lay[1] as Basis).y.y > 0.999, "at the end her whole foot lies flat on you (%.2f m over the floor)" % low)
 			check(near > 0.05, "and her skin never goes through your eyes (%.2f m, after %.1f s)" % [near, near_at])
 		if end[0] == "eat":
-			check(bitten == Tasting.BITES, "she chews you first (%d bites)" % bitten)
+			check(shut and bitten == Eating.BITES, "she chews you first (%d bites)" % bitten)
 		await wait(12.0)
 		check(game.phase == game.Phase.CARD, "then the card")
 		game.to_menu()

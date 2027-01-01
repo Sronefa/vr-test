@@ -18,6 +18,7 @@ const PLANS := {
 	"siege": ["go", "knock", "kneel", "down", "eye", "siege", "up"],
 	"tape": ["go", "knock", "kneel", "down", "eye", "shut", "up"],
 	"sock": ["go", "knock", "kneel", "down", "eye", "stuff", "guard", "up"],
+	"false": ["go", "kneel", "down", "eye", "poke", "feel", "pull", "up"],  # see FalseEnd
 }
 ## How likely each is when she finds you, and on a visit later.
 const FIRST := {"sock": 4.0, "eye": 1.5, "finger": 1.5, "breath": 1.2, "siege": 1.0, "tape": 1.0}
@@ -77,6 +78,7 @@ const LINES := {
 	"stuff": ["I wore this one all week. Just for you~", "Here. So you don't get a draught."],
 	"guard": ["Can you smell it yet?", "Breathe in~", "It gets worse, you know.", "Just knock when you've had enough."],
 	"listen": ["Shh. I'm listening.", "Quiet now. What are you doing in there?"],
+	"false": ["Did you think that was it?", "You don't get to die. Not yet."],
 	"heard": ["Hey! Hands off my sock.", "I HEARD that. Back in with it."],
 	"sock bye": ["Still not asleep? Stubborn little thing.", "Fine. I need that sock."],
 }
@@ -406,7 +408,9 @@ func _start_eye() -> void:
 		plan = "empty"
 		_follow(["nobody", "up"])
 		return
-	if not _n.found:
+	if plan == "false":
+		_say("false", 4.0)
+	elif not _n.found:
 		_say("found", 4.0)
 	elif plan == "eye":
 		_say("eye", 4.0)
@@ -542,7 +546,7 @@ func _do_feel(dt: float) -> bool:
 		_notice += 0.25 * moves * dt  # she feels the floor tremble
 	else:
 		_notice = maxf(0.0, _notice - dt * 0.12)
-	if (_notice >= 1.0 or _touched()) and _in_reach():
+	if (_notice >= 1.0 or _touched() or plan == "false" and time > 5.0) and _in_reach():
 		_follow(["hook", "out", "keep"])
 		return true
 	if time > FEELS:
