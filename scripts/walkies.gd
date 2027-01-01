@@ -35,6 +35,7 @@ const HANGS := 0.85  # metres from her toe down to your eyes, when there is room
 const WIDE := 0.45  # layout units she sets that foot further out than usual
 const OUT := 0.9  # and on its way past the other one
 const LIES := 0.28  # metres from the floor to your eyes
+const LEAVES := 0.15  # radians her foot tilts over her toes while they are on you. More, and their tips would be in the floor
 const STEPS := 26  # how often she steps on you before she stops, or doesn't
 const HURT := 12  # and how often if you were hurt already
 const BREAKS := {4: BodyHealth.Part.L_ARM, 9: BodyHealth.Part.R_LEG, 14: BodyHealth.Part.R_ARM, 19: BodyHealth.Part.L_LEG}
@@ -544,11 +545,11 @@ func _clear_of_things(eyes: Vector3) -> Vector3:
 func _tilts() -> float:
 	var t := _f.body.step[1]
 	if t >= 0.0:
-		return lerpf(0.42, -0.3, smoothstep(0.0, 0.6, t)) * (1.0 - smoothstep(0.72, 1.0, t))
+		return lerpf(LEAVES, -0.3, smoothstep(0.0, 0.6, t)) * (1.0 - smoothstep(0.72, 1.0, t))
 	if _f._path.is_empty():
 		return 0.0
 	var behind := (_f.body.ground - _true).dot(_f._forward()) / maxf(_f.body.stride * Kitchen.K, 5.0 * Kitchen.K)
-	return 0.42 * smoothstep(0.14, 0.36, behind)
+	return LEAVES * smoothstep(0.14, 0.36, behind)
 
 
 func _toe(dt: float) -> void:
@@ -581,6 +582,8 @@ func _toe(dt: float) -> void:
 		gone_up = _off_you()
 	_keep_wide(_t > TIES + 1.2 and over < 0.0, dt)
 	var foot := Transform3D(lay, _true + flat * pivot - lay * pivot + Vector3.UP * (gone_up + 0.02) + flat.x * _wide * Kitchen.K)
+	# On its heel or on its toes, the ends of it stay out of the floor.
+	foot.origin.y = maxf(foot.origin.y, body.lying_height(1, lay) + floor_at)
 	press.put(1, foot)
 	var skin := foot * (Vector3(on.x, _lowest(on), on.y) * Kitchen.K)
 	if over < 0.0 or _t < over + 0.4:

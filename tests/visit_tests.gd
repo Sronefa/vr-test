@@ -7,7 +7,7 @@ extends SceneTree
 const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
 const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
-	"redlight", "flypaper", "leash", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue"]
+	"redlight", "flypaper", "leash", "ankle", "toe", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
 var _failed := 0
@@ -197,9 +197,11 @@ func _check_visit(what: String) -> void:
 	var c := await _kept()
 	if what in ["scrub", "lick", "rag"]:
 		fr.dirt = 0.8
-	pl.marks.collar = what == "leash"
+	pl.marks.collar = what in ["leash", "ankle", "toe"]
 	Trample.only = what if what in ["heel", "spit"] else "flat"
-	c.start("crush" if what in ["heel", "spit"] else what)
+	if what in ["ankle", "toe"]:
+		c._asked = what
+	c.start("crush" if what in ["heel", "spit"] else "leash" if what in ["ankle", "toe"] else what)
 	var was := pl.head()
 	var she := fr.body.ground
 	var feet: Array[Vector3] = [fr.body.feet[0], fr.body.feet[1]]
@@ -212,6 +214,9 @@ func _check_visit(what: String) -> void:
 	var gap := 0.0
 	var away := 0.0
 	var turned := 0.0
+	var spun := ""
+	var back := ""
+	var deep := ""
 	var view := pl.facing()
 	var sunk := 0.0
 	var t := 0.0
@@ -255,14 +260,19 @@ func _check_visit(what: String) -> void:
 			feet[i] = fr.body.feet[i]
 			# A foot that is up across her leg, or on its way there, has its shin beside it.
 			if fr.body.foot_lay[i] != null and (what != "rag" or fr.body.feet[i].y < 1.5):
-				sunk = maxf(sunk, fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y)
+				var low: float = fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y
+				if low > sunk:
+					sunk = low
+					deep = here
 		if pl.held:
 			held += 1.0 / 72
 			var off_face := fr.body.eye().distance_to(pl.head()) / Kitchen.K
 			if off_face < face and c.tasting.maw == null and c.breaking.maw == null:
 				face = off_face
 				faced = here
-			turned = maxf(turned, view.angle_to(pl.facing()))
+			if view.angle_to(pl.facing()) > turned:
+				turned = view.angle_to(pl.facing())
+				spun = here
 			if c.tasting.maw == null or not c.tasting.maw.inside:
 				var room: float = fr.body.eye_room(pl.eyes())
 				if room < near:
@@ -273,18 +283,21 @@ func _check_visit(what: String) -> void:
 					gap = pl.gap_to(fr.body.fingertips())
 					loose = here
 			var to := (fr.body.ground - now) * Vector3(1, 0, 1)
-			if held > 1.5 and to.length() > 3.0:
-				away = maxf(away, pl.facing().angle_to(to.normalized()))
+			if held > 1.5 and to.length() > 3.0 and fr.body.grasp != null:
+				if pl.facing().angle_to(to.normalized()) > away:
+					away = pl.facing().angle_to(to.normalized())
+					back = here
 		else:
 			held = 0.0
 		view = pl.facing()
-	check(c.act == "", "%s: comes to an end (%.0f s)" % [what, t])
+	# At her toe it can be your end, if her dice say so.
+	check(c.act == "" or c.owning.tied_to == "toe" and pl.health.dead, "%s: comes to an end (%.0f s)" % [what, t])
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
-	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame)" % [what, rad_to_deg(turned)])
+	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame, %s)" % [what, rad_to_deg(turned), spun])
 	check(face > (0.75 if what == "taste" else FACE), "%s: her face doesn't come down over you (%.1f, %s)" % [what, face, faced])
 	# Her sole is between the two of you there.
-	check(away < (1.0 if what == "rag" else 0.75), "%s: you face her in her hand (%.0f degrees off)" % [what, rad_to_deg(away)])
+	check(away < (1.0 if what == "rag" else 0.75), "%s: you face her in her hand (%.0f degrees off, %s)" % [what, rad_to_deg(away), back])
 	if near < 9.0:
 		check(near > 0.005, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
 	# Her hand gives way for your eyes, so it is not always tight round you.
@@ -298,7 +311,7 @@ func _check_visit(what: String) -> void:
 	if what in ["music", "redlight"]:
 		check(price != "", "%s: you lost, and pay for it before you go home (%s)" % [what, price])
 	# Standing on her heel, some of it hangs on her shin and is higher than its foot says.
-	check(sunk < (0.12 if what == "heel" else 0.03), "%s: her feet stay out of the floor (%.2f)" % [what, sunk])
+	check(sunk < (0.12 if what == "heel" else 0.03), "%s: her feet stay out of the floor (%.2f, %s)" % [what, sunk, deep])
 	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
 	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")
 	check(pl.health.dead or c.place == there, "%s: and you are in the %s (%s)" % [what, there, c.place])

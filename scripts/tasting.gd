@@ -11,6 +11,7 @@ const EACH := ["taste", "smear"]
 const LICKS := 3
 const UNDER := Vector3(0, 0.03, -0.24)  # your eyes with your head in there, between her front teeth
 const WATCH := Vector3(0, 0.22, 0.3)  # and with your legs in there
+const AWAY := 2.6  # out from her lips, where she looks at you again
 const IN := 6.2  # seconds until you are in
 const CHEWS := 6.5  # seconds in there
 const SAVOURS := 3.2  # but if you are food, she only sucks on you that long before she chews
@@ -143,7 +144,9 @@ func _stroke_up(t: float) -> void:
 func _run_licks(dt: float) -> void:
 	const EVERY := 2.5
 	var t := _c.time
-	_eyes_to(Vector3(0, 0.12, lerpf(1.35, 0.92, smoothstep(1.5, 3.5, t))), dt)
+	# And away from her lips again, before she carries you anywhere.
+	var done := 3.5 + LICKS * EVERY
+	_eyes_to(Vector3(0, 0.12, lerpf(lerpf(1.35, 0.92, smoothstep(1.5, 3.5, t)), AWAY, smoothstep(done + 0.3, done + 2.0, t))), dt)
 	if t >= 1.0 and t - dt < 1.0:
 		_sound("lick_lips", -2.0)
 	if t >= 2.7 and t - dt < 2.7:
@@ -168,7 +171,7 @@ func _run_licks(dt: float) -> void:
 			_p.goo.splat("saliva", 0.35 + 0.2 * n)
 			_sound("squelch", -4.0)
 			_buzz(0.9, 0.3)
-	if t > 4.4 + LICKS * EVERY:
+	if t > done + 2.3:
 		_f.say("There. Now everyone can see whose you are.", 3.5)
 		_game.hint("You can hardly see. Wipe your face with your hand.\nYour clothes dry in half a day, or wash them.", 6.0)
 		_c._finish(-0.35, -0.1)

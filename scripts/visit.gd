@@ -312,7 +312,8 @@ func _run_step(now: Array, dt: float) -> bool:
 	match now[0]:
 		"act":
 			_c.perform(what, dt)
-			if _act_on and _p.held:
+			# On her thread you are held by her foot, and that turns you already.
+			if _act_on and _p.held and what != "leash":
 				hold(dt, _c.pinching)
 			return false  # Captivity says when it is over
 		"window out":
