@@ -22,7 +22,7 @@ const VOICES := 24
 const LOOPS := ["heart", "breath", "hum_a", "hum_b", "hum_c", "tune", "motor", "fan", "fridge", "clock", "her_breath",
 	"draught", "street", "night", "air_kitchen", "air_bath", "air_bedroom", "air_hall", "air_living",
 	"tv_tune", "tv_talk", "tv_hiss", "printer", "roll", "scrape", "whirr", "beat", "engine_race", "engine_van", "engine_city", "skid",
-	"in_sock", "crackle", "engine", "engine_rug"]
+	"in_sock", "crackle", "engine", "engine_rug", "crowd", "tram", "drum"]
 ## Up to this distance, in layout units, a sound keeps its full loudness.
 const REACH := 11.2
 const REACHES := {step_tile = 9.0, step_wood = 9.0, step_bath = 9.0, stomp = 12.0, creep = 4.0, creak = 5.0, cloth = 4.0,
@@ -42,7 +42,9 @@ const LISTEN := 5.0  # this close to a closed door you hear more of what is behi
 const WALLS := [&"World", &"Wall", &"Walls"]
 const CLOSE := &"Close"  # what is in there with you: your own heart, breath and hands
 const OWN := ["heart", "bowl", "inhale", "exhale", "bone", "crush", "crush_slow", "grind", "skull", "strain", "press", "chew", "groan", "gag",
-	"toes", "sole_press", "fist", "skull_press", "candy"]  # nothing ever comes between you and these
+	"toes", "sole_press", "fist", "skull_press", "candy",
+	"tooth", "arm_bite", "tooth_scrape", "tooth_rock", "tooth_out", "gargle", "needle_pop", "needle_punch", "thread_drag", "stitch_tear", "skin_off", "foam", "bone_grate", "rib_out",
+	"clipper", "fluff", "tongue_stretch", "thanks_wet", "suck_off"]  # nothing ever comes between you and these
 const BONES := {bone = 5.0, crack = 4.0, crush = 5.0, crush_slow = 5.0, grind = 5.0, skull = 5.0, skull_press = 3.0, strain = 3.0}  # dB more: you hear them through your own body
 const PEELS := 9.0  # layout units; so near you hear her bare sole come off the floor
 const ARM := 1.9  # metres; so near, a sound is in there with you

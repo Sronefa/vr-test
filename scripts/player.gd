@@ -90,6 +90,7 @@ var _refused := ""
 var _refused_at := -10000
 var _queasy := 2.5  # seconds until the smell makes you groan or gag
 var push := Vector3.ZERO  # air dragging you along, set by the game
+var drawn := Vector3.ZERO  # a step that your feet take by themselves, in metres a second, set by the game
 var riding := false  # holding on to her clothes
 var sliding := false  # down the kitchen roll, see PaperSlide
 var driving: Car  # the toy car you sit in
@@ -274,6 +275,7 @@ func put(pos: Vector3, yaw: float) -> void:
 	in_gum = false
 	in_water = false
 	push = Vector3.ZERO
+	drawn = Vector3.ZERO
 	global_position = pos
 	velocity = Vector3.ZERO
 	_fall_speed = 0.0
@@ -1079,8 +1081,8 @@ func _walk(dt: float) -> void:
 	if grounded and slick > 0.0:
 		_slide(dir * speed, dt)
 	elif grounded:
-		velocity.x = dir.x * speed + push.x
-		velocity.z = dir.z * speed + push.z
+		velocity.x = dir.x * speed + push.x + drawn.x
+		velocity.z = dir.z * speed + push.z + drawn.z
 	else:
 		velocity.x = move_toward(velocity.x, dir.x * WALK, 4.0 * dt)
 		velocity.z = move_toward(velocity.z, dir.z * WALK, 4.0 * dt)

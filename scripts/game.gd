@@ -55,6 +55,7 @@ var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
 var _enthralled: Enthralled
+var _glimpse: Glimpse
 var captivity: Captivity:  # while she keeps you
 	set(to):
 		captivity = to
@@ -63,6 +64,7 @@ var _lost_in := ""  # which of her things you blacked out in
 var _health_before := -1.0
 var _phantom := 0.0  # seconds until you hear steps that aren't there
 var _phantom_steps := 0
+var _stood := 0.0  # seconds that you stand still near her smell, and your feet begin to think
 var _hands_clear := false  # cards react again once no hand touches one
 var _menu := Node3D.new()
 var _buttons: Array[Node3D] = []
@@ -342,13 +344,17 @@ func can_pause() -> bool:
 
 
 func what_leaving_costs() -> String:
+	if _enthralled != null:
+		return "She keeps walking on you.\nDay %d is kept" % _enthralled.day if Enthralled.saved() and not testing else "This run isn't saved.\nIt will be gone"
 	return "Your last saved morning\nis kept" if FileAccess.file_exists(SAVE) else "This run isn't saved.\nIt will be gone"
 
 
 ## Out of a run from the pause menu, at any moment.
 func leave() -> void:
-	_enthralled = null
-	friend.body.toe_grip[1] = 0.0
+	_end_enthralled()
+	if _glimpse != null:
+		_glimpse.end()
+		_glimpse = null
 	_quieten()
 	_hands_clear = false
 	to_menu()
@@ -367,6 +373,10 @@ func rehearse(what: String, way := "") -> void:
 	_hint_time = 0.0
 	if what.begins_with("nest "):
 		nest.rehearse(what.trim_prefix("nest "))
+		return
+	if what == "insole":
+		_enthralled = Enthralled.new(self, "", way)
+		_begin_ending("enthralled")
 		return
 	if what.begins_with("free "):
 		OutThere.rehearse(self, what.trim_prefix("free "), way)
@@ -402,7 +412,7 @@ func to_menu() -> void:
 	den.leave()
 	nest.leave()
 	heists.tow.clear()
-	_buttons[3].visible = FileAccess.file_exists(SAVE)
+	_buttons[3].visible = FileAccess.file_exists(SAVE) or Enthralled.saved()
 	player.active = false
 	player.reset(Kitchen.HOME, START_YAW)
 	sfx.muffle(0.0)
@@ -548,7 +558,7 @@ func _process(dt: float) -> void:
 	if phase in [Phase.PLAYING, Phase.KEPT]:
 		var fear := friend.dread() if phase == Phase.PLAYING else captivity.dread()
 		player.dread = move_toward(player.dread, 0.0 if Mind.Scar.VOICE in player.mind.scars else fear * (1.0 - player.rest.away()), dt * 0.8)
-	player.voice.on = phase in [Phase.PLAYING, Phase.KEPT] and not player.health.dead
+	player.voice.on = (phase in [Phase.PLAYING, Phase.KEPT] or _enthralled != null) and not player.health.dead
 	player.voice.shut_in = phase == Phase.KEPT and captivity != null and captivity.act == ""
 	player.voice.squeezed = captivity != null and captivity.act == "squeeze" and captivity.pinching > 0.6
 	if phase == Phase.PLAYING:
@@ -914,6 +924,7 @@ func _live_with_scars(dt: float) -> void:
 	var scars := player.mind.scars
 	for h in player.hands:
 		h.tremble(Mind.Scar.SHAKING in scars)
+	_be_drawn(dt)
 	if Mind.Scar.STEPS not in scars:
 		return
 	_phantom -= dt
@@ -927,6 +938,25 @@ func _live_with_scars(dt: float) -> void:
 	if _phantom_steps >= 4:
 		_phantom_steps = 0
 		_phantom = randf_range(40.0, 120.0)
+
+
+## The fifth scar: whoever stands still near her smell finds that their feet have taken a step
+## towards it. One, and then a while nothing. Any push of the stick is stronger.
+func _be_drawn(dt: float) -> void:
+	const AFTER := 3.0  # seconds
+	const STEP := 0.55  # seconds, for about half a metre
+	player.drawn = Vector3.ZERO
+	var to := (player.smell_from - player.global_position) * Vector3(1, 0, 1) if player.smell_from != Vector3.INF else Vector3.ZERO
+	if Mind.Scar.DRAWN not in player.mind.scars or player.mind.smell < 0.12 or to.length() < 1.2 or not player.active or player.is_pinned \
+			or player.held or player.rest.on or player.driving != null or not player.is_on_floor() or player.climbing() or player.raw_stick().length() > 0.2:
+		_stood = 0.0
+		return
+	_stood += dt
+	if _stood > AFTER:
+		player.drawn = to.normalized() * 0.9 * sin(PI * (_stood - AFTER) / STEP)
+	if _stood > AFTER + STEP:
+		_stood = 0.0
+		player.drawn = Vector3.ZERO
 
 
 ## You pass out in her hands: there was no air left in whatever she did to you. It counts like
@@ -1025,6 +1055,7 @@ func _wake_up() -> void:
 func _save_run() -> void:
 	if testing:
 		return
+	Enthralled.erase()  # there is only ever one run of yours
 	var f := ConfigFile.new()
 	f.set_value("run", "day", day)
 	f.set_value("run", "mode", friend.mode)
@@ -1078,6 +1109,11 @@ func _erase_run() -> void:
 func resume() -> void:
 	var f := ConfigFile.new()
 	if f.load(SAVE) != OK:
+		if Enthralled.saved():
+			start(Friend.Mode.HUNTER)
+			_enthralled = Enthralled.new(self, "", "saved")
+			_enthralled.go_on()
+			_begin_ending("enthralled")
 		return
 	# Runs from when you could choose your size: every place in the house was elsewhere then.
 	var moved: bool = f.get_value("run", "size_cm", Kitchen.size_cm) != Kitchen.size_cm
@@ -1303,30 +1339,59 @@ func _run_ending(dt: float) -> void:
 					if captivity != null and captivity.place == "attic":
 						captivity.found_out()
 		"mind gave out":
-			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9, Color(0.36, 0.38, 0.08))
+			var last := player.mind.blackouts + 1 >= Mind.LAST_BLACKOUT
+			var whole := player.mind.blackouts + 2 == Mind.LAST_BLACKOUT
+			fx.set_layer("smell", clampf(_ending / 3.0, 0.0, 1.0) * 0.9 * float(_ending < 3.5), Color(0.36, 0.38, 0.08))
 			fx.blackout = clampf((_ending - 2.0) / 1.5, 0.0, 1.0)
-			if _ending > 5.0:
+			if not last and _ending > 3.5:
+				if _glimpse == null:
+					_glimpse = Glimpse.new(self, whole)
+					_glimpse.begin()
+				fx.blackout = _glimpse.run(_ending, dt)
+			if _ending > (5.0 if last else Glimpse.lasts(whole)):
 				fx.set_layer("smell", 0.0)
-				# After the last blackout you only wake because she has you.
-				if player.mind.black_out():
-					_end_captivity()
-					_enthralled = Enthralled.new(self, _lost_in)
-					_begin_ending("enthralled")
-				elif _found_asleep():
-					_be_taken(true)
-				elif captivity != null and captivity.place == "attic":
-					# It went quiet up there. No night goes by: the roof comes off.
-					phase = Phase.KEPT
-					captivity.found_out()
-					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
-				else:
-					_wake_up()
-					hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+				if _glimpse != null:
+					_glimpse.end()
+					_glimpse = null
+				_come_to()
 		"enthralled":
 			if _enthralled.run(dt, _confirm_pressed()):
-				_enthralled = null
-				friend.body.toe_grip[1] = 0.0
+				Enthralled.erase()
+				day = _enthralled.day
+				_end_enthralled()
 				_show_recap("your own mind: you never left her")
+
+
+## After a blackout of your mind. After the last one you only wake because she has you.
+func _come_to() -> void:
+	if player.mind.black_out():
+		if Enthralled.fate == "execution" or Enthralled.fate == "" and randf() >= Enthralled.INSOLE:
+			_be_taken(true, Executions.HARD.pick_random())
+			return
+		_end_captivity()
+		_enthralled = Enthralled.new(self, _lost_in)
+		_begin_ending("enthralled")
+	elif _found_asleep():
+		_be_taken(true)
+	elif captivity != null and captivity.place == "attic":
+		# It went quiet up there. No night goes by: the roof comes off.
+		phase = Phase.KEPT
+		captivity.found_out()
+		hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+	else:
+		_wake_up()
+		hint(Mind.SCAR_TEXT[player.mind.scars.back()], 7.0)
+
+
+func _end_enthralled() -> void:
+	friend.body.toe_grip[1] = 0.0
+	if _enthralled == null:
+		return
+	_enthralled.stop()
+	_enthralled = null
+	player.voice.mute = false
+	friend.reset(friend.mode)
+	player.reset(Kitchen.HOME, START_YAW)
 
 
 ## A full stomp: the light goes out before you know it.
