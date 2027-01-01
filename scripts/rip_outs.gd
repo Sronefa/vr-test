@@ -216,6 +216,7 @@ func _peel(dt: float) -> bool:
 
 func _lay_back(dt: float) -> bool:
 	const TAKES := 3.6
+	const AWAY := 0.7  # her hand goes up before it goes home
 	if _t - dt <= 0.0 and _e._lift == Vector3.ZERO:
 		_to_table()
 	if _e.hand != null:
@@ -224,11 +225,12 @@ func _lay_back(dt: float) -> bool:
 	_lies(dt)
 	var t := smoothstep(0.7, TAKES - 0.3, _t)
 	_e._lift = Enthralled.ASIDE * (1.0 - t) + Vector3(0, 0.9 * sin(PI * t), 0)
-	_pinch(_e.beside(0.0, 0.2, 0.42) + Vector3(0, 1.4 * (1.0 - smoothstep(0.0, 0.7, _t)), 0), smoothstep(0.3, 0.7, _t))
+	_pinch(_e.beside(0.0, 0.2, 0.42) + Vector3(0, 1.4 * (1.0 - smoothstep(0.0, 0.7, _t)), 0) + Vector3(0, 2.0, 1.6) * smoothstep(TAKES, TAKES + AWAY, _t),
+		smoothstep(0.3, 0.7, _t) * (1.0 - 0.6 * smoothstep(TAKES, TAKES + 0.3, _t)))
 	if _at(TAKES - 0.4, dt):
 		_e.sound("foam", 0.0)
 		_e.sound("squelch", 0.0)
-	if _t < TAKES:
+	if _t < TAKES + AWAY:
 		return false
 	_e._lift = Vector3.ZERO
 	_no_pinch()
@@ -243,10 +245,10 @@ func _press_in(dt: float) -> bool:
 	if _at(0.5, dt):
 		_e._her("grown")
 	var n := int(_t / 2.0)
-	var down := maxf(0.0, sin(PI * fmod(_t, 2.0) / 2.0))
-	var spots := [[0.34, 0.5], [-0.34, 0.55], [0.05, 0.85], [0.1, 1.1], [-0.1, 1.15]]
+	var down := maxf(0.0, sin(PI * fmod(_t, 2.0) / 2.0)) if n > 0 else maxf(0.0, sin(PI * (_t - 0.8) / 1.2))
+	var spots := [[0.4, 0.66], [-0.4, 0.66], [0.05, 0.95], [0.1, 1.1], [-0.1, 1.15]]
 	var spot: Array = spots[mini(n, 4)]
-	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(0, 1.8, 1.4) * (1.0 - smoothstep(0.0, 0.7, _t)), Vector3(0, 0.75, 0.6), true)
+	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(-0.8, 1.8, 1.8) * (1.0 - smoothstep(0.0, 0.9, _t)), Vector3(0, 0.75, 0.6), true)
 	if int((_t + 1.0) / 2.0) != int((_t + 1.0 - dt) / 2.0):
 		_e.sound("foam", 0.0)
 		_e.sound("skin_drag", -3.0)
