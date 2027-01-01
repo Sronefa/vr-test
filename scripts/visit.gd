@@ -4,7 +4,7 @@ extends InHand
 ## what she came for in her hand, on the floor or in some box, and puts you back. You are
 ## with her every second of it: nothing jumps.
 
-const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue"]
+const IN_HAND := ["squeeze", "taste", "smear", "tooth", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue"]
 const SITTING := ["scrub", "lick", "tease", "book"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0

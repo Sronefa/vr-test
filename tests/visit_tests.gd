@@ -7,7 +7,7 @@ extends SceneTree
 const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
 const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
-	"redlight", "flypaper", "leash", "ankle", "toe", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue"]
+	"redlight", "flypaper", "leash", "ankle", "toe", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue", "tooth"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
 var _failed := 0
@@ -295,7 +295,7 @@ func _check_visit(what: String) -> void:
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame, %s)" % [what, rad_to_deg(turned), spun])
-	check(face > (0.75 if what == "taste" else FACE), "%s: her face doesn't come down over you (%.1f, %s)" % [what, face, faced])
+	check(face > (0.75 if what in ["taste", "tooth"] else FACE), "%s: her face doesn't come down over you (%.1f, %s)" % [what, face, faced])
 	# Her sole is between the two of you there.
 	check(away < (1.0 if what == "rag" else 0.75), "%s: you face her in her hand (%.0f degrees off, %s)" % [what, rad_to_deg(away), back])
 	if near < 9.0:

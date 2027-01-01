@@ -76,6 +76,8 @@ var _next := 0
 var _snapped := -1000  # when a bone was last heard, in ms
 var _filter := AudioEffectLowPassFilter.new()
 var _limiter := AudioEffectHardLimiter.new()
+var _panner := AudioEffectPanner.new()
+var _ghost := AudioStreamPlayer3D.new()  # steps that only one of your ears hears
 var _kitchen: Kitchen
 var trod := -1000  # the physics frame in which a foot of hers was last heard
 var _stepped := Vector3.INF  # where she stepped last
@@ -110,6 +112,10 @@ func _ready() -> void:
 	# A stomp on top of everything else would be too much for the speakers.
 	_limiter.ceiling_db = -0.5
 	AudioServer.add_bus_effect(0, _limiter)
+	AudioServer.add_bus_effect(0, _panner)
+	_ghost.panning_strength = SIDES
+	_ghost.bus = CLOSE
+	add_child(_ghost)
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.max_distance = 158.0 * Kitchen.K
@@ -205,7 +211,7 @@ static func _make_buses() -> void:
 
 func _exit_tree() -> void:
 	for i in range(AudioServer.get_bus_effect_count(0) - 1, -1, -1):
-		if AudioServer.get_bus_effect(0, i) in [_filter, _limiter]:
+		if AudioServer.get_bus_effect(0, i) in [_filter, _limiter, _panner]:
 			AudioServer.remove_bus_effect(0, i)
 
 
@@ -244,6 +250,24 @@ func play(sound: String, pos: Vector3, volume := 0.0, pitch := 1.0) -> void:
 	if sound in OWN:
 		p.bus = CLOSE
 	p.play()
+
+
+## One of your ears is dull: -1 none, 0 the left one, 1 the right one. What is left of that side
+## you hear in the other ear, so you can't tell any more where it comes from.
+func dull(side: int) -> void:
+	_panner.pan = 0.0 if side < 0 else (0.86 if side == 0 else -0.86)
+
+
+## Her foot, far away, in one of your ears and nowhere else.
+func ghost_step(side: int, volume: float) -> void:
+	if focus > 0.5:
+		return
+	_ghost.stream = _once("step_wood")
+	_ghost.volume_db = volume
+	_ghost.pitch_scale = vary(0.72, 0.8)
+	var right := get_viewport().get_camera_3d().global_basis.x.normalized()
+	_ghost.global_position = _ears + right * (1.5 if side == 1 else -1.5)
+	_ghost.play()
 
 
 static func vary(low: float, high: float) -> float:

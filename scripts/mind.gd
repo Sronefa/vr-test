@@ -38,15 +38,15 @@ var numb := 0.0  # pain helps less each time, until you sleep
 
 
 ## `grief` is what wears you down wherever you are, in points a second. `share` is how much
-## of it all gets to you.
-func tick(dt: float, strength: float, grief := 0.0, share := 1.0) -> void:
+## of it all gets to you, and `mends` how much good clean air does you.
+func tick(dt: float, strength: float, grief := 0.0, share := 1.0, mends := 1.0) -> void:
 	smell = move_toward(smell, strength, dt * 0.6)
 	if smell > SAFE:
 		level = maxf(0.0, level - (smell - SAFE) / (1.0 - SAFE) * WEAR * share * dt)
 	elif Scar.CRAVING in scars and smell < CLEAN:
 		level = move_toward(level, minf(most, CRAVED), 0.12 * dt)
 	elif grief <= 0.0:
-		level = minf(most, level + HEAL * dt)
+		level = minf(most, level + HEAL * mends * dt)
 	level = maxf(0.0, level - grief * share * dt)
 	if level <= 0.0:
 		broken = true
