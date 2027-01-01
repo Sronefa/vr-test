@@ -1,6 +1,6 @@
 extends "res://tools/her_shots.gd"
 ## Pictures of one of her acts, through your eyes and from outside, at chosen seconds of it:
-## tools/sense_shots.gd -- FOLDER act [way=..] [at=3,6.5,9] [look=UP,LEFT] [fate=..] [out] [clean] [kafka]
+## tools/sense_shots.gd -- FOLDER act [way=..] [at=3,6.5,9] [look=UP,LEFT] [fate=..] [near=0.5] [out] [clean] [kafka]
 ## Degrees for `look`; "out" adds a picture from outside. Spaces in an act are written as _.
 
 var _args := {}
@@ -33,6 +33,8 @@ func _run() -> void:
 		pl.origin.rotate_y(deg_to_rad(float(_args.turn)))
 	for t: String in String(_args.get("at", "1,4,8")).split(","):
 		while game.captivity != null and kept.time < float(t) and spent < 400.0 and not pl.health.dead:
+			if _args.has("near") and kept.tasting.hot != null and kept.time > 8.0:
+				kept.tasting.hot.far = maxf(kept.tasting.hot.far, float(_args.near))  # HOT AND COLD, that far along
 			await wait(1.0 / 72.0 * 3)
 			spent += 0.04
 		if game.captivity == null:

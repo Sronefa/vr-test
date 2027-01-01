@@ -8,12 +8,12 @@ extends Node3D
 enum Mood { FINE, BORED, ANGRY, OBSESSED }
 const ACTS := {
 	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move", "workout", "ear"],
-	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo", "needle", "bud", "spun", "stuck", "tooth", "ear"],
+	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo", "needle", "bud", "spun", "stuck", "tooth", "ear", "hotcold"],
 	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic", "ceiling", "toes", "nail", "demo", "alone", "needle", "bud", "tape", "burnt", "blind", "savour", "five"],
-	Mood.OBSESSED: ["stare", "stare", "squeeze", "taste", "collar", "leash", "shoe", "book", "toes", "ceiling", "nail", "bell", "tease", "smear", "alone", "tape", "mask", "blind", "ear", "stuck", "tooth", "savour", "burnt"],
+	Mood.OBSESSED: ["stare", "stare", "squeeze", "taste", "collar", "leash", "shoe", "book", "toes", "ceiling", "nail", "bell", "tease", "smear", "alone", "tape", "mask", "blind", "ear", "stuck", "tooth", "savour", "burnt", "hotcold"],
 }
 ## These stay special: so often does one of them even come to her mind when it could.
-const RARE := {"savour": 0.2, "five": 0.15, "burnt": 0.3, "tooth": 0.3, "ear": 0.3, "blind": 0.35, "mask": 0.35, "stuck": 0.35, "spun": 0.35, "needle": 0.5, "bud": 0.5, "tape": 0.5, "alone": 0.5}
+const RARE := {"hotcold": 0.12, "savour": 0.2, "five": 0.15, "burnt": 0.3, "tooth": 0.3, "ear": 0.3, "blind": 0.35, "mask": 0.35, "stuck": 0.35, "spun": 0.35, "needle": 0.5, "bud": 0.5, "tape": 0.5, "alone": 0.5}
 ## What she has more of a mind to, by what she takes you for. She only knows what she has seen.
 const FITS := {
 	"brave": ["crush", "fists", "ceiling", "nail", "ice", "shaker", "flypaper", "squeeze", "demo", "needle", "blind", "spun"],

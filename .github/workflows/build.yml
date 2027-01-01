@@ -71,7 +71,7 @@ jobs:
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/calm_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
-          printf '%s\n' "small" "dark" "five" "needle" "bud" "glue" "mask" "burnt" "savour" "ear" "stuck" "blind" "spun" | timeout 2100 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/sense_tests.gd -- "$0"' {}
+          printf '%s\n' "small" "dark" "hot" "five" "needle" "bud" "glue" "mask" "burnt" "savour" "ear" "stuck" "blind" "spun" | timeout 2100 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/sense_tests.gd -- "$0"' {}
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/underfoot_tests.gd -- evelyn
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/underfoot_tests.gd -- kafka
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd

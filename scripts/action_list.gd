@@ -74,6 +74,7 @@ const SECTIONS := [
 		{id = "collar", name = "COLLAR", changed = "0.70.0", note = "You get a collar with her name on it."},
 		{id = "dress", name = "DOLL DRESS", changed = "0.70.0", note = "She puts a frilly dress over your clothes."},
 		{id = "tooth", name = "THE ROTTEN TOOTH", changed = "0.79.0", note = "She pushes you into the hole in her back tooth.\nThen she has lunch."},
+		{id = "hotcold", name = "HOT AND COLD", changed = "0.79.0", note = "Blindfolded, you crawl to where she says it is warm.\nIt is her mouth, and she eats you."},
 		{id = "needle", name = "THE NEEDLE", changed = "0.79.0", note = "The tip of a needle comes closer to your eye for a full minute.\nHold still.", ways = [["miss", "SHE STOPS IN TIME"], ["touch", "IT TOUCHES"]]},
 		{id = "bud", name = "COTTON BUD", changed = "0.79.0", note = "She cleans your ear, and doesn't stop where she should."},
 		{id = "glue", name = "SHUT UP", changed = "0.79.0", note = "You gagged too loudly, so she glues your lips.\nPull them apart with your hands."},
