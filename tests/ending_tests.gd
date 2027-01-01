@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . --fixed-fps 72 -s tests/ending_tests.gd [-- PART ...]
 ## The rare scenes, the hard endings, the end that isn't one, and the insole, all of them
-## played to the end. PART is "heavy", "hard 1/3", "insole 1/3", "insole needle", "mind" or "false", and without
+## played to the end. PART is "heavy", "hard 1/3", "insole 1/3", "insole needle", "late 1/2", "mind" or "false", and without
 ## any it plays everything.
 ## Nothing of her may ever be where your eyes are, and everything is put away afterwards.
 
@@ -54,6 +54,9 @@ func _run() -> void:
 		for way: Array in _share(ActionList.find("insole").ways, asked):
 			if asked.size() < 2 or "/" in asked[1] or way[0] in asked:
 				await _check_insole(way[0])
+	if all or asked[0] == "late":
+		for day: int in _share([17, 21, 26, 54], asked):
+			await _check_late(day)
 	if all or asked[0] == "mind":
 		await _check_mind()
 	if all or asked[0] == "false":
@@ -176,6 +179,31 @@ func _check_insole(way: String) -> void:
 	check(at <= 0.01 and held <= Enthralled.HOLD + 0.05, "%s: but you can let go at any time" % name_)
 	game.leave()
 	_tidy(name_)
+
+
+## Weeks later. Three nights from there, one of them after she tore you out.
+func _check_late(day: int) -> void:
+	game.rehearse("insole", "day")
+	var e: Enthralled = game._enthralled
+	await wait(0.5)
+	e.day = day
+	e._steps = ["dark"]
+	var seen := {}
+	var ripped := false
+	var t := await _until(func() -> bool:
+		if e._now == "dark" and seen.get("last") != "dark":
+			seen["nights"] = int(seen.get("nights", 0)) + 1
+			if seen.nights == 3 and not ripped:
+				ripped = true
+				e._steps = ["in", "out of it"] + e._rip_out("clippers")
+		seen["last"] = e._now
+		seen[e._now] = true
+		return int(seen.get("nights", 0)) >= 4, 500.0)
+	check(t < 500.0 and e.day > day, "from day %d: she wears you until day %d (%.0f s)" % [day, e.day, t])
+	check(seen.has("press in") and not seen.has("sew again"), "from day %d: and needs no thread any more" % day)
+	check(_room >= 0.0, "from day %d: nothing of her is ever in your eyes (%.3f m, %s)" % [day, _room, _where])
+	game.leave()
+	_tidy("from day %d" % day)
 
 
 ## Six times, and what you see while you are gone. Then the insole, saved, left and gone on with.

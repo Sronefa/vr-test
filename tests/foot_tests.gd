@@ -120,9 +120,10 @@ func _play(id: String, way: String, most: float, close: float) -> void:
 	pl.flat = true
 
 
-## The third time you pass out like that, it is over.
+## The sixth time you pass out like that, it is over.
 func _last_one() -> void:
 	pl.mind.blackouts = Mind.LAST_BLACKOUT - 1
+	Enthralled.fate = "insole"
 	game.faint("")
 	for i in 72 * 5:
 		await physics_frame

@@ -544,7 +544,7 @@ func _know_stand(from: Vector3) -> void:
 	if not _stand.has(from):
 		var at := Vector3(want.x, 0, want.z + 4.0 * Kitchen.K)
 		var squat := 1.0
-		for i in 16:
+		for i in 16 if _f.body.rig != null else 0:  # the simple one only moves later
 			_f.stage(at, head(), 0.0)
 			_f.lean(Vector2(BENT, squat), 0.0, true)
 			_f.body.settle()
@@ -632,12 +632,12 @@ func _pull_teeth(dt: float) -> bool:
 	var mouth := _mouth()
 	var up := s.global_basis.z * 0.8 + Vector3(0.85, 0.75, 0)
 	if _t < OPENS:
-		# One fingernail under your upper teeth, as wide as your face.
+		# One fingernail over your lower teeth, as wide as your face, and down it goes.
 		var t := smoothstep(0.3, 1.8, _t)
 		_f.body.probe_one = true
 		_f.body.probe_way = -up.normalized()
 		_f.body.probe_palm = s.global_basis.z
-		_f.body.probe = mouth + up.normalized() * lerpf(2.4, 0.1, t) + Vector3(0, -0.05, 0) * smoothstep(1.8, 3.2, _t)
+		_f.body.probe = mouth + up.normalized() * lerpf(2.4, 0.2, t) + s.global_basis.z * 0.5 * t + Vector3(0, -0.06, 0) * smoothstep(1.8, 3.2, _t)
 		if _at(1.9, dt):
 			sound("strain", 0.0)
 			buzz(0.6, 1.0)
