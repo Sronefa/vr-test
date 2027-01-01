@@ -106,6 +106,7 @@ var _loop: AudioStreamPlayer
 var _maw: Maw
 var _from := Transform3D.IDENTITY
 var _lift := Vector3.ZERO  # from the insole to you, once she has had you off it. In metres
+var asleep := false  # your arms don't listen to you
 var _immortal := false
 var _own_captivity := false
 var _loose_for := 0  # ticks until they are made
@@ -127,13 +128,13 @@ func _init(game: Node3D, _place_: String, part := "") -> void:
 		"arms": _steps = ["arms", "needle", "into it", "try", "dark"]
 		"needle": _steps = ["needle", "into it", "try", "dark"]
 		"try": _steps = ["into it", "try", "dark"]
-		"day": _steps = ["dark"]
+		"day", "kit": _steps = ["dark"]
 		_:  # one of RIPS
 			day = 2
 			_steps = _rip_out(part)
-	if part not in ["", "teeth"]:
+	if part not in ["", "teeth", "kit"]:
 		teeth = TEETH
-	if part not in ["", "teeth", "arms"]:
+	if part not in ["", "teeth", "arms", "kit"]:
 		_break_arm(0)
 		_break_arm(1)
 
@@ -226,6 +227,55 @@ func _set_up() -> void:
 
 
 var _boot_home := Transform3D.IDENTITY
+
+
+## Her table, her tools and her boot for another scene than this one. `stop` puts them away.
+static func kit(game: Node3D) -> Enthralled:
+	var out := Enthralled.new(game, "", "kit")
+	out.broken = [false, false]
+	out.teeth = 0
+	out._set_up()
+	out._rip = RipOuts.new(out, game)
+	for k in 2:
+		var part := BodyHealth.Part.L_ARM + k
+		out.broken[k] = game.player.health.ruined[part] and not game.player.health.gone[part]
+	return out
+
+
+func tick(dt: float) -> void:
+	_t += dt
+	_rip._t += dt
+
+
+## On your back on the bare floor of the hall, and she stands over you.
+func on_floor() -> void:
+	s.visible = false
+	s.put_away()
+	_let_go_of_you()
+	_game.kitchen.push_aside(false)
+	_game.kitchen.spare_jar.away(false)
+	lie(Transform3D(Basis.IDENTITY, Captivity.EXIT * Kitchen.K + Vector3(0, 0.03, 0)))
+	_f.lean(Vector2.ZERO, 0.0, true)
+	_f.body.grasp = null
+	_f.body.grasp_above = false
+	var foot := s.to_global(_lay)
+	_f.stage(foot * Vector3(1, 0, 1) - Vector3(1.9, 0, 0) * Kitchen.K, foot + Vector3(0, 20, -30) * Kitchen.K, 0.0)
+	_f.body.feet[0] = _f.body.ground - Vector3(2.4, 0, 0) * Kitchen.K
+	_f.body.settle()
+
+
+## Her foot over you there: `to` is how far it is moved from where its toes lie on your face,
+## and y how high it is over you. In metres.
+func foot_at(to: Vector3, roll := 0.0) -> void:
+	press.fresh()
+	var at := Transform3D(s.global_basis * Basis(Vector3.BACK, roll), s.to_global(_lay) + to)
+	press.put(1, at)
+	_f.body.foot_yaw[1] = 0.0
+	press.spare_you(Vector3.UP, SolePress.DEEP, SolePress.EYES, [1])
+	press.glow = Vector4(head().x, head().y - 0.1, head().z + 0.25, 1.6)
+	press.send()
+	_p.close_up = 1.5
+	_f.body.look_at_point = head()
 
 
 func _next() -> void:
@@ -409,11 +459,11 @@ func ride() -> void:
 func arms(dt: float) -> void:
 	for k in 2:
 		var h := _p.hands[k]
-		if not broken[k]:
+		if not broken[k] and not asleep:
 			h.trapped = null
 			continue
 		var side := 1.0 if k == 1 else -1.0
-		if sewn:
+		if sewn or asleep:
 			h.trapped = beside(side * 0.24, 0.05, 0.58)
 			continue
 		# What you do with the controller only makes it swing.

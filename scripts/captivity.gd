@@ -75,6 +75,7 @@ var filth: Filth
 var under_sole: UnderSole
 var foot_play: FootPlay
 var pastimes: Pastimes
+var heavy: Heavy
 var trip: Trip  # while she carries you here, before any of the rest
 var visit: Visit  # while she takes you out of your place and back
 var finish: Finish  # when there is nothing left of you to keep
@@ -159,6 +160,7 @@ func _init(game: Node3D) -> void:
 	pastimes = Pastimes.new(self, game)
 	breaking = Breaking.new(self, game)
 	toy = Toy.new(self, game)
+	heavy = Heavy.new(self, game)
 	if _p.health.limbs() == 0:
 		toy.begin()
 
@@ -177,7 +179,7 @@ func finish_off(how: String, held := false) -> void:
 	_f.knows = true
 	place = "hand"
 	act = "finish"
-	finish = Finish.new(self, _game)
+	finish = Executions.new(self, _game) if how in Executions.HARD else Finish.new(self, _game)
 	finish.begin(how, held)
 
 
@@ -221,7 +223,7 @@ func rehearse(what: String, way := "") -> void:
 			begin(true)
 			if what == "underfoot":
 				trip.stop_for("underfoot")
-		"end eat", "end toilet":
+		"end eat", "end toilet", "end grinder", "end wrung", "end bites", "end toes", "end heel", "end throat", "end tongue", "end spat", "end bucket":
 			var pose: Dictionary = _game.window_pose()
 			_f.stage(pose.at, _game.kitchen.dollhouse.position, 0.0)
 			finish_off(what.trim_prefix("end "), true)
@@ -310,7 +312,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play, breaking, toy]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play, breaking, toy, heavy]:
 		if what in p.acts():
 			return p
 	return null
@@ -325,7 +327,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play, breaking, toy]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play, breaking, toy, heavy]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -740,6 +742,11 @@ func choose() -> String:
 	if not _broke and _f.clever() and _f.moods.due() and breaking.possible("eat limb"):
 		why = "YOU GOT AWAY TOO OFTEN"
 		return breaking.decide()
+	if heavy.due():
+		var worst := heavy.pick()
+		if worst != "":
+			why = "ONCE IN A RUN"
+			return worst
 	if next != "":
 		var due := next
 		next = ""

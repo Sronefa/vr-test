@@ -24,7 +24,11 @@ func _run() -> void:
 				game.rehearse("insole", what)
 			was = what
 			now = 0.0
-		await wait(at - now)
+		# Nothing is drawn while it waits; needs --fixed-fps.
+		RenderingServer.render_loop_enabled = false
+		await wait(maxf(0.0, at - now - 0.15))
+		RenderingServer.render_loop_enabled = true
+		await wait(minf(0.15, at - now))
 		now = at
 		var way := Vector2(0, 30)
 		if ":" in rest:

@@ -4,11 +4,11 @@ extends InHand
 ## what she came for in her hand, on the floor or in some box, and puts you back. You are
 ## with her every second of it: nothing jumps.
 
-const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue"]
+const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue", "awake", "sewn back", "dinner", "good day"]
 const SITTING := ["scrub", "lick", "tease", "book"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0
-const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
+const WITH_FEET := ["rag", "dried on"]  # she sits, and keeps you in her hand
 const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is

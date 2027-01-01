@@ -16,6 +16,7 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 
 ## The first word that is part of the cause decides what she talks about.
 const KINDS := [
+	["meat grinder", "grinder"], ["wrung out", "wrung"], ["sick bucket", "bucket"], ["in your sleep", "foot"], ["stitches", "hand"],
 	["wet sole", "wet"], ["flip-flop", "flipflop"], ["pebble", "pebble"], ["foot file", "file"], ["danced on", "dance"], ["foot roller", "roller"], ["in the shower", "drain"],
 	["jumping jacks", "workout"], ["like the grape", "science"], ["like the walnut", "science"],
 	["kicked across", "kick"], ["her toes", "foot"],
@@ -40,6 +41,9 @@ const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"grinder": ["I made meatballs. Small ones.", "It takes ages to clean that thing."],
+	"wrung": ["Not a drop left in you. I checked.", "I hung you over the tap to dry."],
+	"bucket": ["I feel SO much better now.", "Never again. I mean the shrimp. Not you."],
 	"wet": ["I left footprints all over the house. You're in every one.", "Mopping is so much work. Look what you made me do."],
 	"flipflop": ["Slap, slap, slap. The third one was the best.", "You were a better insole than the insole."],
 	"pebble": ["I KNEW something was in my slipper.", "You should have been a softer pebble."],
@@ -79,6 +83,9 @@ const KNOWING := {
 }
 ## If you were never more to her than a noise, or a bug.
 const CLUELESS := {
+	"grinder": ["Something's stuck in the grinder."],
+	"wrung": ["That cloth was really dirty."],
+	"bucket": ["I think I ate something bad."],
 	"wet": ["Why are my footprints red?", "I just mopped here! What IS that?"],
 	"flipflop": ["Something keeps sticking to my flip-flop."],
 	"pebble": ["Finally. That pebble's gone. ...Ew, what's that?"],
