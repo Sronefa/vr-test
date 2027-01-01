@@ -62,7 +62,7 @@ void fragment() {
 		float film = dry * (0.25 + 0.55 * smoothstep(0.3, 0.7, cloud));
 		add = mix(add, vec3(0.93, 0.86, 0.82), film);
 		left *= 1.0 - film;
-		float vein = smoothstep(0.05, 0.0, abs(fine - 0.5)) * smoothstep(0.1, 0.8, angle) + smoothstep(0.55, 1.1, angle);
+		float vein = 0.55 * smoothstep(0.022, 0.0, abs(fine - 0.5)) * smoothstep(0.3, 0.85, angle) + 0.85 * smoothstep(0.55, 1.1, angle);
 		float red = clamp(vein * dry * 0.9, 0.0, 0.9);
 		add = mix(add, vec3(0.62, 0.07, 0.05), red);
 		left *= 1.0 - red;

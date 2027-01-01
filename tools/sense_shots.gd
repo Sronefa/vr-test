@@ -29,6 +29,8 @@ func _run() -> void:
 		await wait(0.05)
 		spent += 0.05
 	var file: String = words[1] + ("_" + String(_args.way) if _args.has("way") else "") + ("_kafka" if _args.has("kafka") else "")
+	if _args.has("turn"):
+		pl.origin.rotate_y(deg_to_rad(float(_args.turn)))
 	for t: String in String(_args.get("at", "1,4,8")).split(","):
 		while game.captivity != null and kept.time < float(t) and spent < 400.0 and not pl.health.dead:
 			await wait(1.0 / 72.0 * 3)

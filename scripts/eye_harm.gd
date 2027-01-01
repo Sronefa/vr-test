@@ -44,7 +44,7 @@ func rest() -> void:
 
 func _process(dt: float) -> void:
 	var s := _you.senses
-	flood = maxf(0.0, flood - dt * 0.05)
+	flood = maxf(0.0, flood - dt * 0.12)
 	fresh = maxf(0.0, fresh - dt * 0.02)
 	var which := side if side >= 0 else s.eye
 	var hurt := maxf(STAYS if s.eye >= 0 else 0.0, fresh)

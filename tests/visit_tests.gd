@@ -7,7 +7,7 @@ extends SceneTree
 const SOME := ["squeeze", "taste", "snot", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "redlight", "ice", "shoe"]
 const FACE := 1.55
 const ALL := ["squeeze", "taste", "smear", "snot", "bell", "nurse", "stare", "scrub", "lick", "tease", "hover", "nudge", "rag", "crush", "heel", "spit", "wipe", "music",
-	"redlight", "flypaper", "leash", "ankle", "toe", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue", "tooth"]
+	"redlight", "flypaper", "leash", "ankle", "toe", "ice", "shaker", "jar", "shoe", "break", "eat limb", "stuffed", "tongue", "tooth", "needle", "bud", "glue", "mask", "tape", "burnt", "savour", "ear", "blind", "stuck", "spun", "five"]
 const JUMP := 0.95  # metres in one frame. The game's fastest honest ride is well below it.
 
 var _failed := 0
@@ -19,7 +19,7 @@ var fr: Friend
 
 func _initialize() -> void:
 	# Nobody breaks anything under a box, which is the foot of the simple body.
-	Rig.use_packed = "break" in OS.get_cmdline_user_args()
+	Rig.use_packed = Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a in ["break", "savour", "ear", "stuck", "blind", "spun"])
 	_run()
 
 
@@ -291,7 +291,8 @@ func _check_visit(what: String) -> void:
 			held = 0.0
 		view = pl.facing()
 	# At her toe it can be your end, if her dice say so.
-	check(c.act == "" or c.owning.tied_to == "toe" and pl.health.dead, "%s: comes to an end (%.0f s)" % [what, t])
+	var out: bool = what in ["burnt", "savour"] and game.phase == game.Phase.ENDING  # you pass out in those
+	check(c.act == "" or out or c.owning.tied_to == "toe" and pl.health.dead, "%s: comes to an end (%.0f s)" % [what, t])
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame, %s)" % [what, rad_to_deg(turned), spun])
@@ -312,9 +313,9 @@ func _check_visit(what: String) -> void:
 		check(price != "", "%s: you lost, and pay for it before you go home (%s)" % [what, price])
 	# Standing on her heel, some of it hangs on her shin and is higher than its foot says.
 	check(sunk < (0.12 if what == "heel" else 0.03), "%s: her feet stay out of the floor (%.2f, %s)" % [what, sunk, deep])
-	check(pl.health.dead or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
+	check(pl.health.dead or out or pl.active and not pl.is_pinned and not pl.held and fr.body.grasp == null, "%s: then she lets go" % what)
 	var there: String = {"jar": "jar", "shoe": "boot"}.get(what, "dollhouse")
-	check(pl.health.dead or c.place == there, "%s: and you are in the %s (%s)" % [what, there, c.place])
+	check(pl.health.dead or out or c.place == there, "%s: and you are in the %s (%s)" % [what, there, c.place])
 	if what == "shoe":
 		# Out of there again by her hand.
 		await wait(3.0)

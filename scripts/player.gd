@@ -1026,6 +1026,15 @@ func go_with(there: Basis, tilt := 0.0) -> void:
 	_tilt()
 
 
+## Somebody turns you that way, around your eyes, by this many radians at most.
+func face_along(way: Vector3, most: float) -> void:
+	var pivot := _eyes()
+	origin.rotate_y(clampf(facing().signed_angle_to((way * Vector3(1, 0, 1)).normalized(), Vector3.UP), -most, most))
+	var shift := pivot - _eyes()
+	origin.position += Vector3(shift.x, 0, shift.z)
+	_tilt()
+
+
 ## Whether something has turned you with it in this tick already.
 func goes_along() -> bool:
 	return _with_at == Engine.get_physics_frames()

@@ -153,7 +153,10 @@ func _ready() -> void:
 	player.treated.connect(func(kind: String, part: int) -> void:
 		player.voice.cry("sting" if kind in ["ointment", "water"] else ("better" if player.health.bleed.max() == BodyHealth.Bleed.NONE and kind != "match" else "bandage"))
 		hint("%s on your %s" % [kind.capitalize(), BodyHealth.PART_NAMES[part]]))
-	player.retched.connect(func(_bad: bool) -> void:
+	player.retched.connect(func(bad: bool) -> void:
+		# She can't stand that noise. Keep a hand over your mouth, or she sees to it herself.
+		if bad and phase == Phase.KEPT and not testing and not player.mouth_covered and captivity.visit != null and captivity.forfeit == "" and player.senses.lips <= 0.0 and player.senses.mask <= 0.0 and randf() < 0.3:
+			captivity.forfeit = "glue"
 		if phase == Phase.KEPT and captivity.act in ["scrub", "lick", "tease", "toes", "rag"] and friend.quiet() and randf() < 0.25:
 			friend.say(Talk.pick("you gagged"), 3.0))
 	player.consumed.connect(_on_consumed)

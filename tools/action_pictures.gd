@@ -52,7 +52,7 @@ const SHOTS := {
 	"awake": [29.0, "you"], "awake feet": [21.0, "you"], "dried on": [38.0, "you"], "sewn back": [14.0, "you"], "dinner": [8.0, "you"], "good day": [29.0, "you"],
 	"last visit": [14.0, "you"], "false end": [8.0, "you"], "insole": [21.0, "you"], "insole teeth": [38.0, "you"], "insole arms": [3.0, "you"], "insole needle": [29.0, "you"],
 	"insole try": [8.0, "you"], "insole day": [21.0, "you"], "insole rag": [14.0, "you"], "insole chew": [3.0, "you"], "insole stuffing": [27.0, "you"], "insole wash": [15.0, "you"],
-	"insole clippers": [10.0, "you"], "insole polish": [15.0, "you"], "insole tongue": [6.0, "you"], "insole ribs": [10.0, "you"],
+	"insole clippers": [10.0, "you"], "insole polish": [15.0, "you"], "insole tongue": [3.0, "you"], "insole ribs": [10.0, "you"],
 	"end grinder": [21.0, "you"], "end wrung": [29.0, "you"], "end bites": [8.0, "you"], "end toes": [38.0, "you"], "end heel": [14.0, "you"], "end throat": [37.0, "you"],
 	"end tongue": [48.0, "you"], "end spat": [8.0, "you"], "end bucket": [29.0, "you"],
 	"free arch": [5.0, "you"], "free asleep": [5.0, "her"], "free ticklish": [5.0, "her"],

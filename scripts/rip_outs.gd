@@ -650,7 +650,7 @@ func _tongue(dt: float) -> bool:
 		var long := maxf(0.05, from.distance_to(tip))
 		var wide := clampf(0.0052 / long, 0.007, 0.03)
 		var x := up.cross(Vector3.UP).normalized()
-		_strip.global_transform = Transform3D(Basis(x * wide * 1.5, up * long * 0.52, up.cross(x) * wide * 0.7), from.lerp(tip, 0.5))
+		_strip.global_transform = Transform3D(Basis(x * wide * 2.3, up * long * 0.52, up.cross(x) * wide * 0.3), from.lerp(tip, 0.5))
 	if _at(GIVES - 2.75, dt):
 		_e.sound("tongue_stretch", 2.0, 0.99, 1.01)
 		_e.cry("broken")
