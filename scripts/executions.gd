@@ -46,7 +46,8 @@ func begin(end: String, held := false) -> void:
 	if held:
 		steps = steps.slice(steps.find("lift") + 1)
 		if _c.visit != null:
-			_c.visit.let_go()
+			_c.visit.clear()
+			_c.visit = null
 		seize(_f.body.ground, _f.body.yaw)
 	_next()
 

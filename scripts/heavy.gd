@@ -17,6 +17,7 @@ const START := {
 	"dried on": ["You're dripping on my foot. Look at this mess.", "You're bleeding on me. Then you can stay there until it's dry."],
 	"sewn back": ["You're no fun in pieces.", "I've kept something of yours. Hold still."],
 	"dinner": ["You must be hungry, after all that. I've cooked for you.", "You've lost so much. Eat something."],
+	"last visit": ["I'm tired of you.", "This is the last time I come for you."],
 	"good day": ["No games today. I promise.", "You know what? Today is going to be a good day."],
 }
 const AWAKE := {
@@ -38,7 +39,7 @@ var _light := 0.0
 
 
 func acts() -> Array:
-	return LIST
+	return LIST + ["last visit"]
 
 
 func lines(what: String) -> Array:
@@ -78,7 +79,8 @@ func prepare(what: String) -> void:
 
 
 func start(what: String) -> void:
-	_f.past.note("heavy")
+	if what != "last visit":
+		_f.past.note("heavy")
 	_way = _c.asked_for()
 	if what == "awake" and _way == "":
 		_way = AWAKE.keys().pick_random()
@@ -107,6 +109,10 @@ func run(what: String, dt: float) -> void:
 	if what == "dried on":
 		_t += dt
 		_run_dried(dt)
+		return
+	if what == "last visit":
+		if _c.time > 3.5:
+			_c.finish_off(Executions.HARD.pick_random(), true)
 		return
 	if kit == null:
 		# Out of her hand, and onto her table.
@@ -667,9 +673,6 @@ func _run_good_day(dt: float) -> void:
 		if _t < EVENING_TILL + DIP:
 			return
 		clear()
-		if _c.visit != null:
-			_c.visit.clear()
-			_c.visit = null
 		_f.stage(_game.window_pose().at, _game.kitchen.dollhouse.position, 0.0)
 		_p.fx.blackout = 0.0
 		_c.finish_off(how, true)

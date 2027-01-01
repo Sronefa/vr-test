@@ -55,6 +55,7 @@ var _friend_button: Node3D
 var _outfit_button: Node3D
 var _options_button: Node3D
 var _enthralled: Enthralled
+var _false_end: FalseEnd  # you aren't dead at all
 var _glimpse: Glimpse
 var captivity: Captivity:  # while she keeps you
 	set(to):
@@ -351,6 +352,7 @@ func what_leaving_costs() -> String:
 
 ## Out of a run from the pause menu, at any moment.
 func leave() -> void:
+	_drop_false_end()
 	_end_enthralled()
 	if _glimpse != null:
 		_glimpse.end()
@@ -371,6 +373,12 @@ func rehearse(what: String, way := "") -> void:
 	start(mode)
 	testing = true
 	_hint_time = 0.0
+	if what == "false end":
+		day = FalseEnd.SINCE
+		FalseEnd.fate = "yes"
+		player.health.damage(BodyHealth.Part.THORAX, 999.0, "her bare foot")
+		FalseEnd.fate = ""
+		return
 	if what.begins_with("nest "):
 		nest.rehearse(what.trim_prefix("nest "))
 		return
@@ -391,6 +399,8 @@ func rehearse(what: String, way := "") -> void:
 func hide_signs(on: bool) -> void:
 	_hint.visible = _hint_time > 0.0 and not on
 	_menu.visible = phase == Phase.MENU and not on
+	if _false_end != null and _false_end.is_inside_tree():
+		_false_end.hide_cards(on)
 
 
 func _remember(section: String, key: String, value: Variant) -> void:
@@ -401,6 +411,7 @@ func _remember(section: String, key: String, value: Variant) -> void:
 
 
 func to_menu() -> void:
+	_drop_false_end()
 	phase = Phase.MENU
 	day = 1
 	clock = 0.0
@@ -481,6 +492,8 @@ func _physics_process(dt: float) -> void:
 		Phase.MENU:
 			_check_menu()
 		Phase.PLAYING:
+			if _false_end != null and _false_end.tick(dt):
+				_drop_false_end()
 			survived += dt
 			var hours := dt * nest.pace()  # they pass faster while she waits for you
 			friend.wits.hour = clock / Needs.DAY
@@ -531,7 +544,12 @@ func _physics_process(dt: float) -> void:
 			if not _confirm_pressed():
 				_card_read = true
 			elif _card_read:
+				var false_end := _false_end
+				_false_end = null
 				to_menu()
+				if false_end != null:
+					_false_end = false_end
+					_false_end.begin()
 
 
 func _process(dt: float) -> void:
@@ -1068,6 +1086,11 @@ func _save_run() -> void:
 	if testing:
 		return
 	Enthralled.erase()  # there is only ever one run of yours
+	run_now().save(SAVE)
+
+
+## All there is to know about this run.
+func run_now() -> ConfigFile:
 	var f := ConfigFile.new()
 	f.set_value("run", "day", day)
 	f.set_value("run", "mode", friend.mode)
@@ -1097,7 +1120,7 @@ func _save_run() -> void:
 	f.set_value("run", "drawings", gallery.to_dict())
 	var house := kitchen.dollhouse
 	f.set_value("run", "dollhouse", {"console": house.console, "gamepad": house.gamepad, "computer": house.computer, "workshop": house.workshop.to_dict()})
-	f.save(SAVE)
+	return f
 
 
 ## What stays when a new day comes: tools anywhere, and everything in the mouse hole.
@@ -1128,6 +1151,10 @@ func resume() -> void:
 			_enthralled.go_on()
 			_begin_ending("enthralled")
 		return
+	restore(f)
+
+
+func restore(f: ConfigFile) -> void:
 	# Runs from when you could choose your size: every place in the house was elsewhere then.
 	var moved: bool = f.get_value("run", "size_cm", Kitchen.size_cm) != Kitchen.size_cm
 	start(f.get_value("run", "mode", Friend.Mode.HUNTER))
@@ -1233,6 +1260,8 @@ func _on_pinned() -> void:
 
 func _on_died(_cause: String) -> void:
 	player.active = false
+	if _false_end == null and FalseEnd.happens(self):
+		_false_end = FalseEnd.new(self)
 	player.collapse()
 	_begin_ending("died")
 
@@ -1267,6 +1296,7 @@ func tied_in_sock() -> void:
 
 ## In her hand, and on the way to the dollhouse. `woke`: you passed out where she could find you.
 func _be_taken(woke: bool, end := "") -> void:
+	_drop_false_end()
 	kitchen.paper.let_go(player)
 	den.leave()
 	nest.taken()
@@ -1314,7 +1344,7 @@ func _begin_ending(kind: String) -> void:
 	accidents.release()
 	_ending = 0.0
 	_ending_kind = kind
-	if kind in ["died", "enthralled"]:
+	if kind == "enthralled" or kind == "died" and _false_end == null:
 		_erase_run()
 	_hint_time = 0.0
 	if kind != "died":
@@ -1545,6 +1575,12 @@ func _record_key() -> String:
 
 
 ## Every morning, so that leaving a run doesn't lose it.
+func _drop_false_end() -> void:
+	if _false_end != null:
+		_false_end.queue_free()
+		_false_end = null
+
+
 func _keep_record() -> void:
 	if testing or day <= best:
 		return
@@ -1573,9 +1609,10 @@ func _show_recap(cause: String) -> void:
 	_card_read = false
 	_quieten()
 	player.fx.blackout = 1.0
-	_keep_record()
+	if _false_end == null:
+		_keep_record()
 	var aware := friend.mode != Friend.Mode.CLUELESS and (friend.knows or captivity != null)
-	recap.show_run(day, best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
+	recap.show_run(day, maxi(day, best) if _false_end != null else best, clock / Needs.DAY, cause, aware or _ending_kind == "enthralled",
 		friend.body.who.title, "R" if player.flat else "A")
 	recap.hang(player.camera.global_transform, player.facing())
 	friend.voice.tell(recap.comment, "", true)

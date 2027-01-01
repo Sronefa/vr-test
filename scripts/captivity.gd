@@ -6,6 +6,8 @@ extends Node3D
 ## loose spot, which is the way out if you work on it while she is gone.
 
 enum Mood { FINE, BORED, ANGRY, OBSESSED }
+const KIND := ["gift", "nurse", "music", "move"]  # what she doesn't do any more once it is hopeless
+const LAST_ONE := 0.12
 const ACTS := {
 	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move", "workout"],
 	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo"],
@@ -743,6 +745,9 @@ func choose() -> String:
 	if not _broke and _f.clever() and _f.moods.due() and breaking.possible("eat limb"):
 		why = "YOU GOT AWAY TOO OFTEN"
 		return breaking.decide()
+	if hopeless() and randf() < LAST_ONE:
+		why = "EVERY VISIT CAN BE THE LAST"
+		return "last visit"
 	if heavy.due():
 		var worst := heavy.pick()
 		if worst != "":
@@ -765,11 +770,13 @@ func choose() -> String:
 	if _since.food >= FEED_EVERY and wants:
 		return _feed()
 	var mood := _f.moods.now()
+	if hopeless() and mood == Mood.FINE:
+		mood = Mood.ANGRY
 	_f.body.sullen = mood in [Mood.BORED, Mood.ANGRY]
 	var pool: Array = ACTS[mood].duplicate()
 	if _f.clever():
 		pool.append_array(_purpose())
-	pool = pool.filter(func(a: String) -> bool: return a != last_act and _possible(a))
+	pool = pool.filter(func(a: String) -> bool: return a != last_act and _possible(a) and not (hopeless() and a in KIND))
 	var what: String = _weigh(pool)
 	return _tease() if what == "tease" else what
 
@@ -839,7 +846,12 @@ func _tease() -> String:
 
 
 func _feed() -> String:
-	return "gift" if maxf(anger, boredom) <= 0.55 else "slop"
+	return "gift" if not hopeless() and maxf(anger, boredom) <= 0.55 else "slop"
+
+
+## Since the end that wasn't one. There is nothing nice left in this run.
+func hopeless() -> bool:
+	return _f.past.times("hopeless") > 0
 
 
 func _possible(what: String) -> bool:
