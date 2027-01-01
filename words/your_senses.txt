@@ -1,0 +1,307 @@
+// What she says while she ruins one of your senses.
+
+# needle begins
+= Hold very, very still.
+= You look at me all wrong. Let me fix that.
+[1] This one went through leather this morning. Hold still.
+[2] Which eye do you like less?
+
+# needle nears
+Don't blink. I'm watching your eyelashes.
+My hand is so steady today. Isn't it?
+[1] You can see the hole in the point of it now, can't you?
+[1] People always look at the tip. Look at me instead.
+[2] I can see myself in your eye. And the needle.
+Breathe. Slowly. Or don't.
+
+# needle flinch
+Ah! Look what you almost made me do.
+[1] You moved. That's closer now. That's your fault.
+[2] Every time you twitch, I twitch.
+
+# needle misses
+Hm. You really held still. How boring.
+[1] Not even a tear. Fine. You keep it. For now.
+[2] I wasn't going to do it. Was I? I don't know either.
+
+# needle in
+Oops.
+[1] Oh. It's softer than I thought.
+[2] That sound! Did you hear that sound?
+
+# needle done
+It still moves! It's just red now.
+[1] You have another one. Don't be dramatic.
+[2] It matches your hair so much better.
+
+# bud begins
+= You never listen. Maybe they're just dirty.
+= Let me clean out those little ears.
+[2] They say never to put these in your ears. In YOUR ears.
+
+# bud in
+Ooh, there's so much in there.
+[1] Stop wriggling, it tickles you, not me.
+Round and round and round.
+
+# bud further
+Just a bit further. There's something in the way.
+[1] What's this? It's like a little drum.
+[2] It pushes back. I'll push harder.
+
+# bud out
+Oh. That's not wax.
+[1] Was that supposed to pop?
+[2] Ew. You leaked on it.
+
+# glue begins
+= You are so LOUD.
+= All that gagging. I have something for that.
+[2] I've been patient with your mouth. Done now.
+
+# glue on
+Smile~ No. Smaller.
+[1] It says it holds wood, metal and skin.
+[2] It says to wash it off at once. Oh well.
+
+# glue holds
+Shhh. Thirty seconds. Well. Until I'm bored.
+[1] Breathe through your nose. You still have one.
+[2] Go on, scream. I want to see what happens.
+
+# glue done
+Listen to that. Nothing. Lovely.
+[1] No eating with that, I suppose. Your problem.
+[2] So much prettier without words coming out.
+
+# tape begins
+= You always look away. Not today.
+= I want you to see something. All of it.
+[2] I thought about cutting your eyelids off. Then I found the tape.
+
+# tape on
+There. Now look at it.
+[1] Wide open. You look so surprised!
+[2] Do they feel dry yet? They will.
+
+# tape watch
+That grey stuff? That's from the bathroom floor.
+[1] Look at the ball of it. That's what you'll be under next.
+[1] You're crying. Good, that helps. For a bit.
+[2] I walked around the bins barefoot for this. Just for you.
+Wherever you look, there it is~
+
+# tape covered
+Hiding behind those tiny hands? You'll get tired.
+[1] Take them down. Nobody told you to cover it.
+[2] I can wait longer than your arms can.
+
+# tape off
+Look at that, you cried them right off.
+[1] You can blink again. Try it. Does it scratch?
+[2] Now you'll see it when you close them, too.
+
+# burnt begins
+= You still have a nose. That's the problem.
+= Do you know how long I've worn these? A week.
+[2] Something in there died on Tuesday. Go and find it.
+
+# boot rules
+Twenty-four breaths. Deep ones. I'm counting.
+[1] You'll stay in there until you've had twenty-four. I'll know.
+
+# boot waits
+I can wait. Can you?
+[1] That one doesn't count. Nothing doesn't count.
+[2] Hold it as long as you like. The next one will be huge.
+
+# boot counts
+Deeper.
+[1] Right into the toes.
+[2] Slower. Enjoy it.
+
+# boot done
+Twenty-four! Can you still smell anything? No? Good.
+[2] Done. Your nose isn't bleeding. It's just finished.
+
+# alone begins
+= I'm going to turn the lights off now.
+= Let's see if you can do one simple thing.
+
+# alone turn
+Turn around. Face the wall. Then don't move.
+[1] Your back to the window. And don't you dare turn around.
+
+# alone stays
+Two minutes. Don't turn around. I'm going now.
+[1] Stand there for two minutes. I won't be here. So don't look.
+
+# alone whispers
+don't turn around.
+still there?
+there's something in your hair.
+[1] you're swaying.
+[1] did you hear that? that wasn't me.
+[1] I can see your neck.
+[2] if you turn around, I'm allowed to.
+[2] she left a while ago.
+
+# alone caught
+I SAID don't turn around.
+[1] Hello.
+[2] One thing. I asked for ONE thing.
+
+# alone good
+Two minutes. Good. I was here the whole time.
+[1] You didn't turn. I had my finger this far from your neck.
+
+# savour begins
+= A rag? No. Today I'm using your tongue.
+= Open wide. No, wider. I'll help.
+[2] I saved it all up for you. Two whole days.
+
+# savour pushes
+Keep that mouth open.
+[1] Push again and I push harder. See?
+[2] I can feel your teeth through your cheeks.
+
+# savour dust
+Dust first. That's the easy one.
+[1] That's from under the sofa. Old house, old dust.
+
+# savour hair
+Ooh, a hair. Not one of mine, I think.
+[1] Fluff and hair. Don't swallow. Or do.
+
+# savour wet
+Between the toes. That bit never really dries.
+[1] See it? It's still a little wet in there.
+[2] I don't know what that is. You tell me.
+
+# savour crumbs
+Crumbs! See, I feed you.
+[1] That was toast. On Monday.
+
+# savour grease
+Kitchen floor. I think something got spilled there.
+[2] That one's sticky. You'll have to scrape.
+
+# savour missed
+You missed the best bit.
+[1] See the clean stripe? And see what's next to it?
+[2] No, no. Look at it. Same spot. Again.
+
+# savour sour
+Ew! On my TOES? Well. You know what to do.
+[1] You're cleaning that up, too.
+[2] Everything that comes out goes back in.
+
+# savour other
+There, that's one. Did you forget that I have two?
+[1] You thought we were done? That's so sweet.
+
+# savour over
+Look at that. Spotless. And you're all black inside.
+[2] Keep the taste. It's a present.
+
+# ear begins
+= Put your ear right there. I want you to hear me walk.
+= You never hear me coming. Let's change that.
+
+# ear walks
+Can you hear the floor coming?
+[1] That's what I sound like from the inside.
+
+# ear on
+Listen. That creak is me. All of me.
+[1] Did you hear the sand? It's right next to your eardrum.
+[2] One day you'll hear that and it won't be in your head.
+
+# ear done
+Now you'll always know where I am. Or think you do.
+[1] I'm standing still now. Hear that? No? Yes?
+
+# stuck begins
+= My feet are all sweaty. Come and feel.
+= Give me your cheek. This one.
+
+# stuck walks
+Ooh. I think you're stuck.
+[1] It dries so fast. Feel it pull?
+
+# stuck on
+Still there? I keep forgetting you.
+[1] You're like a bit of wet paper.
+
+# stuck pulls
+Hm. You don't come off. Hold on.
+[1] Skin on skin. Something has to give, and it won't be mine.
+
+# stuck off
+Oh. You left a bit of yourself here.
+[2] Look, there's a little patch of you on me. Cute.
+
+# spun begins
+= Have you ever been a spinning top?
+= Stand between my feet. Arms in.
+Here we go~
+[1] Round you go. Don't throw up on them.
+
+# spun faster
+Faster!
+[1] You weigh nothing. It's like rolling a pencil.
+[2] Are you screaming or is that my skin?
+
+# spun done
+Now walk in a straight line for me. Go on~
+[1] Look at your eyes. They're still going round.
+
+# blind begins
+= Look up. Look at my toe. No, keep looking.
+= You see far too much.
+
+# blind comes
+It's just a toe. It's just bigger than your head.
+[1] Keep them open. I want to feel them close.
+[1] Slowly. I have all evening.
+
+# blind on
+There. I can feel your eyelashes.
+[1] They're soft. Like two little grapes.
+[2] Tell me when you see colours.
+
+# blind off
+Can you still see me? There's a toe in the way, isn't there?
+[1] It'll fade. In a few days. Maybe.
+
+# mask begins
+= I wore this one all week. Now you wear it.
+= Here, something against the cold.
+
+# mask near
+I cut it from the toe end. That's the strongest bit.
+[1] Breathe out while you still can. Or in.
+
+# mask on
+One day. If I see you pull at it, two.
+[1] You'll miss it when it's off. They all do.
+[2] Every breath, all day, is me.
+
+# five begins
+Hearing. Touch. Balance. Sight. Smell. We'll do them in order.
+[1] Five little doors, and I'm going to close every one of them.
+
+# five ear
+Number one. Hearing. Say goodbye to quiet.
+
+# five stuck
+Number two. Touch. Give me your cheek.
+
+# five spun
+Number three. Your balance. You won't need it.
+
+# five blind
+Number four. Sight. Take one last look around.
+
+# five mask
+And number five. Smell. That one I'll keep for a whole day.

@@ -164,7 +164,14 @@ func _carry() -> void:
 		volume_db = -4.0
 		max_db = -4.0
 		bus = &"Master"
+	elif her.whispers != Vector3.INF:
+		# A breath more than a voice, and right there.
+		global_position = her.whispers
+		volume_db = -9.0
+		max_db = -6.0
+		bus = Sfx.CLOSE
 	else:
+		max_db = 3.0
 		sfx.carry(self, her.body.eye() - Vector3(0, 1.6 * Kitchen.K, 0), LOUD + _loud)
 
 

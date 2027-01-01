@@ -219,6 +219,7 @@ var dirt := 0.0:  # on her soles: 0 clean, 1 filthy
 		dirt = clampf(value, 0.0, 1.0)
 		body.soil(dirt)
 var _foot_bodies: Array[StaticBody3D] = []
+var whispers := Vector3.INF  # where her voice comes from while she whispers in your ear
 var _bubble := Speech.new()
 var voice := Voice.new()
 var _bubble_time := 0.0
@@ -881,7 +882,7 @@ func _watched() -> Variant:
 func _process(dt: float) -> void:
 	_bubble.visible = _bubble_time > 0.0
 	if _bubble.visible:
-		_bubble.place(player.camera.global_transform, body.eye(), dt)
+		_bubble.place(player.camera.global_transform, body.eye() if whispers == Vector3.INF else whispers, dt)
 
 
 ## A hint is showing in the middle of the view, so her words keep clear of it.
