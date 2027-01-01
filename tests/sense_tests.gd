@@ -34,11 +34,12 @@ func _run() -> void:
 		await physics_frame
 	pl = game.player
 	fr = game.friend
-	for what: String in Array(args) if not args.is_empty() else ["small", "dark", "five"] + LEAVES.keys():
+	for what: String in Array(args) if not args.is_empty() else ["small", "dark", "hot", "five"] + LEAVES.keys():
 		seed(5)
 		match what:
 			"small": await _small()
 			"dark": await _dark()
+			"hot": await _hot()
 			"five": await _five()
 			_: await _leaves(what)
 	game.leave()
@@ -88,6 +89,59 @@ func _five() -> void:
 	check(not pl.health.dead, "and you live through it (%s)" % pl.health.cause)
 	check(s.steps >= 0 and s.raw > 0.0 and s.dizzy > 0.0 and s.print_ > 0.0 and s.mask > 0.0, "all of them stay with you")
 	check(not game.captivity.evening and game.captivity.queue.is_empty(), "and then the evening is over")
+
+
+## Hot and cold: crawling brings you nearer, only the right way, and she eats you in the end.
+func _hot() -> void:
+	for crawls: bool in [true, false]:
+		game.rehearse("hotcold", "")
+		pl.flat = false
+		var t := 0.0
+		var began := -1.0
+		var took := -1.0
+		var near := 9.0
+		var jump := 0.0
+		var where := ""
+		var was := pl.head()
+		var right := 0.0
+		var wrong := 0.0
+		while t < 260.0 and not pl.health.dead and game.captivity != null:
+			await physics_frame
+			t += 1.0 / 72
+			var c: Captivity = game.captivity
+			if pl.head().distance_to(was) > jump:
+				jump = pl.head().distance_to(was)
+				where = "%s %.1f s %s" % [c.act, c.time, c.tasting.eating.part if c.tasting.eating != null else ""]
+			was = pl.head()
+			if fr.body.rig != null and (c.tasting.maw == null or not c.tasting.maw.inside):
+				near = minf(near, fr.body.eye_room(pl.eyes()))
+			if c.act != "hotcold":
+				continue
+			if began < 0.0:
+				began = t
+			if c.tasting.eating != null:
+				if took < 0.0:
+					took = t - began
+				continue
+			var hot: HotCold = c.tasting.hot
+			if hot == null or not crawls:
+				continue
+			for h in pl.hands:
+				h.position += Vector3(0, 0, cos(t * 9.0)) * 0.03
+			# First away from where it is warm, and then after her voice.
+			var off := hot.off()
+			if c.time < HotCold.TIES + 8.0:
+				pl.origin.rotate_y(0.02 if absf(off) < 1.0 else 0.0)
+				wrong = hot.far
+			else:
+				pl.origin.rotate_y(clampf(off, -0.02, 0.02))
+				right = maxf(right, hot.far)
+		var how := "crawling" if crawls else "staying where you are"
+		if crawls:
+			check(wrong < 0.2 and right > 0.9, "hot and cold: you only get nearer the warm way (%.2f, then %.2f)" % [wrong, right])
+		check(took > 0.0 and (took < 60.0 if crawls else took > 60.0), "hot and cold, %s: you end up in there (%.0f s)" % [how, took])
+		check(pl.health.dead and "swallowed" in pl.health.cause, "hot and cold, %s: and she eats you (%s)" % [how, pl.health.cause])
+		check(near > 0.005 and jump < 0.95, "hot and cold, %s: nothing in your eyes, and no jump (%.2f m, %.2f m, %s)" % [how, near, jump, where])
 
 
 ## Alone in the dark. She is only there if you look.

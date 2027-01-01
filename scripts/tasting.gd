@@ -7,8 +7,9 @@ extends Owning
 ## Whatever happens, your eyes stay your own: nothing cuts to black, and spit stays on your
 ## face until you wipe it off.
 
-const EACH := ["taste", "smear", "tooth"]
+const EACH := ["taste", "smear", "tooth", "hotcold"]
 const TOOTH := ["Something's wrong with one of my teeth. Have a look for me.", "Open wide. Me, I mean. You only have to go in."]
+const HOT := ["Let's play hot and cold. I'll tie this over your eyes.", "Close your eyes. I hid something for you. Warm means you're close."]
 const LICKS := 3
 const UNDER := Vector3(0, 0.03, -0.24)  # your eyes with your head in there, between her front teeth
 const WATCH := Vector3(0, 0.22, 0.3)  # and with your legs in there
@@ -18,6 +19,7 @@ const CHEWS := 6.5  # seconds in there
 const SAVOURS := 2.6  # but if you are food, the long part begins after that, see Eating
 
 var maw: Maw
+var hot: HotCold
 var eating: Eating
 var tooth: RottenTooth
 var doom := ""  # set this and it ends that way: "spat", "swallowed" or "finished"
@@ -35,7 +37,7 @@ func acts() -> Array:
 
 
 func lines(what: String) -> Array:
-	return TOOTH if what == "tooth" else Captivity.WARNING.taste if what == "taste" else Owning.WARNING.smear
+	return TOOTH if what == "tooth" else HOT if what == "hotcold" else Captivity.WARNING.taste if what == "taste" else Owning.WARNING.smear
 
 
 func possible(_what: String) -> bool:
@@ -50,7 +52,8 @@ func start(what: String) -> void:
 	_turned = false
 	eating = null
 	tooth = null
-	legs = what != "tooth" and randf() < 0.45
+	hot = null
+	legs = what not in ["tooth", "hotcold"] and randf() < 0.45
 	var way := _c.asked_for()
 	if way != "":
 		legs = way == "legs"
@@ -87,6 +90,8 @@ func run(what: String, dt: float) -> void:
 		_run_licks(dt)
 	elif what == "tooth":
 		_run_tooth(dt)
+	elif what == "hotcold":
+		_run_hot(dt)
 	else:
 		_run_bite(dt)
 
@@ -98,6 +103,8 @@ func mock(dt: float) -> void:
 
 func clear() -> void:
 	eating = null
+	hot = null
+	_p.fx.gloom = 0.0
 	if tooth != null:
 		tooth.clear()
 		tooth = null
@@ -191,6 +198,18 @@ func _run_tooth(dt: float) -> void:
 	if tooth == null:
 		tooth = RottenTooth.new(self)
 	tooth.run(dt)
+
+
+## Blindfolded, and in there by your own hands and knees.
+func _run_hot(dt: float) -> void:
+	if eating != null:
+		eating.run(dt)
+		return
+	if hot == null:
+		hot = HotCold.new(self)
+	if hot.run(dt):
+		_c._fate = "swallowed"
+		eating = Eating.new(self)
 
 
 # --- In her mouth ---------------------------------------------------------

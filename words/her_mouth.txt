@@ -73,3 +73,35 @@ There you are! Ew. You've been in there all day.
 [1] Look at you. You smell like my tooth.
 [2] You know what's sad? My tooth feels empty now.
 Oh, that's so much better. For me.
+
+# hotcold begins
+= Let's play hot and cold. I'll tie this over your eyes.
+= Close your eyes. I hid something for you. Warm means you're close.
+
+# hotcold go
+Crawl, little one. Follow my voice.
+[1] No peeking. I'd know.
+
+# hotcold cold
+Cold.
+Brrr. Cold.
+Colder~
+[1] Ice cold. Are you even trying?
+
+# hotcold warm
+Warm.
+Warmer~
+Ooh, getting warmer.
+
+# hotcold hot
+Hot. Hot!
+Aah, so hot. Keep going.
+[1] You can feel it, can't you? Just a bit further.
+
+# hotcold fetch
+You're no fun. Then it comes to you.
+
+# hotcold found
+Found it~
+[1] Aaah. You crawled in all by yourself.
+[2] You win. Now don't move, I'm swallowing the prize.

@@ -48,7 +48,7 @@ const SHOTS := {
 	"free hum": [1.0, "her"], "free dumb": [0.2, "her"], "free let go": [1.0, "you"], "free follow": [0.5, "you"], "free leave": [1.0, "her"], "free flour": [1.0, "out"], "free flour read": [1.0, "out"], "free hour": [1.5, "out"], "free weak": [1.5, "her"],
 	"break": [1.0, "low"], "break arm": [0.6, "you"], "break leg": [0.6, "you"], "eat limb": [0.4, "you"], "eat limb arm": [1.0, "hand", 35.0, 0.45], "eat limb leg": [1.0, "hand", 35.0, 0.45], "stuffed": [4.0, "you"], "tongue": [7.0, "you"],
 	"ask": [4.0, "you"], "end toy": [5.0, "hand"], "end toy voice": [8.0, "you"], "end toy mute": [5.0, "hand"],
-	"tooth": [12.0, "you"], "needle": [30.0, "you"], "needle miss": [20.0, "you"], "needle touch": [63.0, "you"], "bud": [5.0, "you"], "glue": [7.0, "you"], "mask": [4.0, "you"], "five": [8.0, "you"],
+	"tooth": [12.0, "you"], "hotcold": [4.0, "you"], "needle": [30.0, "you"], "needle miss": [20.0, "you"], "needle touch": [63.0, "you"], "bud": [5.0, "you"], "glue": [7.0, "you"], "mask": [4.0, "you"], "five": [8.0, "you"],
 	"savour": [17.0, "you"], "ear": [7.5, "you"], "blind": [13.0, "you"], "stuck": [33.0, "you"], "spun": [2.0, "you"], "tape": [25.0, "you"], "burnt": [2.5, "you"], "alone": [12.0, "you"],
 	"cramp": [15.0, "you"], "workout": [4.0, "low"], "demo": [8.0, "low"],
 	"awake": [29.0, "you"], "awake feet": [21.0, "you"], "dried on": [38.0, "you"], "sewn back": [14.0, "you"], "dinner": [8.0, "you"], "good day": [29.0, "you"],
