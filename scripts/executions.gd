@@ -249,7 +249,7 @@ func _grinder(dt: float) -> bool:
 		return false
 	if _at(LOWERED, dt):
 		let_go()
-		_p.is_pinned = true
+		_p.held = true  # on your feet, only that nobody holds you
 		_p.active = false
 		_from_kit = _p.global_position
 		_f.body.look_at_point = _p.head()
@@ -434,8 +434,6 @@ func _bite_off(dt: float) -> bool:
 				_sound("lick", -1.0)
 				buzz(0.5, 0.5)
 				_p.marks.smear("saliva", minf(1.0, _p.marks.saliva + 0.15))
-			if t >= plays - 0.6 and t - dt < plays - 0.6:
-				_p.goo.splat("saliva", 0.15)
 		return false
 	_maw.ripple = 1.0
 	if u < 2.2:
@@ -682,7 +680,6 @@ func _spit(dt: float) -> bool:
 		_p.voice.cry("broken")
 		buzz(1.0, 0.7)
 		_pain(0.6, dt)
-		_p.goo.splat("saliva", 0.2)
 		_game.hint("You stick to the floor in her spit.\nNothing in your legs answers you.", 5.0)
 	_pain(0.0, dt)
 	if time < 4.5:
@@ -731,7 +728,7 @@ func _bucket(dt: float) -> bool:
 		return false
 	if _at(IN, dt):
 		let_go()
-		_p.is_pinned = true
+		_p.held = true  # on your feet, only that nobody holds you
 		_p.active = false
 		_from_kit = _p.global_position
 		_f.body.look_at_point = _p.head()
@@ -784,7 +781,6 @@ func _bucket(dt: float) -> bool:
 	_p.health.stained[P.L_LEG] = maxf(_p.health.stained[P.L_LEG], 0.0)
 	_p.marks.smear("saliva", clampf(want, 0.0, 1.0))
 	if heaving > 0.0 and _at(TIMES[0] + 0.5, dt):
-		_p.goo.splat("saliva", 0.25)
 		_p.voice.cry("gag")
 	# Once it is up to your chin you swim, and there is nothing to hold on to.
 	var floats := clampf(top - (_from_kit.y + 1.25), 0.0, 0.5)

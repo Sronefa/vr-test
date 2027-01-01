@@ -567,7 +567,8 @@ func tick(dt: float) -> void:
 	_judge_you(dt)
 	var struggle := clampf(_p.hand_speed() / 2.5, 0.0, 1.0)
 	_struggle = lerpf(_struggle, struggle, minf(1.0, dt * 2.0))
-	(_part(act) if _part(act) != null else owning).mock(dt)
+	if finish == null:
+		(_part(act) if _part(act) != null else owning).mock(dt)
 	if finish != null:
 		finish.run(dt)
 	elif trip != null:
