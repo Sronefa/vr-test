@@ -244,9 +244,9 @@ func _press_in(dt: float) -> bool:
 		_e._her("grown")
 	var n := int(_t / 2.0)
 	var down := maxf(0.0, sin(PI * fmod(_t, 2.0) / 2.0))
-	var spots := [[0.2, 0.3], [-0.2, 0.34], [0.05, 0.36], [0.1, 0.75], [-0.1, 0.8]]
+	var spots := [[0.34, 0.5], [-0.34, 0.55], [0.05, 0.85], [0.1, 1.1], [-0.1, 1.15]]
 	var spot: Array = spots[mini(n, 4)]
-	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]), Vector3(0, 0.75, 0.6), true)
+	_finger(_e.beside(spot[0], 0.24 - 0.12 * down + 0.7 * (1.0 - smoothstep(0.0, 0.3, down)), spot[1]) + Vector3(0, 1.8, 1.4) * (1.0 - smoothstep(0.0, 0.7, _t)), Vector3(0, 0.75, 0.6), true)
 	if int((_t + 1.0) / 2.0) != int((_t + 1.0 - dt) / 2.0):
 		_e.sound("foam", 0.0)
 		_e.sound("skin_drag", -3.0)
