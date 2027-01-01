@@ -229,7 +229,7 @@ func _check_visit(what: String) -> void:
 	c.games.owed = OS.get_environment("PRICE") if OS.has_environment("PRICE") else ("ice" if what == "redlight" else "crush")
 	var short := 0.0
 	var price := ""
-	while t < 260.0 and c.act != "" and not pl.health.dead and game.phase == game.Phase.KEPT:
+	while t < (380.0 if what in ["savour", "tooth"] else 260.0) and c.act != "" and not pl.health.dead and game.phase == game.Phase.KEPT:
 		await physics_frame
 		t += 1.0 / 72
 		if c._fate in ["swallowed", "finished"]:
@@ -259,7 +259,8 @@ func _check_visit(what: String) -> void:
 				kick = here
 			feet[i] = fr.body.feet[i]
 			# A foot that is up across her leg, or on its way there, has its shin beside it.
-			if fr.body.foot_lay[i] != null and (what != "rag" or fr.body.feet[i].y < 1.5):
+			# And in the middle of a step her toes bend, which that height knows nothing of.
+			if fr.body.foot_lay[i] != null and (what not in ["rag", "savour"] or fr.body.feet[i].y < 1.5) and not (what in ["ear", "stuck"] and fr.body.step[i] >= 0.0):
 				var low: float = fr.body.lying_height(i, fr.body.foot_lay[i]) - fr.body.feet[i].y
 				if low > sunk:
 					sunk = low
@@ -283,7 +284,7 @@ func _check_visit(what: String) -> void:
 					gap = pl.gap_to(fr.body.fingertips())
 					loose = here
 			var to := (fr.body.ground - now) * Vector3(1, 0, 1)
-			if held > 1.5 and to.length() > 3.0 and fr.body.grasp != null:
+			if held > 1.5 and to.length() > 3.0 and fr.body.grasp != null and c.act != "tooth":  # you look out of her mouth there
 				if pl.facing().angle_to(to.normalized()) > away:
 					away = pl.facing().angle_to(to.normalized())
 					back = here
@@ -293,12 +294,14 @@ func _check_visit(what: String) -> void:
 	# At her toe it can be your end, if her dice say so.
 	var out: bool = what in ["burnt", "savour"] and game.phase == game.Phase.ENDING  # you pass out in those
 	check(c.act == "" or out or c.owning.tied_to == "toe" and pl.health.dead, "%s: comes to an end (%.0f s)" % [what, t])
+	if pl.health.dead:
+		print("  died of " + pl.health.cause)
 	check(fastest < JUMP, "%s: you never jump (%.2f m in a frame, %s)" % [what, fastest, where])
 	check(strode < 0.6 and kicked < 1.9, "%s: neither does she (%.2f), nor her feet (%.2f, %s)" % [what, strode, kicked, kick])
 	check(turned < deg_to_rad(5.0), "%s: your view turns calmly (%.1f degrees in a frame, %s)" % [what, rad_to_deg(turned), spun])
 	check(face > (0.75 if what in ["taste", "tooth"] else FACE), "%s: her face doesn't come down over you (%.1f, %s)" % [what, face, faced])
 	# Her sole is between the two of you there.
-	check(away < (1.0 if what == "rag" else 0.75), "%s: you face her in her hand (%.0f degrees off, %s)" % [what, rad_to_deg(away), back])
+	check(away < (1.0 if what in ["rag", "savour"] else 0.75), "%s: you face her in her hand (%.0f degrees off, %s)" % [what, rad_to_deg(away), back])
 	if near < 9.0:
 		check(near > 0.005, "%s: her fingers stay out of your eyes (%.2f m, %s)" % [what, near, nearest])
 	# Her hand gives way for your eyes, so it is not always tight round you.

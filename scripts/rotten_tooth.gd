@@ -351,7 +351,7 @@ func _dig(dt: float) -> void:
 		to = eye + Vector3(-0.1, lerpf(-0.06, -0.2, smoothstep(0.0, 1.2, time - DIGS)), 0.05)
 		to.x += 0.015 * sin(time * 9.0)
 		if _passed(DIGS + 1.0, dt):
-			_game.sfx.play("crunch" if _game.sfx.sounds.has("crunch") else "crack", _p.head(), 2.0, 0.8)
+			_game.sfx.play("crack", _p.head(), 2.0, 0.8)
 			_game.sfx.play("squelch", _p.head(), 3.0, 0.7)
 			_hurt(BodyHealth.Part.THORAX, 16.0)
 			_t._buzz(1.0, 0.8)

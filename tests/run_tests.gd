@@ -875,7 +875,7 @@ func _kept() -> void:
 		c._fate = fate
 		await wait(2.0)
 		check(_face_to_face(), "you see her face up close")
-		for i in 72 * 45:
+		for i in 72 * 170:  # she takes her time with you in her mouth
 			if c.act == "" or pl.health.dead:
 				break
 			if c.time > 9.0 and c.time < 9.1 and not c.tasting.legs:

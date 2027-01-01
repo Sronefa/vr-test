@@ -15,15 +15,16 @@ const SPEAKS := {
 	"five": ["You have five senses. That's far too many for something your size.", "Count with me tonight. One to five."],
 }
 const EVENING := ["ear", "stuck", "spun", "blind", "mask"]  # smell last, since that one stays on you
-const SPEED := 5.4  # layout units a second, with you under there
 const ROLLED := 1.15  # radians that she rolls your head over, so that your ear is against her
 
 # Her walk, for the ear and for the cheek.
 const TAKES := 4.0  # seconds until her foot is on you
-const WALKS := {"ear": 11, "stuck": 9}  # steps with that foot
+const SHIFTS := 9.0  # that she stands there and shifts her weight, before it is over
 const STANDS := 2.6  # seconds that she stops in between
 const PULLS := 3  # before your cheek comes off
-const LIFTS := 0.75  # metres
+const LIFTS := 1.3  # metres
+const PACE := 0.41  # she takes her time, so that you get all of it
+const BACK := 3.6  # layout units that she steps away from you afterwards
 
 # Her toe on your eyes.
 const SINKS_IN := 15.0  # seconds from seeing it until it touches them
@@ -45,7 +46,7 @@ var _under: Underfoot
 var _phase := ""
 var _since := 0.0
 var _tread := -1.0
-var _spots: Array = []
+var _far := 0.0  # metres to where she goes, and INF once she has stopped halfway
 var _still := 0.0
 var _up := 0.0
 var _sock: MeshInstance3D
@@ -192,19 +193,20 @@ func _run_walk(what: String, dt: float) -> void:
 			_c._clear_walls()
 			_go("walks")
 			_tread = -1.0
-			_spots.clear()
+			_far = 0.0
 			_still = 1.4
 			_f.say(Talk.pick(what + " walks"), 4.0)
 			if what == "ear":
 				_game.hint("You hear everything that happens in there.", 4.0)
 		"walks":
 			_stroll(what, dt)
-			if steps >= WALKS[what] and body.step[1] < 0.0 and _still > 0.3:
+			if _far == INF and _f._path.is_empty() and body.step[1] < 0.0:
 				_f._path.clear()
 				_go("stops")
 		"stops":
-			_f._walk(dt, 0.0)
-			if _since > 1.6 and body.step[1] < 0.0 and body.step[0] < 0.0:
+			_f._walk(dt * PACE, 0.0)
+			_weighs(dt)
+			if _since > SHIFTS + 0.6 and body.step[1] < 0.0 and body.step[0] < 0.0:
 				_go("pulls" if what == "stuck" else "off")
 				_from[1] = Transform3D(Basis(Vector3.UP, body.foot_yaw[1]), body.feet[1])
 				_f.say(Talk.pick("ear done" if what == "ear" else "stuck pulls"), 4.0)
@@ -249,27 +251,54 @@ func _foot_comes(what: String, dt: float) -> void:
 		_p.marks.smear("dirt", minf(1.0, _p.marks.dirt + 0.3 * _f.dirt))
 
 
-## Round the room, with a stop here and there to do nothing in particular.
+## Straight across the room, with a stop halfway to do nothing in particular. Never round a
+## corner: there that foot would have to go through her other leg, with you under it.
 func _stroll(what: String, dt: float) -> void:
 	var body := _f.body
 	if _still > 0.0:
 		_still -= dt
-		_f._walk(dt, 0.0)
+		if _far > 0.0:
+			_weighs(dt)
+		_f._walk(dt * PACE, 0.0)
 		return
-	if _f._path.is_empty():
-		var here := body.ground
-		var near: Array = range(mini(6, Kitchen.SPOTS.size())).filter(func(n: int) -> bool: return n not in _spots)
-		if near.is_empty():
-			_spots.clear()
-			near = range(mini(6, Kitchen.SPOTS.size()))
-		near.sort_custom(func(a: int, b: int) -> bool: return absf((Kitchen.SPOTS[a].pos * Kitchen.K).distance_to(here) - 24.0 * Kitchen.K) < absf((Kitchen.SPOTS[b].pos * Kitchen.K).distance_to(here) - 24.0 * Kitchen.K))
-		var to: int = near[0]
-		_spots.append(to)
-		_f._path = _game.kitchen.path(here, Kitchen.SPOTS[to].pos * Kitchen.K)
-		if _spots.size() > 1:
-			_still = STANDS
-			_f.say(Talk.pick(what + " on"), 4.0)
-	_f._walk(dt, SPEED * Kitchen.K)
+	if _far <= 0.0:
+		_f._path = [_furthest()]
+		_far = body.ground.distance_to(_f._path[0])
+	elif _far < INF and body.ground.distance_to(_f._path[0]) < _far * 0.5 and body.step[1] < 0.0:
+		_far = INF
+		_still = STANDS
+		_f.say(Talk.pick(what + " on"), 4.0)
+	_f._walk(dt * PACE, Walkies.SPEED * Kitchen.K)
+
+
+## The longest way she can go from here without turning much.
+func _furthest() -> Vector3:
+	var here := _f.body.ground
+	var best := here + _f._forward() * 12.0 * Kitchen.K
+	var most := -INF
+	for s: Dictionary in Kitchen.SPOTS:
+		var path: Array = _game.kitchen.path(here, s.pos * Kitchen.K)
+		if path.is_empty():
+			continue
+		var way := (path[0] - here) * Vector3(1, 0, 1) as Vector3
+		var far := way.length() / Kitchen.K
+		var good := minf(far, 32.0) - 9.0 * absf(_f._forward().signed_angle_to(way.normalized(), Vector3.UP))
+		if far > 8.0 and good > most:
+			most = good
+			best = here + way.limit_length(32.0 * Kitchen.K)
+	return best
+
+
+## Standing there, from one leg to the other. You hear every bit of it.
+func _weighs(dt: float) -> void:
+	var heavy := 0.5 + 0.5 * sin(_since * 1.5)
+	_p.squashed = Walkies.LIES * lerpf(1.0, 0.85, heavy)
+	_p.fx.set_layer("sides", 0.3 * heavy, DARK)
+	if int(_since / 1.4) != int((_since - dt) / 1.4) and _since < SHIFTS:
+		_creak(heavy)
+		_game.sfx.play("skull_press", _p.head(), lerpf(-9.0, -1.0, heavy), Sfx.vary(0.8, 0.95))
+		_hurt(BodyHealth.Part.HEAD, 1.0 + heavy, "her sole, step by step")
+		_p.mind.hurt(1.5)
 
 
 ## What goes through you when that foot comes down, and what you hear in there.
@@ -312,7 +341,7 @@ func _pulls(dt: float) -> void:
 	else:
 		goal = LIFTS * smoothstep(0.0, 0.5, part)
 	_up = goal
-	_f._walk(dt, 0.0)
+	_f._walk(dt * PACE, 0.0)
 	_f.body.feet[1].y = _up
 	if int(_since / 0.3) != int((_since - dt) / 0.3) and part > 0.1 and part < 0.7:
 		_game.sfx.play("tape", _p.head(), lerpf(-8.0, 0.0, float(n) / PULLS), Sfx.vary(0.6, 0.8))
@@ -346,6 +375,8 @@ func _foot_goes(what: String, dt: float) -> void:
 		_middle = _p.head()
 		_from[1] = Transform3D(Basis(Vector3.UP, body.foot_yaw[1]), body.feet[1])
 		_floor = _p.global_position.y
+		_ground = body.ground
+		_home = (_f._foot_home(1) - _f._forward() * BACK * Kitchen.K) * Vector3(1, 0, 1)
 		if what == "ear":
 			_p.senses.steps = side
 			_f.past.note("hears_steps")
@@ -354,15 +385,18 @@ func _foot_goes(what: String, dt: float) -> void:
 	var t := clampf(_since / 2.0, 0.0, 1.0)
 	_p.global_position.y = lerpf(_floor, 0.0, 1.0 - pow(1.0 - smoothstep(0.0, 0.35, _since), 2.0)) if _floor > 0.02 else _p.global_position.y
 	_p.spin = Basis(_p.facing(), _p.spin.get_rotation_quaternion().get_angle() * (1.0 if side == 1 else -1.0) * exp(-dt * 2.5))
-	var to := Transform3D(Basis(Vector3.UP, body.yaw), _f._foot_home(1) * Vector3(1, 0, 1))
+	var to := Transform3D(Basis(Vector3.UP, body.yaw), _home)
+	body.ground = _ground - _f._forward() * BACK * 0.6 * Kitchen.K * smoothstep(0.0, 1.0, t)
 	_swing(1, to, t, 1.3 * Kitchen.K)
 	if t < 0.7:
 		press.spare_you(Vector3.UP, 0.9)
+	_p.skin_near(0.01)
 	_p.squashed = lerpf(Walkies.LIES, Player.PRONE_RANGE.y, t)
 	body.look_at_point = _p.head()
 	_game.sfx.muffle(0.45 * (1.0 - t))
 	_p.fx.set_layer("shadow", 0.0)
 	_p.fx.set_layer("ear", 0.0)
+	_p.fx.set_layer("sides", 0.0)
 	press.send()
 	if what == "ear" and _since >= 2.4 and _since - dt < 2.4:
 		_game.hint("She has stopped. You still hear her walk.", 5.0)
@@ -406,11 +440,12 @@ func _run_blind(dt: float) -> void:
 		return
 	_swing(1, there, clampf(_t / 2.2, 0.0, 1.0), 0.5 * Kitchen.K)
 	_lean_on(smoothstep(0.0, 2.2, _t))
-	press.spare_you(Vector3.UP, 0.9)
+	press.spare_you(Vector3.UP, 0.9, SolePress.EYES + 0.006)
 	_p.squashed = lerpf(Player.PRONE_RANGE.y, 0.25, smoothstep(0.6, 1.0, comes) * (1.0 - off))
 	_f.body.toe_grip[1] = 0.2 * sin(_t * 1.6) * (1.0 - pressed)
 	_p.fx.set_layer("shadow", 0.25 * comes * (1.0 - off))
 	_game.sfx.muffle(0.6 * smoothstep(0.7, 1.0, comes) * (1.0 - off))
+	_p.skin_near(0.01)
 	_p.harm.press = smoothstep(0.0, 0.7, pressed) * (1.0 - smoothstep(0.1, 0.9, off))
 	if _at(4.5, dt) or _at(11.0, dt):
 		_f.say(Talk.pick("blind comes"), 4.0)

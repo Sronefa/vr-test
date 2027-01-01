@@ -15,6 +15,7 @@ const LONGEST := 4.0  # seconds
 
 var foot := -1
 var sticks := false  # you go where it goes
+var room := WIDE  # how much further out she sets it with you on it
 var _press: SolePress
 var _p: Player
 var _f: Friend
@@ -88,7 +89,7 @@ func tick(dt: float, pressing: bool) -> void:
 	_since = 0.0 if pressing or sticks else _since + dt
 	_true = body.feet[foot]
 	var t: float = body.step[foot]
-	var wide := WIDE + (OUT * sin(PI * clampf(t / 0.86, 0.0, 1.0)) if t >= 0.0 else 0.0)
+	var wide := room + (OUT * sin(PI * clampf(t / 0.86, 0.0, 1.0)) if t >= 0.0 else 0.0)
 	_wide = lerpf(_wide, wide * float(sticks), minf(1.0, dt * 9.0))
 	var there := body.foot_there(foot)
 	there.origin += Basis(Vector3.UP, body.foot_yaw[foot]).x * (1.0 if foot == 1 else -1.0) * _wide * Kitchen.K
@@ -130,7 +131,9 @@ func _carry(there: Transform3D, dt: float) -> Transform3D:
 				zones.append(zone)
 				frames.append(_f.body.zone_frame(i))
 	if not zones.is_empty():
-		_aside += FootZone.beside(eyes + _aside, zones, frames, 0.0, 0.05) - eyes - _aside
+		# Always out to its own side, or you would flip over to the other side of her leg.
+		var out := Basis(Vector3.UP, _f.body.foot_yaw[foot]).x * (1.0 if foot == 1 else -1.0)
+		_aside += FootZone.beside(eyes + _aside, zones, frames, 0.0, 0.05, out) - eyes - _aside
 	eyes += _aside
 	_p.squashed = Walkies.LIES
 	_p.velocity = Vector3.ZERO

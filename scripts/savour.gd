@@ -269,7 +269,8 @@ func _taste(hand: InHand, dt: float) -> void:
 	var on := comes * (1.0 - leaves)
 	var want := -AWAY * (1.0 - on)
 	_deep = lerpf(_deep, want, minf(1.0, dt * 14.0))
-	hand.bring(_over(spot, share, _deep) + _jerk() * on, dt, 11.0)
+	# Over to the next one in one calm swing.
+	hand.bring(_over(spot, share, _deep) + _jerk() * on, dt, lerpf(4.0, 11.0, smoothstep(0.6, SEES, t)))
 	_lay_dirt(n, share if on > 0.5 or leaves > 0.0 else 0.0)
 	_f.body.toe_grip[rag] = (0.45 + 0.4 * sin(_c.time * 3.0)) * on * float(spot.push) + 0.12 * sin(_c.time * 2.0)
 	_p.fx.set_layer("shadow", 0.22 * on)
@@ -321,6 +322,8 @@ func _jerk() -> Vector3:
 
 ## Each of them comes back up in its own way.
 func _retch(kind: String) -> void:
+	_p.needs.level.water = maxf(_p.needs.level.water, 12.0)  # she wants you to last until the end
+	_p.needs.level.food = maxf(_p.needs.level.food, 8.0)
 	sick += {"dust": 0.16, "hair": 0.3, "wet": 0.4, "crumbs": 0.2, "grease": 0.34}[kind]
 	_p.mind.hurt(3.0)
 	_p.needs.level.water = maxf(0.0, _p.needs.level.water - 1.5)
@@ -408,6 +411,7 @@ func _wipe_it_up(hand: InHand, dt: float) -> void:
 		_shake(0.7, 0.3)
 	if t >= SOUR:
 		_sour = -1.0
+		_p.goo.clean()  # most of it is back on her foot, and the rest in your hair
 		_p.fx.set_layer("sour", 0.0)
 		if n + 1 < _plan.size() and _plan[n + 1].again:
 			_check = 0.0
