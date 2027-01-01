@@ -71,6 +71,7 @@ jobs:
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/calm_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/sound_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/helpless_tests.gd
+          printf '%s\n' "small" "dark" "hot" "five" "needle" "bud" "glue" "mask" "burnt" "savour" "ear" "stuck" "blind" "spun" | timeout 2100 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/sense_tests.gd -- "$0"' {}
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/underfoot_tests.gd -- evelyn
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/underfoot_tests.gd -- kafka
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/dollhouse_tests.gd
@@ -91,7 +92,7 @@ jobs:
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/web_tests.gd
           timeout 900 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'set -- {}; XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/wits_tests.gd -- "$@"' < <(printf '%s\n' "a" "b" "c")
           printf '%s\n' "a" "b" "c" "d evelyn" "d kafka" "e" "f" | timeout 900 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'set -- {}; XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/mind_tests.gd -- "$@"'
-          printf '%s\n' "break" "eat limb" "stuffed" "tongue" | timeout 900 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd -- "$0"' {}
+          printf '%s\n' "break" "eat limb" "stuffed" "tongue" "tooth" "needle" "bud" "glue" "mask" "tape" "burnt" "savour" "ear" "blind" "stuck" "spun" "five" | timeout 2400 xargs -d '\n' -P "$(nproc)" -I{} bash -c 'XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --fixed-fps 72 -s tests/visit_tests.gd -- "$0"' {}
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/face_tests.gd
           timeout 450 godot --headless --path . --fixed-fps 72 -s tests/pose_tests.gd
           timeout 900 godot --headless --path . --fixed-fps 72 -s tests/sock_tests.gd

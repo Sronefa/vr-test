@@ -7,22 +7,24 @@ extends Node3D
 
 enum Mood { FINE, BORED, ANGRY, OBSESSED }
 const ACTS := {
-	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move", "workout"],
-	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo"],
-	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic", "ceiling", "toes", "nail", "demo"],
-	Mood.OBSESSED: ["stare", "stare", "squeeze", "taste", "collar", "leash", "shoe", "book", "toes", "ceiling", "nail", "bell", "tease", "smear"],
+	Mood.FINE: ["order", "gift", "scrub", "order", "bell", "dress", "nurse", "music", "redlight", "simon", "fists", "tease", "spit", "move", "workout", "ear"],
+	Mood.BORED: ["squeeze", "taste", "tease", "tease", "slop", "smear", "snot", "dress", "leash", "music", "redlight", "simon", "stare", "fists", "spit", "move", "book", "toes", "cramp", "workout", "demo", "needle", "bud", "spun", "stuck", "tooth", "ear", "hotcold"],
+	Mood.ANGRY: ["tease", "slop", "crush", "jar", "lick", "shoe", "wipe", "snot", "collar", "leash", "ice", "shaker", "flypaper", "attic", "attic", "ceiling", "toes", "nail", "demo", "alone", "needle", "bud", "tape", "burnt", "blind", "savour", "five"],
+	Mood.OBSESSED: ["stare", "stare", "squeeze", "taste", "collar", "leash", "shoe", "book", "toes", "ceiling", "nail", "bell", "tease", "smear", "alone", "tape", "mask", "blind", "ear", "stuck", "tooth", "savour", "burnt", "hotcold"],
 }
+## These stay special: so often does one of them even come to her mind when it could.
+const RARE := {"hotcold": 0.12, "savour": 0.2, "five": 0.15, "burnt": 0.3, "tooth": 0.3, "ear": 0.3, "blind": 0.35, "mask": 0.35, "stuck": 0.35, "spun": 0.35, "needle": 0.5, "bud": 0.5, "tape": 0.5, "alone": 0.5}
 ## What she has more of a mind to, by what she takes you for. She only knows what she has seen.
 const FITS := {
-	"brave": ["crush", "fists", "ceiling", "nail", "ice", "shaker", "flypaper", "squeeze", "demo"],
-	"scared": ["tease", "stare", "taste", "smear", "toes", "book", "lick"],
+	"brave": ["crush", "fists", "ceiling", "nail", "ice", "shaker", "flypaper", "squeeze", "demo", "needle", "blind", "spun"],
+	"scared": ["alone", "tape", "ear", "tease", "stare", "taste", "smear", "toes", "book", "lick"],
 	"obedient": ["scrub", "redlight", "simon", "music", "workout", "order", "lick", "slop"],
 }
 ## You obeyed yesterday. Then today it is the next thing, and that is harder.
 const HARDER := {"order": "redlight", "redlight": "simon", "simon": "workout", "music": "redlight", "scrub": "lick", "lick": "toes", "gift": "slop", "stare": "tease",
 	"bell": "collar", "collar": "leash", "dress": "music", "workout": "book", "slop": "lick"}
 const TIES := ["bell", "collar", "leash", "nail", "attic"]  # for someone who works on the bars
-const REVENGE := ["crush", "nail", "ice", "shaker", "ceiling", "flypaper"]
+const REVENGE := ["crush", "nail", "ice", "shaker", "ceiling", "flypaper", "needle", "burnt", "savour", "five"]
 const BARS := [0.84, -0.84, 0.28, -0.28]  # where the loose one is. She mends the one you got out by
 const TEASE_EVERY := 4  # visits at most between two times she shows you her feet
 const FEED_EVERY := 3  # visits at most without food, once you need it
@@ -72,6 +74,9 @@ var teasing: Teasing
 var trample: Trample
 var housing: Housing
 var filth: Filth
+var ruining: Ruining
+var savour: Savour
+var foot_senses: FootSenses
 var under_sole: UnderSole
 var foot_play: FootPlay
 var pastimes: Pastimes
@@ -80,6 +85,8 @@ var visit: Visit  # while she takes you out of your place and back
 var finish: Finish  # when there is nothing left of you to keep
 var pinching := 1.0  # how tight her fingers are
 var next := ""  # what a lost game has earned you
+var queue: Array = []  # and these, one after the other
+var evening := false  # when she takes all five of them
 var forfeit := ""  # the same, but she doesn't wait: it comes before you are put back
 var peace := 1.0  # how much longer than usual she stays away
 var boredom: float:  # the same feelings that she hunts you with
@@ -157,6 +164,9 @@ func _init(game: Node3D) -> void:
 	under_sole = UnderSole.new(self, game)
 	foot_play = FootPlay.new(self, game)
 	pastimes = Pastimes.new(self, game)
+	ruining = Ruining.new(self, game)
+	savour = Savour.new(self, game)
+	foot_senses = FootSenses.new(self, game)
 	breaking = Breaking.new(self, game)
 	toy = Toy.new(self, game)
 	if _p.health.limbs() == 0:
@@ -310,7 +320,7 @@ func trip_over() -> void:
 
 ## Which of these runs this act, or null if it is one of the old ones.
 func _part(what: String) -> Owning:
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play, breaking, toy]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, housing, filth, under_sole, foot_play, foot_senses, ruining, savour, breaking, toy]:
 		if what in p.acts():
 			return p
 	return null
@@ -325,7 +335,7 @@ func _exit_tree() -> void:
 		finish.clear()
 	if visit != null:
 		visit.clear()
-	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play, breaking, toy]:
+	for p: Owning in [tasting, teasing, trample, owning, games, punishments, under_sole, foot_play, foot_senses, ruining, savour, breaking, toy]:
 		p.clear()
 	housing.leave()
 	filth.leave()
@@ -511,12 +521,12 @@ func smell(pos: Vector3) -> Dictionary:
 	if act in ["tease", "hover"] and not _p.mind.broken:
 		# It is your eyes she is after: while you look away, the smell alone doesn't wear you down.
 		return {strength = minf(_f.foot_smell(pos), Mind.SAFE), from = _f.nearest_foot(pos)}
-	if act in UnderSole.LIST + FootPlay.PLAY + ["break"]:
+	if act in UnderSole.LIST + FootPlay.PLAY + FootSenses.THESE + ["break", "tape"]:
 		return {strength = minf(_f.foot_smell(pos), lerpf(0.42, 0.95, _f.sniffed)), from = Vector3.INF}
 	if act in ["scrub", "lick"]:
 		# A long job right in front of it, so it takes its time. And even a broken mind may walk from her heel to her toes.
 		return {strength = minf(_f.foot_smell(pos), 0.6), from = Vector3.INF}
-	if act in ["tease", "wipe", "hover", "nudge", "rag"] or act == "leash" and owning.tied_to == "toe":
+	if act in ["tease", "wipe", "hover", "nudge", "rag", "savour"] or act == "leash" and owning.tied_to == "toe":
 		return {strength = _f.foot_smell(pos), from = _f.nearest_foot(pos)}
 	if place == "jar":
 		return {strength = _reek, from = Kitchen.DOLLHOUSE}
@@ -761,7 +771,7 @@ func choose() -> String:
 	var pool: Array = ACTS[mood].duplicate()
 	if _f.clever():
 		pool.append_array(_purpose())
-	pool = pool.filter(func(a: String) -> bool: return a != last_act and _possible(a))
+	pool = pool.filter(func(a: String) -> bool: return a != last_act and randf() < RARE.get(a, 1.0) and _possible(a))
 	var what: String = _weigh(pool)
 	return _tease() if what == "tease" else what
 
@@ -945,7 +955,7 @@ func _at_once(what: String) -> void:
 	if place in ["sock", "boot", "attic"] or place == "jar" and what not in Visit.IN_HAND:
 		go_to("dollhouse")
 	choose_posture(what)
-	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break"]:
+	if what in Visit.SITTING + Visit.WITH_FEET + ["crush", "wipe", "hover", "nudge", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break", "tape", "ear", "blind", "stuck"]:
 		_to_the_floor(what)
 	else:
 		_at_the_window()
@@ -994,6 +1004,10 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		act = "trip"
 		trip.act_over()
 		return
+	if forfeit == "" and not queue.is_empty():
+		forfeit = queue.pop_front()
+	elif was in FootSenses.EVENING:
+		evening = false
 	if forfeit != "" and visit != null:
 		act = "visit"
 		last_act = forfeit
@@ -1026,7 +1040,7 @@ func _finish(more_bored: float, more_angry: float) -> void:
 		visit.clear()
 		visit = null
 	_f.body.foot_lay = [null, null]
-	if where != place or was not in ["order", "ask", "gift", "slop", "simon", "fists", "spit", "move", "housewarming"]:
+	if where != place or was not in ["order", "ask", "gift", "slop", "simon", "fists", "spit", "move", "housewarming", "alone"]:
 		go_to(where)
 	_let_go()
 	if place in ["dollhouse", "jar", "attic"]:
@@ -1328,9 +1342,9 @@ func _to_the_floor(what: String) -> void:
 func shown_foot(i: int, on_side: bool) -> Transform3D:
 	if posture != "":
 		return _postured(i)
-	if visit != null and visit.what == "book":
+	if visit != null and visit.what in ["book", "spun"]:
 		return under_sole.shown(i)
-	if visit != null and visit.what == "rag":
+	if visit != null and visit.what in Visit.WITH_FEET:
 		return teasing.leg(i, float(i == 1))
 	var at := LAY * Kitchen.K
 	var upright := Basis(Vector3.BACK, -0.16) * Basis(Vector3.RIGHT, 0.1 if i == 1 else -0.1) * Basis(Vector3.BACK, Vector3.LEFT, Vector3.DOWN)

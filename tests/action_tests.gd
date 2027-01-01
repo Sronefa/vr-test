@@ -73,7 +73,7 @@ func _check_list() -> void:
 	var acts := Captivity.WARNING.keys()
 	for mood: Array in Captivity.ACTS.values():
 		acts.append_array(mood)
-	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play, c.breaking, c.toy]:
+	for p: Owning in [c.tasting, c.teasing, c.trample, c.owning, c.games, c.punishments, c.housing, c.filth, c.under_sole, c.foot_play, c.foot_senses, c.ruining, c.savour, c.breaking, c.toy]:
 		acts.append_array(p.acts())
 	acts.append_array(Finish.ENDS.map(func(e: String) -> String: return "end " + e))
 	var missing := {}
@@ -283,6 +283,7 @@ func _right_way(c: Captivity, id: String, way: String, seen: Dictionary) -> bool
 		"rag": return c.teasing.harsh == (way == "harsh")
 		"crush": return c.trample.way == way
 		"demo": return c.foot_play.way == way
+		"needle": return c.ruining.way == way
 		"nail", "ceiling": return c.under_sole.way == way
 		"taste": return c.tasting.legs == (way == "legs") and seen.has("fate " + (way if way in ["swallowed", "finished"] else "spat"))
 		"leash": return c.owning.tied_to == way

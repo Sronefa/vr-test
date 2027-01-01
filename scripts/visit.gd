@@ -4,16 +4,16 @@ extends InHand
 ## what she came for in her hand, on the floor or in some box, and puts you back. You are
 ## with her every second of it: nothing jumps.
 
-const IN_HAND := ["squeeze", "taste", "smear", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue"]
-const SITTING := ["scrub", "lick", "tease", "book"]
+const IN_HAND := ["squeeze", "taste", "smear", "tooth", "hotcold", "snot", "bell", "collar", "dress", "nurse", "stare", "eat limb", "stuffed", "tongue", "needle", "bud", "glue", "mask", "five"]
+const SITTING := ["scrub", "lick", "tease", "book", "spun"]
 var _turned := 0.0  # how she had you turned when this step began, and how far she was bent
 var _bow := 0.0
-const WITH_FEET := ["rag"]  # she sits, and keeps you in her hand
-const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break"]
+const WITH_FEET := ["rag", "savour"]  # she sits, and keeps you in her hand
+const ON_THE_FLOOR := ["crush", "wipe", "hover", "nudge", "music", "redlight", "flypaper", "leash", "ceiling", "toes", "nail", "cramp", "workout", "demo", "break", "tape", "ear", "blind", "stuck"]
 const BOXES := ["ice", "shaker"]
 const MOVES := {"jar": "jar", "shoe": "boot", "attic": "attic", "bedtime": "sock"}  # and where that is
 ## On the floor with your own legs under you. The others hold you down.
-const LOOSE := ["scrub", "lick", "tease", "book", "hover", "nudge", "leash", "workout"]
+const LOOSE := ["scrub", "lick", "tease", "book", "spun", "hover", "nudge", "leash", "workout"]
 const FACING := -PI / 2.0  # how she stands and sits on the kitchen floor: along the counter
 const LEGS := 13.0  # layout units from her hips to the sole in front of you
 const DRAWN_UP := 8.4  # and with her knees up
@@ -60,7 +60,7 @@ var _lays: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 
 static func needed(act: String, place: String) -> bool:
-	return act in IN_HAND + SITTING + WITH_FEET + ON_THE_FLOOR + BOXES or act in MOVES or place != "dollhouse"
+	return act in IN_HAND + SITTING + WITH_FEET + ON_THE_FLOOR + BOXES + ["burnt"] or act in MOVES or place != "dollhouse"
 
 
 func begin(act: String) -> void:
@@ -161,6 +161,10 @@ func _plan() -> void:
 	elif what in MOVES:
 		_put_away(MOVES[what])
 		return
+	elif what == "burnt":
+		# Head first, and she doesn't let go.
+		var at := _mouth("boot")
+		steps.append_array([["walk to", at], ["down", at], ["push in", "boot"]])
 	elif what not in IN_HAND:
 		# Something for the window, but you were somewhere else.
 		_put_away("dollhouse")
@@ -312,7 +316,8 @@ func _run_step(now: Array, dt: float) -> bool:
 	match now[0]:
 		"act":
 			_c.perform(what, dt)
-			if _act_on and _p.held:
+			# On her thread you are held by her foot, and that turns you already.
+			if _act_on and _p.held and what != "leash":
 				hold(dt, _c.pinching)
 			return false  # Captivity says when it is over
 		"window out":
@@ -704,10 +709,12 @@ func _push_in(where: String, dt: float) -> bool:
 	var inside: Vector3 = _game.kitchen.smells.bed(where)
 	if time - dt <= 0.0:
 		_c._hold()
-		_p.prone_dir = -way
+		_p.prone_dir = way if what == "burnt" else -way
 	_f._crouch_goal = 1.0
 	var t := smoothstep(0.0, 1.0, (time - 0.6) / SLIDE)
 	_p.global_position = _from.lerp(inside, t)
+	if what == "burnt":
+		_p.face_along(way, dt * 2.6)
 	var at := _p.global_position - way * 0.9 + Vector3(0, 0.3, 0)
 	var far := (at - line[0]).dot(way)
 	_f.body.grasp = at - way * maxf(0.0, far - 1.0)

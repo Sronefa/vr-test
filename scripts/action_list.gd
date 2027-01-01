@@ -61,9 +61,9 @@ const SECTIONS := [
 	]},
 	{name = "IN HER HAND", note = "Held in front of her face", color = Color("ff9ec4"), actions = [
 		{id = "squeeze", name = "SQUEEZE", changed = "0.70.0", note = "She closes her fingers around you, tighter and tighter."},
-		{id = "taste", name = "TASTE", changed = "0.70.0", note = "You go into her mouth. She may play with you,\nchew, swallow you or spit you out.", ways = [
+		{id = "taste", name = "TASTE", changed = "0.79.0", note = "You go into her mouth. She may play with you,\nchew, swallow you or spit you out.", ways = [
 			["head", "HEAD FIRST"], ["legs", "LEGS FIRST"], ["swallowed", "SWALLOWED"], ["finished", "SPAT OUT, STEPPED ON"]]},
-		{id = "smear", name = "LICK", changed = "0.70.0", note = "A slow lick from your feet to your face.\nIt sticks to your view."},
+		{id = "smear", name = "LICK", changed = "0.79.0", note = "A slow lick from your feet to your face.\nIt sticks to your view."},
 		{id = "snot", name = "SNEEZE", changed = "0.70.0", note = "She sneezes all over you."},
 		{id = "stare", name = "STARING CONTEST", changed = "0.70.0", note = "You look her in the eyes. Whoever looks away loses."},
 		{id = "nurse", name = "BAD NURSE", changed = "0.70.0", note = "She sets your broken leg, badly."},
@@ -73,6 +73,13 @@ const SECTIONS := [
 		{id = "bell", name = "BELL", changed = "0.70.0", note = "She ties a bell to your ankle.\nFrom now on she hears you."},
 		{id = "collar", name = "COLLAR", changed = "0.70.0", note = "You get a collar with her name on it."},
 		{id = "dress", name = "DOLL DRESS", changed = "0.70.0", note = "She puts a frilly dress over your clothes."},
+		{id = "tooth", name = "THE ROTTEN TOOTH", changed = "0.79.0", note = "She pushes you into the hole in her back tooth.\nThen she has lunch."},
+		{id = "hotcold", name = "HOT AND COLD", changed = "0.79.0", note = "Blindfolded, you crawl to where she says it is warm.\nIt is her mouth, and she eats you."},
+		{id = "needle", name = "THE NEEDLE", changed = "0.79.0", note = "The tip of a needle comes closer to your eye for a full minute.\nHold still.", ways = [["miss", "SHE STOPS IN TIME"], ["touch", "IT TOUCHES"]]},
+		{id = "bud", name = "COTTON BUD", changed = "0.79.0", note = "She cleans your ear, and doesn't stop where she should."},
+		{id = "glue", name = "SHUT UP", changed = "0.79.0", note = "You gagged too loudly, so she glues your lips.\nPull them apart with your hands."},
+		{id = "mask", name = "HER SOCK, ALL DAY", changed = "0.79.0", note = "She ties a piece of her worn sock over your nose.\nIt stays on for a day."},
+		{id = "five", name = "ALL FIVE", changed = "0.79.0", note = "She takes all five of your senses in one evening,\nand names each one first."},
 	]},
 	{name = "HER FEET", note = "Under them, or in front", color = Color("ffb35c"), actions = [
 		{id = "crush", name = "STEPPED ON", changed = "0.72.0", note = "You lie on your back and her foot comes down on you.", ways = [
@@ -110,7 +117,12 @@ const SECTIONS := [
 		{id = "free footbath", name = "FOOT BATH", changed = "0.77.0", note = "Hot, cloudy water and waves. Keep your arms moving.\nWhen the tub is full you can climb out."},
 		{id = "free radiator", name = "COLD FEET", changed = "0.76.0", note = "You are between her cold soles and the hot heater.\nWriggle when it gets too hot for her."},
 		{id = "free bedend", name = "END OF THE BED", changed = "0.76.0", note = "Under the duvet, in front of her soles, all night. She kicks in her sleep.\nCrawl to the side slowly."},
-		{id = "leash", name = "WALKIES", changed = "0.77.0", note = "You are tied to her foot while she goes about her day.\nUnder her toe, every step is on you.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
+		{id = "leash", name = "WALKIES", changed = "0.79.0", note = "You are tied to her foot while she goes about her day.\nUnder her toe, every step is on you.", ways = [["ankle", "HER ANKLE"], ["toe", "HER TOE"]]},
+		{id = "savour", name = "THE TASTE", changed = "0.79.0", note = "She cleans both feet with your tongue, spot after spot.\nThe taste never goes away."},
+		{id = "ear", name = "EAR TO THE SOLE", changed = "0.79.0", note = "Your ear sticks to her sole while she walks.\nAfterwards you always hear her."},
+		{id = "blind", name = "TOE ON YOUR EYES", changed = "0.79.0", note = "Her big toe comes down on your eyes, slowly,\nuntil you see colours."},
+		{id = "stuck", name = "STUCK CHEEK", changed = "0.79.0", note = "Your cheek dries onto her sole. She walks,\nand then she pulls you off."},
+		{id = "spun", name = "SPINNING TOP", changed = "0.79.0", note = "She spins you between her soles, faster and faster.\nYour steps drift for a day."},
 	]},
 	{name = "TOY CARS", note = "You drive, or you sleep in the back", color = Color("ffd35c"), actions = [
 		{id = "free carchase", name = "CAR CHASE", changed = "0.73.0", note = "You sit in the race car, the engine runs, and she has seen you. Her foot stops you like a wall.\nMiss it three times and she gets down and uses her hands."},
@@ -124,7 +136,7 @@ const SECTIONS := [
 		{id = "free lurk", name = "SHE WAITS OUTSIDE", changed = "0.73.0", note = "You are in the garage, and she stands at your mouse hole without a sound.\nIt begins when you go home."},
 	]},
 	{name = "GAMES", note = "Losing one costs you", color = Color("6fa8ff"), actions = [
-		{id = "music", name = "MUSICAL FEET", changed = "0.70.0", note = "When the music stops, find your square\nbefore her foot comes down."},
+		{id = "music", name = "MUSICAL FEET", changed = "0.79.0", note = "When the music stops, find your square\nbefore her foot comes down."},
 		{id = "redlight", name = "RED LIGHT", changed = "0.70.0", note = "Reach her toes, and stand still when she looks."},
 		{id = "simon", name = "SIMON SAYS", changed = "0.70.0", note = "Do what Simon says, and only that."},
 		{id = "fists", name = "TWO FISTS", changed = "0.70.0", note = "She holds out two fists. Pick one.", ways = [["treat", "A TREAT IN ONE"], ["both", "BOTH ARE BAD"]]},
@@ -137,6 +149,9 @@ const SECTIONS := [
 		{id = "attic", name = "ATTIC", changed = "0.70.0", note = "The attic of the dollhouse, full of her laundry."},
 		{id = "shoe", name = "HER BOOT", changed = "0.51.0", note = "She laces you into her boot."},
 		{id = "bedtime", name = "HER SOCK", changed = "0.51.0", note = "She ties you into her sock for the night."},
+		{id = "tape", name = "EYES OPEN", changed = "0.79.0", note = "She tapes your eyelids open and makes you look at her dirty foot.\nOnly your hands can cover your eyes."},
+		{id = "burnt", name = "BURNT OUT", changed = "0.79.0", note = "Face first into the boot she wears every day.\nShe counts your breaths."},
+		{id = "alone", name = "DON'T TURN AROUND", changed = "0.79.0", note = "You are alone in the dark and she whispers behind you.\nStand still for two minutes."},
 	]},
 	{name = "DOLLHOUSE", note = "While you live there", color = Color("55c9a0"), actions = [
 		{id = "order", name = "ORDER", changed = "0.70.0", note = "She stands at the window and gives you an order.", ways = [
@@ -165,7 +180,7 @@ const SECTIONS := [
 		{id = "carried", name = "CARRIED HOME", changed = "0.62.0", note = "You wake up in her hand, on the way to the dollhouse."},
 		{id = "underfoot", name = "STOP ON THE WAY", changed = "0.72.0", note = "She puts you down on the way, under her foot."},
 		{id = "end crush", name = "END: HER FOOT", changed = "0.72.0", note = "She ends it with her foot. The run is over."},
-		{id = "end eat", name = "END: EATEN", changed = "0.62.0", note = "She ends it with her mouth. The run is over."},
+		{id = "end eat", name = "END: EATEN", changed = "0.79.0", note = "She ends it with her mouth. The run is over."},
 		{id = "end toilet", name = "END: FLUSHED", changed = "0.62.0", note = "She ends it over the bathroom drain. The run is over."},
 		{id = "end toy", name = "END: HER TOY", changed = "0.78.0", note = "No arms and no legs left. She doesn't let you die.\nThis goes on until you stop.", ways = [["voice", "YOU CAN STILL CRY"], ["mute", "WITHOUT YOUR TONGUE"]]},
 	]},

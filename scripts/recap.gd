@@ -16,6 +16,8 @@ const APPEAR := [0.0, 1.0, 2.2, 3.4]  # seconds until the days, the cause, her c
 
 ## The first word that is part of the cause decides what she talks about.
 const KINDS := [
+	["rotten tooth", "tooth"], ["her needle", "needle"], ["cotton bud", "needle"], ["her glue", "glue"], ["her tape", "tape"],
+	["stuck to her sole", "taste"], ["in your cheeks", "taste"], ["step by step", "walkies"], ["yours on it", "stuck"], ["on your eyes", "toe"], ["between her soles", "spun"],
 	["wet sole", "wet"], ["flip-flop", "flipflop"], ["pebble", "pebble"], ["foot file", "file"], ["danced on", "dance"], ["foot roller", "roller"], ["in the shower", "drain"],
 	["jumping jacks", "workout"], ["like the grape", "science"], ["like the walnut", "science"],
 	["kicked across", "kick"], ["her toes", "foot"],
@@ -32,7 +34,7 @@ const KINDS := [
 	["fall", "fall"], ["a slip", "fall"],
 	["sitting down", "sat on"], ["lying down", "sat on"], ["getting up", "sat on"], ["turning over", "sat on"],
 	["inside her sock", "sock"],
-	["her old boot", "boot"],
+	["her old boot", "boot"], ["her boot", "boot"],
 	["foot", "foot"], ["feet", "foot"], ["toe", "foot"], ["heels", "foot"], ["stepped on", "foot"], ["sole", "foot"],
 	["fingers", "hand"], ["clock", "slap"], ["snooze", "slap"], ["shaken out", "hand"], ["first aid", "hand"],
 ]
@@ -40,6 +42,14 @@ const OTHER := "house"  # her traps and everything else that lies around
 
 ## If she knew you were there.
 const KNOWING := {
+	"tooth": ["My tooth stopped hurting. So did you, I guess.", "I got you out with a toothpick in the end."],
+	"needle": ["I said hold still.", "It only had to go in a tiny bit."],
+	"glue": ["Finally, some quiet.", "I did tell you to stop making that noise."],
+	"tape": ["You saw it coming, at least. You had to.", "Your eyes are still open. That's a bit creepy."],
+	"taste": ["You missed the best bit.", "My feet have never been this clean."],
+	"stuck": ["Some of you is still on there. I left it.", "You came off in the end. Mostly."],
+	"toe": ["I only wanted to close your eyes.", "You didn't even blink. Oh. Right."],
+	"spun": ["You were the best spinning top I ever had.", "I got a bit carried away. Round and round~"],
 	"wet": ["I left footprints all over the house. You're in every one.", "Mopping is so much work. Look what you made me do."],
 	"flipflop": ["Slap, slap, slap. The third one was the best.", "You were a better insole than the insole."],
 	"pebble": ["I KNEW something was in my slipper.", "You should have been a softer pebble."],
