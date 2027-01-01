@@ -606,6 +606,8 @@ func pose(dt: float, moving: bool) -> void:
 				_lean_at = lean_on / K
 			target = target.lerp(_lean_at, smoothstep(0.0, 1.0, _lean))
 			target = _hold_lid(target, dt)
+			if lie > 0.0 and rig != null:
+				target = _beside_shoulder(shoulder, target, side.normalized())
 		_elbow_goals[i] = _elbow_goals[i].lerp(_elbow_way(i, shoulder, target, fwd), _step_dt)
 		if lie > 0.0 or _over() >= 0.1:
 			_steadied[i] = 1.0
@@ -1115,6 +1117,18 @@ func _steady_elbow(i: int, arm: Vector3, dt: float) -> Vector3:
 			off -= TAU * signf(off)
 	var pace := PACE * dt * smoothstep(0.05, 0.4, goal.length())
 	return now.normalized().rotated(along, clampf(off * minf(1.0, dt * 12.0), -pace, pace))
+
+
+## Her shoulder passes over the hand she leans on. Right above it her arm would be folded to
+## nothing and whip round, so that hand lies further out, `out` to her side.
+func _beside_shoulder(shoulder: Vector3, hand: Vector3, out: Vector3) -> Vector3:
+	const ROOM := 2.8
+	var to := hand - shoulder
+	var now := to.dot(out)
+	var rest := (to - out * now).length_squared() / (ROOM * ROOM)
+	var need := ROOM * (1.0 - smoothstep(0.0, 1.0, rest))
+	var further := 0.5 * (need - now + sqrt((need - now) * (need - now) + 0.2)) * (1.0 - smoothstep(0.6, 1.3, rest))
+	return hand + out * further * smoothstep(0.0, 0.25, lie)
 
 
 ## An arm that is stretched out low over the floor keeps its elbow up.
